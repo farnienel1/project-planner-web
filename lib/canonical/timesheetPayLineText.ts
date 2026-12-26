@@ -23,6 +23,14 @@ export function payLineQuantityText(quantity: number, unit: 'hours' | 'days') {
   return Math.abs(quantity - 1) < 0.001 ? `${number} day` : `${number} days`
 }
 
+/**
+ * Whether the sum a pay line prints comes to the amount it prints: the exact quantity × the rate (an overtime line's rate
+ * holds its multiplier) rounds to it. An amount the line manager changed usually does not. True without a rate: no sum.
+ */
+function paySumAddsUp(quantity: number, rate: number | null, pay: number): boolean {
+  return rate == null || Math.abs(quantity * rate - roundPennies(pay)) < 0.005 + 1e-6
+}
+
 export function payLineDisplay({
   payBasis,
   paidHours,
@@ -87,7 +95,7 @@ export function payLineDisplay({
       { currency: currencyCode ?? null }
     )
     if (calc) {
-      return { rateType, quantityText: calc.hoursText, rateText: calc.rateText, equation: calc.text, pay: roundPennies(pay) }
+      return { rateType, quantityText: calc.hoursText, rateText: calc.rateText, equation: calc.text, pay: roundPennies(pay), addsUp: true }
     }
   }
   if (isOvertime && Number(breakHours) > 0 && Number(clockHours) > 0) {
@@ -98,12 +106,29 @@ export function payLineDisplay({
     const baseRateText = baseRate == null ? '' : `${moneyText(baseRate, currencyCode)}${hourly ? '/hr' : '/day'}`
     const qty = hourly ? hoursText : `${hoursText} = ${payLineQuantityText(equivalent / standard, 'days')}`
     const equation = baseRateText ? `${qty} × ${baseRateText} = ${moneyText(pay, currencyCode)}` : `${qty} = ${moneyText(pay, currencyCode)}`
-    return { rateType, quantityText: qty, rateText: baseRateText, equation, pay: roundPennies(pay) }
+    const addsUp = paySumAddsUp(hourly ? equivalent : equivalent / standard, baseRate, pay)
+    return { rateType, quantityText: qty, rateText: baseRateText, equation, pay: roundPennies(pay), addsUp }
   }
   const rateText = rate == null ? '' : `${moneyText(rate, currencyCode)}${hourly ? '/hr' : '/day'}`
   const qty = payLineQuantityText(quantity, unit)
   const equation = rateText ? `${qty} × ${rateText} = ${moneyText(pay, currencyCode)}` : `${qty} = ${moneyText(pay, currencyCode)}`
-  return { rateType, quantityText: qty, rateText, equation, pay: roundPennies(pay) }
+  return { rateType, quantityText: qty, rateText, equation, pay: roundPennies(pay), addsUp: paySumAddsUp(quantity, rate, pay) }
+}
+
+/**
+ * Rulebook §8: what a row of the timesheet PDF says beside its amount: the clock span, then the sum, or "1.00 day ·
+ * £225.00/day" when the sum does not come to the row's amount (never "1.00 day × £225.00/day = £200.00"). The amount has
+ * its own column. Pay for no hours has neither a quantity nor a rate to show.
+ */
+function payLineDocumentText(details: string | null | undefined, paidHours: number, pay: number, figures: string): string {
+  // 1.43.0: only the clock part of the details (`timesheetLineClockText`), so the multiplied text is not shown twice.
+  const clock = timesheetLineClockText(details)
+  const words = paidHours > 0 || roundPennies(pay) === 0 ? figures : ''
+  return [isClockSpanLabel(clock) ? clock : '', words].filter(Boolean).join(' · ')
+}
+
+function payLineFiguresText(shown: ReturnType<typeof payLineDisplay>): string {
+  return shown.addsUp ? shown.equation : `${shown.quantityText} · ${shown.rateText}`
 }
 
 /** Whether a line's details hold clock times ("07:30–14:00"), not a slot name ("FULL DAY"). */
@@ -201,13 +226,13 @@ export function timesheetRateAnnotation(line: TimesheetPayLineInput, currencyCod
   return `${formatMoney(line.dayRate, currencyCode)}/day`
 }
 
-export function timesheetHoursRateLine(line: TimesheetPayLineInput, currencyCode?: string): string {
+/** The live line's figures as `payLineDisplay` words them. */
+function liveLineDisplay(line: TimesheetPayLineInput, currencyCode?: string) {
   // 1.44.0: every line carries the paid day in effect on its own day (`weekdayPaidHours`, set by the collector).
   const standard = orgDayHours(line.standardDayHours)
-  if (line.isPayeDay) return `${payLineQuantityText(line.paidHours, 'hours')} = ${formatMoney(0, currencyCode)}`
   const hourly = line.payrollBasis === 'hourly'
   const rate = !line.hasRate ? null : hourly ? (line.hourlyRate ?? 0) : line.dayRate
-  const shown = payLineDisplay({
+  return payLineDisplay({
     payBasis: hourly ? 'hourly' : 'day',
     paidHours: line.paidHours,
     standardDayHours: standard,
@@ -220,24 +245,76 @@ export function timesheetHoursRateLine(line: TimesheetPayLineInput, currencyCode
     breakHours: line.otBreakHours ?? null,
     baseRate: line.otBaseRate ?? null,
   })
-  // Owner, 26 Dec: "1.00 day · Rate not set".
-  return line.rateMissing === true ? `${shown.quantityText} · ${TIMESHEET_RATE_NOT_SET_TEXT}` : shown.equation
 }
 
-/** Clock span may sit beside the equation. A slot name such as FULL DAY is not the quantity. */
-export function timesheetLabourDetails(line: TimesheetPayLineInput, currencyCode?: string): string {
-  const equation = timesheetHoursRateLine(line, currencyCode)
-  // 1.43.0: only the clock part of the details (`timesheetLineClockText`), so the multiplied text is not shown twice.
-  const clock = timesheetLineClockText(line.details)
-  if (isClockSpanLabel(clock)) return `${clock} · ${equation}`
-  return equation
+/** A line with no sum of its own: a PAYE day, or a person of another company who has no rate here (owner, 26 Dec). */
+function liveLineWithoutSum(line: TimesheetPayLineInput, currencyCode?: string): string | null {
+  if (line.isPayeDay) return `${payLineQuantityText(line.paidHours, 'hours')} = ${formatMoney(0, currencyCode)}`
+  if (line.rateMissing === true) return `${liveLineDisplay(line, currencyCode).quantityText} · ${TIMESHEET_RATE_NOT_SET_TEXT}`
+  return null
 }
+
+/** Whether the live line's quantity and rate make the line's amount, so its sum can be printed (`timesheetLabourDetails`). */
+export function timesheetLineSumAddsUp(line: TimesheetPayLineInput): boolean {
+  if (line.isPayeDay) return roundPennies(line.amount) === 0
+  return line.rateMissing === true || liveLineDisplay(line).addsUp
+}
+
+export function timesheetHoursRateLine(line: TimesheetPayLineInput, currencyCode?: string): string {
+  return liveLineWithoutSum(line, currencyCode) ?? liveLineDisplay(line, currencyCode).equation
+}
+
+/**
+ * The live line in the timesheet PDF. Clock span may sit beside the equation. A slot name such as FULL DAY is not the
+ * quantity. The sum only when it comes to the line's amount (`payLineDocumentText`).
+ */
+export function timesheetLabourDetails(line: TimesheetPayLineInput, currencyCode?: string): string {
+  // Signed with pay, on a day that is PAYE by now: the hours alone, never "= £0.00" beside that pay.
+  const figures =
+    line.isPayeDay && !timesheetLineSumAddsUp(line)
+      ? payLineQuantityText(line.paidHours, 'hours')
+      : (liveLineWithoutSum(line, currencyCode) ?? payLineFiguresText(liveLineDisplay(line, currencyCode)))
+  return payLineDocumentText(line.details, line.paidHours, line.amount, figures)
+}
+
+/** A signed copy's labour line as `signedTimesheetLineDetails` reads it. */
+export type SignedTimesheetLineInput = Parameters<typeof signedTimesheetLineWords>[0]
 
 /**
  * A signed copy's labour line in words. Its amount and hours are the stored ones, never re-priced.
  */
-export function signedTimesheetLineDetails(
-  line: {
+export function signedTimesheetLineDetails(line: SignedTimesheetLineInput, standardDayHours: number, currencyCode?: string): string {
+  return signedTimesheetLineWords(line, standardDayHours, currencyCode).details
+}
+
+/**
+ * Rulebook §8: an edited signed line as it was worked, so its words never hold a quantity or a rate nobody had. An edit of
+ * the amount alone keeps the line's hours and scales its stored days to the new amount ("0.97 days"), so the days it had
+ * are its hours in the paid day of its own day (`dayHours`), and the amount it had follows from the scaling. Null when the
+ * copy does not say (before 1.46.0 no review was recorded; no pay basis, no rate at the time, days cut to pennies): only
+ * the hours are sure then.
+ * Edit hours stores the hours and pay of each part, so its line is as it was worked already.
+ */
+function signedLineAsWorked(line: SignedTimesheetLineInput, dayHours: number): { line: SignedTimesheetLineInput; amountOnly: boolean } | null {
+  if (line.decision !== 'edited') return { line, amountOnly: false }
+  const days = Number(line.paidHours) / dayHours
+  const share = Number(line.days) / days
+  if (!line.payBasis || !(days > 0) || !(share > 0)) return null
+  // `payrollLineReviewKey`: decision | amount | standard hours | overtime hours | …
+  const [decision, , standardHours, overtimeHours] = String(line.appliedReviewKey ?? '').split('|')
+  const unscaled = Math.abs(share - 1) < 1e-6
+  if (line.reviewPartOf || standardHours || overtimeHours) return unscaled ? { line, amountOnly: false } : null
+  const amount = line.amount / share
+  if (decision !== 'edited' || unscaled || !(amount > 0) || Math.abs(amount - roundPennies(amount)) > 1e-6) return null
+  return { line: { ...line, days, amount: roundPennies(amount) }, amountOnly: true }
+}
+
+/**
+ * `signedTimesheetLineDetails`; whether they hold the sum of the line's amount; and, for an amount changed at signing, the
+ * amount the line had before (null when its figures do not say).
+ */
+export function signedTimesheetLineWords(
+  signed: {
     paidHours: number
     days: number
     amount: number
@@ -249,40 +326,54 @@ export function signedTimesheetLineDetails(
     otBaseDayRate?: number | null
     otDayRateHours?: number | null
     decision?: string | null
+    /** 1.46.0: the review the line was signed with, and the line an Edit hours part came from. */
+    appliedReviewKey?: string | null
+    reviewPartOf?: string | null
     details?: string
   },
   standardDayHours: number,
   currencyCode?: string
-): string {
-  // 1.43.0: the clock part only (`timesheetLineClockText`); the multiplied text is in the equation.
-  const clockPart = timesheetLineClockText(line.details)
-  const clock = clockPart && isClockSpanLabel(clockPart) ? `${clockPart} · ` : ''
+): { details: string; addsUp: boolean; amountBefore: number | null } {
+  const words = (figures: string, paidHours: number, addsUp: boolean, amountBefore: number | null = null) => ({
+    details: payLineDocumentText(signed.details, paidHours, signed.amount, figures),
+    addsUp,
+    amountBefore,
+  })
   // Rulebook 1.67.0 §8 (review of #378, S1): a signed day-rate overtime line reads in hours only from the day rate and
   // divisor stored at signing, when its stored amount is exactly what they pay (`signedDayRateOvertimeText`). Never a
   // rate worked out backwards from the signed amount; any other signed line keeps the older wording below.
   try {
-    const calc = signedDayRateOvertimeText(line, { currency: currencyCode ?? null })
-    if (calc) return `${clock}${calc.text}`
+    const calc = signedDayRateOvertimeText(signed, { currency: currencyCode ?? null })
+    if (calc) return words(calc.text, signed.paidHours, true)
   } catch {
     // The older wording; the amount is the stored one either way.
   }
   const standard = orgDayHours(standardDayHours)
+  const worked = signedLineAsWorked(signed, standard)
+  const line = worked?.line ?? signed
   // 1.20.3: a signed overtime line with a break shows "6.5h × 2 − 0.5h break = 12.5h" as a live line does
   // (`parseMultipliedHoursText` on its stored text); other signed lines are shown as before.
   const parsed = line.isOvertime ? parseMultipliedHoursText(line.details) : null
   const slice = signedLabourSlice(line, standard, parsed?.multiplier ?? 1)
   const withBreak = Number(slice.breakHours) > 0
-  const equation = payLineDisplay({
-    payBasis: slice.payBasis,
+  const shown = payLineDisplay({
+    payBasis: worked ? slice.payBasis : 'hourly',
     paidHours: slice.paidHours,
     // 1.44.0 §8: the signed line's own paid day (stored days), never today's.
     standardDayHours: slice.standardDayHours ?? standard,
-    rate: slice.rate,
+    rate: worked ? slice.rate : null,
     pay: slice.pay,
     currencyCode,
     ...(withBreak
       ? { isOvertime: true, otMultiplier: slice.otMultiplier, clockHours: slice.clockHours ?? null, breakHours: slice.breakHours ?? null }
       : {}),
-  }).equation
-  return `${clock}${equation}`
+  })
+  if (!worked) return words(shown.quantityText, Number(signed.paidHours) || 0, false)
+  if (worked.amountOnly) return words(payLineFiguresText({ ...shown, addsUp: false }), slice.paidHours, false, line.amount)
+  // The rate here is worked back from the amount and shown in pennies. Signed overtime at a rate that ends in half a penny
+  // (£18.75 × 1.5) keeps its sum: the check is made with the person's own rate in pennies and the multiplier.
+  const multiplier = Number(slice.otMultiplier) > 0 ? Number(slice.otMultiplier) : 1
+  const units = (slice.payBasis === 'hourly' ? slice.paidHours : slice.paidHours / (slice.standardDayHours ?? standard)) * multiplier
+  const addsUp = shown.addsUp || (units > 0.0001 && paySumAddsUp(units, roundPennies(slice.pay / units), slice.pay))
+  return words(payLineFiguresText({ ...shown, addsUp }), slice.paidHours, addsUp)
 }

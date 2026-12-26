@@ -14,8 +14,10 @@
  * organisation's staff (admins and managers), and never changed or deleted by an app (security rules §16).
  */
 
+import { resolveBookingPerson } from './bookingPerson'
 import { personIdSet, type PersonRosterRow } from './personIds'
 import { documentInstantMs } from './peopleDocuments'
+import { personRosterRowBelongs } from './userDelete'
 import { writeMetadataFields, type WritePlatform } from './writeMetadata'
 
 export const DELETED_PEOPLE_COLLECTION = 'deletedPeople'
@@ -231,22 +233,55 @@ export function formerPersonDataHealthLabel(name: unknown): string {
   return `Former person · ${text(name) || FORMER_PERSON_ANONYMOUS_NAME}`
 }
 
+/** An `operatives` document of the company, with what says whose it is. */
+export type FormerPersonLinkEntry = { id: string; email?: unknown; linkedUserId?: unknown; userId?: unknown; uid?: unknown }
+
+/**
+ * Whether `id`, one of the `formerPeople`'s ids, is an `operatives` entry that is still there and somebody else's: the
+ * entry a booking filed under the id shows as (`resolveBookingPerson`, as Data health asks), and not the person's own
+ * (`personRosterRowBelongs`, as on a delete: on their email, or with no email and linked to an id of theirs). An entry
+ * with no email and no such link is a person of its own, as on every schedule (`scheduleRowPerson`), so it is somebody
+ * else's. That the id stands on the former person's record never makes the entry theirs: that is what is asked.
+ */
+function isSomebodyElsesEntry(
+  id: string,
+  former: FormerPersonInput,
+  theirs: ReadonlyArray<string>,
+  operatives: ReadonlyArray<FormerPersonLinkEntry> | null | undefined
+): boolean {
+  const entries = (operatives || []).filter((row) => row && typeof row === 'object')
+  const { operativeId } = resolveBookingPerson(id, { accounts: [], operatives: entries.map((row) => ({ id: row.id })) })
+  const entry = operativeId ? entries.find((row) => row.id === operativeId) : null
+  if (!entry) return false
+  const ids = theirs.filter((other) => idKey(other) !== idKey(id))
+  return !personRosterRowBelongs({ id: entry.id, data: { ...entry } }, { ids, email: text(former.email) })
+}
+
+/** Every id the former people's records hold, as stored. */
+const idsOnRecords = (formerPeople: ReadonlyArray<FormerPersonInput>): string[] =>
+  formerPeople.flatMap((person) => [person.id, ...(person.personIds || [])]).map(text).filter(Boolean)
+
 /**
  * The former people whose email is `email` (without case) and who still have an id no current person goes by — the
  * ones Add User / Add operative / a ghost create offers to link. An anonymised record has no email and is never
  * offered. Latest deleted first.
+ *
+ * 1.192.0: with `operatives` (the company's entries, read whole) an id that is somebody else's entry is no reason to
+ * offer it either, so what is offered is what `formerPersonLinkWriteFields` links. Left out: as before.
  */
 export function formerPeopleForEmail<T extends FormerPersonInput>(input: {
   email: unknown
   formerPeople: ReadonlyArray<T> | null | undefined
   roster?: ReadonlyArray<PersonRosterRow> | null
+  operatives?: ReadonlyArray<FormerPersonLinkEntry> | null
 }): T[] {
   const email = idKey(input?.email)
   if (!email) return []
   const taken = idsHeldInRoster(input.roster, '')
-  return (input.formerPeople || [])
-    .filter((person) => person && idKey(person.email) === email)
-    .filter((person) => [person.id, ...(person.personIds || [])].some((id) => idKey(id) && !taken.has(idKey(id))))
+  const people = (input.formerPeople || []).filter((person) => person && idKey(person.email) === email)
+  const free = idsOnRecords(people).filter((id) => !taken.has(idKey(id)))
+  return people
+    .filter((person) => idsOnRecords([person]).some((id) => !taken.has(idKey(id)) && !isSomebodyElsesEntry(id, person, free, input.operatives)))
     .sort((a, b) => (b.deletedAtMs ?? 0) - (a.deletedAtMs ?? 0))
 }
 
@@ -279,11 +314,16 @@ export function formerPersonLinkOfferMessage(people: ReadonlyArray<FormerPersonI
  * former person can have several ids, and one of them may have been linked to a colleague since; linking it here too
  * would show that colleague's bookings, leave and history to the new person. `rosterUnread: true` (the list of people
  * could not be read) links nothing: say `FORMER_PERSON_LINK_FAILED_NOTE`. Without a roster nothing can be left out.
+ *
+ * 1.192.0: `operatives` are the company's entries, all of them as stored, read from the server. An id that is an entry
+ * of somebody else is left out too (`isSomebodyElsesEntry`), as Data health refuses it; the person's own old entry and
+ * an id with no entry any more are linked. When the entries could not be read, give `rosterUnread: true` as well.
  */
 export function formerPersonLinkWriteFields(input: {
   person: { id: string; formerUserIds?: ReadonlyArray<string> | null }
   formerPeople: ReadonlyArray<FormerPersonInput>
   roster?: ReadonlyArray<PersonRosterRow> | null
+  operatives?: ReadonlyArray<FormerPersonLinkEntry> | null
   rosterUnread?: boolean
   actorUserId: string
   platform: WritePlatform
@@ -292,12 +332,14 @@ export function formerPersonLinkWriteFields(input: {
   if (!own || input.rosterUnread === true) return null
   const listed = new Set((input.person.formerUserIds || []).map(idKey))
   const held = idsHeldInRoster(input.roster, own)
+  const theirs = [...personIdSet(input.person, input.roster), ...idsOnRecords(input.formerPeople || [])].filter((id) => !held.has(idKey(id)))
   const ids: string[] = []
   for (const person of input.formerPeople || []) {
     for (const raw of [person.id, ...(person.personIds || [])]) {
       const value = text(raw)
       const k = value.toLowerCase()
       if (!value || value.includes('/') || k === own || listed.has(k) || held.has(k)) continue
+      if (isSomebodyElsesEntry(value, person, theirs, input.operatives)) continue
       listed.add(k)
       ids.push(value)
     }

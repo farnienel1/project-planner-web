@@ -20,6 +20,8 @@ let next: ({ refuse: true } | { noAnswer: true } | { stored: boolean; meanwhile:
 
 let refuseSignature = false
 const refuseNoticesOf = new Set<unknown>()
+/** The longest the phones' copy may get, as Firestore refuses a document over 1 MiB. */
+let room = Infinity
 const refused = () => Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' })
 
 class FakeFieldPath {
@@ -64,6 +66,9 @@ Object.assign(createRequire(createRequire(import.meta.url).resolve('firebase/fir
       const result = await run({ get: async (ref: Ref) => snapshot(ref), set: write, update: write })
       const answer = next.shift()
       if (answer && 'refuse' in answer) throw refused()
+      if (writes.some(([ref, fields]) => JSON.stringify({ ...stored.get(ref.path), ...fields }).length > room)) {
+        throw Object.assign(new Error('maximum entity size is 1048572 bytes'), { code: 'invalid-argument' })
+      }
       if (!answer || 'noAnswer' in answer || answer.stored) writes.forEach(([ref, fields]) => lay(ref, fields))
       if (!answer) return result
       if ('noAnswer' in answer) throw Object.assign(new Error('no answer'), { code: 'deadline-exceeded' })
@@ -100,22 +105,24 @@ const load = async () => {
     /** The Health & safety screen of a job. */
     open: (id = JOB) => to().load('org', id, false),
     /** The page shows what is stored now. */
-    show: () => useHealthSafetyStore.setState({ data: changes.planHealthSafetySave([stored.get(COPIES[0])!, stored.get(COPIES[1])!], JOB, (copy) => copy).data }),
+    show: () => useHealthSafetyStore.setState({ data: changes.planHealthSafetySave([stored.get(COPIES[0])!, stored.get(COPIES[1])!], JOB, (data) => data).data }),
   }
 }
 
-const rows = (field: string, copy = 0) => (stored.get(COPIES[copy])?.[field] ?? []) as Row[]
-const issue = (id: string, copy = 0) => rows('issues', copy).find((row) => row.id === id)
+/** In the phones' copy, the only one written (rulebook §39). */
+const rows = (field: string, copy = 1) => (stored.get(COPIES[copy])?.[field] ?? []) as Row[]
+const issue = (id: string) => rows('issues').find((row) => row.id === id)
 const copies = () => structuredClone(COPIES.map((path) => stored.get(path)))
 const told = () => [...stored].filter(([path]) => path.includes('/notifications/')).map(([, row]) => `${row.type as string}:${row.userId as string}`).sort()
-/** Every copy is edited, as a colleague on the website does. */
+/** As a colleague does. */
 const edit = (field: string, change: (row: Row) => Row) =>
-  COPIES.forEach((path, copy) => stored.set(path, { ...stored.get(path), [field]: rows(field, copy).map(change) }))
+  stored.set(COPIES[1], { ...stored.get(COPIES[1]), [field]: rows(field).map(change) })
 
 beforeEach(async () => {
   stored.clear()
   next = []
   refuseSignature = false
+  room = Infinity
   for (const path of COPIES) {
     stored.set(path, {
       talks: [{ id: 'T1', title: 'Ladders' }],
@@ -134,10 +141,8 @@ test('a talk issued with a lost answer: whoever a colleague added since stays, a
   next = [{ stored: true, meanwhile: async () => { job.show(); await job.add(['cat'], 'new'); left = copies() } }]
   assert.equal(await job.issue('new', ['dee', 'eve']), null)
   assert.deepEqual(copies(), left)
-  for (const copy of [0, 1]) {
-    assert.deepEqual(issue('new', copy)?.recipientUserIds, ['dee', 'eve', 'cat'])
-    assert.deepEqual(rows('signatures', copy).filter((row) => row.issueId === 'new').map((row) => row.userId).sort(), ['cat', 'dee', 'eve'])
-  }
+  assert.deepEqual(issue('new')?.recipientUserIds, ['dee', 'eve', 'cat'])
+  assert.deepEqual(rows('signatures').filter((row) => row.issueId === 'new').map((row) => row.userId).sort(), ['cat', 'dee', 'eve'])
   assert.deepEqual(told(), ['cat', 'dee', 'eve'].map((id) => `toolbox_talk_issued:${id}`))
 })
 
@@ -162,6 +167,7 @@ test('every other save with a lost answer leaves the job as a colleague left it 
     'RAMS upload, a newer version': [() => job.rams('rams'), () => job.rams('newer'), []],
     'other upload, renamed': [() => job.other('other'), () => edit('otherDocuments', (row) => (row.id === 'other' ? { ...row, title: 'Renamed' } : row)), []],
   }
+  stored.set(COPIES[0], { ...stored.get(COPIES[0]), movedToPhonesCopy: true })
   const start = structuredClone([...stored])
   for (const [name, [save, meanwhile, people]] of Object.entries(cases)) {
     stored.clear()
@@ -185,23 +191,23 @@ test('more people on a talk somebody removed meanwhile is refused, and nobody is
   }
 })
 
-test('"Send for signatures" on a RAMS: one request on both copies, more people later, the same press never twice, and one notice each', async () => {
+test('"Send for signatures" on a RAMS: one request, more people later, the same press never twice, and one notice each', async () => {
   const job = await load()
-  // One copy lost its RAMS row: the request brings it, as the phones read one copy only.
+  // Only the website's second copy has the RAMS: it is moved over with the request.
   stored.set(COPIES[1], { ...stored.get(COPIES[1]), ramsDocuments: [] })
   job.show()
   next = [{ stored: true, meanwhile: () => job.show() }]
   assert.equal(await job.sendRams(['pat', 'ann', 'dee']), null)
   assert.deepEqual(told(), ['ann', 'dee'].map((id) => `toolbox_talk_issued:${id}`), 'not the sender')
-  for (const copy of [0, 1]) {
-    const request = issue('new', copy)!
+  {
+    const request = issue('new')!
     assert.deepEqual([request.ramsDocumentId, request.talkId, request.status, request.issuedByUserId, request.recipientUserIds], ['R1', '', 'awaiting', 'pat', ['pat', 'ann', 'dee']])
-    assert.deepEqual(rows('signatures', copy).filter((row) => row.issueId === 'new').map((row) => [row.userId, row.status]), [['pat', 'pending'], ['ann', 'pending'], ['dee', 'pending']])
-    assert.deepEqual([rows('issues', copy).length, rows('ramsDocuments', copy).map((row) => row.id)], [2, ['R1']])
+    assert.deepEqual(rows('signatures').filter((row) => row.issueId === 'new').map((row) => [row.userId, row.status]), [['pat', 'pending'], ['ann', 'pending'], ['dee', 'pending']])
+    assert.deepEqual([rows('issues').length, rows('ramsDocuments').map((row) => row.id)], [2, ['R1']])
   }
   // Pressed again with another id, on another device: the RAMS keeps its one request.
   assert.equal(await job.sendRams(['dee', 'eve'], 'other'), null)
-  assert.deepEqual([issue('other'), issue('new')?.recipientUserIds, issue('new', 1)?.ramsDocumentId], [undefined, ['pat', 'ann', 'dee', 'eve'], 'R1'])
+  assert.deepEqual([issue('other'), issue('new')?.recipientUserIds, issue('new')?.ramsDocumentId], [undefined, ['pat', 'ann', 'dee', 'eve'], 'R1'])
   assert.deepEqual(told(), ['ann', 'dee', 'eve'].map((id) => `toolbox_talk_issued:${id}`))
   // Bob is asked, it is saved, and the answer never comes. The same press again tells him, and only once.
   next = [{ noAnswer: true }]
@@ -212,7 +218,7 @@ test('"Send for signatures" on a RAMS: one request on both copies, more people l
   assert.deepEqual(told(), ['ann', 'bob', 'dee', 'eve'].map((id) => `toolbox_talk_issued:${id}`))
   // Everybody signs: the RAMS is complete, as a talk is.
   for (const who of ['pat', 'ann', 'dee', 'eve', 'bob']) await job.sign(who, 'new')
-  assert.deepEqual([issue('new')?.status, issue('new', 1)?.status], ['completed', 'completed'])
+  assert.equal(issue('new')?.status, 'completed')
 })
 
 test('a RAMS upload asks nobody, nobody chosen sends nothing, and a RAMS that is gone is refused', async () => {
@@ -237,14 +243,191 @@ test('a person whose signature is stored has signed, also when the status is not
   await job.sign('ann')
   next = [{ refuse: true }]
   await job.sign('bob').finally(() => (console.warn = warn))
-  const all = [0, 1]
-  assert.deepEqual(all.map((copy) => Object.keys(stored.get(COPIES[copy])!.signatureRecords as Row)), [['i1__ann', 'i1__bob'], ['i1__ann', 'i1__bob']])
-  assert.deepEqual(all.map((copy) => issue('I1', copy)?.status), ['awaiting', 'awaiting'])
+  assert.deepEqual(Object.keys(stored.get(COPIES[1])!.signatureRecords as Row), ['i1__ann', 'i1__bob'])
+  assert.equal(issue('I1')?.status, 'awaiting')
   await job.other('next')
-  assert.deepEqual(all.map((copy) => issue('I1', copy)?.status), ['completed', 'completed'])
+  assert.equal(issue('I1')?.status, 'completed')
   // A signature that is not stored is still said to have failed.
   refuseSignature = true
   await assert.rejects(job.sign('ann'), /permissions/)
+})
+
+/** The job is opened, the move it starts is over, and the screen is closed again: what the page showed. */
+const opened = async (job: Awaited<ReturnType<typeof load>>) => {
+  await job.open()
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  job.state().stopListening()
+  return job.state().data!
+}
+/** Only the website's second copy holds the RAMS, a document and a talk with its person. */
+const onlyInSecond = () => {
+  const only: Doc = {
+    issues: [{ id: 'I9', projectId: JOB, talkId: 'T1', issuedAt: 5, recipientUserIds: ['cat'], status: 'awaiting' }],
+    signatures: [{ id: 'S-cat', issueId: 'I9', userId: 'cat', status: 'pending', readConfirmed: false }],
+    otherDocuments: [{ id: 'O9', title: 'Only here', category: 'Trade', uploadedAt: 5, fileURL: 'https://f/o9' }],
+  }
+  const second = stored.get(COPIES[0])!
+  stored.set(COPIES[0], { ...second, ...Object.fromEntries(Object.entries(only).map(([field, added]) => [field, [...(second[field] as Row[]), ...(added as Row[])]])) })
+  stored.set(COPIES[1], { ...stored.get(COPIES[1]), ramsDocuments: [] })
+}
+const EVERYTHING = { issues: ['I1', 'I9'], signatures: ['S-ann', 'S-bob', 'S-cat'], ramsDocuments: ['R1'], otherDocuments: ['O1', 'O9'], talks: ['T1'] }
+const idsOf = (data: object) => Object.fromEntries(Object.keys(EVERYTHING).map((field) => [field, ((data as Record<string, Row[]>)[field]).map((row) => row.id as string).sort()]))
+const quietly = async (run: () => Promise<unknown>) => {
+  const warn = console.warn
+  console.warn = () => {}
+  await run().finally(() => (console.warn = warn))
+}
+
+test('37: a save writes the phones\' copy only; the second copy is marked once and otherwise left as it is', async () => {
+  const job = await load()
+  const second = structuredClone(stored.get(COPIES[0]))
+  await job.other('new')
+  await job.sign('ann')
+  await job.issue('new', ['dee'])
+  assert.deepEqual(stored.get(COPIES[0]), { ...second, movedToPhonesCopy: true })
+  // A phone takes a document off: no save brings it back.
+  stored.set(COPIES[1], { ...stored.get(COPIES[1]), otherDocuments: rows('otherDocuments').filter((row) => row.id !== 'O1') })
+  await job.rams('R2')
+  assert.deepEqual(rows('otherDocuments').map((row) => row.id), ['new'])
+})
+
+test('37: opening the job moves over what only the second copy has, once, and shows it', async () => {
+  const job = await load()
+  onlyInSecond()
+  const second = structuredClone(stored.get(COPIES[0]))
+  assert.deepEqual(idsOf(await opened(job)), EVERYTHING)
+  assert.deepEqual(idsOf(stored.get(COPIES[1])!), EVERYTHING)
+  assert.deepEqual(stored.get(COPIES[0]), { ...second, movedToPhonesCopy: true })
+  // A phone takes it off afterwards.
+  stored.set(COPIES[1], { ...stored.get(COPIES[1]), ramsDocuments: [] })
+  const left = copies()
+  assert.deepEqual((await opened(job)).ramsDocuments, [])
+  assert.deepEqual(copies(), left)
+})
+
+test('37: two people who open or save the job at the same moment move it over once', async () => {
+  const job = await load()
+  const start = structuredClone([...stored])
+  const others: Record<string, () => Promise<unknown>> = { opens: () => job.state().save('org', JOB, false, (data) => data), saves: () => job.other('new') }
+  for (const [name, other] of Object.entries(others)) {
+    // The other one is stored first, or this one is and its answer is lost.
+    for (const wasStored of [false, true]) {
+      stored.clear()
+      structuredClone(start).forEach(([path, row]) => stored.set(path, row))
+      onlyInSecond()
+      next = [{ stored: wasStored, meanwhile: other }]
+      await opened(job)
+      assert.deepEqual(idsOf(stored.get(COPIES[1])!), name === 'saves' ? { ...EVERYTHING, otherDocuments: ['O1', 'O9', 'new'] } : EVERYTHING, name)
+      assert.equal(stored.get(COPIES[0])?.movedToPhonesCopy, true)
+    }
+  }
+})
+
+test('37: a move that is refused or gets no answer loses nothing, shows everything, and is done at the next opening', async () => {
+  const job = await load()
+  onlyInSecond()
+  const left = copies()
+  // Somebody who may only read, or whose connection drops before it is stored.
+  await quietly(async () => {
+    next = [{ refuse: true }]
+    assert.deepEqual(idsOf(await opened(job)), EVERYTHING)
+    assert.deepEqual(copies(), left)
+    next = [{ noAnswer: true }]
+    assert.deepEqual(idsOf(await opened(job)), EVERYTHING)
+  })
+  const moved = copies()
+  assert.deepEqual(idsOf(moved[1]!), EVERYTHING)
+  assert.deepEqual(idsOf(await opened(job)), EVERYTHING)
+  assert.deepEqual(copies(), moved)
+})
+
+test('37: a talk signed on a phone, before or after the move, stays signed', async () => {
+  const job = await load()
+  const ink = (who: string) => rows('signatures').filter((row) => row.userId === who && row.issueId === 'I1').map((row) => [row.status, row.signatureImageBase64])
+  // As the iPhone writes it: only the phones' copy knows.
+  const signsOnPhone = (who: string) => edit('signatures', (row) => (row.userId === who ? { ...row, status: 'signed', readConfirmed: true, signatureImageBase64: `PHONE-${who}` } : row))
+  signsOnPhone('ann')
+  await opened(job)
+  signsOnPhone('bob')
+  await job.other('new')
+  await opened(job)
+  assert.deepEqual([ink('ann'), ink('bob')], [[['signed', 'PHONE-ann']], [['signed', 'PHONE-bob']]])
+  assert.equal(issue('I1')?.status, 'completed')
+})
+
+test('37: a website tab left open from before writes both copies, so nothing it saves is lost after the move', async () => {
+  const job = await load()
+  await opened(job)
+  const added = { id: 'late', title: 'Late', category: 'Trade', uploadedAt: 5, fileURL: 'https://f/late' }
+  // The older website: the same change on each copy, and on a job without a second copy it makes one.
+  const oldTab = () => COPIES.forEach((path) => stored.set(path, { ...stored.get(path), otherDocuments: [...((stored.get(path)?.otherDocuments as Row[]) ?? []), added] }))
+  oldTab()
+  assert.deepEqual((await opened(job)).otherDocuments.map((row) => row.id).sort(), ['O1', 'late'])
+  COPIES.forEach((path) => stored.delete(path))
+  oldTab()
+  assert.deepEqual((await opened(job)).otherDocuments.map((row) => row.id), ['late'])
+  assert.deepEqual([rows('otherDocuments').length, stored.get(COPIES[0])?.movedToPhonesCopy], [1, true])
+})
+
+test('37: when the phones\' copy has no room for the move, what the person did is saved, and the move waits', async () => {
+  const job = await load()
+  stored.set(COPIES[0], { ...stored.get(COPIES[0]), otherDocuments: [{ id: 'BIG', title: 'x'.repeat(5000), category: 'Trade', uploadedAt: 5 }] })
+  const second = structuredClone(stored.get(COPIES[0]))
+  room = 5000 + JSON.stringify(stored.get(COPIES[1])).length
+  await job.other('new')
+  assert.deepEqual(rows('otherDocuments').map((row) => row.id), ['new', 'O1'])
+  assert.deepEqual(stored.get(COPIES[0]), second)
+  // Not even room for that: the person is told, as today.
+  room = 10
+  await assert.rejects(job.other('more'), { code: 'invalid-argument' })
+  room = Infinity
+  await job.other('last')
+  assert.deepEqual([rows('otherDocuments').some((row) => row.id === 'BIG'), stored.get(COPIES[0])?.movedToPhonesCopy], [true, true])
+})
+
+test('37: when the phones\' copy cannot be read the page says so and is never empty; the next opening reads it again', async () => {
+  const job = await load()
+  await opened(job)
+  const start = copies()
+  const firestore = createRequire(createRequire(import.meta.url).resolve('firebase/firestore'))('@firebase/firestore')
+  const real = firestore.onSnapshot
+  let failsOf = 1
+  const fails: [Ref, (error: Error) => void][] = []
+  // Answered after the call, as the real one does; `failsOf` is the copy that cannot be read.
+  firestore.onSnapshot = (ref: Ref, heard: (snap: unknown) => void, failed: (error: Error) => void) => {
+    fails.push([ref, failed])
+    queueMicrotask(() => (ref.path === COPIES[failsOf] ? failed(refused()) : heard(snapshot(ref))))
+    return () => undefined
+  }
+  try {
+    // From another job, so nothing of this one is shown yet.
+    await job.open('JOB-2')
+    await job.open()
+    // The job was moved: without the phones' copy there is nothing to show, so nothing is, with the reason.
+    assert.deepEqual([job.state().data, job.state().error, job.state().loading], [null, refused().message, false])
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    assert.deepEqual(copies(), start, 'nothing is moved or written on top of it')
+    const realRun = firestore.runTransaction
+    const wrote = () => assert.fail('a save on top of a copy that was not read')
+    firestore.runTransaction = (_db: unknown, run: (transaction: unknown) => Promise<unknown>) =>
+      run({ get: async (ref: Ref) => (ref.path === COPIES[1] ? Promise.reject(refused()) : snapshot(ref)), set: wrote, update: wrote })
+    await assert.rejects(job.other('O-new'), /permissions/)
+    firestore.runTransaction = realRun
+    // It can be read again; then it fails while the page is open: what was shown stays, with the reason.
+    failsOf = -1
+    await job.open()
+    assert.deepEqual([job.state().data?.issues.map((row) => row.id), job.state().error], [['I1'], null])
+    fails.filter(([ref]) => ref.path === COPIES[1]).at(-1)![1](refused())
+    assert.deepEqual([job.state().data?.issues.map((row) => row.id), job.state().error], [['I1'], refused().message])
+    // Only the website's old copy cannot be read: the phones' copy is shown.
+    failsOf = 0
+    await job.open('JOB-2')
+    await job.open()
+    assert.deepEqual([job.state().data?.issues.map((row) => row.id), job.state().error], [['I1'], null])
+  } finally {
+    firestore.onSnapshot = real
+    job.state().stopListening()
+  }
 })
 
 test('a refused reminder is an error, tells nobody, and the page shows it', async () => {

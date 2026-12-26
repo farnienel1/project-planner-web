@@ -284,8 +284,8 @@ test('1.67.0 review (SF1): an edited day-rate overtime row on the invoice never 
   const revised = invoiceLinesForTimesheet({ payroll, draft, timeZone: 'Europe/London', extrasMode: 'export' })
   assert.equal(revised[0].amount, 300)
   assert.ok(!revised[0].details.includes('£26.47/h'), revised[0].details)
-  // The details show the amount paid, never the live line's £238.24.
-  assert.ok(revised[0].details.endsWith('£300.00'), revised[0].details)
+  // The hours and the rate, never as a sum of the amount paid (which has its own column) or of the live line's £238.24.
+  assert.equal(revised[0].details, '16:00–22:00 · 0.71 days · £337.50/day')
 })
 
 test('1.70.0 (23 Nov): live invoice booking lines read their slot window (timesheetLineDisplay); amounts never change', async () => {

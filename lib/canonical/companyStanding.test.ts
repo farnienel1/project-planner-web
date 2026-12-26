@@ -82,6 +82,17 @@ test('90: which Operatives and Managers entries are theirs, the one that is on f
   assert.deepEqual(own([entry('operatives', 'x', { email: 'eve@x.test' })]), [])
 })
 
+test('1.192.0: their entries are the same whichever company the account an app holds still names', () => {
+  const rows = [entry('managers', 'linked', { email: '', linkedUserId: 'SAM' }), entry('operatives', 'claimed', { email: 'was@x.test' }), entry('operatives', 'eve', { userId: 'EVE' }), entry('operatives', 'other', { email: 'eve@x.test' })]
+  for (const organizationId of ['B', 'A', '', null, undefined]) {
+    const user = { id: 'SAM', data: { ...SAM, organizationId } }
+    const input = { user, emailClaims: { 'was@x.test': 'SAM' } }
+    assert.deepEqual(own(rows, input).sort(), ['claimed', 'linked'], String(organizationId))
+    assert.deepEqual(statusWrites(rows, false, input).entries.map((write) => write.id).sort(), ['claimed', 'linked'], String(organizationId))
+  }
+  assert.deepEqual(own(rows, { user: { id: 'SAM', data: { ...SAM, organizationId: 'A', email: '', firstName: 'Deleted', surname: 'user' } } }), [], 'a deleted account has none')
+})
+
 type Entry = ReturnType<typeof entry>
 const statusWrites = (rows: Entry[], isActive: boolean, over: object = {}) =>
   R.staffRowsActiveWrites({

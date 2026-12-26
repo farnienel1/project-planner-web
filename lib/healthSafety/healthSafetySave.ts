@@ -1,10 +1,12 @@
 /**
  * Every Health & Safety save of the website (rulebook §1 `healthSafetyDocumentWriteFields`, `keepStoredRows`).
  *
- * A save is given the change, not the finished lists, and makes it on the documents as stored at that moment, so what
- * a colleague saved since the page last showed the job stays, and what they removed is not put back. The website keeps
- * two copies of a job's data (the job's own document, and the settings document the apps read): the change is made on
- * each copy as that copy is, because an app may have changed the settings copy alone.
+ * A save is given the change, not the finished lists, and makes it on the document as stored at that moment, so what
+ * a colleague saved since the page last showed the job stays, and what they removed is not put back.
+ *
+ * There is one copy: the settings document the phones use. The website used to keep a second one under the job. What only
+ * that one holds is moved over once per job (`healthSafetyAsStored`), then it is marked (`MOVED_TO_PHONES_COPY`) and no
+ * longer read. It is never deleted.
  */
 
 import {
@@ -40,8 +42,11 @@ import type {
 type Row = Record<string, unknown>
 type StoredDocument = Row | null
 
-/** What a save changes: `copy` is one stored copy as it is now, `all` both copies read as one, as the page shows them. */
-export type HealthSafetyChange = (copy: HSProjectSafetyData, all: HSProjectSafetyData) => HSProjectSafetyData
+/** What a save changes, on the job's data as it is stored now. */
+export type HealthSafetyChange = (data: HSProjectSafetyData) => HSProjectSafetyData
+
+/** On the website's second copy, once everything only it held is in the phones' copy. */
+export const MOVED_TO_PHONES_COPY = 'movedToPhonesCopy'
 
 export const emptyHealthSafetyData = (): HSProjectSafetyData => ({
   talks: [],
@@ -56,30 +61,142 @@ const sameId = (a: unknown, b: unknown) => normalizeDocumentId(a) === normalizeD
 
 export const issueIn = (data: HSProjectSafetyData, issueId: string) => data.issues.find((row) => sameId(row.id, issueId))
 
+/** Every document of a job as stored (null when missing): the website's second copy, the phones' copy, then any older settings id. */
+export type StoredHealthSafety = readonly [StoredDocument, StoredDocument, ...StoredDocument[]]
+
+const read = (data: StoredDocument, projectId: string) => (data ? parseHealthSafetyPayload(data, projectId) : emptyHealthSafetyData())
+
+const leftToMove = (second: StoredDocument) => second != null && second[MOVED_TO_PHONES_COPY] !== true
+
+function phonesCopy([, settings, ...older]: StoredHealthSafety, projectId: string): HSProjectSafetyData {
+  return [settings, ...older].map((data) => read(data, projectId)).reduce((merged, next) => mergeHealthSafetyPayload(merged, next))
+}
+
+const blank = (value: unknown) => value == null || value === '' || (Array.isArray(value) && value.length === 0)
+
+/** The phones' rows as they are, but for what they lack (a file link), then the rows only the second copy has. */
+function rowsMoved<T extends { id: string }>(second: T[], phones: T[]): T[] {
+  /** Null when two rows share the id: nobody can say which of them is meant. */
+  const only = (rows: T[], id: string) => {
+    const found = rows.filter((row) => sameId(row.id, id))
+    return found.length === 1 ? found[0] : null
+  }
+  const filled = phones.map((row) => {
+    const other = only(phones, row.id) && only(second, row.id)
+    const missing = Object.entries(other ?? {}).filter(([key, value]) => !blank(value) && blank((row as Row)[key]))
+    return missing.length > 0 ? { ...row, ...Object.fromEntries(missing) } : row
+  })
+  return [...filled, ...second.filter((row) => !phones.some((other) => sameId(other.id, row.id)))]
+}
+
+const isSigned = (row: HSToolboxSignature) => normalizeHSSignatureStatus(row.status) === 'signed'
+
+const signatureKeyOf = (row: Pick<HSToolboxSignature, 'issueId' | 'userId'>) => healthSafetySignatureKey(row.issueId, row.userId)
+
+/** Whose signature these documents hold in `signatureRecords`, where a signature has its own entry (since 2 November). */
+export const signedEntries = (documents: readonly StoredDocument[]) =>
+  new Set(
+    documents.flatMap((data) =>
+      Object.values((data?.signatureRecords ?? {}) as Record<string, HSToolboxSignature | null>).flatMap((row) => (row && isSigned(row) ? [signatureKeyOf(row)] : []))
+    )
+  )
+
 /**
- * The write for each copy, and the data as the page then shows it. `stored` is every document of the job as read in
- * the same transaction (null when missing): the job's own, the settings one, then any settings one under an older id,
- * which is read but never written.
+ * The phones' signatures with what only the second copy knows. A signature that was given counts, whatever the phones'
+ * copy says: for a time the website stored it in its own copy alone, so the phones' copy may still ask that person, hold
+ * the row without its picture or its date, or no row at all. One exception: since the website writes a signature to both
+ * copies it is an entry in `signatureRecords`, so when only the second copy still has that entry, a phone took it off, or
+ * asked that person again. A row that still waits comes over for somebody the phones' copy asks and has no row of.
+ */
+function signaturesMoved(stored: StoredHealthSafety, second: HSProjectSafetyData, phones: HSProjectSafetyData, issuesMoved: HSToolboxIssue[]): HSToolboxSignature[] {
+  const [entries, phonesEntries] = [signedEntries(stored.slice(0, 1)), signedEntries(stored.slice(1))]
+  const given = new Map(
+    second.signatures.flatMap((row) => {
+      const key = signatureKeyOf(row)
+      return isSigned(row) && !(entries.has(key) && !phonesEntries.has(key)) ? [[key, row] as const] : []
+    })
+  )
+  const filled = phones.signatures.map((row) => {
+    const other = given.get(signatureKeyOf(row))
+    if (!other) return row
+    if (!isSigned(row)) return { ...other, id: row.id, issueId: row.issueId, userId: row.userId, reminderSentAt: row.reminderSentAt }
+    if ((row.signatureImageBase64 || !other.signatureImageBase64) && (row.signedAt || !other.signedAt)) return row
+    return { ...row, signatureImageBase64: row.signatureImageBase64 || other.signatureImageBase64, signedAt: row.signedAt ?? other.signedAt }
+  })
+  const held = new Set(phones.signatures.map(signatureKeyOf))
+  const comesOver = (row: HSToolboxSignature) => {
+    if (issuesMoved.some((issue) => sameId(issue.id, row.issueId))) return true
+    const issue = issueIn(phones, row.issueId)
+    if (isSigned(row)) return Boolean(issue) && given.has(signatureKeyOf(row))
+    return issue?.recipientUserIds.some((id) => sameId(id, row.userId))
+  }
+  return [...filled, ...second.signatures.filter((row) => !held.has(signatureKeyOf(row)) && comesOver(row))]
+}
+
+/**
+ * The job's data: the phones' copy, and until it is moved what only the second copy holds. The phones' copy counts for a
+ * row both hold, so somebody a phone took off a talk stays off, but a signature that was given is never lost
+ * (`signaturesMoved`).
+ */
+export function healthSafetyAsStored(stored: StoredHealthSafety, projectId: string, phones = phonesCopy(stored, projectId)): HSProjectSafetyData {
+  if (!leftToMove(stored[0])) return phones
+  const second = read(stored[0], projectId)
+  const issues = second.issues.filter((issue) => !issueIn(phones, issue.id))
+  return {
+    ...phones,
+    talks: rowsMoved(second.talks, phones.talks),
+    issues: [...phones.issues, ...issues],
+    signatures: signaturesMoved(stored, second, phones, issues),
+    ramsDocuments: rowsMoved(second.ramsDocuments, phones.ramsDocuments),
+    otherDocuments: rowsMoved(second.otherDocuments, phones.otherDocuments),
+  }
+}
+
+/**
+ * What a change made on `shown` alone writes, for when the phones' copy has no room for the move. What the change left as
+ * it was stays as the phones' copy has it. A talk or request it brings there comes with its talk, RAMS and signatures.
+ */
+function changeWithoutMove(phones: HSProjectSafetyData, shown: HSProjectSafetyData, after: HSProjectSafetyData): HSProjectSafetyData {
+  const brought = after.issues.filter((issue) => !shown.issues.includes(issue) && !issueIn(phones, issue.id))
+  // `healthSafetyAsStored` gives the phones' rows first, in their order.
+  const kept = <T extends object>(field: 'talks' | 'issues' | 'signatures' | 'ramsDocuments' | 'otherDocuments', comesWith: (row: T, issue: HSToolboxIssue) => boolean = () => false): T[] => {
+    const [own, before, rows] = [phones, shown, after].map((data) => data[field] as unknown as T[])
+    return rows.flatMap((row) => {
+      const at = before.indexOf(row)
+      if (at >= 0 && at < own.length) return [own[at]]
+      return at < 0 || brought.some((issue) => comesWith(row, issue)) ? [row] : []
+    })
+  }
+  return {
+    ...after,
+    talks: kept<HSToolboxTalk>('talks', (row, issue) => sameId(row.id, issue.talkId)),
+    issues: kept<HSToolboxIssue>('issues'),
+    signatures: kept<HSToolboxSignature>('signatures', (row, issue) => sameId(row.issueId, issue.id)),
+    ramsDocuments: kept<HSRamsDocument>('ramsDocuments', (row, issue) => sameId(row.id, issue.ramsDocumentId)),
+    otherDocuments: kept<HSOtherDocument>('otherDocuments'),
+  }
+}
+
+/**
+ * The write for the phones' copy, and the data as the page then shows it. `stored` is read in the same transaction; an
+ * older settings id is read but never written. `moved`: this save brings the second copy over, so it is marked with it.
+ * `move` false: only the change is written, because the phones' copy has no room for the rest (1 MiB).
  */
 export function planHealthSafetySave(
-  stored: readonly [StoredDocument, StoredDocument, ...StoredDocument[]],
+  stored: StoredHealthSafety,
   projectId: string,
-  change: HealthSafetyChange
-): { writes: [DocumentWriteFields, DocumentWriteFields]; data: HSProjectSafetyData } {
-  const [own, settings, ...older] = stored
-  const read = (data: StoredDocument) => (data ? parseHealthSafetyPayload(data, projectId) : emptyHealthSafetyData())
-  const ownCopy = read(own)
-  const settingsCopy = [settings, ...older].map(read).reduce((merged, next) => mergeHealthSafetyPayload(merged, next))
-  const all = mergeHealthSafetyPayload(ownCopy, settingsCopy)
-  const changed = [change(ownCopy, all), change(settingsCopy, all)] as const
-  const { signatures } = mergeHealthSafetyPayload(...changed)
-  const ownNext = signedTalksComplete(own, changed[0], signatures)
-  // By its own signatures: the website's copy can still say "signed" of somebody a phone took off or asked again.
-  const settingsNext = signedTalksComplete(settings, changed[1], changed[1].signatures)
-  return {
-    writes: [copyWrite(own, ownCopy, ownNext), copyWrite(settings, settingsCopy, settingsNext)],
-    data: mergeHealthSafetyPayload(ownNext, settingsNext),
-  }
+  change: HealthSafetyChange,
+  move = true
+): { write: DocumentWriteFields; moved: boolean; data: HSProjectSafetyData } {
+  const phones = phonesCopy(stored, projectId)
+  const shown = healthSafetyAsStored(stored, projectId, phones)
+  const changed = change(shown)
+  const data = signedTalksComplete(stored[1], changed)
+  const moved = move && leftToMove(stored[0])
+  // Without the move a talk is complete by the signatures the phones' copy itself has.
+  const next =
+    moved || shown === phones ? data : signedTalksComplete(stored[1], changed === shown ? phones : changeWithoutMove(phones, shown, changed))
+  return { write: copyWrite(stored[1], phones, next), moved, data }
 }
 
 const statusFrom = (issue: HSToolboxIssue, signatures: readonly HSToolboxSignature[]) =>
@@ -92,13 +209,13 @@ const statusFrom = (issue: HSToolboxIssue, signatures: readonly HSToolboxSignatu
  * A talk everybody has signed is complete, also when the save after the last signature failed: the next save on the job
  * puts it right. Only an issue `stored` itself holds, once.
  */
-function signedTalksComplete(stored: StoredDocument, next: HSProjectSafetyData, signatures: readonly HSToolboxSignature[]): HSProjectSafetyData {
+function signedTalksComplete(stored: StoredDocument, next: HSProjectSafetyData): HSProjectSafetyData {
   const rows = (Array.isArray(stored?.issues) ? stored.issues : []) as (Row | null)[]
   const late = next.issues.filter(
     (issue) =>
       normalizeHSIssueStatus(issue.status) !== 'complete' &&
       rows.filter((row) => sameId(row?.id, issue.id)).length === 1 &&
-      statusFrom(issue, signatures) === 'complete'
+      statusFrom(issue, next.signatures) === 'complete'
   )
   if (late.length === 0) return next
   return { ...next, issues: next.issues.map((issue) => (late.includes(issue) ? { ...issue, status: 'complete' } : issue)) }
@@ -161,69 +278,51 @@ export async function untilSaved(transaction: () => Promise<HSProjectSafetyData>
 // MARK: - The changes
 
 /** After somebody signed: nothing but the status, which every save puts right (`signedTalksComplete`). */
-export const statusAfterSigning: HealthSafetyChange = (copy) => copy
+export const statusAfterSigning: HealthSafetyChange = (data) => data
 
 /**
  * The reminder's stamp on the rows it is for (`toolboxTalkReminder`, keys of `healthSafetySignatureKey`). A colleague's
  * later reminder keeps its own time.
  */
-export function remindedRows(copy: HSProjectSafetyData, keys: ReadonlySet<string>, reminderSentAt: Date): HSProjectSafetyData {
+export function remindedRows(data: HSProjectSafetyData, keys: ReadonlySet<string>, reminderSentAt: Date): HSProjectSafetyData {
   const isFor = (row: HSToolboxSignature) =>
     keys.has(healthSafetySignatureKey(row.issueId, row.userId)) && !(row.reminderSentAt && row.reminderSentAt >= reminderSentAt)
-  return { ...copy, signatures: copy.signatures.map((row) => (isFor(row) ? { ...row, reminderSentAt } : row)) }
+  return { ...data, signatures: data.signatures.map((row) => (isFor(row) ? { ...row, reminderSentAt } : row)) }
 }
 
-/**
- * More people on a talk already issued: `rowsFor` is `toolboxTalkAddRecipientsRows` on the data it is given, so each
- * copy keeps the people it has. A copy without the talk gets it first, with its signatures, as the page shows it.
- */
+/** More people on a talk already issued: `rowsFor` is `toolboxTalkAddRecipientsRows` on the data it is given. */
 export function withAddedPeople(
   issueId: string,
   rowsFor: (data: HSProjectSafetyData) => ToolboxAddRecipientsRows
 ): HealthSafetyChange {
-  return (copy, all) => {
-    const issue = issueIn(all, issueId)
-    if (!issue || rowsFor(all).addedUserIds.length === 0) return copy
-    const held = issueIn(copy, issueId)
-      ? copy
-      : {
-          ...copy,
-          talks: [...all.talks.filter((talk) => sameId(talk.id, issue.talkId) && !copy.talks.some((row) => sameId(row.id, talk.id))), ...copy.talks],
-          issues: [issue, ...copy.issues],
-          signatures: [
-            ...all.signatures.filter((row) => sameId(row.issueId, issueId) && !copy.signatures.some((own) => sameId(own.id, row.id))),
-            ...copy.signatures,
-          ],
-        }
-    const rows = rowsFor(held)
+  return (data) => {
+    const rows = rowsFor(data)
+    if (!issueIn(data, issueId) || rows.addedUserIds.length === 0) return data
     return {
-      ...held,
-      issues: held.issues.map((row) =>
+      ...data,
+      issues: data.issues.map((row) =>
         sameId(row.id, issueId) ? { ...row, recipientUserIds: rows.recipientUserIds, status: rows.status ?? row.status } : row
       ),
-      signatures: [...rows.signatures, ...held.signatures],
+      signatures: [...rows.signatures, ...data.signatures],
     }
   }
 }
 
 /**
  * "Send for signatures" on a RAMS (rulebook §39): `first` is `ramsSignatureRows`, the request it gets the first time.
- * A RAMS with a request, whoever sent it, gets the people `addedTo` gives for the data. The RAMS goes with the request
- * onto a copy that does not hold it. A RAMS a colleague removed meanwhile is left alone.
+ * A RAMS with a request, whoever sent it, gets the people `addedTo` gives for the data. A RAMS a colleague removed
+ * meanwhile is left alone.
  */
 export function withRamsSentForSignatures(
   ramsDocumentId: string,
   first: Pick<ToolboxTalkIssueRows, 'refusal' | 'message' | 'issue' | 'signatures'>,
   addedTo: (data: HSProjectSafetyData) => ToolboxAddRecipientsRows
 ): HealthSafetyChange {
-  return (copy, all) => {
-    const request = ramsSignatureRequest(all.issues, ramsDocumentId)
-    if (request) return withAddedPeople(request.id, addedTo)(copy, all)
-    const isIt = (row: { id: string }) => sameId(row.id, ramsDocumentId)
-    const rams = all.ramsDocuments.find(isIt)
-    if (!rams || !first.issue) return copy
-    const held = copy.ramsDocuments.some(isIt) ? copy : { ...copy, ramsDocuments: [rams, ...copy.ramsDocuments] }
-    return dataWithIssuedTalk(held, { ...first, issue: first.issue, talkToCopy: null, notices: [] }, undefined)
+  return (data) => {
+    const request = ramsSignatureRequest(data.issues, ramsDocumentId)
+    if (request) return withAddedPeople(request.id, addedTo)(data)
+    if (!first.issue || !data.ramsDocuments.some((row) => sameId(row.id, ramsDocumentId))) return data
+    return dataWithIssuedTalk(data, { ...first, issue: first.issue, talkToCopy: null, notices: [] }, undefined)
   }
 }
 
@@ -238,22 +337,22 @@ const typedRow = <Row>({ row, timestampFields }: NewHealthSafetyRow): Row =>
  * and what was done with it since stays as it is.
  */
 export function withUploadedTalk(upload: UploadOf<typeof newCompanyToolboxTalk>): HealthSafetyChange {
-  return (copy, all) => {
-    const added = newCompanyToolboxTalk({ ...upload, stored: all.talks })
-    return added ? { ...copy, talks: [typedRow<HSToolboxTalk>(added), ...copy.talks] } : copy
+  return (data) => {
+    const added = newCompanyToolboxTalk({ ...upload, stored: data.talks })
+    return added ? { ...data, talks: [typedRow<HSToolboxTalk>(added), ...data.talks] } : data
   }
 }
 
 export function withRamsDocument(upload: UploadOf<typeof newRamsDocument>): HealthSafetyChange {
-  return (copy, all) => {
-    const added = newRamsDocument({ ...upload, stored: all.ramsDocuments })
-    return added ? { ...copy, ramsDocuments: [typedRow<HSRamsDocument>(added), ...copy.ramsDocuments] } : copy
+  return (data) => {
+    const added = newRamsDocument({ ...upload, stored: data.ramsDocuments })
+    return added ? { ...data, ramsDocuments: [typedRow<HSRamsDocument>(added), ...data.ramsDocuments] } : data
   }
 }
 
 export function withOtherDocument(upload: UploadOf<typeof newOtherHealthSafetyDocument>): HealthSafetyChange {
-  return (copy, all) => {
-    const added = newOtherHealthSafetyDocument({ ...upload, stored: all.otherDocuments })
-    return added ? { ...copy, otherDocuments: [typedRow<HSOtherDocument>(added), ...copy.otherDocuments] } : copy
+  return (data) => {
+    const added = newOtherHealthSafetyDocument({ ...upload, stored: data.otherDocuments })
+    return added ? { ...data, otherDocuments: [typedRow<HSOtherDocument>(added), ...data.otherDocuments] } : data
   }
 }

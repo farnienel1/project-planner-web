@@ -3,7 +3,7 @@ import { bookingBookedByText } from '@/lib/canonical'
 
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
-import { createSubcontractorBooking } from '@/lib/subcontractors/subcontractorBookingWrite'
+import { saveSubcontractorBookings } from '@/lib/subcontractors/subcontractorBookingSave'
 import { subcontractorBookingPeopleWriteFields } from '@/lib/subcontractors/bookingPeople'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useSubcontractorStore } from '@/lib/stores/subcontractorStore'
@@ -189,27 +189,27 @@ export function ScheduleSubcontractorForm({
     setError(null)
     try {
       const people = subcontractorBookingPeopleWriteFields(useGeneralAttendance ? [] : Array.from(selectedContactIds), selectedSubcontractor)
-      await Promise.all(
-        slotsList.map((slot) => {
+      // Rulebook §37 (`subcontractorBookingSavePlan`): a day that is booked just so already is left out, as for the people;
+      // when every day is, nothing is written and the reason is shown.
+      await saveSubcontractorBookings({
+        firestore: db,
+        organizationId: organization.id,
+        userId: user.id,
+        days: slotsList.map((slot) => {
           const firestoreSlot = slotToFirestore(slot)
-          return createSubcontractorBooking(
-            db,
-            organization.id,
-            {
-              subcontractorId: selectedSubcontractorId,
-              projectId: project.id,
-              // Rulebook §1: the organisation's midnight of the picked day, never midnight on this computer.
-              dateMs: organizationMidnightOfCalendarDate(slot.date, organizationZoneOr()).getTime(),
-              timeSlot: firestoreSlot.timeSlot,
-              workStartTime: firestoreSlot.workStartTime ?? null,
-              workEndTime: firestoreSlot.workEndTime ?? null,
-              bookedBy: bookingBookedByText(user),
-              ...people,
-            },
-            { userId: user.id }
-          )
-        })
-      )
+          return {
+            subcontractorId: selectedSubcontractorId,
+            projectId: project.id,
+            // Rulebook §1: the organisation's midnight of the picked day, never midnight on this computer.
+            dateMs: organizationMidnightOfCalendarDate(slot.date, organizationZoneOr()).getTime(),
+            timeSlot: firestoreSlot.timeSlot,
+            workStartTime: firestoreSlot.workStartTime ?? null,
+            workEndTime: firestoreSlot.workEndTime ?? null,
+            bookedBy: bookingBookedByText(user),
+            ...people,
+          }
+        }),
+      })
       // Owner decision 25 Nov: back to the week holding the first booked day (several weeks: the earliest).
       router.push(scheduleReturnHref(scheduleBasePath, slotsList.map((slot) => calendarDayKey(slot.date)), organizationZoneOr()))
       feedback('bookingSaved')

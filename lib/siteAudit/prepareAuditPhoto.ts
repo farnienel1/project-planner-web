@@ -1,4 +1,5 @@
 import { SITE_AUDIT_PHOTO_SPEC, siteAuditPhotoStampText } from '@/lib/canonical/siteAuditPhotos'
+import { withoutPhotoPlace } from '@/lib/security/photoPlace'
 import { assertBitmapPreparable, assertPhotoPreparable } from '@/lib/security/uploadGuard'
 
 /** Fit the capture stamp inside the photo. A 13px line overflows a small image. */
@@ -22,6 +23,12 @@ export function auditPhotoStampLayout(
   }
   const lines = timePart ? [datePart, timePart] : [stamp]
   return { bar: Math.min(height, 18 * lines.length), fontSize: 8, lines }
+}
+
+/** A photo the browser cannot redraw: as it was picked, without the place it was taken. */
+async function asPicked(picked: File, takenAt: Date) {
+  const file = await withoutPhotoPlace(picked)
+  return { file, takenAt, previewUrl: URL.createObjectURL(file) }
 }
 
 /** iOS stamps each site-audit photo too; the size, quality and date are the rulebook's (`SITE_AUDIT_PHOTO_SPEC`, `siteAuditPhotoStampText`). */
@@ -50,7 +57,7 @@ export async function prepareAuditPhoto(
     const context = canvas.getContext('2d')
     if (!context) {
       bitmap.close()
-      return { file, takenAt, previewUrl: URL.createObjectURL(file) }
+      return asPicked(file, takenAt)
     }
     // JPEG has no transparency: fill white first so a transparent PNG / WebP does not turn black (review L5).
     context.fillStyle = '#ffffff'
@@ -67,12 +74,12 @@ export async function prepareAuditPhoto(
       context.fillText(line, 8, y)
     })
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', SITE_AUDIT_PHOTO_SPEC.quality))
-    if (!blob) return { file, takenAt, previewUrl: URL.createObjectURL(file) }
+    if (!blob) return asPicked(file, takenAt)
     const base = file.name.replace(/\.[^.]+$/, '') || 'photo'
     const stamped = new File([blob], `${base}.jpg`, { type: 'image/jpeg', lastModified: takenAt.getTime() })
     return { file: stamped, takenAt, previewUrl: URL.createObjectURL(stamped) }
   } catch (error) {
     if (error instanceof Error && error.name === 'UploadRefusedError') throw error
-    return { file, takenAt, previewUrl: URL.createObjectURL(file) }
+    return asPicked(file, takenAt)
   }
 }

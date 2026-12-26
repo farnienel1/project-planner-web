@@ -7,13 +7,15 @@
  */
 
 import { useEffect, useState } from 'react'
-import { collection, getDocs, limit, query, where, type Firestore } from 'firebase/firestore'
+import { collection, getDocs, getDocsFromServer, limit, query, where, type Firestore } from 'firebase/firestore'
+import { withTimeoutFallback } from '@/lib/client/withTimeout'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import {
   DELETED_PEOPLE_COLLECTION,
   formerPersonRecordNeeded,
   parseFormerPersonDocument,
   type FormerPerson,
+  type FormerPersonLinkEntry,
 } from '@/lib/canonical/formerPeople'
 import { PAY_RATE_HISTORY_COLLECTION } from '@/lib/canonical/payRate'
 
@@ -27,6 +29,21 @@ export async function loadFormerPeople(db: Firestore, organizationId: string): P
   } catch {
     return []
   }
+}
+
+/** How long Add User waits for the entries before it goes on as if they could not be read. */
+const LINK_ENTRIES_TIMEOUT_MS = 10_000
+
+/**
+ * The company's `operatives` entries for `formerPeopleForEmail` and `formerPersonLinkWriteFields` (§11): all of them, as
+ * stored and from the server, so a new entry or an odd one is not missed. Null when they could not be read (no
+ * connection, refused, no answer in time): then nothing is linked (`rosterUnread`).
+ */
+export function loadFormerPersonLinkEntries(db: Firestore, organizationId: string): Promise<FormerPersonLinkEntry[] | null> {
+  const read = getDocsFromServer(collection(db, 'organizations', organizationId, 'operatives')).then(
+    (snap) => snap.docs.map((row): FormerPersonLinkEntry => ({ ...row.data(), id: row.id }))
+  )
+  return withTimeoutFallback<FormerPersonLinkEntry[] | null>(read, LINK_ENTRIES_TIMEOUT_MS, null)
 }
 
 /** Every case spelling of the ids (stored ids keep their case; queries compare exactly), at most 30 per query. */

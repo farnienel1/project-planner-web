@@ -5,7 +5,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore, 
 import { addUserDefaultLineManagers } from '@/lib/canonical/userForms'
 import { arrayUnion, doc, serverTimestamp, updateDoc } from 'firebase/firestore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
-import { useFormerPeople } from '@/lib/people/formerPeople'
+import { loadFormerPersonLinkEntries, useFormerPeople } from '@/lib/people/formerPeople'
 import {
   FORMER_PERSON_LINK_ACTION,
   FORMER_PERSON_LINK_SKIP,
@@ -15,6 +15,7 @@ import {
   FORMER_PERSON_LINK_FAILED_NOTE,
   formerPersonLinkWriteFields,
   type FormerPerson,
+  type FormerPersonLinkEntry,
 } from '@/lib/canonical/formerPeople'
 import { useRouter } from 'next/navigation'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -31,6 +32,8 @@ import {
 } from '@/lib/canonical/permissionLevels'
 import { staffAccountRole } from '@/lib/permissions'
 import {
+  captureOrganizationContext,
+  organizationContextStillCurrent,
   ANNUAL_LEAVE_ALLOWANCE_COPY,
   canViewSensitiveProfile,
   lineManagerRequiredError,
@@ -184,6 +187,19 @@ function PermToggleRow({
       <Toggle checked={checked} onChange={onChange} disabled={disabled} />
     </div>
   )
+}
+
+/**
+ * Every account of the company as stored, for linking a former person (§11): one row per document, with the ids an
+ * account stores for others on its email (1.190.0), which the people list does not use. `unread`: not read whole.
+ */
+function formerLinkAccounts(organizationId: string): { roster: PersonRosterRow[]; unread: boolean } {
+  const people = useOrgUserStore.getState()
+  const documents = people.rosterDocumentsOrgId === organizationId ? people.rosterDocuments : []
+  return {
+    roster: [...people.users, ...documents].map((row) => ({ ...row, sameEmailUserIds: row.storedSameEmailUserIds }) as PersonRosterRow),
+    unread: people.rosterServerOrgId !== organizationId,
+  }
 }
 
 export function AddUserScreen() {
@@ -533,9 +549,22 @@ export function AddUserScreen() {
       return
     }
     if (stopBeforeSave(firstName, surname, nameConfirmed)) return
-    const formerMatches = canInviteAdmins
-      ? formerPeopleForEmail({ email, formerPeople, roster: users as never })
-      : []
+    let formerMatches =
+      canInviteAdmins && options?.formerLink !== 'skip'
+        ? formerPeopleForEmail({ email, formerPeople, roster: formerLinkAccounts(organization.id).roster })
+        : []
+    // 1.192.0: an old id that is somebody else's Operatives entry is neither offered nor linked. The entries are read
+    // only when a former person had this email; null when they could not be, and then nothing is linked.
+    let linkEntries: FormerPersonLinkEntry[] | null = null
+    if (formerMatches.length > 0) {
+      const context = captureOrganizationContext()
+      setSaving(true)
+      setError(null)
+      linkEntries = await loadFormerPersonLinkEntries(getFirebaseDb(), organization.id)
+      setSaving(false)
+      if (!organizationContextStillCurrent(organization.id, context)) return
+      formerMatches = formerPeopleForEmail({ email, formerPeople, roster: formerLinkAccounts(organization.id).roster, operatives: linkEntries })
+    }
     // Rulebook 1.59.0 (review of #370, L3): the offer is the app's own dialog; its choice submits again.
     if (formerMatches.length > 0 && !options?.formerLink) {
       setFormerOffer(formerMatches)
@@ -581,15 +610,13 @@ export function AddUserScreen() {
         // formerUserIds (accepting the invitation copies them onto the account). Best effort: the person is added
         // either way, and an admin can still link the ids in Data health.
         // An id a colleague goes by since is left out (1.187.0), and nothing is linked while the people are not read.
-        const people = useOrgUserStore.getState()
-        const rosterUnread = people.rosterServerOrgId !== organization.id
+        const accounts = formerLinkAccounts(organization.id)
+        const rosterUnread = accounts.unread || linkEntries === null
         const write = formerPersonLinkWriteFields({
           person: { id: result.userId },
           formerPeople: formerMatches,
-          // 1.190.0: with the ids an account stores for others on its email, which the people list does not use.
-          roster: [...people.users, ...(people.rosterDocumentsOrgId === organization.id ? people.rosterDocuments : [])].map(
-            (row) => ({ ...row, sameEmailUserIds: row.storedSameEmailUserIds }) as PersonRosterRow
-          ),
+          roster: accounts.roster,
+          operatives: linkEntries,
           rosterUnread,
           actorUserId: user.id,
           platform: 'web',

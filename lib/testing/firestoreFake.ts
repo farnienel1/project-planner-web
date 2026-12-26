@@ -20,6 +20,7 @@ export class FakeTimestamp {
   get nanoseconds() { return (this.ms % 1000) * 1e6 }
   toDate() { return new Date(this.ms) }
   toMillis() { return this.ms }
+  valueOf() { return this.ms }
   toJSON() { return { timestamp: this.ms } }
 }
 
@@ -123,6 +124,7 @@ const firestore = {
       .filter((path) => query.filters.every(([field, op, value]) => {
         const stored = field === ID_FIELD ? refOf(path).id : store.get(path)?.[field]
         if (op === '>=') return Number(stored) >= Number(value)
+        if (op === '<') return Number(stored) < Number(value)
         return !field || (op === 'in' ? (value as unknown[]).includes(stored) : stored === value)
       }))
       .map(snap),

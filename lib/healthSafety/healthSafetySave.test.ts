@@ -11,6 +11,7 @@ import {
 } from '../canonical/index.ts'
 import {
   issueIn,
+  MOVED_TO_PHONES_COPY,
   NothingToSave,
   planHealthSafetySave,
   remindedRows,
@@ -55,26 +56,24 @@ const before = (): Doc => ({
   otherDocuments: [{ id: 'O1', title: 'COSHH', category: 'Trade', uploadedAt: NOW - 9000, fileURL: 'https://f/o1' }],
 })
 
-/** The job's own document and the settings one (then an older settings id), each save a transaction on what is stored. */
+/** The website's second copy and the phones' copy (then an older settings id), each save a transaction on what is stored. */
 function jobStore(own: Doc | null = before(), settings: Doc | null = before(), older: Doc[] = []) {
   const docs: (Doc | null)[] = [own, settings, ...older]
-  const data = () => planHealthSafetySave([docs[0], docs[1], ...docs.slice(2)], JOB, (copy) => copy).data
+  const data = () => planHealthSafetySave([docs[0], docs[1], ...docs.slice(2)], JOB, (data) => data).data
   return {
     docs,
     data,
     save(change: HealthSafetyChange) {
-      const { writes } = planHealthSafetySave([docs[0], docs[1], ...docs.slice(2)], JOB, change)
-      writes.forEach((write, at) => {
-        if (Object.keys(write.set).length > 0) docs[at] = { ...docs[at], ...structuredClone(write.set) }
-      })
-      return writes
+      const { write, moved } = planHealthSafetySave([docs[0], docs[1], ...docs.slice(2)], JOB, change)
+      if (Object.keys(write.set).length > 0) docs[1] = { ...docs[1], ...structuredClone(write.set) }
+      if (moved) docs[0] = { ...docs[0], [MOVED_TO_PHONES_COPY]: true }
+      return write
     },
     /** The signature itself, as every app writes it: the person's own entry, and a row added to the list. */
     signature(issueId: string, userId: string) {
       const row = healthSafetySignatureWriteFields({ issueId, userId, signatureId: `S-${userId}`, status: 'signed', readConfirmed: true, signatureImageBase64: `INK-${userId}`, signedAt: NOW })!
-      docs.slice(0, 2).forEach((doc, at) => {
-        docs[at] = { ...doc, signatures: [...((doc?.signatures as Row[]) ?? []), row.arrayRow], signatureRecords: { ...(doc?.signatureRecords as Row), [row.fieldPath[1]]: row.value } }
-      })
+      const doc = docs[1]
+      docs[1] = { ...doc, signatures: [...((doc?.signatures as Row[]) ?? []), row.arrayRow], signatureRecords: { ...(doc?.signatureRecords as Row), [row.fieldPath[1]]: row.value } }
     },
   }
 }
@@ -85,9 +84,9 @@ const idsIn = (doc: Doc | null, field: string) => rowsIn(doc, field).map((row) =
 // The store's own saves (lib/stores/healthSafetyStore.ts), without Firestore.
 const issue = (id: string, recipients: string[], publishAt?: number) => (to: Job) => {
   const input = { ...job, issueId: id, talk: talkOf('T1'), recipientUserIds: recipients, issuer: { id: 'pat' }, timeZone: 'Europe/London', scheduled: publishAt != null, publishAt }
-  to.save((copy) => {
-    const rows = toolboxTalkIssueRows({ ...input, storedTalks: copy.talks })
-    return dataWithIssuedTalk(copy, { ...rows, issue: rows.issue! }, talkOf('T1'))
+  to.save((data) => {
+    const rows = toolboxTalkIssueRows({ ...input, storedTalks: data.talks })
+    return dataWithIssuedTalk(data, { ...rows, issue: rows.issue! }, talkOf('T1'))
   })
 }
 const sign = (userId: string) => (to: Job) => {
@@ -101,9 +100,9 @@ const addPeople = (ids: string[], issueId = 'I1') => (to: Job) =>
     )
   )
 const remind = () => (to: Job) => {
-  to.save((copy, all) => {
-    const reminder = toolboxTalkReminder({ issue: { id: 'I1' }, signatures: all.signatures, talkTitle: 'Ladders', sender: null, roster: [], jobId: JOB, jobCollection: 'projects', nowMs: NOW, words: 'web' })
-    return remindedRows(copy, new Set(reminder.fieldWrites.map((write) => write.fieldPath[1])), new Date(NOW))
+  to.save((data) => {
+    const reminder = toolboxTalkReminder({ issue: { id: 'I1' }, signatures: data.signatures, talkTitle: 'Ladders', sender: null, roster: [], jobId: JOB, jobCollection: 'projects', nowMs: NOW, words: 'web' })
+    return remindedRows(data, new Set(reminder.fieldWrites.map((write) => write.fieldPath[1])), new Date(NOW))
   })
 }
 const uploadTalk = (id: string) => (to: Job) => to.save(withUploadedTalk({ ...talkOf(id), nowMs: NOW }))
@@ -135,9 +134,10 @@ const actions: Record<string, [(person: number) => (to: Job) => unknown, (person
   uploadOther: [(n) => uploadOther(`other-${n}`), (n, data) => assert.ok(data.otherDocuments.some((row) => row.id === `other-${n}`))],
 }
 
-/** Everything the job held at the start is still stored, in both copies, exactly, but for the fields a save changes. */
+/** Everything the job held at the start is still stored, exactly, but for the fields a save changes; the second copy as it was. */
 function assertNothingLost(to: Job) {
-  for (const doc of to.docs) {
+  assert.deepEqual(to.docs[0], { ...before(), [MOVED_TO_PHONES_COPY]: true })
+  for (const doc of to.docs.slice(1)) {
     for (const field of ['talks', 'issues', 'ramsDocuments', 'otherDocuments']) {
       for (const row of rowsIn(before(), field)) {
         const now = rowsIn(doc, field).find((other) => other.id === row.id && other.title === row.title)
@@ -161,8 +161,6 @@ test('two people at once, on every pair of actions: both are there afterwards, a
         firstDone(1, to.data())
         secondDone(2, to.data())
         assertNothingLost(to)
-        // Each copy has it, not only one of them.
-        assert.deepEqual(idsIn(to.docs[0], 'issues'), idsIn(to.docs[1], 'issues'))
       } catch (error) {
         throw new Error(`${label}: ${(error as Error).message}`)
       }
@@ -176,8 +174,8 @@ test('the last two people to sign at once complete the talk', () => {
   to.signature('I1', 'ann')
   to.signature('I1', 'bob')
   to.save(statusAfterSigning)
-  assert.equal(to.save(statusAfterSigning).every((write) => Object.keys(write.set).length === 0), true)
-  assert.deepEqual(to.docs.map((doc) => rowsIn(doc, 'issues').find((row) => row.id === 'I1')!.status), ['completed', 'completed'])
+  assert.deepEqual(to.save(statusAfterSigning).set, {})
+  assert.equal(rowsIn(to.docs[1], 'issues').find((row) => row.id === 'I1')!.status, 'completed')
   assert.equal(rowsIn(to.docs[1], 'issues')[0].issuedAt, NOW - 1000.5)
 })
 
@@ -185,7 +183,9 @@ test('a talk is not completed for somebody a phone asked again, or when a phone 
   const statusAfter = (change: (settings: Doc) => void) => {
     const to = jobStore()
     for (const id of ['ann', 'bob']) to.signature('I1', id)
-    change(to.docs[1])
+    // The website's second copy says both signed.
+    to.docs[0] = structuredClone(to.docs[1])
+    change(to.docs[1]!)
     const stored = rowsIn(to.docs[1], 'issues').find((row) => row.id === 'I1')!.status
     uploadOther('new')(to)
     return [stored, rowsIn(to.docs[1], 'issues').find((row) => row.id === 'I1')!.status]
@@ -195,15 +195,18 @@ test('a talk is not completed for somebody a phone asked again, or when a phone 
     doc.issues = rowsIn(doc, 'issues').map((row) => (row.id === 'I1' ? { ...row, recipientUserIds } : row))
     doc.signatures = signatures
   }
-  // Bob signed, a phone took him off and asked him again: only the website's own copy still holds his signature.
-  const [asked, afterAsked] = statusAfter((doc) =>
-    withIssue(doc, ['ann', 'bob'], [
-      { id: 's-ann', issueId: 'I1', userId: 'ann', status: 'signed' },
-      { id: 's-bob-2', issueId: 'I1', userId: 'bob', status: 'pending' },
-    ])
-  )
-  assert.equal(afterAsked, asked)
-  assert.notEqual(afterAsked, 'completed')
+  // Bob signed, a phone took him off and asked him again, under a new row id or the old one: only the website's own copy
+  // still holds his signature.
+  for (const id of ['s-bob-2', 'S-bob']) {
+    const [asked, afterAsked] = statusAfter((doc) =>
+      withIssue(doc, ['ann', 'bob'], [
+        { id: 's-ann', issueId: 'I1', userId: 'ann', status: 'signed' },
+        { id, issueId: 'I1', userId: 'bob', status: 'pending' },
+      ])
+    )
+    assert.equal(afterAsked, asked)
+    assert.notEqual(afterAsked, 'completed')
+  }
   const [emptied, afterEmptied] = statusAfter((doc) => withIssue(doc, [], []))
   assert.equal(afterEmptied, emptied)
   assert.notEqual(afterEmptied, 'completed')
@@ -213,7 +216,7 @@ test('two RAMS uploads of one title at once are two versions, and an upload trie
   const to = jobStore()
   uploadRams('A')(to)
   uploadRams('B')(to)
-  assert.deepEqual([uploadRams('A')(to), uploadOther('O1')(to), uploadTalk('T1')(to)].flat(), Array(6).fill({ set: {}, remove: [] }))
+  assert.deepEqual([uploadRams('A')(to), uploadOther('O1')(to), uploadTalk('T1')(to)], Array(3).fill({ set: {}, remove: [] }))
   assert.deepEqual(rowsIn(to.docs[1], 'ramsDocuments').map((row) => [row.id, row.version]), [['B', 3], ['A', 2], ['R1', 1]])
 })
 
@@ -229,43 +232,149 @@ test('two different stored rows with one id both stay when a save is about somet
   uploadOther('new')(to)
   uploadRams('new')(to)
   uploadTalk('new')(to)
-  for (const doc of to.docs) {
-    assert.deepEqual(rowsIn(doc, 'issues'), rowsIn(twice(), 'issues').map((row) => (row.id === 'I0' ? { ...row, status: 'completed' } : row)))
-    for (const field of ['talks', 'ramsDocuments', 'otherDocuments']) assert.deepEqual(rowsIn(doc, field).slice(1), rowsIn(twice(), field))
-  }
+  const [, doc] = to.docs
+  assert.deepEqual(rowsIn(doc, 'issues'), rowsIn(twice(), 'issues').map((row) => (row.id === 'I0' ? { ...row, status: 'completed' } : row)))
+  for (const field of ['talks', 'ramsDocuments', 'otherDocuments']) assert.deepEqual(rowsIn(doc, field).slice(1), rowsIn(twice(), field))
 })
 
-test('what the iPhone removed or added in the settings copy is not undone by a save about something else', () => {
+const phoneChanged = (): Doc => {
   const changed = before()
   // The iPhone took bob off I1, added dee to it, and removed I0.
   changed.issues = rowsIn(changed, 'issues').filter((row) => row.id !== 'I0').map((row) => (row.id === 'I1' ? { ...row, recipientUserIds: ['ann', 'dee'] } : row))
   changed.signatures = [{ id: 'S-ann', issueId: 'I1', userId: 'ann', status: 'pending' }, { id: 'S-dee', issueId: 'I1', userId: 'dee', status: 'pending' }]
-  const onTalk = (to: Job) => rowsIn(to.docs[1], 'issues').find((row) => row.id === 'I1')!.recipientUserIds
+  return changed
+}
+
+test('what a phone removed or added after the move is not undone by any save, nor shown again', () => {
   for (const [name, [action]] of Object.entries(actions)) {
-    const to = jobStore(before(), structuredClone(changed))
+    const to = jobStore({ ...before(), [MOVED_TO_PHONES_COPY]: true }, phoneChanged())
+    assert.deepEqual(to.data().issues.map((row) => [row.id, row.recipientUserIds]), [['I1', ['ann', 'dee']]])
     action(1)(to)
     assert.equal(idsIn(to.docs[1], 'issues').includes('I0'), false, name)
-    assert.deepEqual((onTalk(to) as string[]).filter((id) => id !== 'eve'), ['ann', 'dee'], name)
+    assert.deepEqual((rowsIn(to.docs[1], 'issues').find((row) => row.id === 'I1')!.recipientUserIds as string[]).filter((id) => id !== 'eve'), ['ann', 'dee'], name)
     assert.equal(idsIn(to.docs[1], 'signatures').includes('S-bob'), false, name)
+    assert.deepEqual(to.docs[0], { ...before(), [MOVED_TO_PHONES_COPY]: true })
   }
-  const to = jobStore(before(), structuredClone(changed))
-  addPeople(['eve'])(to)
-  assert.deepEqual([onTalk(to), rowsIn(to.docs[0], 'issues')[0].recipientUserIds], [['ann', 'dee', 'eve'], ['ann', 'bob', 'eve']])
 })
 
-test('more people on a talk only one copy has: the other gets the whole talk, never a part of it', () => {
-  const to = jobStore(null, before())
-  addPeople(['dee'])(to)
-  assert.deepEqual(rowsIn(to.docs[0], 'issues').map((row) => [row.id, row.talkId, row.recipientUserIds]), [['I1', 'T1', ['ann', 'bob', 'dee']]])
-  assert.deepEqual(rowsIn(to.docs[0], 'signatures').map((row) => row.userId).sort(), ['ann', 'bob', 'dee'])
-  assert.deepEqual(idsIn(to.docs[0], 'talks'), ['T1'])
-  assertNothingLost({ ...to, docs: [to.docs[1]] })
+test('37: what only the second copy holds is moved over once; for a talk both hold, the phones\' copy counts', () => {
+  const second = before()
+  second.ramsDocuments = [...rowsIn(second, 'ramsDocuments'), { id: 'R9', title: 'Only here', version: 1, status: 'Active', uploadedAt: NOW, fileURL: 'https://f/r9' }]
+  second.signatures = rowsIn(second, 'signatures').map((row) => (row.id === 'S-ann' ? { ...row, status: 'signed', signatureImageBase64: 'INK' } : row))
+  const phones = phoneChanged()
+  phones.otherDocuments = [{ id: 'O1', title: 'COSHH', category: 'Trade', uploadedAt: NOW - 9000 }]
+  const to = jobStore(second, phones)
+  const shown = to.data()
+  to.save((data) => data)
+  assert.deepEqual(to.docs[0], { ...second, [MOVED_TO_PHONES_COPY]: true })
+  const [, moved] = to.docs
+  // I0 comes back once, with its person; bob, whom a phone took off I1, does not.
+  assert.deepEqual(rowsIn(moved, 'issues').map((row) => [row.id, row.recipientUserIds]), [['I0', ['cat']], ['I1', ['ann', 'dee']], [undefined, undefined]])
+  assert.deepEqual(idsIn(moved, 'signatures').sort(), ['S-ann', 'S-cat', 'S-dee'])
+  // The phones' copy still asks Ann, who signed on the website: she has signed. O1 gets its link.
+  assert.deepEqual(rowsIn(moved, 'signatures').filter((row) => row.id === 'S-ann').map((row) => [row.status, row.signatureImageBase64]), [['signed', 'INK']])
+  assert.deepEqual(rowsIn(moved, 'otherDocuments').map((row) => row.fileURL), ['https://f/o1'])
+  assert.deepEqual(idsIn(moved, 'ramsDocuments'), ['R9', 'R1'])
+  assert.deepEqual(rowsIn(moved, 'talks').map((row) => row.iosOnly), [undefined, 'kept'])
+  // The page shows the same before and after, and a second save writes nothing.
+  const sorted = (data: HSProjectSafetyData) => data.issues.map((row) => row.id).sort()
+  assert.deepEqual(sorted(to.data()), sorted(shown))
+  assert.deepEqual(to.save((data) => data), { set: {}, remove: [] })
 
-  // A talk stored only under a settings id an older build wrote is written whole into the settings document.
-  const older = jobStore({ talks: [] }, { otherDocuments: [] }, [before()])
+  // No phones' copy at all: it gets everything.
+  const none = jobStore(before(), null)
+  none.save((data) => data)
+  assert.deepEqual(['talks', 'issues', 'signatures', 'ramsDocuments', 'otherDocuments'].map((field) => rowsIn(none.docs[1], field).length), [2, 2, 3, 1, 1])
+})
+
+/** Ann and Bob's rows of I1 in one copy, as given; `entries` are the ones with their own entry in `signatureRecords`. */
+const signedCopy = (rows: Row[], entries: string[] = [], recipients = ['ann', 'bob']): Doc => ({
+  ...before(),
+  issues: [{ ...rowsIn(before(), 'issues')[0], recipientUserIds: recipients }],
+  signatures: rows.map((row) => ({ id: `S-${String(row.userId)}`, issueId: 'I1', ...row })),
+  signatureRecords: Object.fromEntries(rows.filter((row) => entries.includes(String(row.userId))).map((row) => [healthSafetySignatureKey('I1', row.userId), { id: `S-${String(row.userId)}`, issueId: 'I1', ...row }])),
+})
+const ink = (userId: string, more: Row = {}): Row => ({ userId, status: 'signed', readConfirmed: true, signatureImageBase64: `INK-${userId}`, signedAt: NOW - 1000, ...more })
+const waits = (userId: string, more: Row = {}): Row => ({ userId, status: 'pending', readConfirmed: false, ...more })
+/** What the page shows and what the phones' copy then holds of I1: [person, state, picture, date, reminder]. */
+const signaturesAfter = (second: Doc, phones: Doc) => {
+  const to = jobStore(second, phones)
+  const of = (data: HSProjectSafetyData) => data.signatures.map((row) => [row.userId, row.status, row.signatureImageBase64, row.signedAt?.getTime(), row.reminderSentAt?.getTime()]).sort()
+  const shown = of(to.data())
+  to.save(statusAfterSigning)
+  assert.deepEqual(of(to.data()), shown, 'the same before and after the move')
+  return { rows: shown, status: rowsIn(to.docs[1], 'issues')[0].status, ids: idsIn(to.docs[1], 'signatures') }
+}
+
+test('37: a signature only the website stored is not lost: nobody who signed is asked again, and the talk is complete', () => {
+  // A phone sent the talk; both signed on the website while it kept signatures in its own copy alone.
+  const after = signaturesAfter(signedCopy([ink('ann'), ink('bob')]), signedCopy([waits('ann'), waits('bob', { reminderSentAt: NOW - 50 })]))
+  assert.deepEqual(after.rows, [
+    ['ann', 'signed', 'INK-ann', NOW - 1000, undefined],
+    ['bob', 'signed', 'INK-bob', NOW - 1000, NOW - 50],
+  ])
+  assert.deepEqual([after.status, after.ids], ['completed', ['S-ann', 'S-bob']])
+  // With no room for the move the phones' copy is not told that the talk is complete: it does not hold the signatures.
+  const [second, phones] = [signedCopy([ink('ann'), ink('bob')]), signedCopy([waits('ann'), waits('bob')])]
+  assert.deepEqual(planHealthSafetySave([second, phones], JOB, statusAfterSigning, false).write, { set: {}, remove: [] })
+})
+
+test('37: a signed row gets the picture or the date it lacks, and nothing it has is replaced', () => {
+  const { rows } = signaturesAfter(
+    signedCopy([ink('ann'), ink('bob')]),
+    signedCopy([ink('ann', { signatureImageBase64: '', signedAt: NOW - 5 }), ink('bob', { signatureImageBase64: 'PHONE', signedAt: null })])
+  )
+  assert.deepEqual(rows, [
+    ['ann', 'signed', 'INK-ann', NOW - 5, undefined],
+    ['bob', 'signed', 'PHONE', NOW - 1000, undefined],
+  ])
+})
+
+test('37: the signature of somebody who is no longer on the phones\' list is kept; a row that waited is not', () => {
+  const { rows, status } = signaturesAfter(signedCopy([ink('ann'), waits('bob')]), signedCopy([waits('cat')], [], ['cat']))
+  assert.deepEqual(rows, [['ann', 'signed', 'INK-ann', NOW - 1000, undefined], ['cat', 'pending', undefined, undefined, undefined]])
+  assert.equal(status, 'awaiting')
+})
+
+test('37: somebody a phone took off, or asked again, since the website writes to both copies: the phone\'s word counts', () => {
+  const second = signedCopy([ink('ann'), ink('bob')], ['ann', 'bob'])
+  // Asked again, with or without a reminder since (it stamps the person's own entry); Ann's own entry is still there.
+  for (const entries of [['ann'], ['ann', 'bob']]) {
+    const { rows, status } = signaturesAfter(second, signedCopy([ink('ann'), waits('bob', { reminderSentAt: NOW })], entries))
+    assert.deepEqual(rows.map(([who, state]) => [who, state]), [['ann', 'signed'], ['bob', 'pending']])
+    assert.equal(status, 'awaiting')
+  }
+  // Taken off, his signature with him.
+  assert.deepEqual(signaturesAfter(second, signedCopy([ink('ann')], ['ann'], ['ann'])).rows.map(([who]) => who), ['ann'])
+})
+
+test('37: with no room for the move, only what the person did is written, with what it cannot do without', () => {
+  const second = before()
+  second.talks = [...rowsIn(second, 'talks'), { id: 'T9', title: 'Only here' }]
+  second.issues = [...rowsIn(second, 'issues'), { id: 'I9', projectId: JOB, talkId: 'T9', issuedAt: NOW, recipientUserIds: ['cat'], status: 'completed' }]
+  second.signatures = [...rowsIn(second, 'signatures'), { id: 'S-cat9', issueId: 'I9', userId: 'cat', status: 'signed', signatureImageBase64: 'INK' }]
+  second.ramsDocuments = [...rowsIn(second, 'ramsDocuments'), { id: 'R9', title: 'Only here', version: 1, status: 'Active', uploadedAt: NOW, fileURL: 'https://f/r9' }]
+  const phones = before()
+  const plan = (change: HealthSafetyChange) => planHealthSafetySave([second, phones], JOB, change, false)
+  const after = (change: HealthSafetyChange) => ({ ...phones, ...plan(change).write.set })
+  const upload = plan(withOtherDocument({ id: 'N', title: 'N', trade: 'General', nowMs: NOW, fileURL: 'https://f/n' }))
+  assert.deepEqual([Object.keys(upload.write.set), upload.moved], [['otherDocuments'], false])
+  assert.deepEqual(rowsIn(upload.write.set, 'otherDocuments').map((row) => row.id), ['N', 'O1'])
+  // The page goes on showing everything.
+  assert.deepEqual(upload.data.ramsDocuments.map((row) => row.id).sort(), ['R1', 'R9'])
+  assert.deepEqual(plan((data) => data).write, { set: {}, remove: [] })
+  // Dee is added to a talk only the second copy has: it comes with its talk and with Cat's signature, and nothing else does.
+  const added = after(withAddedPeople('I9', (data) => toolboxTalkAddRecipientsRows({ ...job, issue: issueIn(data, 'I9'), signatures: data.signatures, addedUserIds: ['dee'], sender: { id: 'pat' }, talkTitle: 'Only here' })))
+  assert.deepEqual(rowsIn(added, 'issues').filter((row) => row.id === 'I9').map((row) => row.recipientUserIds), [['cat', 'dee']])
+  assert.deepEqual(rowsIn(added, 'signatures').filter((row) => row.issueId === 'I9').map((row) => [row.userId, row.status]).sort(), [['cat', 'signed'], ['dee', 'pending']])
+  assert.deepEqual([idsIn(added, 'talks').includes('T9'), idsIn(added, 'ramsDocuments')], [true, ['R1']])
+})
+
+test('more people on a talk stored only under a settings id an older build wrote: it is written whole', () => {
+  const older = jobStore(null, { otherDocuments: [] }, [before()])
   addPeople(['dee'])(older)
   assert.deepEqual(rowsIn(older.docs[1], 'issues').map((row) => [row.id, row.talkId, row.status, row.recipientUserIds]), [['I1', 'T1', 'awaiting', ['ann', 'bob', 'dee']]])
-  assert.deepEqual(older.docs[2], before())
+  assert.deepEqual([older.docs[0], older.docs[2]], [null, before()])
 })
 
 test('P709: what the website stores for a new RAMS, a document and a talk, as before the rule was shared', () => {
@@ -275,7 +384,7 @@ test('P709: what the website stores for a new RAMS, a document and a talk, as be
   to.save(withOtherDocument({ id: 'doc-2', title: 'Plan', trade: 'Roofing', ...file }))
   to.save(withUploadedTalk({ id: 'talk-2', title: 'Heights', category: 'General', general: false, trades: ['Roofing'], purpose: ' Why ', keyPoints: ['One', ' '], nowMs: NOW }))
   const at = JSON.parse(JSON.stringify(Timestamp.fromMillis(NOW)))
-  for (const doc of to.docs) {
+  for (const doc of to.docs.slice(1)) {
     const newest = (field: string) => JSON.parse(JSON.stringify(rowsIn(doc, field).find((row) => String(row.id).endsWith('-2'))))
     assert.deepEqual(newest('ramsDocuments'), { id: 'rams-2', title: 'roof rams', trade: 'Roofing', version: 2, status: 'Active', uploadedAt: at, fileURL: 'https://f/new', fileName: 'new.pdf' })
     assert.deepEqual(newest('otherDocuments'), { id: 'doc-2', title: 'Plan', trade: 'Roofing', category: 'Trade', uploadedAt: at, fileURL: 'https://f/new', fileName: 'new.pdf', issuableToClient: false })
@@ -294,20 +403,18 @@ test('a document for the whole site that the client may have is stored so, read 
   const shown = (id: string) => to.data().otherDocuments.find((doc) => doc.id === id)!
   assert.deepEqual([shown('doc-2').category, shown('doc-2').issuableToClient], ['site_wide', true])
   assert.deepEqual([shown('doc-3').category, shown('doc-3').issuableToClient], ['Trade', false])
-  for (const doc of to.docs) {
-    const stored = rowsIn(doc, 'otherDocuments').find((row) => row.id === 'doc-2')!
-    assert.deepEqual([stored.category, stored.issuableToClient], ['site_wide', true])
-  }
+  const stored = rowsIn(to.docs[1], 'otherDocuments').find((row) => row.id === 'doc-2')!
+  assert.deepEqual([stored.category, stored.issuableToClient], ['site_wide', true])
 })
 
 test('nothing is written for a talk somebody else removed meanwhile, or for a save that changes nothing', () => {
   const to = jobStore()
-  const nothing = [{ set: {}, remove: [] }, { set: {}, remove: [] }]
+  const nothing = { set: {}, remove: [] }
   assert.deepEqual(to.save(statusAfterSigning), nothing)
-  for (const at of [0, 1]) to.docs[at] = { ...to.docs[at], issues: [], signatures: [] }
+  to.docs[1] = { ...to.docs[1], issues: [], signatures: [] }
   assert.deepEqual(addPeople(['dee'])(to), nothing)
   assert.deepEqual(to.save(statusAfterSigning), nothing)
-  assert.deepEqual(to.save((copy) => remindedRows(copy, new Set([healthSafetySignatureKey('I1', 'ann')]), new Date())), nothing)
+  assert.deepEqual(to.save((data) => remindedRows(data, new Set([healthSafetySignatureKey('I1', 'ann')]), new Date())), nothing)
 })
 
 test('a save waits for the connection, or for others to finish writing; any other failure is given at once', async () => {
@@ -324,14 +431,11 @@ test('a save waits for the connection, or for others to finish writing; any othe
   await assert.rejects(untilSaved(() => Promise.reject(Object.assign(new Error('no'), { code: 'permission-denied' })), 1), /no/)
 })
 
-test('55: a RAMS keeps its review date and attached titles in both copies', () => {
-  // Uploaded on a phone, so only the phones' copy has it: the save that sends it for signatures writes it into the website's.
-  const phones = before()
-  phones.ramsDocuments = [{ ...rowsIn(phones, 'ramsDocuments')[0], id: 'R2', reviewDate: NOW + 864e5, attachedDocTitles: ['Method'] }]
-  const plan = planHealthSafetySave([before(), phones], JOB, (copy, all) => ({ ...copy, ramsDocuments: all.ramsDocuments }))
-  const written = rowsIn(plan.writes[0].set, 'ramsDocuments').find((row) => row.id === 'R2')
+test('55: a RAMS keeps its review date and attached titles when web writes it whole', () => {
+  const second = before()
+  second.ramsDocuments = [{ ...rowsIn(second, 'ramsDocuments')[0], id: 'R2', reviewDate: NOW + 864e5, attachedDocTitles: ['Method'] }]
+  const to = jobStore(second, before())
+  to.save((data) => data)
+  const written = rowsIn(to.docs[1], 'ramsDocuments').find((row) => row.id === 'R2')
   assert.deepEqual(JSON.parse(JSON.stringify([written?.reviewDate, written?.attachedDocTitles])), JSON.parse(JSON.stringify([Timestamp.fromMillis(NOW + 864e5), ['Method']])))
-  assert.deepEqual(plan.data.ramsDocuments.find((row) => row.id === 'R2')?.attachedDocTitles, ['Method'])
-  // The phones' own row keeps what it had.
-  assert.deepEqual(rowsIn({ ...phones, ...plan.writes[1].set }, 'ramsDocuments').find((row) => row.id === 'R2'), rowsIn(phones, 'ramsDocuments')[0])
 })

@@ -18051,6 +18051,31 @@ test('1.187.0 linking a former person leaves out an id a colleague goes by since
   assert.equal(R112.formerPersonLinkWriteFields({ ...input, roster: [], rosterUnread: true }), null)
 })
 
+test('linking a former person leaves out an id that is somebody else\'s Operatives entry, as Data health refuses it', () => {
+  const jane = { id: 'u-jane', displayName: 'Jane Smith', email: 'jane@x.test', personIds: ['u-jane', 'op-7'] }
+  const roster = [{ id: 'u-new', email: 'jane@x.test' }, { id: 'u-sam', email: 'sam@x.test' }]
+  const linked = (entry: Record<string, unknown> | null, more: object = {}) =>
+    R112.formerPersonLinkWriteFields({ person: { id: 'u-new' }, formerPeople: [jane], roster, operatives: entry ? [{ id: 'OP-7', ...entry }] : [], actorUserId: 'admin', platform: 'web', ...more })?.arrayUnion.formerUserIds ?? null
+  // Every entry Data health would call somebody (its own refusal), unless it is her own.
+  const someone = [{ email: 'sam@x.test' }, { email: 'lee@x.test' }, { email: 'sam@x.test', linkedUserId: 'u-jane' }, { userId: 'u-sam' }, {}, { email: ' ' }]
+  for (const entry of someone) {
+    assert.deepEqual(linked(entry), ['u-jane'], JSON.stringify(entry))
+    const refusal = R112.linkBookingPersonRefusal({ personId: 'op-7', targetId: 'u-new', roster, operatives: [{ id: 'OP-7', email: (entry as { email?: string }).email }], organizationId: 'org' })
+    assert.equal(refusal?.reason, 'resolves')
+  }
+  // Her own old entry, by its email or by a link to her old or her new account; and an id with no entry any more.
+  for (const entry of [{ email: 'JANE@x.test ' }, { linkedUserId: 'U-Jane' }, { uid: 'u-new' }, null]) assert.deepEqual(linked(entry), ['u-jane', 'op-7'], JSON.stringify(entry))
+  assert.deepEqual(linked({}, { operatives: undefined }), ['u-jane', 'op-7'])
+  assert.equal(linked(null, { rosterUnread: true }), null)
+  // Linked to her old account, which a colleague goes by since: the colleague's.
+  assert.equal(linked({ linkedUserId: 'u-jane' }, { roster: [...roster, { id: 'cal', formerUserIds: ['u-jane'] }] }), null)
+  // Offered only when something would be linked.
+  const offered = (operatives: Array<{ id: string; email?: string }>) => R112.formerPeopleForEmail({ email: 'jane@x.test', formerPeople: [jane], roster: roster.slice(1), operatives }).length
+  assert.equal(offered([{ id: 'op-7', email: 'sam@x.test' }]), 1)
+  assert.equal(offered([{ id: 'op-7', email: 'sam@x.test' }, { id: 'u-jane' }]), 0)
+  assert.equal(R112.formerPeopleForEmail({ email: 'jane@x.test', formerPeople: [jane], operatives: [null as never, { id: '' }] }).length, 1)
+})
+
 test('1.59.0 Add User offers to link a former person on the same email; the link is an arrayUnion of their ids', () => {
   const former = R112.parseFormerPersonDocument('old-1', { displayName: 'Jane Smith', email: 'jane@x.test', personIds: ['old-1', 'PH-OLD'] })!
   const anon = R112.parseFormerPersonDocument('old-2', { displayName: 'Deleted user', email: '', personIds: ['old-2'] })!
@@ -25646,4 +25671,42 @@ test('1.161.0: after Keep one row the person reads the same everywhere, under ei
   // Reactivating the person later switches the kept row on again, never the one that was switched off.
   const off = rows('after').map((row) => ({ id: row.id, data: { ...row, isActive: false } }))
   assert.equal(R112.linkedRosterRowFor({ organizationId: R1101_ORG, user: { id: 'acct', data: account }, rows: off, users: [{ id: 'acct', data: account }] })?.id, 'rowB')
+})
+
+test('the same sub contractor booking is made once: an exact repeat is refused, and anything that differs is booked (point 65)', () => {
+  const { isSameSubcontractorBooking, subcontractorBookingSavePlan, SUBCONTRACTOR_BOOKING_REPEAT_MESSAGE } = R112
+  const row = { subcontractorId: 'FIRM-1', projectId: 'JOB-1', dayKey: '2026-11-02', timeSlot: 'FULL DAY' }
+  const asked = ['02', '03'].map((day) => ({ ...row, id: `N${day}`, dayKey: `2026-11-${day}` }))
+  // As the readers give a stored booking, whichever app wrote it.
+  const stored = (id: string, day: number, more: object = {}) =>
+    R112.parseSubcontractorBookingDocument(id, { subcontractorId: 'firm-1', projectId: 'job-1', date: Date.UTC(2026, 10, day, 12), ...more }, { timeZone: 'Europe/London' })!
+  assert.equal(isSameSubcontractorBooking(asked[0], stored('b', 2)), true, 'a missing slot reads as a full day, a missing list as the firm in general')
+  // A sub contractor booking has no unpaid break, so what an app stored there never makes two of one.
+  const hours = { timeSlot: 'CUSTOM_HOURS', workStartTime: '08:00', workEndTime: '12:00' }
+  assert.equal(isSameSubcontractorBooking(stored('a', 2, { ...hours, isBreakRemoved: true }), stored('b', 2, { ...hours, isBreakRemoved: false })), true)
+  for (const more of [{ timeSlot: 'AM' }, hours, { bookedContactIds: ['C1'] }, { bookedOperativeNames: ['Dave'] }, { projectId: 'JOB-2' }, { subcontractorId: 'FIRM-2' }]) {
+    assert.equal(isSameSubcontractorBooking(asked[0], stored('b', 2, more)), false, JSON.stringify(more))
+  }
+  // Two people called Dave are two: one Dave stored by name is another booking, and so is a second person without a name.
+  const picked = (names: string[]) => ({ ...asked[0], bookedContactIds: ['C1', 'C2'], bookedOperativeNames: names })
+  assert.equal(isSameSubcontractorBooking(picked(['Dave', 'Dave']), stored('b', 2, { bookedOperativeNames: ['Dave'] })), false)
+  assert.equal(isSameSubcontractorBooking(picked(['Dave', 'Dave']), { ...row, bookedOperativeNames: ['DAVE', 'Dave'] }), true)
+  assert.equal(isSameSubcontractorBooking(picked(['Dave']), stored('b', 2, { bookedOperativeNames: ['Dave'] })), false)
+  assert.equal(isSameSubcontractorBooking(picked(['Dave', 'Dave']), stored('b', 2, { bookedContactIds: ['c2', 'c1', 'C1'] })), true)
+  assert.deepEqual(subcontractorBookingSavePlan({ requests: asked, existing: [stored('b', 2), stored('c', 3), stored('d', 3)] }), {
+    create: [], alreadySaved: [], skipSame: ['N02', 'N03'], message: SUBCONTRACTOR_BOOKING_REPEAT_MESSAGE,
+  })
+  // As for the people (`bookingSavePlan`): the days that repeat are left out, the others are booked.
+  assert.deepEqual(subcontractorBookingSavePlan({ requests: asked, existing: [stored('b', 2)] }), { create: ['N03'], alreadySaved: [], skipSame: ['N02'], message: null })
+  const people = R112.bookingSavePlan({
+    requests: asked.map(({ id, dayKey }) => ({ requestId: id, personId: 'P', dayKey, timeSlot: 'FULL DAY', locationId: 'JOB-1' })),
+    existing: [{ id: 'b', personId: 'P', dayKey: '2026-11-02', timeSlot: 'FULL DAY', locationId: 'JOB-1', status: 'Confirmed' }],
+  } as never)
+  assert.deepEqual([people.create.map((request) => request.requestId), people.skipSame], [['N03'], ['N02']])
+  // The same press after a lost answer finds its own bookings: saved, also when a colleague changed one since.
+  assert.deepEqual(subcontractorBookingSavePlan({ requests: asked, existing: [stored('n02', 2, { timeSlot: 'AM' }), stored('N03', 3)] }), {
+    create: [], alreadySaved: ['N02', 'N03'], skipSame: [], message: null,
+  })
+  assert.deepEqual(subcontractorBookingSavePlan({}), { create: [], alreadySaved: [], skipSame: [], message: null })
+  assert.doesNotMatch(SUBCONTRACTOR_BOOKING_REPEAT_MESSAGE, /\bnot saved|fail/i)
 })

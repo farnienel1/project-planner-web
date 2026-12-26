@@ -27,7 +27,7 @@ import {
   type QueryDocumentSnapshot,
   type QuerySnapshot,
 } from 'firebase/firestore'
-import { captureOrganizationContext, organizationContextStillCurrent, variationParentIdForms } from '@/lib/canonical'
+import { captureOrganizationContext, normalizeDocumentId, organizationContextStillCurrent, variationParentIdForms } from '@/lib/canonical'
 import manifest from '@/lib/canonical/dist/canonical-manifest.json'
 import {
   companyExportEntries,
@@ -38,6 +38,7 @@ import {
 } from './archive'
 import { canExportCompanyData, COMPANY_EXPORT_REFUSED_MESSAGE } from './access'
 import { JOB_COLLECTIONS, organizationCollectionReads } from './sources'
+import { MOVED_TO_PHONES_COPY, signedEntries } from '../healthSafety/healthSafetySave'
 import { organizationTimeZone } from '../canonical/organizationTimeZone'
 import { parseOrganizationName } from '../canonical/organizationSettings'
 
@@ -99,6 +100,7 @@ export async function runCompanyExport(options: {
   if (!canExportCompanyData(options.viewer, { id: organizationId, creatorUserId: options.creatorUserId ?? null })) throw new Error(COMPANY_EXPORT_REFUSED_MESSAGE)
   const captured = captureOrganizationContext()
   const documents: CollectedDocument[] = []
+  const movedCopies: { kind: string; jobId: string; row: CollectedDocument }[] = []
   const seenPaths = new Set<string>()
   const problems: CollectionProblem[] = []
   const reads = organizationCollectionReads({ includeNotifications: options.includeNotifications })
@@ -141,7 +143,10 @@ export async function runCompanyExport(options: {
         // The per-job reads below ask for every form of a job id, so two jobs that differ in letter case both name it.
         if (seenPaths.has(snap.ref.path)) continue
         seenPaths.add(snap.ref.path)
-        documents.push({ collectionPath: path.join('/'), collection: collectionName, id: snap.id, data: snap.data() })
+        const row = { collectionPath: path.join('/'), collection: collectionName, id: snap.id, data: snap.data() }
+        // The website's old copy of a job's Health & safety, once it is moved to the phones' copy (in `settings`): see step 4.
+        if (collectionName === 'healthSafety' && row.data[MOVED_TO_PHONES_COPY] === true) movedCopies.push({ kind: path[2], jobId: path[3], row })
+        else documents.push(row)
       }
       report()
       if (page.docs.length < COMPANY_EXPORT_PAGE_SIZE) return out
@@ -195,7 +200,7 @@ export async function runCompanyExport(options: {
   // 3. Every organisation collection.
   const jobIds: Record<string, string[]> = { projects: [], smallWorks: [] }
   const deferred: typeof reads = []
-  for (const read of reads) {
+  const readCollection = async (read: (typeof reads)[number]) => {
     label = labelFor(read.collection)
     report()
     const path = ['organizations', organizationId, read.collection]
@@ -209,6 +214,9 @@ export async function runCompanyExport(options: {
     }
     step += 1
   }
+  // `settings` comes after the jobs' own health & safety documents (4): what is moved from there into `settings` while
+  // the export runs is then in it twice at worst, never left out.
+  for (const read of reads.filter((entry) => entry.collection !== 'settings')) await readCollection(read)
 
   // Variations: the rules only allow queries that name the job (`parentId`), one job at a time.
   for (const read of deferred) {
@@ -254,6 +262,15 @@ export async function runCompanyExport(options: {
     })
   }
   step += 1
+  for (const read of reads.filter((entry) => entry.collection === 'settings')) await readCollection(read)
+  // A moved copy is left out, unless it holds a signature the phones' copy has not (it never reached it, or was asked again).
+  for (const { kind, jobId, row } of movedCopies) {
+    const phones = documents.filter(
+      (other) => other.collection === 'settings' && normalizeDocumentId(other.id) === normalizeDocumentId(`healthSafety_${kind}_${jobId}`)
+    )
+    const held = signedEntries(phones.map((other) => other.data))
+    if ([...signedEntries([row.data])].some((key) => !held.has(key))) documents.push(row)
+  }
 
   // 5. Build the zip.
   label = 'Building the zip'

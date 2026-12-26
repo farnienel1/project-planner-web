@@ -21,6 +21,7 @@ import { timesheetRateMissingNote } from './timesheetLines'
 import { signedTimesheetChangeForPeriod, timesheetBookingDocuments, timesheetPayrollLines, timesheetSignedLiveLines, timesheetSignedSnapshot, type TimesheetPayrollLinesInput } from './timesheetPayrollLines'
 import { userDeleteRefusal, userDeleteRefusalText } from './userDelete'
 import { editUserAccess } from './userForms'
+import { weeklyReportPayRows } from './weeklyReportPay'
 import { weeklyReportTimesheetInputs } from './weeklyReportTimesheets'
 
 /** Sam's own company is A; B is open. */
@@ -213,6 +214,18 @@ export const reportAtB = (sheet: object, user: object = { otherCompanyPerson: tr
     operatives, bookings, managerSiteBookings, jobs, payRateHistory, policyState, invoicing: DEFAULT_INVOICING, range: period, timeZone, bookingsCoverFromDayKey: '', nowMs: Date.UTC(2026, 11, 14),
   } as unknown as Parameters<typeof weeklyReportTimesheetInputs>[0]
 }
+/** The report's own pay of that run (`input`: `reportAtB`), as every app asks for it: the bookings, and the sheets it was given back. */
+export function payRowsAtB(input: ReturnType<typeof reportAtB>, ids: string[] = ['SAM']) {
+  const read = weeklyReportTimesheetInputs(input)
+  const booked = (rows: unknown, collection: string, person: string) =>
+    (rows as Array<Record<string, unknown>>).map((row) => ({ jobId: 'JOB', jobNumber: 'J-1', jobName: 'Station Rd', locationKind: 'project', ...row, collection, personId: String(row[person]), dayKey: String(row.date).slice(0, 10) }))
+  return {
+    people: [{ id: 'SAM', name: 'Sam Lee', role: 'Operative', ids, user: input.users[0], hasLineManager: true }],
+    bookings: [...booked(input.bookings, 'bookings', 'operativeId'), ...booked(input.managerSiteBookings, 'managerSiteBookings', 'userId')],
+    timesheetWeeks: read.weeks, sheets: read.sheets, organization: input.policyState, payRateHistory: input.payRateHistory,
+    range: { start: '2026-12-01', end: '2026-12-15' }, timeZone: 'Europe/London', currency: 'GBP', showAllPay: true,
+  } as unknown as Parameters<typeof weeklyReportPayRows>[0]
+}
 type AsSignedInput = Parameters<typeof timesheetLinesAsSigned>[0]
 const asSigned = (sheet: object, live: TimesheetPayrollLinesInput, waitingFor: 'person' | null = null): AsSignedInput => ({ sheet: sheet as never, lines: timesheetPayrollLines(live).lines, change: { waitingFor } })
 export const LINES_AS_SIGNED: Record<string, AsSignedInput> = {
@@ -308,6 +321,13 @@ export const STAFF_ENTRIES: Record<string, Parameters<typeof staffRowsActiveWrit
   'turned on again after a phone turned them off': entries({ isActive: true, membership: { role: 'manager' } }),
   'turned on again, an operative whose Operatives entry alone was turned off': entries({ isActive: true, level: 'operative', membership: { role: 'operative' } }),
   'the email is given to another account': entries({ rows: [ENTRIES[0]], emailClaims: { 'sam@x.test': 'EVE' } }),
+  // 1.192.0: the account as stored names their own company.
+  'the account as stored, an entry linked to them and one on an email given to them': entries({
+    user: { id: 'SAM', data: SAM },
+    rows: [{ collection: 'managers', id: 'linked', data: { linkedUserId: 'SAM', isActive: true } }, { collection: 'operatives', id: 'claimed', data: { email: 'was@x.test', isActive: true } }, ENTRIES[2]],
+    emailClaims: { 'was@x.test': 'SAM' },
+    membership: { role: 'manager' },
+  }),
   'their own company': entries({ homeOrganizationId: 'B', membership: { role: 'manager' } }),
 }
 const level = (person: object, over: object = {}) => ({ person, kind: 'manager', ...AT_B, members: { ANN: 'admin', SAM: 'admin', NIA: 'operative' }, ...over }) as unknown as Parameters<typeof accountTypeChangeWrites>[0]
@@ -351,6 +371,8 @@ export function ownCompanyCases() {
   for (const [name, input] of Object.entries(LINES_AS_SIGNED)) push('timesheetLinesAsSigned', name, [input], timesheetLinesAsSigned as never)
   push('weeklyReportTimesheetInputs', '1.191.0: another company, signed at another rate, not signed off yet', [reportAtB(signedAtB(PAID_AT_A))], weeklyReportTimesheetInputs as never)
   push('weeklyReportTimesheetInputs', '1.191.0: the same sheet, the app does not say it is another company', [reportAtB(signedAtB(PAID_AT_A), {})], weeklyReportTimesheetInputs as never)
+  push('weeklyReportPayRows', '1.192.0: another company, signed at 250 and not signed off yet, 180 here: paid as signed', [payRowsAtB(reportAtB(signedAtB(PAID_AT_A), { otherCompanyPerson: true, payBasis: 'day', dayRate: 180 }))], weeklyReportPayRows as never)
+  push('weeklyReportPayRows', '1.192.0: the same sheet of somebody of this company: the rate here', [payRowsAtB(reportAtB(signedAtB(PAID_AT_A), { payBasis: 'day', dayRate: 180 }))], weeklyReportPayRows as never)
   for (const [name, input] of Object.entries(TYPES_HERE)) push('employmentTypeNotChosen', name, [input], employmentTypeNotChosen as never)
   for (const [name, args] of Object.entries(RATE_WITH_TYPE)) push('payRateRequiredError', name, args, payRateRequiredError as never)
   for (const [name, input] of Object.entries(RATE_NOTES)) push('timesheetRateMissingNote', name, [input], timesheetRateMissingNote as never)

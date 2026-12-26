@@ -22,6 +22,7 @@ import {
   annualLeaveAdjustmentTitle,
   ANNUAL_LEAVE_ADJUSTMENT_NOTE,
   ANNUAL_LEAVE_ADJUSTMENT_REASON_MAX,
+  LEAVE_NOTE_HINT,
   annualLeaveAdjustmentAuthorName,
   annualLeaveAdjustmentLabel,
   annualLeaveAdjustmentValidationError,
@@ -210,8 +211,10 @@ export function LeaveAdjustmentForm({
         onChange={(event) => setReason(event.target.value)}
         rows={2}
         placeholder="For example: long service day, or unpaid day off"
+        aria-describedby="leave-adjust-hint"
         className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
       />
+      <p id="leave-adjust-hint" className="mt-1 text-xs text-slate-500">{LEAVE_NOTE_HINT}</p>
       {preview ? (
         <p className={`mt-2 text-xs ${preview.belowZero ? 'font-semibold text-(--red)' : 'text-slate-500'}`}>{preview.text}</p>
       ) : null}

@@ -18,6 +18,9 @@ import {
   timesheetGeneratedFileName,
   timesheetPaymentRunStamp,
 } from './timesheetExport.ts'
+import { payForHours, roundPennies } from './payRate.ts'
+import { signedTimesheetLineDetails, timesheetHoursRateLine, timesheetLabourDetails } from './timesheetPayLineText.ts'
+import { timesheetSignedSnapshot } from './timesheetPayrollLines.ts'
 import { timesheetExportStoragePath } from './timesheetPeriod.ts'
 
 const signedCopy = { lines: [], priceWork: [], expenses: [] }
@@ -152,4 +155,121 @@ test('1.166.0 P652: every person’s name gives an attachment name the email fun
     assert.equal(file(name), `${name} timesheet for payment run date ${stamp}.pdf`)
   assert.equal(timesheetGeneratedFileName(' A/B: D ', 1_791_187_620_000), 'Timesheet-_A-B-_D_-1791187620.pdf')
   assert.equal(timesheetExportStoragePath('org', 'A/B "C".pdf', 5, 'u1'), 'organizations/org/timesheetExports/u1_5_A-B_-C-.pdf')
+})
+
+test('a row of the PDF prints its sum only when quantity × rate comes to its amount', () => {
+  const words = (line: object, sheet: object = {}) =>
+    timesheetDocumentLines({ ...shared, lines: [line], sheet: { userId: 'u1', ...sheet }, extrasMode: 'decided', policyState } as never).map((row) => [row.details, row.amount])
+  const day = live('op-1', '2026-09-16', { details: '06:00–14:30', dayRate: 225, amount: 225 })
+  const edited = (revisedAmount: number) => ({ payrollLineReviews: { 'op-1': { decision: 'edited', revisedAmount } } })
+  assert.deepEqual(words(day), [['06:00–14:30 · 1.00 day × £225.00/day = £225.00', 225]])
+  // An old sheet with an edited review: the edited amount, never as a sum (the iPhone's testAnEditedAmountIsNeverPrintedAsAFalseSum).
+  assert.deepEqual(words(day, edited(200)), [['06:00–14:30 · 1.00 day · £225.00/day', 200]])
+  assert.deepEqual(words(day, edited(225)), [['06:00–14:30 · 1.00 day × £225.00/day = £225.00', 225]])
+  assert.deepEqual(words(live('op-1', '2026-09-16', { payrollBasis: 'hourly', hourlyRate: 20, amount: 160 }), edited(150)), [['Full day 06:00–14:30 · 8.00 hours · £20.00/hr', 150]])
+  const overtime = { details: '15:00–21:30 · OT 6.5h × 2 − 0.5h break = 12.5h', isOvertimeLine: true, otMultiplier: 2, otClockHours: 6.5, otBreakHours: 0.5, paidHours: 6.25 }
+  const hourlyOvertime = live('op-1', '2026-09-16', { ...overtime, payrollBasis: 'hourly', hourlyRate: 40, amount: 250 })
+  assert.deepEqual(words(hourlyOvertime), [['15:00–21:30 · 6.5h × 2 − 0.5h break = 12.5h × £20.00/hr = £250.00', 250]])
+  assert.deepEqual(words(hourlyOvertime, edited(240)), [['15:00–21:30 · 6.5h × 2 − 0.5h break = 12.5h · £20.00/hr', 240]])
+
+  // A signed row with and without its live line reads the same. Edit hours stores its own hours and pay: its sum is true.
+  const signedRow = (partial: object) => ({ weeklyReportOverride: { lines: [{ id: 'op-1', date: '2026-09-16T00:00:00Z', details: '06:00–14:30', paidHours: 8, days: 1, amount: 225, isOvertime: false, payBasis: 'day', ...partial }], priceWork: [], expenses: [] } })
+  const both = (line: object, partial: object) => {
+    const rows = words(line, signedRow(partial))
+    assert.deepEqual(timesheetDocumentLines({ ...shared, lines: [], sheet: { userId: 'u1', ...signedRow(partial) }, extrasMode: 'decided', policyState } as never).map((row) => [row.details, row.amount]), rows)
+    return rows[0]
+  }
+  assert.deepEqual(both(day, {}), ['06:00–14:30 · 1.00 day × £225.00/day = £225.00', 225])
+  const editHours = { decision: 'edited', amount: 112.5, paidHours: 4, days: 0.5, appliedReviewKey: 'edited|112.5|4|0||||' }
+  assert.deepEqual(both(day, editHours), ['06:00–14:30 · 0.50 days × £225.00/day = £112.50', 112.5])
+  assert.deepEqual(both(day, { ...editHours, appliedReviewKey: undefined, reviewPartOf: 'op-1' }), ['06:00–14:30 · 0.50 days × £225.00/day = £112.50', 112.5])
+  // An amount changed at signing: the days were scaled to it (0.97), and are never printed; nor is a sum.
+  assert.deepEqual(both(day, { decision: 'edited', amount: 218, days: 218 / 225, appliedReviewKey: 'edited|218||||||' }), ['06:00–14:30 · 1.00 day · £225.00/day', 218])
+  assert.deepEqual(both(live('op-1', '2026-09-16', { details: '06:00–14:30', payrollBasis: 'hourly', hourlyRate: 20, amount: 160 }), { payBasis: 'hourly', decision: 'edited', amount: 150, days: 150 / 160, appliedReviewKey: 'edited|150||||||' }), ['06:00–14:30 · 8.00 hours · £20.00/hr', 150])
+  // The booking or the rate changed since: as it was signed, still with no sum, also when the booking now makes the amount.
+  const cut = { decision: 'edited', amount: 200, days: 200 / 225, appliedReviewKey: 'edited|200||||||' }
+  for (const now of [{ dayRate: 250, amount: 250 }, { paidHours: 4, amount: 112.5 }, { dayRate: 400, paidHours: 4, amount: 200 }, { isPayeDay: true, amount: 0 }])
+    assert.deepEqual(both({ ...day, ...now }, cut), ['06:00–14:30 · 1.00 day · £225.00/day', 200], JSON.stringify(now))
+  // No rate at signing, days cut to pennies, or an old copy that does not say how it was changed: what the booking says,
+  // or the hours alone.
+  for (const unsure of [{ appliedReviewKey: undefined }, { days: 1 }, { days: 0.89 }, { days: 0 }, { payBasis: undefined, days: 200 / 225 }]) {
+    assert.deepEqual(words(day, signedRow({ ...cut, ...unsure })), [['06:00–14:30 · 1.00 day · £225.00/day', 200]])
+    assert.deepEqual(words({ ...day, paidHours: 4, amount: 112.5 }, signedRow({ ...cut, ...unsure })), [['06:00–14:30 · 8.00 hours', 200]])
+  }
+  // Signed, then the rate or the employment type changed: as it was signed.
+  assert.deepEqual(both({ ...day, dayRate: 250, amount: 250 }, {}), ['06:00–14:30 · 1.00 day × £225.00/day = £225.00', 225])
+  assert.deepEqual(both({ ...day, isPayeDay: true, amount: 0 }, {}), ['06:00–14:30 · 1.00 day × £225.00/day = £225.00', 225])
+  // Pay for no hours has neither a quantity nor a rate. A signed line with no pay basis stored: one is never guessed.
+  const hourly = live('op-1', '2026-09-16', { details: '06:00–09:00', payrollBasis: 'hourly', hourlyRate: 20, paidHours: 3, amount: 60 })
+  assert.deepEqual(words(hourly, signedRow({ payBasis: 'hourly', paidHours: 3, decision: 'edited', amount: 100 })), [['06:00–09:00 · 3.00 hours · £20.00/hr', 100]])
+  assert.deepEqual(words({ ...day, paidHours: 0, amount: 0 }, signedRow({ paidHours: 0, days: 0, decision: 'edited', amount: 55.5 })), [['06:00–14:30', 55.5]])
+  assert.deepEqual(words({ ...day, isPayeDay: true, amount: 0 }, signedRow({ payBasis: undefined })), [['06:00–14:30 · 8.00 hours', 225]])
+  assert.deepEqual(words(day, signedRow({ payBasis: undefined, amount: 200 })), [['06:00–14:30 · 1.00 day · £225.00/day', 200]])
+  // £100 for 3 hours is no hourly rate in pennies; 3 hours at £18.75 × 1.5 is (£84.375 pays £84.38).
+  const hours = (partial: object) => timesheetDocumentLines({ ...shared, lines: [], sheet: signedRow({ payBasis: 'hourly', paidHours: 3, details: '', ...partial }), extrasMode: 'decided', policyState } as never)[0].details
+  assert.equal(hours({ amount: 100 }), '3.00 hours · £33.33/hr')
+  assert.equal(hours({ decision: 'edited', amount: 100 }), '3.00 hours')
+  assert.equal(hours({ amount: 84.38, isOvertime: true, otMultiplier: 1.5 }), '3.00 hours × £28.13/hr = £84.38')
+})
+
+test('every line nobody changed prints the sum it always did', () => {
+  let checked = 0
+  for (const payrollBasis of ['dayRate', 'hourly'] as const)
+    for (const rate of [18.75, 21.37, 187.33, 225])
+      for (const standardDayHours of [7.25, 8.5])
+        for (const otMultiplier of [1, 1.5, 2])
+          for (let paidHours = 0.25; paidHours <= 12; paidHours += 0.25) {
+            const amount = payForHours({ payBasis: payrollBasis === 'hourly' ? 'hourly' : 'day', dayRate: rate, hourlyRate: rate, paidHours, standardDayHours, otMultiplier })
+            const overtime = otMultiplier > 1
+            const priced = rate * otMultiplier
+            const line = live('op-1', '2026-09-16', { details: '', payrollBasis, dayRate: priced, hourlyRate: priced, standardDayHours, paidHours, amount, isOvertimeLine: overtime, otMultiplier: overtime ? otMultiplier : null })
+            assert.equal(timesheetLabourDetails(line, 'GBP'), timesheetHoursRateLine(line, 'GBP'))
+            const signedLine = { paidHours, days: paidHours / standardDayHours, amount, isOvertime: overtime, payBasis: payrollBasis === 'hourly' ? 'hourly' : 'day', otMultiplier: overtime ? otMultiplier : null, details: '' }
+            assert.match(signedTimesheetLineDetails(signedLine, standardDayHours, 'GBP'), / × .* = /, JSON.stringify(signedLine))
+            checked += 1
+          }
+  assert.equal(checked, 2 * 4 * 2 * 3 * 48)
+})
+
+test('a row whose amount was changed at signing prints the hours and rate it had, never the scaled ones', () => {
+  const counted = { ...early, saturday: { ...early.saturday, countsAsStandardHours: 4 } }
+  const state = { current: counted, prior: null, effectiveFrom: null, scheduled: null, history: [{ effectiveFrom: '1970-01-01', policy: counted }] } as never
+  const print = (lines: object[], sheet: object) =>
+    timesheetDocumentLines({ ...shared, lines, sheet: { userId: 'u1', ...sheet }, extrasMode: 'decided', policyState: state } as never)
+  const sign = (line: object, payrollLineReviews: object) => {
+    const sheet = { userId: 'u1', operativeSignedAt: '2026-10-01T09:00:00Z', operativeSignedByName: 'A', operativeSignatureImageBase64: 'x', managerSignedAt: '2026-10-02T09:00:00Z', managerSignedByName: 'B', managerSignedByUserId: 'm', managerSignatureImageBase64: 'y', payrollLineReviews }
+    const signedNow = timesheetSignedSnapshot({ sheet, lines: [line], approver: { userId: 'm', name: 'B' }, person: { id: 'u1', name: 'A' }, approvedAtMs: 2, selfSigned: false, policyState: state, timeZone: 'Europe/London' } as never)
+    assert.ok(signedNow, 'fully signed')
+    return { ...sheet, weeklyReportOverride: signedNow.override }
+  }
+  let checked = 0
+  for (const dayKey of ['2026-09-16', '2026-09-19'])
+    for (const payrollBasis of ['dayRate', 'hourly'] as const)
+      for (const rate of [18.75, 187.33, 225])
+        for (const otMultiplier of [1, 1.5, 2])
+          for (const paidHours of [1.25, 4, 7.5, 8]) {
+            const overtime = otMultiplier > 1
+            const standardDayHours = dayKey === '2026-09-19' && !overtime ? 4 : 8
+            const priced = rate * otMultiplier
+            const amount = payForHours({ payBasis: payrollBasis === 'hourly' ? 'hourly' : 'day', dayRate: rate, hourlyRate: rate, paidHours, standardDayHours, otMultiplier })
+            const line = live('op-1', dayKey, { details: '07:30–16:00', payrollBasis, dayRate: priced, hourlyRate: priced, standardDayHours, paidHours, amount, isOvertimeLine: overtime, otMultiplier: overtime ? otMultiplier : null })
+            const plain = print([], sign(line, {}))[0].details
+            assert.match(plain, / × .* = /)
+            for (const revisedAmount of [amount - 0.07, amount * 0.9, amount + 30.01]) {
+              const sheet = sign(line, { 'op-1': { decision: 'edited', revisedAmount } })
+              // The unchanged row's own quantity and rate, without its sum; with the booking there, the booking's.
+              const [alone] = print([], sheet)
+              assert.equal(alone.details, plain.replace(/ = .*$/, '').replace(' × ', ' · '), JSON.stringify(line))
+              const [beside] = print([line], sheet)
+              assert.equal(beside.details, timesheetLabourDetails({ ...line, amount: revisedAmount }, 'GBP'))
+              assert.doesNotMatch(beside.details, /=/)
+              assert.deepEqual([alone.amount, beside.amount], [roundPennies(revisedAmount), roundPennies(revisedAmount)])
+              checked += 1
+            }
+          }
+  assert.equal(checked, 2 * 2 * 3 * 3 * 4 * 3)
+  // Pay for no hours: neither, in every place the row is worded.
+  const none = { ...live('op-1', '2026-09-16', { details: 'FULL DAY', paidHours: 0, amount: 0 }) }
+  const [row] = print([], sign(none, { 'op-1': { decision: 'edited', revisedAmount: 100 } }))
+  assert.deepEqual([row.details, row.description, row.amount], ['', 'J-1 Site One', 100])
 })

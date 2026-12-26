@@ -11,7 +11,7 @@ import { englishDayKeyText, englishInstantStampText } from './englishText'
 import { formatMoney } from './money'
 import { weekdayPaidHours, type OrgPayrollTimePolicy } from './organizationSettings'
 import { roundPennies } from './payRate'
-import { timesheetLineClockText } from './payrollHours'
+import { payrollDayRateHours, timesheetLineClockText } from './payrollHours'
 import { payrollTimePolicyForDayFromState, type PayrollTimePolicyState } from './payrollPolicySchedule'
 import { documentDayKey, documentInstantMs } from './peopleDocuments'
 import type { PersonIdsInput } from './personIds'
@@ -20,7 +20,7 @@ import { timesheetInvoiceRows } from './reportPay'
 import { TIMESHEET_DOCUMENT_NUMBER_LABEL, TIMESHEET_DOCUMENT_TITLE, TIMESHEET_DOCUMENT_TOTAL_LABEL } from './timesheetClarity'
 import { paymentRunPeriodText } from './timesheetExportDelivery'
 import { timesheetLineDisplay, timesheetLineDisplayOrder } from './timesheetLineDisplay'
-import { TIMESHEET_RATE_NOT_SET_TEXT, isClockSpanLabel, signedTimesheetLineDetails, timesheetLabourDetails, type TimesheetPayLineInput } from './timesheetPayLineText'
+import { TIMESHEET_RATE_NOT_SET_TEXT, isClockSpanLabel, signedTimesheetLineWords, timesheetLabourDetails, timesheetLineSumAddsUp, type SignedTimesheetLineInput, type TimesheetPayLineInput } from './timesheetPayLineText'
 import { personRateHistoryIds } from './timesheetPayrollLines'
 import {
   TIMESHEET_REVISION_DIFFERENCE_UNKNOWN,
@@ -63,7 +63,7 @@ export type TimesheetDocumentLine = {
   entryId?: string
 }
 
-type SignedLine = Parameters<typeof signedTimesheetLineDetails>[0] & { jobNumber?: string; projectName?: string; date?: unknown }
+type SignedLine = SignedTimesheetLineInput & { jobNumber?: string; projectName?: string; date?: unknown }
 
 /** "Wed 16 Sept" of a stored instant in the organisation's zone; '' when there is none. */
 function dayText(value: unknown, timeZone: string): string {
@@ -159,9 +159,21 @@ export function timesheetDocumentLines(input: TimesheetDocumentLinesInput, dayRu
       const live = row.line
       const signed = row.source === 'override' ? (row.stored as unknown as SignedLine) : null
       const signedDay = signed ? documentDayKey(signed.date, timeZone) : null
-      const details = live
-        ? timesheetLabourDetails(row.amount === live.amount ? live : { ...live, amount: row.amount }, currency)
-        : signedTimesheetLineDetails(signed as SignedLine, signedDay != null && standardOn ? standardOn(signedDay) : (input.standardDayHours as number), currency)
+      const priced = live && (row.amount === live.amount ? live : { ...live, amount: row.amount })
+      const edited = signed?.decision === 'edited'
+      const sameHours = live != null && signed != null && Math.abs(live.paidHours - signed.paidHours) < 0.005
+      const asSigned = () => {
+        // The paid day an edited line's stored days were counted in: its booking's own, or its day's (`payrollDayRateHours`).
+        const rates = edited && signedDay != null && policyOn ? payrollDayRateHours({ policy: policyOn(signedDay), dayKey: signedDay, timeZone }) : null
+        const ownDay = edited && sameHours ? live?.standardDayHours : signed?.isOvertime ? rates?.overtimeDayHours : rates?.standardDayHours
+        return signedTimesheetLineWords(signed as SignedLine, ownDay ?? (signedDay != null && standardOn ? standardOn(signedDay) : (input.standardDayHours as number)), currency)
+      }
+      // A signed row reads from its booking while the booking's hours and rate make the signed amount. Otherwise from the
+      // signed copy, when that holds the sum, or when its amount was changed and the booking is not what was signed.
+      const bookingFits = priced && (!signed || (edited ? sameHours && timesheetLineSumAddsUp(priced) : !signed.payBasis || timesheetLineSumAddsUp(priced)))
+      const copy = bookingFits ? null : asSigned()
+      const bookingChanged = edited && (!sameHours || (copy?.amountBefore != null && copy.amountBefore !== live?.amount))
+      const details = copy && (!priced || copy.addsUp || bookingChanged) ? copy.details : timesheetLabourDetails(priced as TimesheetPayLineInput, currency)
       const jobNumber = row.source === 'override' ? (live?.jobNumber || signed?.jobNumber || '—').trim() || '—' : live?.jobNumber || '—'
       const projectName = live?.projectName || signed?.projectName || ''
       // 1.70.0 (`timesheetLineDisplay`): a live Full day / AM / PM line reads its times on that day.
@@ -170,14 +182,14 @@ export function timesheetDocumentLines(input: TimesheetDocumentLinesInput, dayRu
         const storedDetails = String(live.details ?? '')
         const dayKey = dayKeyOf(live.dateMs)
         const { times } = timesheetLineDisplay({ jobNumber: '', projectName, details: storedDetails, dayKey }, policyOn ? policyOn(dayKey) : null)
-        if (times !== '' && times !== storedDetails.trim() && !isClockSpanLabel(timesheetLineClockText(storedDetails))) shownDetails = `${times} · ${details}`
+        if (times !== '' && times !== storedDetails.trim() && !isClockSpanLabel(timesheetLineClockText(storedDetails))) shownDetails = [times, details].filter(Boolean).join(' · ')
       }
       return {
         date: dayText(live ? live.dateMs : signed?.date, timeZone),
         jobNumber,
         projectName,
         details: shownDetails,
-        description: `${row.source === 'override' ? jobNumber : live?.jobNumber} ${projectName} · ${shownDetails}`,
+        description: [`${row.source === 'override' ? jobNumber : live?.jobNumber} ${projectName}`, shownDetails].filter(Boolean).join(' · '),
         amount: row.amount,
         kind: 'labour',
         entryId: row.id,
