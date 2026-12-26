@@ -19,9 +19,14 @@
  * signatures are still the ones decided on — the one timesheet write here, so every list sees the change. A
  * working-hours change is `timesheetWorkingHoursChangeNotice.js`.
  *
+ * Somebody whose own company is another one is judged as this company sees them (`organizationRoster.js`): a member by the
+ * rulebook (`organizationMemberActive`), with the level, line manager and pay they have here; visiting line managers and
+ * admins are told as any other.
+ *
  * Every decision is the packed rulebook's; this file only reads documents and writes the rows.
  */
 
+const { organizationPerson, organizationRoster } = require('./organizationRoster')
 
 function trimmed(value) {
   return String(value ?? '').trim()
@@ -41,12 +46,6 @@ function millis(value) {
   return null
 }
 
-function sameOrganization(user, orgId) {
-  const stored = user && user.organizationId
-  const id = typeof stored === 'string' ? stored.split('/').pop() : stored && typeof stored.id === 'string' ? stored.id : ''
-  return trimmed(id) === orgId
-}
-
 function plainSheet(data) {
   const out = { ...data }
   for (const key of ['operativeSignedAt', 'operativeSignedBookingsSignedAt', 'operativeSignedBookingsAt', 'managerSignedAt', 'approvedAt', 'exportedAt', 'invoiceGeneratedAt']) {
@@ -60,9 +59,10 @@ function plainHistoryRow(id, data) {
   return { ...data, id, effectiveAt: millis(data.effectiveAt), createdAt: millis(data.createdAt) ?? millis(data.effectiveAt) }
 }
 
-function personName(user) {
-  const name = [trimmed(user.firstName), trimmed(user.surname || user.lastName)].filter(Boolean).join(' ')
-  return name || trimmed(user.displayName) || trimmed(user.name)
+/** The person's name in this company (§11 `displayNameInOrganization`: its own entry for them, else the account's). */
+async function personName({ store, canonical, orgId, uid, account }) {
+  const entry = typeof store.memberName === 'function' ? await store.memberName(orgId, uid).catch(() => null) : null
+  return canonical.displayNameInOrganization({ person: { ...account, id: uid }, memberName: canonical.parseMemberNameDocument(uid, entry) }).displayName
 }
 
 /**
@@ -94,20 +94,27 @@ async function markSheetPayChange({ store, canonical, orgId, sheetId, decidedShe
 }
 
 /**
- * Review of #483: the person as the apps price them — while `privatePay` is on for the organisation, their pay profile
- * (`payProfiles/{id}`, own id then former ids) laid over the users document (`payEditorStartingValues`, the apps' own
- * rule); with it off, the users document as stored. A store without these reads keeps the users document.
+ * Review of #483: the person as the apps price them — while `privatePay` is on for the organisation, and always for
+ * somebody whose own company is another one (`payKeptInCompanyProfile`), their pay profile (`payProfiles/{id}`, own id
+ * then former ids) laid over the users document (`payEditorStartingValues`, the apps' own rule); else the users document
+ * as stored. A store without these reads keeps the users document (never the pay of another company). The day an
+ * employment type changes is given as epoch ms: the rulebook reads no Firestore Timestamp there, and somebody who becomes
+ * PAYE next month would count as PAYE on every day they have already signed.
  */
-async function personWithPay({ store, canonical, orgId, uid, user }) {
+async function personWithPay(input) {
+  const person = await personPay(input)
+  return { ...person, employmentTypeEffectiveAt: millis(person.employmentTypeEffectiveAt) }
+}
+
+async function personPay({ store, canonical, orgId, uid, user }) {
   const person = { ...user, id: uid }
-  if (typeof store.platformConfig !== 'function' || typeof store.payProfile !== 'function') return person
+  if (typeof store.platformConfig !== 'function' || typeof store.payProfile !== 'function') return canonical.organizationPayPerson({ organizationId: orgId, person })
   const privatePay = canonical.securitySwitchOn((await store.platformConfig()) || {}, orgId, 'privatePay') === true
-  if (!privatePay) return person
+  if (!canonical.payKeptInCompanyProfile({ organizationId: orgId, homeOrganizationId: user.organizationId, privatePay })) return person
   const ids = [uid, ...(Array.isArray(user.formerUserIds) ? user.formerUserIds : [])].map(trimmed).filter(Boolean)
   const found = await store.payProfile(orgId, ids)
-  if (!found) return person
-  const profile = canonical.parsePayProfileDocument(found.id, plainSheet(found.data || {}))
-  return { ...canonical.payEditorStartingValues(person, profile, { privatePay }).record, id: uid }
+  const profile = found ? canonical.parsePayProfileDocument(found.id, plainSheet(found.data || {})) : null
+  return { ...canonical.payEditorStartingValues(person, profile, { privatePay, organizationId: orgId }).record, id: uid }
 }
 
 /** Every id the person's rate history may be filed under (`personIdSet`: own, former, same-email and roster rows), ≤10. */
@@ -122,7 +129,9 @@ const WEEK_END_SLACK_MS = 2 * 24 * 60 * 60 * 1000
  * `store`:
  *   organization(orgId) → data | null
  *   user(uid) → data | null
- *   usersOfOrganization(orgId) → [{ id, data }]               (users where organizationId == orgId)
+ *   usersOfOrganization(orgId), usersByIds?(ids), memberships?(orgId, ids), memberLineManagers?(orgId, ids)
+ *                                                              (`organizationRoster.js`)
+ *   memberName?(orgId, uid) → data | null                      (memberNames/{uid}: their name in this company)
  *   historyForUserIds(orgId, userIds) → [{ id, data }]         (operativeDayRateHistory where userId in userIds, ≤10)
  *   timesheetsCovering(orgId, userIds, fromMs) → [{ id, data }] (as timesheetBookingNotice.js)
  *   createNotification(orgId, id, fields) → 'created' | 'exists'
@@ -134,13 +143,13 @@ function createTimesheetPayChangeNotice({ store, canonical, logger = console, se
     if (!uid) return { written: 0, reason: 'no account' }
     const org = await store.organization(orgId)
     if (!org) return { written: 0, reason: 'organisation missing' }
-    const user = await store.user(uid)
-    if (!user || !sameOrganization(user, orgId)) return { written: 0, reason: 'not this organisation' }
+    const user = await organizationPerson({ store, canonical, orgId, org, id: uid, data: await store.user(uid) })
+    if (!user) return { written: 0, reason: 'not this organisation' }
     const effectiveMs = millis(row.effectiveAt)
     if (effectiveMs == null) return { written: 0, reason: 'no effective day' }
     const timeZone = canonical.organizationTimeZone(org.countryCode)
     const person = await personWithPay({ store, canonical, orgId, uid, user })
-    const roster = (await store.usersOfOrganization(orgId)).map((entry) => ({ ...entry.data, id: entry.id }))
+    const roster = await organizationRoster({ store, canonical, orgId, org, alsoIds: [uid] })
     const history = (await store.historyForUserIds(orgId, historyIds(canonical, person, roster))).map((entry) => plainHistoryRow(entry.id, entry.data))
     if (!history.some((entry) => entry.id === rowId)) history.push(plainHistoryRow(rowId, row))
     const sheetOwners = [uid, ...(Array.isArray(user.formerUserIds) ? user.formerUserIds : [])].map(trimmed).filter(Boolean).slice(0, 10)
@@ -185,7 +194,7 @@ function createTimesheetPayChangeNotice({ store, canonical, logger = console, se
           organizationId: orgId,
           type: toPerson ? canonical.TIMESHEET_BOOKINGS_CHANGED_NOTICE_TYPE : canonical.TIMESHEET_PENDING_NOTICE_TYPE,
           title: toPerson ? canonical.TIMESHEET_PAY_CHANGED_NOTICE_TITLE : canonical.TIMESHEET_PAY_CHANGED_REVIEWER_NOTICE_TITLE,
-          message: toPerson ? canonical.SIGNED_TIMESHEET_PAY_CHANGED_MESSAGE : canonical.timesheetPayChangedReviewerNoticeText(personName(user)),
+          message: toPerson ? canonical.SIGNED_TIMESHEET_PAY_CHANGED_MESSAGE : canonical.timesheetPayChangedReviewerNoticeText(await personName({ store, canonical, orgId, uid, account: user })),
           userId: recipient,
           deepLinkUserId: uid,
           dayKey: start,
@@ -205,18 +214,17 @@ function createTimesheetPayChangeNotice({ store, canonical, logger = console, se
   return { handle }
 }
 
-/** The admin-SDK store, on top of the booking notice store. */
-function createAdminTimesheetPayChangeStore(db, Timestamp, base, FieldValue) {
+/** The admin-SDK store, on top of the booking notice store; `people` is the sign-off reminder store (its people reads). */
+function createAdminTimesheetPayChangeStore(db, Timestamp, base, FieldValue, people) {
   return {
-    platformConfig: async () => {
-      const snap = await db.doc('platformConfig/app').get()
+    platformConfig: base.platformConfig,
+    payProfile: base.payProfile,
+    memberships: base.memberships,
+    usersByIds: people.usersByIds,
+    memberLineManagers: people.memberLineManagers,
+    memberName: async (orgId, uid) => {
+      const snap = await db.doc(`organizations/${orgId}/memberNames/${uid}`).get()
       return snap.exists ? snap.data() : null
-    },
-    payProfile: async (orgId, ids) => {
-      if (!ids.length) return null
-      const snaps = await db.getAll(...ids.map((id) => db.doc(`organizations/${orgId}/payProfiles/${id}`)))
-      const hit = snaps.find((snap) => snap.exists)
-      return hit ? { id: hit.id, data: hit.data() } : null
     },
     markPayChange: (orgId, sheetId, build) => adminMarkPayChange(db, FieldValue, orgId, sheetId, build),
     organization: base.organization,
@@ -248,4 +256,4 @@ async function adminMarkPayChange(db, FieldValue, orgId, sheetId, build) {
   })
 }
 
-module.exports = { createTimesheetPayChangeNotice, createAdminTimesheetPayChangeStore, markSheetPayChange, personWithPay, historyIds, adminMarkPayChange, plainSheet, millis, sameOrganization, personName, plainHistoryRow }
+module.exports = { createTimesheetPayChangeNotice, createAdminTimesheetPayChangeStore, markSheetPayChange, personWithPay, historyIds, adminMarkPayChange, plainSheet, millis, personName, plainHistoryRow }

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { format, formatDistanceToNow } from 'date-fns'
+import { formatDistanceToNow } from 'date-fns'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -20,6 +20,7 @@ import {
   SITE_AUDIT_JOBS_FAILED_MESSAGE,
   SITE_AUDIT_LEAVE_CONFIRM_MESSAGE,
   siteAuditBrowseJobs,
+  siteAuditDayText,
   siteAuditJobAllowed,
   siteAuditJobChoice,
   type SiteAuditJobChoice,
@@ -177,7 +178,7 @@ function AuditDetail({ audit: openedAudit, onClose }: { audit: SiteAudit; onClos
             <div className="divide-y divide-slate-100 overflow-hidden card shadow-xs">
               {[
                 { label: 'Author', value: audit.authorName },
-                { label: 'Date', value: format(audit.date, 'd MMM yyyy') },
+                { label: 'Date', value: siteAuditDayText(audit.date, timeZone) },
                 { label: 'Project', value: audit.projectName },
                 { label: 'Visible to operatives', value: audit.visibleToOperatives ? 'Yes' : 'No' },
               ].map(({ label, value }) => (

@@ -13,7 +13,7 @@ import { formatSetupError } from '@/lib/orgSetup/formatSetupError'
 import { SUPPORT_EMAIL } from '@/lib/marketing/content'
 import { MarketingShell } from '@/components/marketing/MarketingShell'
 import { MktIcon } from '@/components/marketing/icons'
-import { StoreBadge } from '@/components/marketing/StoreBadge'
+import { StoreBadges } from '@/components/marketing/StoreBadge'
 
 export function CheckEmailScreen({ email, publicLayout = false }: { email?: string | null; publicLayout?: boolean }) {
   const { user, organization, signOut } = useAuthStore()
@@ -154,10 +154,7 @@ export function CheckEmailScreen({ email, publicLayout = false }: { email?: stri
       <p className="muted xs" style={{ textAlign: 'center', marginTop: 18 }}>
         Can&apos;t find it? Check spam, then contact <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
       </p>
-      <div className="row wr" style={{ justifyContent: 'center', marginTop: 18 }}>
-        <StoreBadge store="ios" />
-        <StoreBadge store="android" />
-      </div>
+      <StoreBadges style={{ justifyContent: 'center', marginTop: 18 }} />
     </div>
   )
 

@@ -56,6 +56,8 @@ const SITES: Site[] = [
   { file: 'components/projects/scheduling/SubcontractorBookingEditSheet.tsx', fn: 'remove', success: ['bookingDeleted'], after: ['deleteBookingWithTombstone'], refusal: true },
   { file: 'components/warnings/WarningsScreen.tsx', fn: 'handleRemoveEntry', success: ['bookingDeleted'], after: ['onDeleteManagerBooking', 'onDeleteBooking'], refusal: true, rethrow: true },
   { file: 'app/dashboard/warnings/page.tsx', fn: 'handleAcceptClash', success: [], after: ['approveBookingClashPairs', 'approveBookingClash'], refusal: true, rethrow: true },
+  // Audit answers, point 14: taking an approval back has no sound of its own (as in the weekly report), only the refusal.
+  { file: 'app/dashboard/warnings/page.tsx', fn: 'handleUnapproveClash', success: [], after: ['unapproveBookingClashPairs', 'unapproveBookingClash'], refusal: true, rethrow: true },
   { file: 'app/dashboard/warnings/page.tsx', fn: 'handleDismissQualification', success: [], after: ['dismissQualificationWarning'], refusal: true, rethrow: true },
   // Owner bug 17 Nov: the materials (and any) Dismiss writes `warningResolutions` here; the card plays nothing itself.
   { file: 'app/dashboard/warnings/page.tsx', fn: 'handleDismissWarning', success: [], after: ['dismissWarningResolutions'], refusal: true, rethrow: true },
@@ -371,7 +373,7 @@ test('16 Nov scan: a clash approval plays the error sound only when the approval
     walk(guarded.tryBlock, (node) => {
       if (ts.isCallExpression(node)) called.push(calleeName(node))
     })
-    for (const load of ['loadAcceptedBookingClashes', 'loadResolvedWarningKeys', 'all']) {
+    for (const load of ['loadAcceptedBookingClashes', 'loadWarningResolutionKeys', 'all']) {
       assert.ok(!called.includes(load), `the reload (${load}) is outside the try whose catch plays actionRefused`)
     }
   }

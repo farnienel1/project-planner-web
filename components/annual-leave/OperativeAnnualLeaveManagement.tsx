@@ -15,8 +15,8 @@ import {
   type AnnualLeavePerson,
   type AnnualLeavePersonSort,
 } from '@/lib/annualLeave/annualLeavePerson'
-import { isCancellationRequest } from '@/lib/annualLeave/holidayApprovalUtils'
-import { teamLeaveBookings, teamLeaveDecisionQueue, teamLeavePeople, teamLeaveTab } from '@/lib/annualLeave/teamLeaveQueue'
+import { getPendingHolidayApprovalsForUser, isCancellationRequest } from '@/lib/annualLeave/holidayApprovalUtils'
+import { teamLeaveBookings, teamLeavePeople, teamLeaveTab } from '@/lib/annualLeave/teamLeaveQueue'
 import {
   holidayDecisionActorName,
   notifyHolidayRequestDecisionToUser,
@@ -106,7 +106,6 @@ export function OperativeAnnualLeaveManagement({
   const [search, setSearch] = useState('')
   const [selectedPerson, setSelectedPerson] = useState<AnnualLeavePerson | null>(null)
 
-  // `teamLeaveQueue.ts`: the same people, records and queue Home's "Waiting for you" card counts.
   // Rulebook 1.40.0 `annualLeaveTeamPeople`: admins every current person (self-bookers included), anyone else the people
   // they line-manage; never the viewer, a deleted profile or a pending invite.
   const people = useMemo(() => teamLeavePeople(user, users, operatives, userIdAliases), [users, operatives, user, userIdAliases])
@@ -146,10 +145,11 @@ export function OperativeAnnualLeaveManagement({
     [teamBookings]
   )
 
-  // `leaveDecisionQueue`: only requests this viewer may decide (`canDecideLeave` — never their own).
+  // `leaveDecisionQueue`: every request this viewer may decide (`canDecideLeave` — never their own), as Home and Tasks
+  // count them: also one of somebody made inactive, who is not on the Team list.
   const pendingRequests = useMemo(
-    () => teamLeaveDecisionQueue(teamBookings, user, users, operatives),
-    [teamBookings, user, users, operatives]
+    () => getPendingHolidayApprovalsForUser(bookings, user, users, operatives),
+    [bookings, user, users, operatives]
   )
 
   useEffect(() => {
@@ -163,7 +163,7 @@ export function OperativeAnnualLeaveManagement({
   const [holidayNote, setHolidayNote] = useState<string | null>(null)
   // The bank holidays of the year the calendar shows (the month being viewed), not the browser's current year.
   const bankYear = awayMonth.getFullYear()
-  const bank = useOrgBankHolidays(new Date(bankYear, 0, 1), new Date(bankYear, 11, 31), { years: leaveBookingYears(teamBookings) })
+  const bank = useOrgBankHolidays(new Date(bankYear, 0, 1), new Date(bankYear, 11, 31), { years: leaveBookingYears([...teamBookings, ...pendingRequests]) })
   // Rulebook 1.53.0 (B7): the region's bank holidays — a bank holiday inside a multi-day record is not a leave day.
   const bankDayKeys = bank.holidays.map((holiday) => holiday.date)
 

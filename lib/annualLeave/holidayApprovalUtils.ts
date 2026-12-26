@@ -13,6 +13,8 @@ import {
   leaveSubmitLabel,
   lineManagerRequired,
   lineManagerRequiredError,
+  listedRosterUsers,
+  matchesRosterSegment,
   usersMissingLineManager,
 } from '@/lib/canonical'
 import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
@@ -85,10 +87,13 @@ export function userMayHaveNoLineManager(user: User, users: ReadonlyArray<User> 
   return lineManagerOptions({ ...leaveUser(user, users), isActive: true } as never).allowsNoLineManager
 }
 
-/** `usersMissingLineManager`: roster people an admin still has to give a line manager. */
-export function usersWithoutRequiredLineManager(users: User[]): User[] {
+/**
+ * `usersMissingLineManager`: roster people an admin still has to give a line manager. Somebody invited who has not signed up
+ * yet is one of them (as on the iPhone); somebody inactive or deleted, or an invitation the people lists no longer show, is not.
+ */
+export function usersWithoutRequiredLineManager(users: User[], claimedEmails?: readonly string[] | null): User[] {
   const ids = new Set(usersMissingLineManager(leaveRoster(users)))
-  return users.filter((member) => ids.has(member.id))
+  return listedRosterUsers(users, claimedEmails).filter((member) => ids.has(member.id) && !matchesRosterSegment(member, 'inactive'))
 }
 
 /**

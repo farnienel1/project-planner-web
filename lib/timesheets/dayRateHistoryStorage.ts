@@ -2,8 +2,11 @@
  * iOS parity: FirebaseBackend.loadOperativeDayRateHistory / recordOperativeDayRateChange
  * Collection: organizations/{orgId}/operativeDayRateHistory/{uuid}
  */
-import { collection, doc, getDocs, getDocsFromServer, query, serverTimestamp, setDoc, Timestamp, where, type QueryConstraint, type Unsubscribe } from 'firebase/firestore'
+import { collection, doc, getDocs, getDocsFromServer, onSnapshot, query, serverTimestamp, setDoc, Timestamp, where, type QueryConstraint, type Unsubscribe } from 'firebase/firestore'
 import { watchOrgCollection } from '@/lib/firebase/watchOrgQuery'
+import { createLiveParts } from '@/lib/firebase/livePartsAnswer'
+import { liveResultStillCurrent } from '@/lib/firebase/liveResult'
+import { planPartRefusedAsEmpty } from '@/lib/firebase/orgCollectionMerge'
 import { captureOrganizationContext } from '@/lib/canonical/engine'
 import { sharedRateHistoryKey, sharedRateHistoryListener } from '@/lib/timesheets/sharedRateHistory'
 import { privatePayFor, securitySwitchesReady } from '@/lib/access/securitySwitches'
@@ -241,6 +244,76 @@ function startRateHistoryListener(
   )
   if (stops.length === 0) onHistory(emptyDayRateHistory())
   return () => {
+    for (const stop of stops) stop()
+  }
+}
+
+/**
+ * What each person's query last answered, for one company and one person signed in. Somebody whose line manager changes
+ * is no longer asked for, or is refused, while their sheet is still open: they keep the rates that were read. Without
+ * them every day of that sheet would show their present rate.
+ */
+let ratesRead: { scope: string; byQuery: Map<string, Array<{ id: string; data: Record<string, unknown> }>> } = { scope: '', byQuery: new Map() }
+
+/**
+ * The pay history a timesheet is priced, signed and exported from, live while the page is open (rulebook §1,
+ * `LIVE_COLLECTIONS`): null when it could not be read, or holds a day that is on no calendar. Nothing is given before the
+ * server has answered every query of the plan (`createLiveParts`), so a slow or missing connection is never an empty
+ * history. As in the one-time read, a person whose rows the rules refuse has none, unless they were read before
+ * (`ratesRead`); any other error is a failed read.
+ */
+export function watchWholeDayRateHistory(
+  organizationId: string,
+  onHistory: (history: OperativeDayRateHistoryCollection | null) => void
+): Unsubscribe {
+  let stopped = false
+  let stops: Unsubscribe[] = []
+  let noLongerAsked: Array<{ id: string; data: Record<string, unknown> }> = []
+  const give = (rows: Array<{ id: string; data: Record<string, unknown> }>) => {
+    let history: OperativeDayRateHistoryCollection | null = null
+    try {
+      const ids = new Set(rows.map((row) => row.id))
+      history = wholeHistoryFromDocs([...rows, ...noLongerAsked.filter((row) => !ids.has(row.id))])
+    } catch {
+      // A day on no calendar: no history to price from.
+    }
+    onHistory(history)
+  }
+  void securitySwitchesReady().then(() => {
+    if (stopped) return
+    const plan = rateHistoryPlanFor(organizationId)
+    const col = collection(db, 'organizations', organizationId, PAY_RATE_HISTORY_COLLECTION)
+    const sources = plan.kind === 'all' ? [{ key: 'all', source: col }] : planQueries(plan).map((entry) => ({ key: entry.key, source: query(col, ...entry.constraints) }))
+    const scope = `${organizationId}|${useAuthStore.getState().user?.id || ''}`
+    if (ratesRead.scope !== scope) ratesRead = { scope, byQuery: new Map() }
+    const { byQuery } = ratesRead
+    if (plan.kind === 'people') noLongerAsked = [...byQuery].flatMap(([key, rows]) => (sources.some((entry) => entry.key === key) ? [] : rows))
+    if (sources.length === 0) return give([])
+    const parts = createLiveParts<{ id: string; data: Record<string, unknown> }>(sources.map((entry) => entry.key), give)
+    stops = sources.map((entry) =>
+      onSnapshot(
+        entry.source,
+        { includeMetadataChanges: true },
+        (snap) => {
+          if (stopped || !liveResultStillCurrent(organizationId)) return
+          const rows = snap.docs.map((row) => ({ id: row.id, data: row.data() as Record<string, unknown> }))
+          const fromServer = !snap.metadata.fromCache && !snap.metadata.hasPendingWrites
+          if (fromServer && plan.kind === 'people') byQuery.set(entry.key, rows)
+          parts.snapshot(entry.key, { rows, changed: snap.docChanges().length, fromServer })
+        },
+        (error) => {
+          if (stopped) return
+          if (planPartRefusedAsEmpty({ optional: plan.kind === 'people' }, error)) return parts.refused(entry.key, byQuery.get(entry.key))
+          // This query is not listened to any more: nothing further is given until the page asks again (Retry).
+          stopped = true
+          for (const stop of stops) stop()
+          onHistory(null)
+        }
+      )
+    )
+  })
+  return () => {
+    stopped = true
     for (const stop of stops) stop()
   }
 }

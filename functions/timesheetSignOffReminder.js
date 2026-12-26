@@ -23,8 +23,9 @@ const { bookingDocument } = require('./timesheetBookingNotice')
  *
  * Reads per run: one read of every organisation document (the fields it needs only). For an organisation with a run
  * due: its users (one query, at most 2,000), the users documents of the `members` keys and the creator not already
- * read, and their memberships here (batched `getAll`, rulebook §1 anchored people); its `operatives` rows (one query,
- * a few fields); and per pay run its timesheets (three queries: `weekStartKey ==` the run's first day, `weekStart`
+ * read, and their memberships here (batched `getAll`, rulebook §1 anchored people); the pay profiles this company keeps
+ * (`payKeptInCompanyProfile`: of people whose own company is another one, of everybody while `privatePay` is on); the names it gave its people
+ * (`memberNames`, one query); its `operatives` rows (one query, a few fields); and per pay run its timesheets (three queries: `weekStartKey ==` the run's first day, `weekStart`
  * within a day of it as a Timestamp, and as text) and its labour and manager site bookings dated inside the run (two
  * queries, at most 5,000 each). Organisations are processed four at a time.
  * Known limits: a users document whose stored `organizationId` is a path or a reference is on the roster only when it
@@ -80,6 +81,9 @@ async function mapLimited(items, limit, worker) {
  *   usersByIds?(ids) → [{ id, data }]                      (users/{id} that exist)
  *   memberships?(orgId, ids) → { [id]: data }               (users/{id}/orgMemberships/{orgId} that exist)
  *   memberLineManagers?(orgId, ids) → { [id]: data }        (organizations/{orgId}/memberLineManagers/{id} that exist, 1.88.0)
+ *   platformConfig?() → data | null
+ *   payProfiles?(orgId, ids) → { [id]: data }               (organizations/{orgId}/payProfiles/{id} that exist)
+ *   memberNames?(orgId) → [{ id, data }]                   (organizations/{orgId}/memberNames: the names given in this company)
  *   operatives?(orgId) → [{ id, data }]                    (operatives rows: email, linkedUserId, userId, uid)
  *   sheetsForRun(orgId, startDayKey, startMs) → [{ id, data }]
  *     (settings where weekStartKey == startDayKey, and settings where weekStart within a day of startMs as a Timestamp
@@ -90,6 +94,24 @@ async function mapLimited(items, limit, worker) {
  */
 function createTimesheetSignOffReminders({ store, canonical, logger = console, serverTimestamp = () => new Date(), now = () => Date.now(), toTimestamp = (ms) => new Date(ms) }) {
   const warn = (...args) => (typeof logger.warn === 'function' ? logger.warn(...args) : logger.info(...args))
+  /**
+   * §7, §8: the users documents with the employment type (it decides whether somebody has a timesheet) as this company
+   * has it: its own pay profile where it keeps one (`payEditorStartingValues`), never the type of another company.
+   */
+  async function withPayHere(orgId, rows) {
+    if (typeof store.payProfiles !== 'function') return rows
+    const privatePay = canonical.securitySwitchOn((typeof store.platformConfig === 'function' && (await store.platformConfig())) || {}, orgId, 'privatePay') === true
+    const people = rows.map((row) => ({ ...plain(row.data || {}), id: row.id }))
+    const kept = people.filter((person) => canonical.payKeptInCompanyProfile({ organizationId: orgId, homeOrganizationId: person.organizationId, privatePay }))
+    if (kept.length === 0) return rows
+    const found = await store.payProfiles(orgId, [...new Set(kept.flatMap((person) => [...canonical.personPayProfileIds(person)]))].filter((id) => !id.includes('/')))
+    const profiles = Object.entries(found).map(([id, data]) => canonical.parsePayProfileDocument(id, plain(data)))
+    return people.map((person) => ({
+      id: person.id,
+      data: kept.includes(person) ? canonical.payEditorStartingValues(person, canonical.personPayProfile(person, profiles), { privatePay, organizationId: orgId }).record : person,
+    }))
+  }
+
   async function runForOrganization(orgId, org, nowMs) {
     if (canonical.organizationDeletionState(org, nowMs).state !== 'active') return { orgId, skipped: 'scheduled for deletion' }
     if (org.billing && !canonical.hasAccess(org.billing, nowMs)) return { orgId, skipped: 'subscription lapsed' }
@@ -134,7 +156,16 @@ function createTimesheetSignOffReminders({ store, canonical, logger = console, s
       const key = Object.keys(members).find((row) => row.toLowerCase() === trimmed(id).toLowerCase())
       return key == null ? undefined : members[key]
     }
-    const roster = [...userRows, ...anchoredRows]
+    // Rulebook 1.81.0 §11: the notice lists people by the name they have in this organisation. A failed read lists the
+    // account names; the reminder still goes.
+    const nameRows =
+      typeof store.memberNames === 'function'
+        ? await store.memberNames(orgId).catch((error) => {
+            warn('timesheet sign-off reminder: names read failed, account names listed', { orgId, message: (error && error.message) || String(error) })
+            return []
+          })
+        : []
+    const accounts = (await withPayHere(orgId, [...userRows, ...anchoredRows]))
       .map((row) =>
         canonical.timesheetSignOffReminderRosterMember(row.id, plain(row.data || {}), {
           organizationId: orgId,
@@ -145,6 +176,7 @@ function createTimesheetSignOffReminders({ store, canonical, logger = console, s
         })
       )
       .filter(Boolean)
+    const roster = canonical.applyMemberNames(accounts, canonical.parseMemberNameDocuments(nameRows))
     const operatives =
       typeof store.operatives === 'function'
         ? (await store.operatives(orgId)).map((row) => ({ id: row.id, ...plain(row.data || {}) }))
@@ -310,6 +342,23 @@ function createAdminSignOffReminderStore(db, Timestamp) {
         for (const doc of await db.getAll(...refs)) if (doc.exists) out[doc.id] = doc.data()
       }
       return out
+    },
+    platformConfig: async () => {
+      const snap = await db.doc('platformConfig/app').get()
+      return snap.exists ? snap.data() : null
+    },
+    payProfiles: async (orgId, ids) => {
+      const out = {}
+      for (let at = 0; at < ids.length; at += GET_ALL_CHUNK) {
+        const refs = ids.slice(at, at + GET_ALL_CHUNK).map((id) => db.doc(`organizations/${orgId}/payProfiles/${id}`))
+        if (refs.length === 0) continue
+        for (const doc of await db.getAll(...refs)) if (doc.exists) out[doc.id] = doc.data()
+      }
+      return out
+    },
+    memberNames: async (orgId) => {
+      const snap = await db.collection(`organizations/${orgId}/memberNames`).limit(ROSTER_QUERY_LIMIT).get()
+      return snap.docs.map((doc) => ({ id: doc.id, data: doc.data() }))
     },
     operatives: async (orgId) => {
       const snap = await db.collection(`organizations/${orgId}/operatives`).select('email', 'linkedUserId', 'userId', 'uid').limit(OPERATIVE_QUERY_LIMIT).get()

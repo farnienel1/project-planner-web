@@ -60,6 +60,9 @@ export function bookingNoticePlaceText(
  * One "You've Been Booked" row for one recipient of one save. `dayKeys` are the organisation days booked for that
  * person (any order, repeats ignored). `bookedPersonId` is the id the bookings are filed under (part of the key, upper
  * case, as iOS writes its UUID).
+ * `bookingIds`: the ids of this person's bookings in this save, in any order. They are part of the key, so a second
+ * booking of the same day and job (the afternoon after the morning, or booked again after a cancel) is told too, and a
+ * retry or a late offline send of the same bookings is not. Without them the key is as before.
  * `place`: where a manager is booked when it is not a job. Null when there is no recipient.
  */
 export function bookingCreatedNotice(input: {
@@ -69,6 +72,7 @@ export function bookingCreatedNotice(input: {
   job?: { id?: string | null; jobNumber?: string | null; siteName?: string | null } | null
   place?: BookingNoticePlace | null
   dayKeys: ReadonlyArray<string>
+  bookingIds?: ReadonlyArray<string> | null
 }): NoticeText | null {
   const recipient = text(input?.recipientUserId)
   if (!recipient) return null
@@ -77,7 +81,9 @@ export function bookingCreatedNotice(input: {
   const jobText = bookingNoticePlaceText(input.job, input.place)
   const by = text(input.bookedBy) || 'Your manager'
   const message = dateText ? `${by} booked you for ${jobText} on ${dateText}.` : `${by} booked you for ${jobText}.`
-  const key = `bookedUsers|${recipient}|${text(input.bookedPersonId).toUpperCase()}|${jobText.toLowerCase()}|${dateText.toLowerCase()}`
+  const ids = [...new Set((input.bookingIds || []).map((id) => text(id).toUpperCase()).filter(Boolean))].sort()
+  const save = ids.length > 0 ? `|${ids.join(',')}` : ''
+  const key = `bookedUsers|${recipient}|${text(input.bookedPersonId).toUpperCase()}|${jobText.toLowerCase()}|${dateText.toLowerCase()}${save}`
   return {
     id: notificationDocumentId(key),
     title: BOOKING_CREATED_NOTICE_TITLE,
@@ -132,7 +138,8 @@ export type BookingCreatedNoticeRow = NoticeText & { recipientUserId: string }
  * job or off one (`place`); `personId` is then the `userId` of their `managerSiteBookings` row.
  */
 export function bookingCreatedNotices(input: {
-  booked: ReadonlyArray<{ personId: string; dayKeys: ReadonlyArray<string> }>
+  /** `bookingIds`: the ids of the bookings themselves (`bookingCreatedNotice`). */
+  booked: ReadonlyArray<{ personId: string; dayKeys: ReadonlyArray<string>; bookingIds?: ReadonlyArray<string> | null }>
   booker: Parameters<typeof bookingCreatedRecipients>[1]
   roster: Parameters<typeof bookingCreatedRecipients>[2]
   operatives?: ReadonlyArray<NotificationCatalogueRow> | null
@@ -144,10 +151,12 @@ export function bookingCreatedNotices(input: {
   if (!Array.isArray(input?.roster) || input.roster.length === 0) return []
   const booked = (Array.isArray(input.booked) ? input.booked : []).filter((entry) => entry && text(entry.personId))
   const recipients = bookingCreatedRecipients(booked.map((entry) => entry.personId), input?.booker, input?.roster, input?.operatives)
-  const daysFor = new Map<string, string[]>(recipients.map((id) => [id, []]))
+  const madeFor = new Map(recipients.map((id) => [id, { dayKeys: [] as string[], bookingIds: [] as string[] }]))
   for (const entry of booked) {
     const account = notificationRecipientAccountId(entry.personId, input.roster, input.operatives)
-    if (account) daysFor.get(account)?.push(...(entry.dayKeys || []))
+    const made = account ? madeFor.get(account) : undefined
+    made?.dayKeys.push(...(entry.dayKeys || []))
+    made?.bookingIds.push(...(entry.bookingIds || []))
   }
   return recipients.flatMap((recipientUserId) => {
     const notice = bookingCreatedNotice({
@@ -156,7 +165,8 @@ export function bookingCreatedNotices(input: {
       bookedBy: input.bookedBy,
       job: input.job,
       place: input.place,
-      dayKeys: daysFor.get(recipientUserId) || [],
+      dayKeys: madeFor.get(recipientUserId)?.dayKeys || [],
+      bookingIds: madeFor.get(recipientUserId)?.bookingIds,
     })
     return notice ? [{ ...notice, recipientUserId }] : []
   })

@@ -4,11 +4,13 @@ import Link from 'next/link'
 import type { AppInboxNotification } from '@/lib/ios-parity/converters'
 import type { User } from '@/types'
 import { inboxNotificationHref } from '@/lib/notifications/notificationHref'
+import { UnreadMark } from '@/components/notifications/UnreadMark'
 
 export function NotificationsPopover({
   open,
   onClose,
   notifications,
+  onOpenRow,
   onMarkAllRead,
   user,
   timeZone,
@@ -16,6 +18,8 @@ export function NotificationsPopover({
   open: boolean
   onClose: () => void
   notifications: AppInboxNotification[]
+  /** The row a person opens is marked read, as on the page and in the pop-ups. */
+  onOpenRow: (row: AppInboxNotification) => void
   onMarkAllRead: () => void
   user?: User | null
   timeZone?: string
@@ -46,10 +50,16 @@ export function NotificationsPopover({
                 <Link
                   key={row.id}
                   href={href}
-                  onClick={onClose}
+                  onClick={() => {
+                    onOpenRow(row)
+                    onClose()
+                  }}
                   className="block rounded-[14px] px-2.5 py-2 hover:bg-(--soft)"
                 >
-                  <p className="truncate text-[14px] font-semibold text-(--blue)">{row.title}</p>
+                  <p className="flex items-center text-[14px] font-semibold text-(--blue)">
+                    <span className="truncate">{row.title}</span>
+                    {row.isRead ? null : <UnreadMark />}
+                  </p>
                   <p className="line-clamp-2 text-[12.5px] text-(--ink3)">{row.message}</p>
                 </Link>
               )

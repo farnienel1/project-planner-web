@@ -117,6 +117,15 @@ export function parseOrgBilling(data: Record<string, unknown> | null | undefined
   return null
 }
 
+/** What decides whether a company's app is open (rulebook §19, §20), as `Organization` holds it. */
+export function organizationAccessFields(data: Record<string, unknown>): { billing?: OrgBilling; deletion: Record<string, unknown> | null } {
+  return {
+    billing: parseOrgBilling(data) || undefined,
+    // Rulebook 1.15.0 §20: a deleted organisation is locked until it is restored or erased.
+    deletion: data.deletion && typeof data.deletion === 'object' ? (data.deletion as Record<string, unknown>) : null,
+  }
+}
+
 /**
  * Full access while trialing/active, or past_due within 7 days of lastPaymentFailedAt.
  * Missing billing (legacy orgs that pre-date Stripe) and pending setup stay writable.

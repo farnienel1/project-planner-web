@@ -698,7 +698,7 @@ function OvertimeLines(props: PersonOvertimeInput & {
 }) {
   const { organizationId, orgDoc, timeZone, subject, users, range } = props
   const organization = useMemo(() => orgDoc ?? {}, [orgDoc])
-  const { roster, subjectPerson, operativeIds, bookings, reviews, requests, reports, loadError, checkReport, reportPdfOptions } = usePersonOvertime(props)
+  const { roster, subjectPerson, operativeIds, bookings, reviews, requests, reports, reportsState, readReportsAgain, loadError, checkReport, reportPdfOptions } = usePersonOvertime(props)
   // Rulebook 1.32.0 (option 2): ✓ ✕ ⚙ up to the end of the current PAYE payrun.
   const editableUntilKey = useMemo(() => overtimeEditableUntil(orgDoc ?? {}, props.todayKey), [orgDoc, props.todayKey])
   const hasLineManager = useMemo(() => hasActiveLineManager(subjectPerson as never, roster as never), [subjectPerson, roster])
@@ -751,7 +751,7 @@ function OvertimeLines(props: PersonOvertimeInput & {
   const anyRequestLines = requestLines.length > 0
   // Rulebook 1.33.0 button readiness: Send for approval and Generate overtime report.
   const submit = overtimeSubmitReady({ lines: requestLines, choices })
-  const generate = overtimeGenerateReady({ lines, hasLineManager, choices, reports: rangeReports })
+  const generate = overtimeGenerateReady({ lines, hasLineManager, choices, reports: rangeReports, reportsState })
 
   const run = async (work: () => Promise<void>) => {
     setBusy(true)
@@ -963,6 +963,11 @@ function OvertimeLines(props: PersonOvertimeInput & {
           </div>
           {anyRequestLines && !submit.ready && submit.message && lines.length > 0 ? <p className="pu-sub">{submit.message}</p> : null}
           {!generate.ready && generate.message && lines.length > 0 ? <p className="pu-sub">{generate.message}</p> : null}
+          {generate.retry ? (
+            <button type="button" className="pu-btn" onClick={readReportsAgain}>
+              Try again
+            </button>
+          ) : null}
         </div>
       ) : null}
       {message ? <p className="small">{message}</p> : null}

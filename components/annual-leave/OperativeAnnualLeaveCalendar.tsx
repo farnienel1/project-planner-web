@@ -30,6 +30,7 @@ import { LEAVE_NOTE_HINT, annualLeaveBalanceNotes, canAdjustAnnualLeave, canView
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import { DEFAULT_ANNUAL_LEAVE, loadOrganizationDetails, type OrgAnnualLeaveDefaults } from '@/lib/settings/organizationSettings'
+import { useLiveOrganizationDetails } from '@/lib/settings/useLiveOrganizationDetails'
 import { LeaveSummary } from './PersonalLeave'
 import { LeaveAdjustmentForm, LeaveAdjustmentsList } from './LeaveAdjustments'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
@@ -160,7 +161,10 @@ export function OperativeAnnualLeaveCalendar({
     loadedOrgId: holidayLoadedOrgId,
   })
   const subject = useMemo(() => (person.userId ? users.find((row) => row.id === person.userId) ?? null : null), [person.userId, users])
-  const [orgLeaveDefaults, setOrgLeaveDefaults] = useState<OrgAnnualLeaveDefaults>(DEFAULT_ANNUAL_LEAVE)
+  const [readLeaveDefaults, setReadLeaveDefaults] = useState<OrgAnnualLeaveDefaults>(DEFAULT_ANNUAL_LEAVE)
+  // The live settings, so a leave year or allowance changed elsewhere counts here at once.
+  const liveLeaveDefaults = useLiveOrganizationDetails(organization?.id)?.annualLeaveDefaults
+  const orgLeaveDefaults = liveLeaveDefaults ?? readLeaveDefaults
   // Rulebook 1.53.0 (B13): no balance until this organisation's leave-year settings are read (or the read failed) —
   // never a figure on the default leave year first.
   const [leaveDefaultsOrgId, setLeaveDefaultsOrgId] = useState<string | null>(null)
@@ -169,12 +173,12 @@ export function OperativeAnnualLeaveCalendar({
     const orgId = organization.id
     loadOrganizationDetails(orgId)
       .then((details) => {
-        if (details?.annualLeaveDefaults) setOrgLeaveDefaults(details.annualLeaveDefaults)
+        if (details?.annualLeaveDefaults) setReadLeaveDefaults(details.annualLeaveDefaults)
       })
       .catch(() => undefined)
       .finally(() => setLeaveDefaultsOrgId(orgId))
   }, [organization?.id])
-  const leaveDefaultsLoaded = Boolean(organization?.id) && leaveDefaultsOrgId === organization?.id
+  const leaveDefaultsLoaded = Boolean(organization?.id) && (Boolean(liveLeaveDefaults) || leaveDefaultsOrgId === organization?.id)
   // Every id this person's leave may be filed under — the same set `bookingMatchesPerson` matched `personBookings` on.
   const reportPersonIds = useMemo(
     () => Array.from(new Set([...(person.leaveIds ?? []), normalizeDocumentId(person.userId), normalizeDocumentId(person.operativeId)].filter(Boolean))),
@@ -326,11 +330,18 @@ export function OperativeAnnualLeaveCalendar({
     }
     setSaving(true)
     try {
-      await saveBooking(organization.id, {
-        ...approvedBooking,
-        timeSlot: changeSlot,
-        updatedAt: new Date(),
-      })
+      const changed = { ...approvedBooking, timeSlot: changeSlot, updatedAt: new Date() }
+      await saveBooking(organization.id, changed, approvedBooking)
+      // §13: the person hears that their leave was changed, as when it is booked for them.
+      afterPrimaryWrite('notifyLeaveChangedForPerson', notifyLeaveChangedForPerson({
+        organizationId: organization.id,
+        booking: changed,
+        kind: 'changed',
+        actor: user,
+        actorUserId: user?.id ?? null,
+        users,
+        operatives,
+      }))
       setMessage('Annual leave booking updated.')
       setSelectedDay(null)
       setTimeout(() => setMessage(null), 3000)

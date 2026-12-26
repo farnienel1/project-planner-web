@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { usePendingNavigation } from '@/lib/navigation/usePendingNavigation'
 import { UserProfileSkeleton } from '@/components/users/profile-ui/skeletons'
-import { format } from 'date-fns'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useOrgUserStore, useRosterDocuments } from '@/lib/stores/siteAuditStore'
@@ -27,11 +26,13 @@ import {
   isGhostUser,
   lineManagerSummary,
   withOrganizationLineManager,
+  englishDayKeyText,
 } from '@/lib/canonical'
+import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
 import { useMemberLineManagerRecord } from '@/lib/staff/memberLineManagersLive'
 import { GhostAppAccessCard } from '@/components/users/GhostAppAccessCard'
 import { profileRateRow, qualificationExpiryTone } from '@/lib/users/profileUi'
-import { typeNotChosen } from '@/lib/pay/organizationPayUser'
+import { homeOf, typeNotChosen } from '@/lib/pay/organizationPayUser'
 import { readPayProfile, type PayProfileReadResult } from '@/lib/pay/payProfileService'
 import { PAY_DETAILS_NOT_LOADED_LABEL } from '@/components/pay/PayStatusNotice'
 import { personPayRecord, readsPersonPayProfile } from '@/lib/pay/payProfileOverlay'
@@ -102,10 +103,11 @@ export function UserProfileSummary({
           canViewPersonPay(
             { ...currentUser, isPlatformOwner: isPlatformOwnerEmail(currentUser.email) } as never,
             target as never,
-            users as never
+            users as never,
+            { organizationId: organization?.id, viewerHomeOrganizationId: homeOf(currentUser) }
           )
       ),
-    [currentUser, target, users]
+    [currentUser, target, users, organization?.id]
   )
   // No pay profile is read (or kept) while the gate is shut; cleared during render, not in an effect.
   const payProfileGateShut = !organization?.id || !target?.id || !payVisible || !readsPersonPayProfile(organization.id, target)
@@ -282,7 +284,7 @@ export function UserProfileSummary({
                       </a>
                     ) : null}
                     <Chip tone={qual.expiry ? qualificationExpiryTone(qual.expiry, nowIso, timeZone) : 'slate'}>
-                      {qual.expiry ? `Expires ${format(qual.expiry, 'd MMM yyyy')}` : 'No expiry'}
+                      {qual.expiry ? `Expires ${englishDayKeyText(dayKeyInZone(qual.expiry, timeZone), 'dayShortMonthYear')}` : 'No expiry'}
                     </Chip>
                   </div>
                 )

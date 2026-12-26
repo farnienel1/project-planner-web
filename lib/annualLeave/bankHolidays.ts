@@ -97,6 +97,15 @@ export function bankHolidaySentence(regionCode: string, count: number): string {
   return `Bank holidays: ${label}. ${count} ${count === 1 ? 'date' : 'dates'} loaded for this leave year. They never come out of your allowance and cannot be booked.`
 }
 
+/** A year's bank holidays did not load; `holidays` are those of the years that did. */
+export class BankHolidayYearsError extends Error {
+  constructor(message: string, readonly holidays: BankHoliday[]) {
+    super(message)
+    this.name = 'BankHolidayYearsError'
+  }
+}
+
+/** The region's bank holidays in these years. Rejects with `BankHolidayYearsError` when any year did not load. */
 export async function loadBankHolidays(
   regionCode: string,
   years: number[],
@@ -107,7 +116,7 @@ export async function loadBankHolidays(
   const uniqueYears = Array.from(new Set(years.filter((year) => year >= 2000 && year <= 2100))).sort()
   const country = nagerCountryCode(region)
   const rows: NagerHoliday[] = []
-  await Promise.all(
+  const answers = await Promise.allSettled(
     uniqueYears.map(async (year) => {
       const cacheKey = `${country}:${year}`
       let raw = rawCache.get(cacheKey)
@@ -126,5 +135,10 @@ export async function loadBankHolidays(
     })
   )
   // Rulebook 1.121.0 `bankHolidaysForRegion`: the region's rule, one entry per day, sorted (iOS runs the same function).
-  return bankHolidaysForRegion(rows, region).map((holiday) => ({ date: holiday.dayKey, name: holiday.name }))
+  const holidays = bankHolidaysForRegion(rows, region).map((holiday) => ({ date: holiday.dayKey, name: holiday.name }))
+  const failure = answers.find((answer): answer is PromiseRejectedResult => answer.status === 'rejected')
+  if (failure) {
+    throw new BankHolidayYearsError(failure.reason instanceof Error ? failure.reason.message : 'Bank holidays did not load.', holidays)
+  }
+  return holidays
 }

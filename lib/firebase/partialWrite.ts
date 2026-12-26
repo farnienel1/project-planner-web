@@ -69,6 +69,22 @@ export function changeBase(
   return plain
 }
 
+/**
+ * Fields that go together (rulebook §1), when the opened copy had one of them empty: a field this edit empties goes off
+ * the stored copy as well. A Full day opened without times, set by a colleague to 10:00 to 16:00 a moment ago and now
+ * saved here with its break removed, would else keep the colleague's times under this person's Full day.
+ */
+export function clearedWithGroup(
+  write: DocumentWriteFields,
+  next: Record<string, unknown>,
+  stored: Record<string, unknown>,
+  together: readonly string[] | undefined
+): DocumentWriteFields {
+  if (!together?.some((key) => key in write.set || write.remove.includes(key))) return write
+  const emptied = together.filter((key) => next[key] === null && stored[key] != null && !write.remove.includes(key))
+  return emptied.length === 0 ? write : { ...write, remove: [...write.remove, ...emptied] }
+}
+
 /** The document an edit was aimed at is gone (deleted elsewhere); the edit is not turned into a create. */
 export class MissingDocumentError extends Error {
   readonly code = 'not-found'
@@ -104,6 +120,8 @@ export async function savePartialDocument(
     missing?: 'create' | 'refuse'
     /** The copy the editor loaded, serialized like `payload`. */
     base?: Record<string, unknown> | null
+    /** Fields that go together, for `clearedWithGroup`. */
+    together?: readonly string[]
     /** Read and write as one transaction. */
     atomic?: boolean
   }
@@ -117,7 +135,8 @@ export async function savePartialDocument(
       const create = writeFields(null, next)
       return { create: { ...create.set, updatedAt: serverTimestamp(), ...(metadata ?? {}) } }
     }
-    const write = writeFields(changeBase(options?.base, snap.data() as Record<string, unknown>), next)
+    const stored = snap.data() as Record<string, unknown>
+    const write = clearedWithGroup(writeFields(changeBase(options?.base, stored), next), next, stored, options?.together)
     if (Object.keys(write.set).length === 0 && write.remove.length === 0) return {}
     return { update: { ...firestoreUpdateFields(write), updatedAt: serverTimestamp(), ...(metadata ?? {}) } }
   }
@@ -150,7 +169,7 @@ export async function addPartialDocumentToBatch(
   ref: DocumentReference,
   payload: Record<string, unknown>,
   writeFields: (before: Record<string, unknown> | null, next: Record<string, unknown>) => DocumentWriteFields,
-  options?: { userId?: string | null; base?: Record<string, unknown> | null }
+  options?: { userId?: string | null; base?: Record<string, unknown> | null; together?: readonly string[] }
 ): Promise<boolean> {
   const metadata = writeMetadataFields(options?.userId, 'web')
   const snap = await getDoc(ref)
@@ -161,7 +180,8 @@ export async function addPartialDocumentToBatch(
     batch.set(ref, { ...create.set, updatedAt: serverTimestamp(), ...(metadata ?? {}) })
     return true
   }
-  const write = writeFields(changeBase(options?.base, snap.data() as Record<string, unknown>), next)
+  const stored = snap.data() as Record<string, unknown>
+  const write = clearedWithGroup(writeFields(changeBase(options?.base, stored), next), next, stored, options?.together)
   if (Object.keys(write.set).length === 0 && write.remove.length === 0) return false
   batch.update(ref, { ...firestoreUpdateFields(write), updatedAt: serverTimestamp(), ...(metadata ?? {}) })
   return true

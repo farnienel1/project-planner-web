@@ -1,6 +1,6 @@
 'use client'
 
-import { personSignatureName, toolboxRowsStillToSign } from '@/lib/canonical'
+import { NOTICE_PERSON_UNKNOWN_NAME, TOOLBOX_TAKE_BACK_COPY, personSignatureName, toolboxRowsStillToSign } from '@/lib/canonical'
 import { rulebookRoster } from '@/lib/staff/rulebookPeople'
 import { useEffect, useState } from 'react'
 import { format } from 'date-fns'
@@ -11,7 +11,9 @@ import {
   ChevronRightIcon,
   EyeIcon,
   PencilSquareIcon,
+  TrashIcon,
   UserPlusIcon,
+  XCircleIcon,
 } from '@heroicons/react/24/outline'
 import type { HSToolboxIssue, HSToolboxSignature, HSToolboxTalk, User } from '@/types'
 import { signedPercent } from '@/lib/healthSafety/hsTracking'
@@ -170,10 +172,11 @@ function HsActionRow({
   detail: string
   onClick: () => void
   disabled?: boolean
-  tone?: 'plain' | 'primary'
+  tone?: 'plain' | 'primary' | 'danger'
 }) {
   const Icon = icon
   const primary = tone === 'primary'
+  const danger = tone === 'danger'
   return (
     <button
       type="button"
@@ -185,13 +188,13 @@ function HsActionRow({
     >
       <span
         className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${
-          primary ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-700'
+          primary ? 'bg-white/20 text-white' : danger ? 'bg-(--red-t) text-(--red)' : 'bg-slate-100 text-slate-700'
         }`}
       >
         <Icon className="h-5 w-5" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-sm font-bold">{title}</span>
+        <span className={`block text-sm font-bold ${danger ? 'text-(--red)' : ''}`}>{title}</span>
         <span className={`block text-xs ${primary ? 'text-white/80' : 'text-slate-500'}`}>{detail}</span>
       </span>
       <ChevronRightIcon className={`h-4 w-4 shrink-0 ${primary ? 'text-white/80' : 'text-slate-400'}`} />
@@ -210,6 +213,7 @@ export function HsIssueActions({
   reminding = false,
   onRemind,
   onAddRecipients,
+  onRemove,
 }: {
   canSign: boolean
   canViewSigned: boolean
@@ -221,6 +225,8 @@ export function HsIssueActions({
   reminding?: boolean
   onRemind?: () => void
   onAddRecipients?: () => void
+  /** Only while the talk may be taken back (rulebook §39). */
+  onRemove?: () => void
 }) {
   return (
     <div className="divide-y divide-slate-200 overflow-hidden rounded-2xl border border-slate-200 bg-white">
@@ -252,6 +258,15 @@ export function HsIssueActions({
           title="Send to further operatives"
           detail="Add people who have not had this talk"
           onClick={onAddRecipients}
+        />
+      ) : null}
+      {onRemove ? (
+        <HsActionRow
+          icon={TrashIcon}
+          title={TOOLBOX_TAKE_BACK_COPY.remove}
+          detail={TOOLBOX_TAKE_BACK_COPY.removeDetail}
+          onClick={onRemove}
+          tone="danger"
         />
       ) : null}
     </div>
@@ -347,6 +362,7 @@ export function HsIssueDetail({
   onDownload,
   onRemind,
   onAddRecipients,
+  onRemove,
 }: {
   issue: HSToolboxIssue
   talk?: HSToolboxTalk
@@ -362,6 +378,8 @@ export function HsIssueDetail({
   onDownload: () => void
   onRemind?: () => void
   onAddRecipients?: () => void
+  /** Only while the talk may be taken back (rulebook §39). */
+  onRemove?: () => void
 }) {
   // Rulebook §39: the people Remind pending asks; someone who signed under another of their ids is not one.
   const pending = toolboxRowsStillToSign(signatures, rulebookRoster(users)).length
@@ -387,6 +405,7 @@ export function HsIssueDetail({
         reminding={reminding}
         onRemind={onRemind}
         onAddRecipients={onAddRecipients}
+        onRemove={onRemove}
       />
       {downloadError ? <p className="text-sm font-semibold text-[#A32D2D]">{downloadError}</p> : null}
       <FeatureSectionLabel>Signed</FeatureSectionLabel>
@@ -397,6 +416,70 @@ export function HsIssueDetail({
       <FeatureCard className="p-4">
         <HsSignatureList signatures={signatures.filter((signature) => signature.status !== 'signed')} users={users} />
       </FeatureCard>
+    </div>
+  )
+}
+
+/** Somebody on a talk, whatever the letter case of the id it holds. */
+export function hsPersonName(users: User[], userId: string): string {
+  const person = users.find((entry) => entry.id.toLowerCase() === userId.toLowerCase())
+  return person ? personSignatureName(person) : NOTICE_PERSON_UNKNOWN_NAME
+}
+
+/** A talk that has not gone out yet: when it goes, who gets it, and taking it or one person back (iPhone "Scheduled Talk"). */
+export function HsScheduledTalkDetail({
+  talk,
+  whenText,
+  recipientUserIds,
+  users,
+  onBack,
+  onRemovePerson,
+  onCancelTalk,
+}: {
+  talk?: HSToolboxTalk
+  whenText: string
+  recipientUserIds: string[]
+  users: User[]
+  onBack: () => void
+  onRemovePerson: (userId: string) => void
+  onCancelTalk: () => void
+}) {
+  return (
+    <div className="space-y-4">
+      <button type="button" onClick={onBack} className="btn sm ghost">
+        ← Tracking
+      </button>
+      <div>
+        <p className="text-xs font-semibold text-slate-500">{TOOLBOX_TAKE_BACK_COPY.scheduledTitle}</p>
+        <h1 className="text-lg font-extrabold text-slate-900">{talk?.title || 'Toolbox talk'}</h1>
+        {talk?.purpose ? <p className="text-xs text-slate-500">{talk.purpose}</p> : null}
+        <p className="mt-1 text-xs font-semibold text-slate-900">{whenText}</p>
+      </div>
+      <FeatureSectionLabel>{TOOLBOX_TAKE_BACK_COPY.recipients}</FeatureSectionLabel>
+      <FeatureCard>
+        <ul className="divide-y divide-slate-200">
+          {recipientUserIds.map((userId) => {
+            const name = hsPersonName(users, userId)
+            return (
+              <li key={userId} className="flex items-center justify-between gap-3 px-4 py-2.5 text-sm text-slate-900">
+                <span className="min-w-0 truncate">{name}</span>
+                <button
+                  type="button"
+                  onClick={() => onRemovePerson(userId)}
+                  aria-label={`${TOOLBOX_TAKE_BACK_COPY.remove} ${name}`}
+                  className="shrink-0 rounded-full p-1 text-(--red) hover:bg-(--red-t)"
+                >
+                  <XCircleIcon className="h-5 w-5" aria-hidden />
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      </FeatureCard>
+      <FeatureSectionLabel>Actions</FeatureSectionLabel>
+      <button type="button" onClick={onCancelTalk} className="btn danger w-full">
+        {TOOLBOX_TAKE_BACK_COPY.cancelTalk}
+      </button>
     </div>
   )
 }

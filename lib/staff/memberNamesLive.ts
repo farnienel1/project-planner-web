@@ -13,6 +13,7 @@
  */
 import { collection, doc, onSnapshot, runTransaction, serverTimestamp, type Unsubscribe } from 'firebase/firestore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
+import { keepListening } from '@/lib/firebase/keepListening'
 import {
   MEMBER_NAMES_COLLECTION,
   memberNameEntryMissing,
@@ -100,20 +101,23 @@ function listen(nextOrganizationId: string) {
   applyToRoster()
   applyToSignedInUser()
   if (!nextOrganizationId) return
-  unsubscribe = onSnapshot(
+  unsubscribe = keepListening((heard, failed) => onSnapshot(
     collection(getFirebaseDb(), 'organizations', nextOrganizationId, MEMBER_NAMES_COLLECTION),
     (snap) => {
       if (organizationId !== nextOrganizationId) return
+      heard()
       names = parseMemberNameDocuments(snap.docs.map((row) => ({ id: row.id, data: row.data() as Record<string, unknown> })))
       applyToRoster()
       applyToSignedInUser()
       seedOwnEntry(nextOrganizationId, names, !snap.metadata.fromCache)
     },
     (error) => {
-      // A refused or failed read leaves the users document names (as before 1.81.0); never an empty name.
+      // A refused or failed read leaves the names as they are (the users document's before the first answer), and is
+      // asked again.
       console.warn('[memberNames] listener failed', error)
+      failed()
     }
-  )
+  ))
 }
 
 /**

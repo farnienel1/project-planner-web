@@ -197,7 +197,8 @@ test('an admin stub in another company keeps Add user, Manage users, and the adm
   )
   assert.equal(session.organizationId, '2C67391E-D1FE-4F9F-8055-7149ACDE1F96')
   assert.equal(session.role, UserRole.ADMIN)
-  assert.equal(session.isSuperAdmin, true)
+  // 1.198.0: Super Admin of another company; here only once this company's creator is known to be them (superAdminHere.test.ts).
+  assert.equal(session.isSuperAdmin, false)
   assert.equal(session.permissions.adminAccess, true)
   assert.equal(session.permissions.projects, true)
   assert.equal(session.permissions.operativeMode, false)

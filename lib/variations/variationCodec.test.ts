@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { variationEditWriteFields, variationFromFirestore, variationLogEntry, variationToFirestore } from './variationCodec.ts'
-import { variationWriteFields } from '../canonical/index.ts'
+import { variationEditWriteFields, variationFromFirestore, variationSaveRowOf, variationToFirestore } from './variationCodec.ts'
+import { variationLogEntryFields, variationWriteFields } from '../canonical/index.ts'
 
 const STORED = {
   id: 'V1',
@@ -70,7 +70,7 @@ test('review HIGH 2: a second save before the background evidence link finishes 
   assert.equal(after.status, 'submitted')
   assert.equal((after.materials as unknown[]).length, 2)
   // The settings-log entry carries only the changed fields too.
-  const entry = variationLogEntry(opened, edited)
+  const entry = variationLogEntryFields(variationSaveRowOf(opened), variationSaveRowOf(edited)).fields
   assert.deepEqual(Object.keys(entry).sort(), ['id', 'materialLineCount', 'materials'])
 })
 

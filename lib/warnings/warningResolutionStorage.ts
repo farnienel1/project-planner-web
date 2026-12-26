@@ -66,12 +66,6 @@ export async function dismissWarningResolutions(
   return writes.map((write) => write.documentId)
 }
 
-/** Keys of warnings approved or removed on any device (`resolvedWarningKeys`). */
-export async function loadResolvedWarningKeys(organizationId: string): Promise<string[]> {
-  const snapshot = await getDocs(collection(db, 'organizations', organizationId, 'warningResolutions'))
-  return resolvedWarningKeys(recordsOf(snapshot))
-}
-
 /**
  * Live `resolvedWarningKeys` (rulebook §5: warnings refresh when a resolution changes on any device). A refused or
  * failed listener leaves the last keys alone. Returns the unsubscribe.

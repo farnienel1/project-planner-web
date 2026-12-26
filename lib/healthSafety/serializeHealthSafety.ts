@@ -61,6 +61,7 @@ export function serializeSignature(sig: HSToolboxSignature): Record<string, unkn
     readConfirmed: sig.readConfirmed,
   }
   if (sig.signatureImageBase64) row.signatureImageBase64 = sig.signatureImageBase64
+  if (sig.signatureImageId) row.signatureImageId = sig.signatureImageId
   if (sig.signedAt) row.signedAt = Timestamp.fromDate(sig.signedAt)
   if (sig.reminderSentAt) row.reminderSentAt = Timestamp.fromDate(sig.reminderSentAt)
   return row

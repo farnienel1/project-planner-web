@@ -46,7 +46,7 @@ export const LIVE_COLLECTIONS: ReadonlyArray<LiveCollection> = [
   { id: 'projects', path: 'organizations/{orgId}/projects', scope: 'organization', listen: true, note: '' },
   { id: 'smallWorks', path: 'organizations/{orgId}/smallWorks', scope: 'organization', listen: true, note: '' },
   { id: 'holidayBookings', path: 'organizations/{orgId}/holidayBookings', scope: 'organization', listen: true, note: 'Annual leave, My Schedule, Daily Overview, warnings and Home.' },
-  { id: 'timesheets', path: 'organizations/{orgId}/settings/timesheet_{uid}_{periodStart}', scope: 'organization', listen: true, note: 'The open sheet document; unsaved edits are never overwritten by a snapshot.' },
+  { id: 'timesheets', path: 'organizations/{orgId}/settings/timesheet_{uid}_{periodStart}', scope: 'organization', listen: true, note: 'The open sheet document, and the queries of an open list (Awaiting, Signed off, Exported, My Timesheets); unsaved edits are never overwritten by a snapshot.' },
   { id: 'operatives', path: 'organizations/{orgId}/operatives', scope: 'organization', listen: true, note: '' },
   { id: 'managers', path: 'organizations/{orgId}/managers', scope: 'organization', listen: true, note: '' },
   { id: 'clients', path: 'organizations/{orgId}/clients', scope: 'organization', listen: true, note: '' },

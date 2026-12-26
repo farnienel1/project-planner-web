@@ -3,15 +3,16 @@
 import { useMemo, useState } from 'react'
 import { format, isSameDay } from 'date-fns'
 import { organizationTodayCalendarDate } from '@/lib/orgTime/organizationWeek'
-import type { HolidayRequestCreate } from '@/lib/stores/holidayStore'
+import { LEAVE_NOT_SAVED_MESSAGE, leaveDecisionErrorText, type HolidayRequestCreate } from '@/lib/stores/holidayStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
-import { annualLeaveBalanceNotes, holidayRequestRanges, leaveDecisionNoteText, leaveRowStatus, OWN_LEAVE_REMOVE_COPY, ownLeaveRemoveOutcomeText, ownLeaveRowAction, leavePicksSummary, type AnnualLeaveBalanceNotes } from '@/lib/canonical'
+import { annualLeaveBalanceNotes, holidayRequestRanges, leaveDecisionNoteText, leaveRowStatus, OWN_LEAVE_REMOVE_COPY, ownLeaveRemoveOutcomeText, ownLeaveRowAction, ownLeaveSlotChangeAllowed, leavePicksSummary, type AnnualLeaveBalanceNotes } from '@/lib/canonical'
 import { leaveSettingsRead, useLeaveEmployment } from '@/lib/annualLeave/useLeaveEmployment'
 import { leaveNoticeRequesterName, notifyHolidayRequestSubmitted } from '@/lib/annualLeave/notifyHolidayRequestSubmitted'
+import { rulebookPerson } from '@/lib/staff/rulebookPeople'
 import { userCanSelfBookAnnualLeave, userLeaveSubmitLabel } from '@/lib/annualLeave/holidayApprovalUtils'
 import { getBookingForDay, getDayKindForBookings } from '@/lib/annualLeave/dayStatus'
-import { userLeaveBalance, userLeaveBankHolidayRange, userLeaveRequestCheck } from '@/lib/annualLeave/leaveBalance'
+import { userLeaveBalance, userLeaveBankHolidayRange, userLeaveRequestCheck, userLeaveSlotChangeCheck } from '@/lib/annualLeave/leaveBalance'
 import { DEFAULT_ANNUAL_LEAVE, type OrgAnnualLeaveDefaults } from '@/lib/settings/organizationSettings'
 import {
   daysLabel,
@@ -170,7 +171,7 @@ export function PersonalLeave({
   organization: { id: string } | null
   user: User | null
   orgLeaveDefaults?: OrgAnnualLeaveDefaults | null
-  saveBooking: (orgId: string, booking: HolidayBooking) => Promise<void>
+  saveBooking: (orgId: string, booking: HolidayBooking, opened?: HolidayBooking) => Promise<void>
   /** One document per request range (`holidayRequestRanges` → `holidayRequestWriteFields`). */
   createRequests: (orgId: string, requests: HolidayRequestCreate[], timeZone: string) => Promise<HolidayBooking[]>
   deleteBooking?: (orgId: string, id: string) => Promise<void>
@@ -187,7 +188,7 @@ export function PersonalLeave({
   const [saving, setSaving] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
-  const [removeError, setRemoveError] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
   const [confirm, setConfirm] = useState<{
     title: string
     body: string
@@ -239,6 +240,7 @@ export function PersonalLeave({
   // The person's own balance: they may see their own employment type (`canViewPersonPay`).
   const notes = annualLeaveBalanceNotes(balance, { showsEmploymentType: true })
   const figuresLoading = !bank.loaded || !leaveEmployment.ready || !adjustmentsRead.loaded
+  const figuresError = leaveEmployment.error ?? adjustmentsRead.error
   // Somebody visiting: until this company's leave settings for them are read there is no balance to go by.
   const settingsRead = leaveSettingsRead(user)
   const carriedForward = balance.carriedForward
@@ -263,6 +265,21 @@ export function PersonalLeave({
     picks: picks.map((pick) => ({ dayKey: format(pick.day, 'yyyy-MM-dd'), timeSlot: pick.slot })),
   })
   const editBooking = editDay ? getBookingForDay(editDay, myBookings, 'approved', bankDayKeys) : null
+  // Rulebook 1.124.0 §9 (`leaveSlotIncreaseCheck`): a longer day has to fit the days left, as on the phones.
+  const slotChangeRefusal = (booking: HolidayBooking): string | null =>
+    settingsRead
+      ? userLeaveSlotChangeCheck({
+          user,
+          employment: leaveEmployment.employment,
+          bookings: myBookings,
+          orgDefaults: orgLeaveDefaults ?? DEFAULT_ANNUAL_LEAVE,
+          bankHolidayDayKeys: bankDayKeys,
+          timeZone,
+          adjustments,
+          booking,
+          newTimeSlot: changeSlot,
+        })
+      : null
   // Rulebook 1.144.0 §9 (`leaveRowsForPerson`): what is upcoming (grouped by month), waiting for an answer, and declined.
   const lists = useMemo(() => ownLeaveLists(myBookings, timeZone, undefined, bankDayKeys), [myBookings, timeZone, bankDayKeys])
   const { awaiting, declined } = lists
@@ -280,10 +297,11 @@ export function PersonalLeave({
     }
     const kind = getDayKindForBookings(day, myBookings, bankDayKeys)
     if (kind !== 'none') {
-      if (mode === 'manager' && (kind === 'approvedFull' || kind === 'approvedHalf')) {
+      const approvedBooking =
+        kind === 'approvedFull' || kind === 'approvedHalf' ? getBookingForDay(day, myBookings, 'approved', bankDayKeys) : null
+      if (approvedBooking && ownLeaveSlotChangeAllowed(approvedBooking, { selfBooks: mode === 'manager', viewer: user && rulebookPerson(user, rosterUsers) })) {
         setEditDay(day)
-        const approvedBooking = getBookingForDay(day, myBookings, 'approved', bankDayKeys)
-        if (approvedBooking) setChangeSlot(approvedBooking.timeSlot)
+        setChangeSlot(approvedBooking.timeSlot)
         setNotice(null)
         return
       }
@@ -355,7 +373,7 @@ export function PersonalLeave({
       )
       setPicks([])
     } catch (err: unknown) {
-      setNotice(err instanceof Error ? err.message : 'Could not save that leave.')
+      setNotice(err instanceof Error ? err.message : LEAVE_NOT_SAVED_MESSAGE)
     } finally {
       setSaving(false)
     }
@@ -375,7 +393,7 @@ export function PersonalLeave({
         leaveYearStart={settingsRead ? leaveYear.start : null}
         leaveYearEnd={settingsRead ? leaveYear.end : null}
         loading={figuresLoading}
-        error={leaveEmployment.error ?? adjustmentsRead.error}
+        error={figuresError}
       />
       {settingsRead ? <LeaveAdjustmentsList adjustments={adjustments} yearKey={balance.yearKey} showAuthor={false} hasAllowance={balance.hasAllowance} /> : null}
 
@@ -483,20 +501,23 @@ export function PersonalLeave({
             </div>
             <button
               type="button"
-              disabled={saving || changeSlot === editBooking.timeSlot}
-              onClick={() =>
+              disabled={saving || changeSlot === editBooking.timeSlot || (figuresLoading && !figuresError)}
+              onClick={() => {
+                const refusal = slotChangeRefusal(editBooking)
+                setNotice(refusal)
+                if (refusal) return
                 setConfirm({
                   title: 'Change this booking?',
                   body: `${formatLeaveRange(editBooking, shownBankDayKeys)} becomes ${changeSlot}.`,
                   confirmLabel: 'Save change',
                   run: async () => {
                     if (!organization?.id) return
-                    await saveBooking(organization.id, { ...editBooking, timeSlot: changeSlot, updatedAt: new Date() })
+                    await saveBooking(organization.id, { ...editBooking, timeSlot: changeSlot, updatedAt: new Date() }, editBooking)
                     setEditDay(null)
                     flash('Annual leave booking updated.')
                   },
                 })
-              }
+              }}
               className="mt-3 w-full rounded-2xl bg-blue-600 py-3 text-sm font-bold text-white disabled:opacity-60"
             >
               Save change
@@ -560,12 +581,12 @@ export function PersonalLeave({
                             confirmLabel: OWN_LEAVE_REMOVE_COPY.confirmLabel,
                             run: async () => {
                               if (!organization?.id) return
-                              setRemoveError(null)
+                              setSaveError(null)
                               // Review of #575: "removed" only after it worked; a refusal says so (rulebook 1.133.0).
                               try {
                                 await deleteBooking(organization.id, booking.id)
                               } catch {
-                                setRemoveError(ownLeaveRemoveOutcomeText('failed'))
+                                setSaveError(ownLeaveRemoveOutcomeText('failed'))
                                 return
                               }
                               flash(ownLeaveRemoveOutcomeText('removed'))
@@ -602,9 +623,9 @@ export function PersonalLeave({
         </section>
       ) : null}
 
-      {removeError ? (
+      {saveError ? (
         <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
-          {removeError}
+          {saveError}
         </div>
       ) : null}
 
@@ -630,7 +651,10 @@ export function PersonalLeave({
                   const job = confirm.run
                   setConfirm(null)
                   setSaving(true)
-                  void job().finally(() => setSaving(false))
+                  setSaveError(null)
+                  void job()
+                    .catch((error: unknown) => setSaveError(leaveDecisionErrorText(error) ?? LEAVE_NOT_SAVED_MESSAGE))
+                    .finally(() => setSaving(false))
                 }}
               >
                 {confirm.confirmLabel}

@@ -132,6 +132,9 @@ export type WeeklyReportReaders = {
   clashApprovals: () => Promise<WeeklyReportWarningDecisions>
 }
 
+/** What `weeklyReportTimesheetLoad` needs besides the people and the pay rates, which stay live while the report is open. */
+export type WeeklyReportTimesheetRead = Omit<Parameters<typeof weeklyReportTimesheetLoad>[0], 'users' | 'history'>
+
 export type WeeklyReportInputs =
   | ({
       message: null
@@ -139,6 +142,8 @@ export type WeeklyReportInputs =
       unreadNotice: string | null
       history: OperativeDayRateHistoryCollection
       warningDecisions: WeeklyReportWarningDecisions
+      /** The timesheets as read, so `weeks` and `sheets` can be priced again when a rate changes. */
+      timesheets: WeeklyReportTimesheetRead
     } & WeeklyReportTimesheetLoad)
   | { message: string }
 
@@ -204,11 +209,13 @@ export async function loadWeeklyReportInputs(
     clashApprovalsFailed: !warningDecisions,
   })
   if (check.message !== null || !history || !warningDecisions) return { message: check.message ?? '' }
+  const read: WeeklyReportTimesheetRead = { ...input, operatives, bookings, managerSiteBookings, projects, smallWorks, bookingsCoverFromDayKey, storedSheets: timesheets.documents }
   return {
     message: null,
     unreadNotice: weeklyReportUnreadNotice(unreadPeople),
     history,
     warningDecisions,
-    ...weeklyReportTimesheetLoad({ ...input, users, operatives, bookings, managerSiteBookings, projects, smallWorks, bookingsCoverFromDayKey, history, storedSheets: timesheets.documents }),
+    timesheets: read,
+    ...weeklyReportTimesheetLoad({ ...read, users, history }),
   }
 }

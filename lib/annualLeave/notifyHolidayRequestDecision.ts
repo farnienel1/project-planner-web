@@ -256,7 +256,8 @@ export const HOLIDAY_CANCELLED_BY_MANAGER = 'holiday_cancelled_by_manager'
 export function buildLeaveChangedForPersonNotification(input: {
   organizationId: string
   booking: HolidayBooking
-  kind: 'booked' | 'removed'
+  /** `changed`: another part of the day (or other days) for leave that stands already. */
+  kind: 'booked' | 'changed' | 'removed'
   /** The signed-in manager or admin who did it, by record: a blank one reads "Your manager" / "Manager". */
   actor: User | null | undefined
   actorUserId?: string | null
@@ -287,9 +288,13 @@ export function buildLeaveChangedForPersonNotification(input: {
     person: personUser,
   }
   const notice =
-    input.kind === 'booked'
-      ? holidayBookedForYouNotice({ ...shared, bookedBy: input.actor })
-      : holidayCancelledByManagerNotice({ ...shared, manager: input.actor })
+    input.kind === 'removed'
+      ? holidayCancelledByManagerNotice({ ...shared, manager: input.actor })
+      : holidayBookedForYouNotice({
+          ...shared,
+          bookedBy: input.actor,
+          ...(input.kind === 'changed' ? { changedAtMs: input.booking.updatedAt.getTime() } : {}),
+        })
   return notice ? { ...notice, organizationId } : null
 }
 

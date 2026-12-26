@@ -399,10 +399,18 @@ exports.authClaimsOnOrganizationWrite = onDocumentWritten(
  * booking's editor may not be able to read the person's timesheet. `timesheetBookingNotice.js` holds the reads.
  */
 let timesheetNotice = null
+/** The store of the booking notice, and of the pay notices on top of it; both read people as the sign-off reminder does. */
+function timesheetNoticeStore() {
+  return createAdminTimesheetNoticeStore(getFirestore(), Timestamp, createAdminSignOffReminderStore(getFirestore(), Timestamp))
+}
+function timesheetPayStore() {
+  const db = getFirestore()
+  return createAdminTimesheetPayChangeStore(db, Timestamp, timesheetNoticeStore(), FieldValue, createAdminSignOffReminderStore(db, Timestamp))
+}
 function timesheetBookingNoticeHandler() {
   if (timesheetNotice) return timesheetNotice
   timesheetNotice = createTimesheetBookingNotice({
-    store: createAdminTimesheetNoticeStore(getFirestore(), Timestamp),
+    store: timesheetNoticeStore(),
     canonical,
     logger,
     serverTimestamp: () => FieldValue.serverTimestamp(),
@@ -447,9 +455,8 @@ for (const [exportName, collection] of [
 let payChangeNotice = null
 function timesheetPayChangeNoticeHandler() {
   if (payChangeNotice) return payChangeNotice
-  const db = getFirestore()
   payChangeNotice = createTimesheetPayChangeNotice({
-    store: createAdminTimesheetPayChangeStore(db, Timestamp, createAdminTimesheetNoticeStore(db, Timestamp), FieldValue),
+    store: timesheetPayStore(),
     canonical,
     logger,
     serverTimestamp: () => FieldValue.serverTimestamp(),
@@ -484,10 +491,8 @@ exports.timesheetPayRateChangedNotice = onDocumentCreated(
 let workingHoursNotice = null
 function timesheetWorkingHoursNoticeHandler() {
   if (workingHoursNotice) return workingHoursNotice
-  const db = getFirestore()
-  const payStore = createAdminTimesheetPayChangeStore(db, Timestamp, createAdminTimesheetNoticeStore(db, Timestamp), FieldValue)
   workingHoursNotice = createTimesheetWorkingHoursChangeNotice({
-    store: createAdminTimesheetWorkingHoursStore(db, Timestamp, payStore),
+    store: createAdminTimesheetWorkingHoursStore(getFirestore(), Timestamp, timesheetPayStore()),
     canonical,
     logger,
     serverTimestamp: () => FieldValue.serverTimestamp(),

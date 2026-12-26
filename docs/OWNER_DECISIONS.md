@@ -2103,7 +2103,7 @@ Inputs are the same job on the same organisation day. "Web" is what web shows to
 | 14 Dec | **P53: every new booking stores the booker's name as "booked by"** ("First Surname", else their email; the iPhone rule). The website changes from the account id (Book labour, Daily Overview) and email (scheduling). Old bookings keep what they have. | done rulebook + web (1.123.0) |
 | 14 Dec | **P56: every app shows the iPhone's over-allowance leave warning** and still lets the request be sent. (Correction: the website already showed a shorter warning for the current leave year only; it now shows the shared words, per leave year.) | done rulebook + web (1.123.0); iOS follow (hand-off) |
 | 14 Dec | **P54 (release 2): "Next 5 working days" skips bank holidays.** | open (release 2) |
-| 14 Dec | **P57 (release 2): own leave cancellation and half-day change stay online only.** | open (release 2) |
+| 14 Dec | **P57 (release 2): own leave cancellation and half-day change stay online only.** | done (1.124.0, `OFFLINE_ACTIONS`; the row below) |
 | 14 Dec | **P39 (release 2): marking a notification read is allowed offline.** | open (release 2) |
 | 14 Dec | **P48 (release 2): Android may call the existing account deletion service** (no service change). | open (release 2) |
 
@@ -3277,3 +3277,30 @@ The owner, 25 Dec: "Yes to all five, for the website, iPhone and Android. RAMS a
 | 26 Dec | **Point 53: a timesheet you sign yourself is closed for price work and expenses once exported**, on every app. | ✓ web 1.197.0; the phones with the sync |
 | 26 Dec | **Point 132: ask first, then say why a job type cannot be deleted**, the same words on every app. | ✓ web 1.197.0; the phones with the sync |
 | 26 Dec | Found (Android P950): somebody who is only on a company's own list was offered as the next Super Admin, and the change then failed. They are offered once their account names the company. | ✓ rulebook + website 1.197.0; the phones with the sync |
+
+## 26 Dec: third check of the website, the iPhone and Android against each other (1.198.0)
+
+The owner asked for another check of all platforms "to ensure they work 100% together". Nineteen points came out of it that change something people see. Owner: "Go with your recomendations but double check you are 100% sure they are correct", above all for people in several companies. All nineteen were checked for that; 18 stand, some with conditions, point 4 was changed and asked again.
+
+| Date | Decision | Status |
+|---|---|---|
+| 26 Dec | **1. iPhone: a save that fails keeps the form open** with what was typed (new project, new small work, new task, new client, Complete task). | built for the iPhone launch version, Android follows |
+| 26 Dec | **2. iPhone: an order address the email service refuses is named**, and does not stand in the order's history as sent. | built for the iPhone launch version, Android follows |
+| 26 Dec | **3. iPhone: qualifications are not saved without a signal.** Save is refused with the rulebook's sentence only when the phone knows it is offline; what was typed stays. | built for the iPhone launch version, Android follows |
+| 26 Dec | **5. Phones: the day part of one's own APPROVED leave is not offered for change** to somebody who may not book their own leave in the open company. A waiting one still opens. | built for the iPhone launch version, Android follows |
+| 26 Dec | **6. iPhone: no NEW booking of people on a job that is not active**, from the job's own Scheduling page. Never because of the end date; editing, moving and deleting stay. Sub contractors as before. | built for the iPhone launch version, Android follows |
+| 26 Dec | **7. iPhone: a booking made offline that the server refuses stands under "Not synced" with the real reason.** | **done** in the rulebook (1.198.0); built for the iPhone launch version, Android follows |
+| 26 Dec | **8. Phones: the note of a Quick Add booking is shown.** | built for the iPhone launch version, Android follows |
+| 26 Dec | **9. The active switch in Edit job on the phones comes after launch.** | planned |
+| 26 Dec | **10. Every app: "Generate overtime report" is grey, with the reason, while the saved reports could not be read** from the server for this person in this company. | **done** (website, 1.198.0); built for the iPhone launch version, Android follows |
+| 26 Dec | **11. Every app: when a manager changes the day part of somebody's leave, the person is told.** | **done** (website, 1.198.0); built for the iPhone launch version, Android follows |
+| 26 Dec | **12. No email about removed leave, to anybody** ("You'r never get an email about that"): not when a manager removes it, not when a request to cancel is accepted, invited people included. The notice in the app stays. | **done** (website, 1.198.0); built for the iPhone launch version, Android follows |
+| 26 Dec | **13. A job's site audits stand by the date of the audit**, newest first, on every app. | **done** (website, 1.198.0); built for the iPhone launch version, Android follows |
+| 26 Dec | **14. An accepted clash can be taken back on the website's Warnings page too.** | **done** (website, 1.198.0) |
+| 26 Dec | **15. Website: take back a toolbox talk, or one person from it** while it has not been sent, as the iPhone. | **done** (website, 1.198.0) |
+| 26 Dec | **16. Opening Notifications no longer marks everything as read.** | **done** (website, 1.198.0) |
+| 26 Dec | **17. Plain legal pages** for the phones, without the website's menu. | **done** (website, 1.198.0) |
+| 26 Dec | **18. "Now on Android" and the store badges are hidden until the apps are out.** | **done** (website, 1.198.0) |
+| 26 Dec | **19. Security rules: nobody can delete a job's whole Health & Safety record.** | in the rules of 1.198.0, live once published |
+| 26 Dec | **Security rules: a right follows the role in the company that is open.** Owner: yes, once tested and reviewed. | in the rules of 1.198.0, live once published |
+| 26 Dec | **4. A manager with Operatives whose own company is another one:** what was first proposed would have taken away the name and the qualifications (decision of 24 Nov). Corrected and asked again. | waits for the owner |

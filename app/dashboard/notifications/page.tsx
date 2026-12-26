@@ -8,6 +8,7 @@ import { useNotificationStore } from '@/lib/stores/notificationStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { inboxOwnerIds } from '@/lib/staff/rulebookPeople'
 import { EmptyState } from '@/components/ios/primitives'
+import { UnreadMark } from '@/components/notifications/UnreadMark'
 import { notificationOpenHref } from '@/lib/notifications/notificationHref'
 import { loadOrganizationDetails } from '@/lib/settings/organizationSettings'
 import { organizationTimeZone } from '@/lib/canonical'
@@ -23,7 +24,7 @@ type FilterOption = 'Newest' | 'Oldest' | 'Date'
 export default function NotificationsPage() {
   const { user, organization } = useAuthStore()
   const users = useOrgUserStore((state) => state.users)
-  const { notifications, loading, loadNotifications, markAllAsRead } = useNotificationStore()
+  const { notifications, loadNotifications, markAsRead, markAllAsRead } = useNotificationStore()
   // Every id of the signed-in person: the inbox lists rows addressed to any of them (`inboxNotificationVisibleToUser`).
   const ownerIds = useMemo(() => inboxOwnerIds(user, users), [user, users])
   const [filter, setFilter] = useState<FilterOption>('Newest')
@@ -53,16 +54,14 @@ export default function NotificationsPage() {
     [notifications, prefs]
   )
 
-  useEffect(() => {
-    if (!organization?.id || loading || visible.length === 0) return
-    void markAllAsRead(organization.id)
-  }, [organization?.id, loading, visible.length, markAllAsRead])
+  // As on the iPhone: opening this page marks nothing read. A row is read once it is opened, or all by the button.
+  const unread = visible.some((row) => !row.isRead)
 
   const rows = useMemo(() => {
     const sorted = [...visible]
     if (filter === 'Oldest') sorted.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
     else sorted.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
-    return sorted.slice(0, 100)
+    return sorted
   }, [visible, filter])
 
   return (
@@ -78,6 +77,17 @@ export default function NotificationsPage() {
           <div className="sub">Clashes, sign-offs, orders and reminders</div>
         </div>
         <div className="acts">
+          {unread ? (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                if (organization?.id) void markAllAsRead(organization.id).catch(() => undefined)
+              }}
+            >
+              Mark all read
+            </button>
+          ) : null}
           <label className="text-sm font-medium text-(--ink2)">
             Filter
             <select
@@ -106,8 +116,17 @@ export default function NotificationsPage() {
             const href = notificationOpenHref(row, { user, openOrganizationId: organization?.id, timeZone })
             return (
               <article key={row.id} className="ritem">
-                <Link href={href} className="block">
-                  <h2 className="text-[17px] font-semibold text-(--blue)">{row.title}</h2>
+                <Link
+                  href={href}
+                  className="block"
+                  onClick={() => {
+                    if (organization?.id) void markAsRead(organization.id, row.id).catch(() => undefined)
+                  }}
+                >
+                  <h2 className="text-[17px] font-semibold text-(--blue)">
+                    {row.title}
+                    {row.isRead ? null : <UnreadMark />}
+                  </h2>
                   <p className="mt-1 whitespace-pre-wrap text-[15px] text-(--ink3)">{row.message}</p>
                   {row.detail ? <p className="mt-1 whitespace-pre-wrap text-[14px] text-(--ink3)">{row.detail}</p> : null}
                   <p className="mt-2 text-[12px] font-semibold text-(--blue)">Open</p>

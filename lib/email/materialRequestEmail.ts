@@ -7,6 +7,9 @@
 import { format } from 'date-fns'
 import { escapeHtml } from '@/lib/security/htmlEscape'
 import { supplierGreeting } from '@/lib/materials/sendListLogic'
+import { formatClockMinutes } from '@/lib/canonical/engine'
+import { englishInstantDayText } from '@/lib/canonical/englishText'
+import { clockMinutesFromDeliveryInstant } from '@/lib/canonical/materialDelivery'
 import { materialRequestEmailSubject } from '@/lib/canonical/materialOrderAccess'
 import { materialBrandStored, materialBrandText, materialLineText } from '@/lib/canonical/materialQuantity'
 
@@ -37,6 +40,8 @@ export type MaterialRequestEmailContext = {
   companyLogoURL?: string | null
   materials: MaterialRequestLine[]
   sentAt: Date
+  /** The company's time zone, for the "Sent …" line. */
+  timeZone?: string
   /** Orders only. Quotes leave this empty — the template asks them to confirm time. */
   deliveryRequiredLabel?: string | null
 }
@@ -45,7 +50,9 @@ function trim(value?: string | null): string {
   return (value || '').trim()
 }
 
-function formattedSentDate(date: Date): string {
+/** In the company's zone; the server's own (UTC) only when none is given. */
+function formattedSentDate(date: Date, timeZone?: string): string {
+  if (timeZone) return `${englishInstantDayText(date, timeZone, 'weekdayDayMonthYear')} at ${formatClockMinutes(clockMinutesFromDeliveryInstant(date, timeZone))}`
   return format(date, "EEEE, d MMMM yyyy 'at' HH:mm")
 }
 
@@ -400,7 +407,7 @@ export function buildStyledEmail(context: MaterialRequestEmailContext, isQuote: 
       <tr><td bgcolor="#0ea5e9" style="height:4px;background:#0ea5e9;font-size:0;line-height:0;">&nbsp;</td></tr>
       <tr><td bgcolor="#0b1220" style="background:#0b1220;background-color:#0b1220;padding:20px 32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">
         <div style="font-size:11px;color:#9fb0c9;line-height:17px;">
-          Sent ${escapeHtml(formattedSentDate(context.sentAt))} via <a href="https://projectplanner.us" style="color:#7DD3FC;text-decoration:none;font-weight:700;">Project Planner</a><br>
+          Sent ${escapeHtml(formattedSentDate(context.sentAt, context.timeZone))} via <a href="https://projectplanner.us" style="color:#7DD3FC;text-decoration:none;font-weight:700;">Project Planner</a><br>
           <span style="color:#9fb0c9;">Replies route directly to ${escapeHtml(context.userName)} at ${escapeHtml(context.userEmail)}.</span>
         </div>
       </td></tr>

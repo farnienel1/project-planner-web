@@ -15,13 +15,15 @@
  * working hours) and, when pay changed, the sheet gets the server's marker (`markSheetPayChange`, a transaction) and the
  * same rows as a rate change: the person before the counter-signature (`timesheet_bookings_changed`), the line managers
  * (else admins) after it (`timesheet_pending_manager_signoff`) — never the person who saved the working hours; one row
- * per sheet per signature pair per recipient (`timesheetPayChangedNoticeId`, shared with the rate notice).
+ * per sheet per signature pair per recipient (`timesheetPayChangedNoticeId`, shared with the rate notice). The roster holds
+ * this company's visitors too, as this company sees them (`organizationRoster.js`).
  *
  * Every decision is the packed rulebook's; this file only reads documents and writes the marker and the rows.
  */
 
 const { bookingDocument } = require('./timesheetBookingNotice')
-const { markSheetPayChange, plainSheet, millis, sameOrganization, personName, plainHistoryRow, personWithPay, historyIds } = require('./timesheetPayChangeNotice')
+const { organizationRoster } = require('./organizationRoster')
+const { markSheetPayChange, plainSheet, millis, personName, plainHistoryRow, personWithPay, historyIds } = require('./timesheetPayChangeNotice')
 
 const SHEET_LIMIT = 400
 const BOOKING_LIMIT = 5000
@@ -48,7 +50,8 @@ function candidate(canonical, sheet) {
 
 /**
  * `store`:
- *   usersOfOrganization(orgId) → [{ id, data }]
+ *   usersOfOrganization(orgId), usersByIds?(ids), memberships?(orgId, ids), memberLineManagers?(orgId, ids)
+ *     (`organizationRoster.js`); memberName?(orgId, uid) → data | null
  *   platformConfig?() → data | null; payProfile?(orgId, ids) → { id, data } | null  (pay as the apps read it)
  *   operatives?(orgId) → [{ id, data }]
  *   sheetsEndingFrom(orgId, fromMs, limit) → { rows: [{ id, data }], limitReached }
@@ -77,7 +80,8 @@ function createTimesheetWorkingHoursChangeNotice({ store, canonical, logger = co
       .map((row) => ({ id: row.id, raw: row.data || {}, sheet: plainSheet(row.data || {}) }))
       .filter((row) => candidate(canonical, row.sheet))
     if (sheets.length === 0) return { written: 0, reason: 'no signed sheets' }
-    const roster = (await store.usersOfOrganization(orgId)).map((entry) => ({ ...entry.data, id: entry.id }))
+    const ownerOf = (id, sheet) => trimmed(sheet.userId) || trimmed(canonical.timesheetDocumentSubjectId(id))
+    const roster = await organizationRoster({ store, canonical, orgId, org: after, alsoIds: sheets.map(({ id, sheet }) => ownerOf(id, sheet)) })
     const operatives = typeof store.operatives === 'function' ? (await store.operatives(orgId)).map((row) => ({ id: row.id, email: trimmed((row.data || {}).email) || null })) : []
     // Review of #483: `updatedBy` names this write's saver only when this write stamped it (its `updatedAt` changed);
     // otherwise it may be an earlier saver, so nobody is left out (the safe side: the saver may get their own notice).
@@ -88,9 +92,9 @@ function createTimesheetWorkingHoursChangeNotice({ store, canonical, logger = co
     const personByUser = new Map()
     let written = 0
     for (const { id, raw, sheet } of sheets) {
-      const uid = trimmed(sheet.userId) || trimmed(canonical.timesheetDocumentSubjectId(id))
+      const uid = ownerOf(id, sheet)
       const user = roster.find((row) => row.id === uid)
-      if (!user || !sameOrganization(user, orgId)) continue
+      if (!user) continue
       const startMs = millis(raw.weekStart)
       const endMs = millis(raw.weekEnd)
       const start = trimmed(sheet.weekStartKey) || storedDayKey(raw.weekStart) || (startMs == null ? '' : canonical.dayKeyInOrganizationZone(new Date(startMs).toISOString(), timeZone))
@@ -152,7 +156,7 @@ function createTimesheetWorkingHoursChangeNotice({ store, canonical, logger = co
           organizationId: orgId,
           type: toPerson ? canonical.TIMESHEET_BOOKINGS_CHANGED_NOTICE_TYPE : canonical.TIMESHEET_PENDING_NOTICE_TYPE,
           title: toPerson ? canonical.TIMESHEET_PAY_CHANGED_NOTICE_TITLE : canonical.TIMESHEET_PAY_CHANGED_REVIEWER_NOTICE_TITLE,
-          message: toPerson ? canonical.SIGNED_TIMESHEET_PAY_CHANGED_MESSAGE : canonical.timesheetPayChangedReviewerNoticeText(personName(user)),
+          message: toPerson ? canonical.SIGNED_TIMESHEET_PAY_CHANGED_MESSAGE : canonical.timesheetPayChangedReviewerNoticeText(await personName({ store, canonical, orgId, uid, account: user })),
           userId: recipient,
           deepLinkUserId: uid,
           dayKey: start,
@@ -176,6 +180,10 @@ function createTimesheetWorkingHoursChangeNotice({ store, canonical, logger = co
 function createAdminTimesheetWorkingHoursStore(db, Timestamp, payStore) {
   return {
     usersOfOrganization: payStore.usersOfOrganization,
+    usersByIds: payStore.usersByIds,
+    memberships: payStore.memberships,
+    memberLineManagers: payStore.memberLineManagers,
+    memberName: payStore.memberName,
     platformConfig: payStore.platformConfig,
     payProfile: payStore.payProfile,
     historyForUserIds: payStore.historyForUserIds,

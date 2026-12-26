@@ -20,9 +20,10 @@ import { loadUserDocumentWithRetry } from '@/lib/firebase/loadUserDocument'
 import { readOrganizationDocument } from '@/lib/firebase/orgDocumentCache'
 import { parseAppUserDocument } from '@/lib/ios-parity/converters'
 import type { User, Organization } from '@/types'
-import { parseOrgBilling } from '@/lib/stripe/billing'
+import { organizationAccessFields } from '@/lib/stripe/billing'
 import { parseTeamOnboarding } from '@/lib/orgSetup/teamOnboarding'
 import { topLevelAdminFlagPatch } from '@/lib/orgSetup/repairAdminFlags'
+import { clearSetupWizardDraft } from '@/lib/orgSetup/setupWizardDraft'
 import { ACCOUNT_UNCONFIRMED_MESSAGE } from '@/lib/orgSetup/accountConfirmation'
 import { ensurePrimaryOrgMembership, resolveWebSessionOrganization } from '@/lib/orgMembership/membershipService'
 import {
@@ -32,6 +33,9 @@ import {
   parseOrganizationName,
   signInEmailSyncWrites,
   LAST_SEEN_TIMINGS,
+  ORGANIZATION_NOT_MEMBER_MESSAGE,
+  ORGANIZATION_OPEN_REFUSED_MESSAGE,
+  WRITE_TIMINGS,
 } from '@/lib/canonical'
 // Rulebook 1.9.0 §1: listeners belong to the open organisation and stop when it changes.
 import { unsubscribeOrgCollectionsOutside } from '@/lib/firebase/subscribeOrgCollection'
@@ -39,6 +43,7 @@ import { resetSharedRateHistoryListener, resetSharedRateHistoryOutsideCurrentOrg
 import {
   applyRememberedWebOrganization,
   clearRememberedOrgDenied,
+  memberRoleHere,
   organizationIdsMatch,
   provisionalSessionUser,
   provisionalWebOrganizationId,
@@ -46,9 +51,11 @@ import {
   rememberedOrgWasDenied,
   sessionUserForOrganizationProbe,
   withSuperAdminHere,
+  clearWebActiveOrg,
   writeWebActiveOrg,
 } from '@/lib/orgMembership/webActiveOrg'
 import { sessionUserFromCurrentDocument } from '@/lib/auth/sessionUserFromCurrentDocument'
+import { COMPANY_OPEN, listenToOwnMembership, visitOf, visitOpening, withRightsHere, type CompanyOpening, type VisitedCompany } from '@/lib/orgMembership/visitedCompany'
 import {
   completeEmailSignIn,
   SIGN_IN_SLOW_MESSAGE,
@@ -101,6 +108,8 @@ interface AuthState {
   currentUserDocument: Record<string, unknown> | null
   loading: boolean
   error: string | null
+  /** Rulebook §14: whether the open company may be shown. Always open in the person's own company. */
+  companyOpening: CompanyOpening
   mfaPending: boolean
   mfaVerified: boolean
   mfaStatusKnown: boolean
@@ -125,6 +134,8 @@ interface AuthState {
   syncSignInEmail: () => Promise<void>
   ensureSignedInProfile: () => Promise<void>
   reloadSignedInProfile: () => Promise<void>
+  /** "Try again" after the open company could not be opened. */
+  openCompanyAgain: () => Promise<void>
 }
 
 const LAST_SEEN_THROTTLE_MS = LAST_SEEN_TIMINGS.minGapSeconds * 1000
@@ -192,31 +203,63 @@ function stubOrganization(organizationId: string, previous?: Organization | null
   }
 }
 
+let visit: VisitedCompany | null = null
+let visitSettled = false
+let stopVisit: () => void = () => undefined
+
+function endVisit() {
+  stopVisit()
+  stopVisit = () => undefined
+  visit = null
+}
+
+/** The open company is, or is not, the person's own: what is asked before it is shown, and listened to while it is open. */
+function startVisit(account: User, organizationId: string): CompanyOpening {
+  endVisit()
+  const started = isPlatformOwnerEmail(account.email) ? null : visitOf(account, organizationId)
+  if (!started || typeof window === 'undefined') return COMPANY_OPEN
+  visit = started
+  visitSettled = false
+  const stopListening = listenToOwnMembership(account.id, organizationId, hearVisit)
+  const timer = setTimeout(() => settleVisit({}), WRITE_TIMINGS.membershipReadSeconds * 1000)
+  stopVisit = () => {
+    stopListening()
+    clearTimeout(timer)
+  }
+  return visitOpening(started)
+}
+
+function hearVisit(answer: Partial<Pick<VisitedCompany, 'read' | 'membership' | 'membersRole'>>) {
+  if (!visit) return
+  const now = { ...visit, ...answer }
+  visit = now
+  const companyOpening = visitOpening(now)
+  // Not refused before everything that is asked at the start has answered, or has had its time.
+  if (companyOpening.decision !== 'open' && !visitSettled) return
+  useAuthStore.setState((state) => {
+    if (signingOut || state.user?.id !== now.account.id || !organizationIdsMatch(state.user.organizationId, now.organizationId)) return state
+    const user = companyOpening.decision === 'open' ? withRightsHere(state.user, now) : state.user
+    const same = state.companyOpening.decision === companyOpening.decision && state.companyOpening.message === companyOpening.message
+    return same && user === state.user ? state : { user, companyOpening }
+  })
+}
+
+function settleVisit(answer: Partial<Pick<VisitedCompany, 'read' | 'membership' | 'membersRole'>>) {
+  if (!visit) return
+  visitSettled = true
+  hearVisit(visit.read === 'pending' && !answer.read ? { ...answer, read: 'failed' } : answer)
+}
+
 function stopCurrentUserWatch() {
   currentUserWatch?.()
   currentUserWatch = null
-}
-
-/**
- * The signed-in person after their own document was heard; null when nothing changed. It keeps the company this browser
- * already opened: users/{uid}.organizationId is the last iOS switch, not this session. Another tab may have opened
- * another one meanwhile: they are then worked out again there, so nothing of the company this tab had open stays on them.
- */
-export function sessionUserAfterDocument(current: User, currentUserDocument: Record<string, unknown>): User | null {
-  const next = sessionUserFromCurrentDocument(current, currentUserDocument)
-  const base = next ?? current
-  const openOrganizationId = current.organizationId
-  const pinned = organizationIdsMatch(base.organizationId, openOrganizationId)
-    ? base
-    : { ...base, organizationId: openOrganizationId }
-  const fixed = withWebOrganization(pinned)
-  if (fixed === pinned) return next ? pinned : null
-  return sessionUserFromCurrentDocument({ ...fixed, updatedAt: new Date(0) }, currentUserDocument) ?? fixed
+  endVisit()
 }
 
 /** iOS observeCurrentUserDocument — permission edits apply without a full reload. */
 function watchCurrentUserDocument(uid: string) {
-  stopCurrentUserWatch()
+  currentUserWatch?.()
+  currentUserWatch = null
   if (typeof window === 'undefined' || !uid) return
   const db = getFirebaseDb()
   currentUserWatch = onSnapshot(
@@ -234,15 +277,10 @@ function watchCurrentUserDocument(uid: string) {
       if (!state.user || state.user.id !== uid || state.mfaPending) return
       const currentUserDocument = snap.data() as Record<string, unknown>
       if (state.currentUserDocument !== currentUserDocument) useAuthStore.setState({ currentUserDocument })
-      const fixed = sessionUserAfterDocument(state.user, currentUserDocument)
-      if (!fixed) return
-      const organization =
-        state.organization && organizationIdsMatch(state.organization.id, fixed.organizationId)
-          ? state.organization
-          : fixed.organizationId
-            ? stubOrganization(fixed.organizationId, state.organization)
-            : state.organization
-      useAuthStore.setState({ user: fixed, organization })
+      // This page stays in the company it was opened in (§14): users/{uid}.organizationId is the last iOS switch, and the
+      // company this browser remembers may be the one another tab has just changed to. Neither is this page's.
+      const user = sessionUserFromCurrentDocument(state.user, currentUserDocument)
+      if (user) useAuthStore.setState({ user })
     },
     (error) => {
       console.warn('Current user listener skipped:', error)
@@ -383,6 +421,7 @@ function keepOwnerSession(firebaseUser: FirebaseUser) {
     user: owner,
     firebaseUser,
     organization: null,
+    companyOpening: COMPANY_OPEN,
     loading: false,
     error: null,
   })
@@ -465,9 +504,7 @@ function organizationFromSnapshot(
     members: orgData.members || {},
     settings: orgData.settings || {},
     teamOnboarding: parseTeamOnboarding(orgData.teamOnboarding) || undefined,
-    billing: parseOrgBilling(orgData as Record<string, unknown>) || undefined,
-    // Rulebook 1.15.0 §20: a deleted organisation is locked until it is restored or erased.
-    deletion: orgData.deletion && typeof orgData.deletion === 'object' ? (orgData.deletion as Record<string, unknown>) : null,
+    ...organizationAccessFields(orgData as Record<string, unknown>),
     creatorUserId: typeof orgData.creatorUserId === 'string' ? orgData.creatorUserId : undefined,
     countryCode: typeof orgData.countryCode === 'string' ? orgData.countryCode : undefined,
     createdAt: orgData.createdAt?.toDate() || new Date(),
@@ -489,6 +526,10 @@ function publishOrganization(
     if (state.user?.id !== uid || !organizationIdsMatch(state.user.organizationId, organizationId)) return state
     return { organization: built.organization, user: withSuperAdminHere(state.user, built.organization.creatorUserId) }
   })
+  if (visit && token === organizationHydration && organizationIdsMatch(visit.organizationId, organizationId) && !visit.membersRole) {
+    const membersRole = memberRoleHere(built.orgData as Record<string, unknown>, uid)
+    if (membersRole) hearVisit({ membersRole })
+  }
   return built
 }
 
@@ -524,9 +565,12 @@ async function hydrateSignedInOrganization(
       if (!sessionStillOpen(firebaseUser.uid, token)) return
       probe = session.probe
       membershipKnown = session.membership != null
-      sessionUser = withWebOrganization(
-        sessionUserForOrganizationProbe(documentUser, documentOrganizationId, session)
-      )
+      // Another company than the one asked for: this person may not open that one.
+      const opening = visit && !organizationIdsMatch(visit.organizationId, session.organizationId) ? startVisit(documentUser, session.organizationId) : null
+      const membership = session.membership ?? visit?.membership ?? null
+      const listedRole = session.listedRole ?? visit?.membersRole ?? null
+      // The company just asked about, also when another tab chose another one meanwhile.
+      sessionUser = sessionUserForOrganizationProbe(documentUser, documentOrganizationId, { ...session, membership, listedRole })
       adoptCurrentOrganization(sessionUser.organizationId || '', firebaseUser.uid)
       unsubscribeOrgCollectionsOutside(currentOrganizationId())
       resetSharedRateHistoryOutsideCurrentOrganization()
@@ -538,8 +582,9 @@ async function hydrateSignedInOrganization(
             : sessionUser.organizationId
               ? stubOrganization(sessionUser.organizationId, state.organization)
               : null
-        return { user: sessionUser, organization }
+        return { user: sessionUser, organization, ...(opening ? { companyOpening: opening } : {}) }
       })
+      if (membership || listedRole) settleVisit({ read: 'loaded', membership, membersRole: listedRole })
     } catch (sessionError) {
       console.warn('Device organisation lookup skipped:', sessionError)
       const current = useAuthStore.getState().user
@@ -711,8 +756,10 @@ async function loadSignedInProfileInner(firebaseUser: FirebaseUser) {
   unsubscribeOrgCollectionsOutside(currentOrganizationId())
   resetSharedRateHistoryOutsideCurrentOrganization()
   const currentOrganization = useAuthStore.getState().organization
+  const companyOpening = startVisit(user, sessionUser.organizationId)
   useAuthStore.setState({
     user: sessionUser,
+    companyOpening,
     firebaseUser,
     currentUserDocument: raw,
     organization:
@@ -885,6 +932,7 @@ export const useAuthStore = create<AuthState>((set) => {
     organization: null,
     loading: true,
     error: null,
+    companyOpening: COMPANY_OPEN,
     mfaPending: false,
     mfaVerified: false,
     mfaStatusKnown: false,
@@ -1108,6 +1156,7 @@ export const useAuthStore = create<AuthState>((set) => {
       } catch {
         /* storage blocked */
       }
+      clearSetupWizardDraft()
       try {
         if (opts?.idle) markWebIdleExpired()
         else clearWebIdleActivity()
@@ -1177,6 +1226,27 @@ export const useAuthStore = create<AuthState>((set) => {
       }
       if (!current) return
       await loadProfileWithRetries(current)
+    },
+
+    openCompanyAgain: async () => {
+      let current: FirebaseUser | null = null
+      try {
+        current = getFirebaseAuth().currentUser
+      } catch {
+        return
+      }
+      if (!current) return
+      // Not a member there: this browser forgets that company, so their own one opens.
+      if (useAuthStore.getState().companyOpening.message === ORGANIZATION_NOT_MEMBER_MESSAGE) {
+        clearWebActiveOrg(current.uid)
+        commitExplicitSwitchOrganization(readExplicitSwitchOrganization() ?? '')
+      }
+      set({ companyOpening: { decision: 'wait', message: null } })
+      try {
+        await loadSignedInProfile(current)
+      } catch {
+        set((state) => (state.companyOpening.decision === 'wait' ? { companyOpening: { decision: 'refuse', message: ORGANIZATION_OPEN_REFUSED_MESSAGE } } : state))
+      }
     },
 
     ensureSignedInProfile: async () => {
@@ -1259,6 +1329,7 @@ useAuthStore.subscribe((state) => {
     return
   }
   const current = activeOrganizationIdentity()
-  if (current && current.organizationId === organization.id) return
+  // A copy without its creator (the document had not been read yet) takes the creator from here once it is known.
+  if (current && current.organizationId === organization.id && (current.creatorUserId || !organization.creatorUserId)) return
   setActiveOrganizationIdentity({ organizationId: organization.id, creatorUserId: organization.creatorUserId ?? null })
 })

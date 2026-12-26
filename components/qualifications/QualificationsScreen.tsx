@@ -7,7 +7,6 @@
 
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { AcademicCapIcon } from '@heroicons/react/24/solid'
-import type { Qualification } from '@/types'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useRosterDocuments } from '@/lib/stores/siteAuditStore'
@@ -24,11 +23,12 @@ import { SegmentedControl, Field, Input } from '@/components/ui/controls'
 import { QualificationLibraryBrowser } from './QualificationLibraryBrowser'
 import { OperativeQualificationsEditor } from './OperativeQualificationsEditor'
 import {
-  loadOrganisationQualificationLibrary,
   mergeQualificationTemplates,
   assignedQualificationTemplates,
   restoreOrganisationQualificationsFromAssignments,
   saveOrganisationQualification,
+  watchOrganisationQualificationLibrary,
+  type OrganisationQualificationLibrary,
 } from '@/lib/qualifications/orgQualificationStorage'
 import { deleteOrganisationQualification, loadOrganisationQualificationsEnsuringStarter } from '@/lib/qualifications/starterLibrary'
 import { fileReportAllowed, permissionLevelOf, qualificationNameCheck } from '@/lib/canonical'
@@ -42,12 +42,20 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
   const canManageOrg = canManageOrganisationQualifications(user)
   const canOpenHub = canAccessQualificationsHub(user) || canViewMyQualifications(user)
   const [tab, setTab] = useState<Tab>(initialTab || (canManageOrg ? 'organisation' : 'mine'))
-  const [templates, setTemplates] = useState<Qualification[]>([])
+  const [library, setLibrary] = useState<OrganisationQualificationLibrary | null>(null)
+  // True once names people still have were put back in the library; until then they are shown beside it.
+  const [restored, setRestored] = useState(false)
+  const templates = useMemo(() => {
+    if (!library) return []
+    return restored ? library.rows : mergeQualificationTemplates(library.rows, assignedQualificationTemplates(operatives), library.removed)
+  }, [library, restored, operatives])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [addOpen, setAddOpen] = useState(false)
   const [editId, setEditId] = useState<string | null>(null)
   const [name, setName] = useState('')
+  /** The name in the Add window: apart from `name`, which is the open qualification's. */
+  const [newName, setNewName] = useState('')
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
@@ -55,7 +63,7 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
     if (consumeCreateQuery()) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- reads and strips ?new=1 from the URL (history.replaceState) once
       setTab('organisation')
-      setName('')
+      setNewName('')
       setError(null)
       setAddOpen(true)
     }
@@ -73,48 +81,41 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
     let cancelled = false
     const orgId = organization.id
 
-    const refresh = async () => {
+    const failed = (err: unknown) => {
+      if (cancelled) return
+      setError(err instanceof Error ? err.message : 'Failed to load qualifications')
+      setLoading(false)
+    }
+
+    // Rulebook §1 (`LIVE_COLLECTIONS`): the library and people's own qualifications are live while this page is open.
+    const stop = watchOrganisationQualificationLibrary(
+      orgId,
+      (next) => {
+        setLibrary(next)
+        setLoading(false)
+      },
+      failed
+    )
+    const complete = async () => {
       const [, existing] = await Promise.all([
         loadOperatives(orgId, { force: true }),
         loadOrganisationQualificationsEnsuringStarter(orgId, { fromServer: true }),
       ])
       if (cancelled) return
-      const assigned = assignedQualificationTemplates(useOperativeStore.getState().operatives)
-      const merged = mergeQualificationTemplates(existing.rows, assigned, existing.removed)
-      if (cancelled) return
-      setTemplates(merged)
-      setLoading(false)
       try {
-        const { rows } = await restoreOrganisationQualificationsFromAssignments(
-          orgId,
-          useOperativeStore.getState().operatives,
-          existing
-        )
-        if (!cancelled) setTemplates(rows)
+        await restoreOrganisationQualificationsFromAssignments(orgId, useOperativeStore.getState().operatives, existing)
+        if (!cancelled) setRestored(true)
       } catch {
-        // Display already uses merged templates; background restore can fail for read-only accounts.
+        // The list shows the names people have beside the library; a read-only account cannot put them back.
       }
     }
+    void complete().catch(failed)
 
-    void refresh().catch((err: unknown) => {
-      if (!cancelled) {
-        setError(err instanceof Error ? err.message : 'Failed to load qualifications')
-        setLoading(false)
-      }
-    })
-
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') void refresh()
-    }
-    const onFocus = () => void refresh()
-    document.addEventListener('visibilitychange', onVisibility)
-    window.addEventListener('focus', onFocus)
-    window.addEventListener('pageshow', onFocus)
     return () => {
       cancelled = true
-      document.removeEventListener('visibilitychange', onVisibility)
-      window.removeEventListener('focus', onFocus)
-      window.removeEventListener('pageshow', onFocus)
+      stop()
+      setLibrary(null)
+      setRestored(false)
     }
   }, [organization?.id, loadOperatives])
 
@@ -133,15 +134,10 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
 
   if (!user || !canOpenHub) return null
 
-  const reloadTemplates = async () => {
-    if (!organization?.id) return
-    setTemplates((await loadOrganisationQualificationLibrary(organization.id)).rows)
-  }
-
   const handleCreate = async (event: FormEvent) => {
     event.preventDefault()
     if (!organization?.id) return
-    const check = qualificationNameCheck({ name, library: templates })
+    const check = qualificationNameCheck({ name: newName, library: templates })
     if (check.message) {
       setError(check.message)
       return
@@ -150,10 +146,9 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
     setSaving(true)
     setError(null)
     try {
-      await saveOrganisationQualification(organization.id, { name })
-      setName('')
+      await saveOrganisationQualification(organization.id, { name: newName })
+      setNewName('')
       setAddOpen(false)
-      await reloadTemplates()
     } catch (err: unknown) {
       setError(formatCertificateSaveError(err))
     } finally {
@@ -188,7 +183,6 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
         notes: editing.notes,
       })
       setEditId(null)
-      await reloadTemplates()
     } catch (err: unknown) {
       setError(formatCertificateSaveError(err))
     } finally {
@@ -204,7 +198,6 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
     try {
       await deleteOrganisationQualification(organization.id, editing)
       setEditId(null)
-      await reloadTemplates()
     } catch (err: unknown) {
       setError(formatCertificateSaveError(err))
     } finally {
@@ -235,7 +228,7 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
         icon={<AcademicCapIcon className="h-7 w-7" />}
         actions={
           canManageOrg && tab === 'organisation' ? (
-            <Button variant="primary" onClick={() => { setName(''); setError(null); setAddOpen(true) }}>
+            <Button variant="primary" onClick={() => { setNewName(''); setError(null); setAddOpen(true) }}>
               Add
             </Button>
           ) : null
@@ -344,7 +337,7 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
 
       {addOpen ? (
         <IosFormModal title="Add Qualification" onCancel={() => setAddOpen(false)} footer={
-          <button type="submit" form="add-qual" disabled={saving || !qualificationNameCheck({ name, library: templates }).canSave} className="w-full rounded-xl bg-(--blue) py-3 text-[16px] font-semibold text-white disabled:opacity-50">
+          <button type="submit" form="add-qual" disabled={saving || !qualificationNameCheck({ name: newName, library: templates }).canSave} className="w-full rounded-xl bg-(--blue) py-3 text-[16px] font-semibold text-white disabled:opacity-50">
             Save
           </button>
         }>
@@ -352,7 +345,7 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
             <p className="text-[13px] font-semibold uppercase tracking-wide text-(--ink3)">Qualification Details</p>
             <label className="block text-[15px] font-medium">
               Qualification Name
-              <input value={name} onChange={(e) => setName(e.target.value)} className="mt-1.5 w-full rounded-lg border border-(--line2) px-3 py-2.5" />
+              <input value={newName} onChange={(e) => setNewName(e.target.value)} className="mt-1.5 w-full rounded-lg border border-(--line2) px-3 py-2.5" />
             </label>
             <p className="text-[13px] text-(--ink3)">
               Expiration dates and certificates are set when someone assigns this qualification on My Qualifications.

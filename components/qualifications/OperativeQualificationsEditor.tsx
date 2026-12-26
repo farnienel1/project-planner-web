@@ -19,6 +19,7 @@ import {
 } from '@/lib/qualifications/certificateUpload'
 import { QualificationLibraryBrowser } from './QualificationLibraryBrowser'
 import { ReportFileLink } from '@/components/fileReports/ReportFileLink'
+import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import { settingsDraftIsDirty } from '@/lib/settings/settingsDirty'
 import { Chip } from '@/components/ui/page'
 import { ProfileIcon } from '@/components/users/profile-ui'
@@ -78,6 +79,7 @@ export function OperativeQualificationsEditor({
   variant?: 'profile'
 }) {
   const pv = variant === 'profile'
+  const timeZone = useOrganizationTimeZone()
   const [draft, setDraft] = useState(linked)
   // The row as loaded: refreshed with the draft whenever nothing is being edited.
   const [baseline, setBaseline] = useState(linked)
@@ -305,7 +307,7 @@ export function OperativeQualificationsEditor({
                 Expiry date
                 <input
                   type="date"
-                  value={localDateInputValue(expiry)}
+                  value={localDateInputValue(expiry, timeZone)}
                   onChange={(e) => {
                     const value = e.target.value
                     patch((current) => ({
@@ -315,7 +317,7 @@ export function OperativeQualificationsEditor({
                       qualificationExpiryDates: withQualificationExpiry(
                         current.qualificationExpiryDates,
                         qual.id,
-                        dateFromLocalInputValue(value)
+                        dateFromLocalInputValue(value, timeZone)
                       ),
                     }))
                   }}

@@ -141,6 +141,8 @@ export async function updateOrgComplianceDocument(input: {
   section: OrgComplianceSectionKey
   entryId: string
   details: OrgComplianceDetails
+  /** The entry as the form opened it, so another admin's change to the other details stays. */
+  opened?: OrgComplianceDetails | null
   actorUid: string
   todayKey: string
 }): Promise<void> {
@@ -151,6 +153,7 @@ export async function updateOrgComplianceDocument(input: {
       entryId: input.entryId,
       todayKey: input.todayKey,
       details: input.details,
+      opened: input.opened,
       updatedAtMs: Date.now(),
       updatedBy: input.actorUid,
     })
@@ -164,6 +167,8 @@ export async function replaceOrgComplianceFile(input: {
   section: OrgComplianceSectionKey
   entryId: string
   details: OrgComplianceDetails
+  /** The entry as the form opened it, so another admin's change to the other details stays. */
+  opened?: OrgComplianceDetails | null
   file: File
   actorUid: string
   todayKey: string
@@ -178,6 +183,7 @@ export async function replaceOrgComplianceFile(input: {
         entryId: input.entryId,
         todayKey: input.todayKey,
         details: input.details,
+        opened: input.opened,
         file: uploaded,
       })
     )

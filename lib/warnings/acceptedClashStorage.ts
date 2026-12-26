@@ -123,8 +123,8 @@ export async function approveBookingClash(
 }
 
 /**
- * Undo a clash approval: delete both documents in one batch. Admins and managers (`canAccessVariationsStaff`) may
- * delete the `acceptedBookingClashes` row; the `warningResolutions` row may be deleted by an admin or its approver.
+ * Undo a clash approval: delete both documents in one batch. The rules let any admin or manager of the company
+ * (`staffHere`) delete either.
  */
 export async function unapproveBookingClash(organizationId: string, clash: ClashApproval, docs: ClashApprovalDocs = null): Promise<void> {
   const batch = writeBatch(db)

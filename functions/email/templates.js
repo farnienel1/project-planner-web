@@ -291,8 +291,10 @@ function renderMaterialRequest(input) {
     context,
     isQuote,
     sendAsPlainText: Boolean(input.data.sendAsPlainText),
-    // A wholesaler is greeted by their contact name; the sender's own copy uses the first wholesaler's.
-    contactName: input.recipient.contactName || input.firstContactName || '',
+    // A wholesaler is greeted by their contact name, or the one the request gives for their address
+    // (`data.recipientNames`); the sender's own copy uses the first wholesaler's. An app that sends no names keeps the
+    // first wholesaler's name for a typed address too.
+    contactName: input.recipient.contactName || (input.recipient.greetByOwnName ? '' : input.firstContactName) || '',
     // Rulebook 1.59.0 §16: the red safe-sender box on the first email to this address (decided in the handler).
     safeSenderNotice: input.recipient.isSelf ? null : input.recipient.safeSenderNotice || null,
   })

@@ -7414,7 +7414,45 @@ test('1.9.0 removing a recipient or an issue removes only those signatures', asy
   assert.equal(healthSafetySignatureRemovalWrites(stored, [{ issueId: 'I9' }]), null)
   assert.equal(healthSafetySignatureRemovalWrites(stored, []), null)
   const arrayOnly = healthSafetySignatureRemovalWrites({ signatures: [{ issueId: 'I2', userId: 'u1' }] }, [{ issueId: 'I2' }])!
-  assert.deepEqual(arrayOnly, { removeFieldPaths: [], signatures: [] })
+  assert.deepEqual(arrayOnly, { removeFieldPaths: [], signatures: [], deletePaths: [] })
+})
+
+test('1.198.0 the picture of a talk signature: once in the document, or in a document of its own', async () => {
+  const { healthSafetySignatureImageSpec, healthSafetySignaturePicture, healthSafetySignatureRemovalWrites } = await import('./recordsDocuments.ts')
+  assert.deepEqual(healthSafetySignatureImageSpec(), { maxWidth: 280, maxHeight: 90, levels: 4, maxBase64Length: 6000 })
+  const read = (data: Record<string, unknown>) => parseHealthSafetyDocument(data).signatures
+
+  // Written once: the row for older builds is the same row without the picture, and the picture is still found.
+  const write = healthSafetySignatureWriteFields({ issueId: 'I1', userId: 'u1', signatureId: 'S1', signatureImageBase64: 'INK', signedAt: 1000 })!
+  assert.equal(write.value.signatureImageBase64, 'INK')
+  const { signatureImageBase64: _ink, ...withoutPicture } = write.value
+  assert.deepEqual(write.arrayRow, withoutPicture)
+  const stored = { signatures: [{ id: 'S1', issueId: 'I1', userId: 'u1', status: 'pending' }, write.arrayRow], signatureRecords: { [write.fieldPath[1]]: write.value } }
+  assert.deepEqual(read(stored).map((row) => [row.status, row.signatureImageBase64]), [['signed', 'INK']])
+  // As documents from before hold it: the picture only in the list.
+  assert.equal(read({ signatures: [{ ...write.value }] })[0].signatureImageBase64, 'INK')
+
+  // In a document of its own: the reader keeps the id, and never takes the picture of an earlier signing for it.
+  const id = 'healthSafety_projects_JOB1_signature_i1__u1_2000'
+  const again = { ...write.arrayRow, signedAt: 2000, signatureImageId: id }
+  const row = read({ signatures: [write.value], signatureRecords: { i1__u1: again } })[0]
+  assert.deepEqual([row.signatureImageBase64, row.signatureImageId], [null, id])
+  assert.deepEqual(healthSafetySignaturePicture(row), { state: 'elsewhere', base64: null, path: `settings/${id}` })
+  assert.deepEqual(healthSafetySignaturePicture(read(stored)[0]), { state: 'here', base64: 'INK', path: null })
+  const none = { state: 'none', base64: null, path: null }
+  assert.deepEqual(healthSafetySignaturePicture({ issueId: 'I1', status: 'signed' }), none)
+  assert.deepEqual(healthSafetySignaturePicture({ issueId: 'I1', status: 'pending', signatureImageId: id }), none)
+  assert.deepEqual(healthSafetySignaturePicture(null), none)
+  // Never the job's own document, another talk's picture, or a document that is not one.
+  for (const wrong of ['healthSafety_projects_JOB1', id.replace('i1__', 'i2__'), `timesheet_${id}`, `healthSafety_projects_a/b_signature_i1__u1_1`]) {
+    assert.deepEqual(healthSafetySignaturePicture({ issueId: 'I1', status: 'signed', signatureImageId: wrong }), none, wrong)
+  }
+
+  // A removed signature takes its picture with it, unless a signature that stays names the same one.
+  const two = { signatureRecords: { i1__u1: again, i1__old: { ...again, userId: 'old' } }, signatures: [again] }
+  assert.deepEqual(healthSafetySignatureRemovalWrites(two, [{ issueId: 'I1', userId: 'u1' }])!.deletePaths, [])
+  assert.deepEqual(healthSafetySignatureRemovalWrites(two, [{ issueId: 'I1' }])!.deletePaths, [`settings/${id}`])
+  assert.deepEqual(healthSafetySignatureRemovalWrites(stored, [{ issueId: 'I1' }])!.deletePaths, [])
 })
 
 test('1.9.0 variation trackers, custom trades and settings-log entries are written as partial updates', async () => {
@@ -12288,6 +12326,8 @@ test('1.29.0 / 1.33.0 line state: confirmed review, pending request, booking cha
   assert.equal(r129.payeOvertimeLines({ ...base, bookings: [booking], reviews: [review] })[0].state, 'confirmed')
   const moved = { ...booking, workEndTime: '15:00' }
   assert.equal(r129.overtimeLineIsStale(fingerprint, moved), true)
+  // 1.198.0 §25: what their own ✓ ✕ ⚙ then says, on every app.
+  assert.equal(r129.OVERTIME_BOOKING_CHANGED_MEANWHILE_MESSAGE, 'Somebody else changed this booking in the meantime. Nothing was saved. Look at it and try again.')
   // 1.33.0: a decided line whose booking changes reopens.
   assert.equal(r129.payeOvertimeLines({ ...base, bookings: [moved], reviews: [review] })[0].state, 'reopened')
   assert.equal(r129.payeOvertimeLines({ ...base, bookings: [moved] })[0].state, 'needsReview')
@@ -12564,6 +12604,15 @@ test('1.33.0 Return: one set of writes; ✓ applies the person\'s line (keep, co
   assert.equal(r129.overtimeReportOutOfDate({ report: snapshot, lines: after }), false)
   // Generate turns grey while an up-to-date report of the range is saved.
   assert.deepEqual(r129.overtimeGenerateReady({ lines: after, hasLineManager: true, reports: [snapshot] }), { ready: false, message: r129.OVERTIME_GENERATE_SAVED_MESSAGE })
+  // 1.198.0: and while nobody can say whether the range has a report, with the reason. A report in hand still says it first.
+  const reads = (reportsState?: 'reading' | 'read' | 'failed' | null, reports: Array<typeof snapshot> = []) => r129.overtimeGenerateReady({ lines: after, hasLineManager: true, reports, reportsState })
+  assert.deepEqual(reads('reading'), { ready: false, message: r129.OVERTIME_GENERATE_CHECKING_MESSAGE })
+  assert.deepEqual(reads('failed'), { ready: false, message: r129.OVERTIME_GENERATE_UNREAD_MESSAGE, retry: true })
+  for (const known of ['read', null, undefined] as const) assert.deepEqual(reads(known), { ready: true, message: null })
+  assert.deepEqual(reads('failed', [snapshot]), { ready: false, message: r129.OVERTIME_GENERATE_SAVED_MESSAGE })
+  assert.equal(r129.canGenerateOvertimeReport(after, { hasLineManager: true, reportsState: 'failed' }), false)
+  // What is missing on the lines comes before it: that is what the person can do something about.
+  assert.equal(r129.overtimeGenerateReady({ lines: [{ ...after[0], state: 'waiting' }], hasLineManager: true, reportsState: 'failed' }).message, r129.OVERTIME_GENERATE_NOT_READY_MESSAGE)
   // Withdraw is for pending requests only.
   assert.deepEqual(r129.overtimeRequestWithdrawWriteFields(request), { status: 'withdrawn' })
   assert.equal(r129.overtimeRequestWithdrawWriteFields(returned), null)
@@ -20630,6 +20679,35 @@ test('1.86.0 offlineSyncResultRows: one row per refused queued action, the owner
   assert.equal(R112.OFFLINE_SYNC_RESULT_TITLE, 'Not synced')
 })
 
+test('1.198.0 offlineSyncResultRows: a new booking made without a signal that the server refuses, with the real reason', () => {
+  const booking = { dayKey: '2026-12-28', place: 'J-1042 · Station Road', startTime: '07:00', endTime: '16:00' }
+  const at = Date.parse('2026-12-26T21:05:00Z')
+  const row = (over: Record<string, unknown>, open?: string | null) =>
+    R112.offlineSyncResultRows([{ id: 'c1', kind: 'create', reason: 'permission', attempted: booking, atMs: at, organizationId: 'ORG-1', ...over }], 'Europe/London', open)[0]
+  assert.equal(row({}).title, 'You tried to book Mon 28 Dec · J-1042 · Station Road · 07:00–16:00')
+  // Which reason: what was read; not read is never a reason.
+  assert.equal(R112.offlineBookingRefusedReason({ member: false, tombstoned: true }), 'leftCompany')
+  assert.equal(R112.offlineBookingRefusedReason({ member: true, tombstoned: true }), 'missing')
+  assert.equal(R112.offlineBookingRefusedReason({ member: true, tombstoned: false }), 'permission')
+  assert.equal(R112.offlineBookingRefusedReason({ member: null, tombstoned: null }), 'permission')
+  assert.deepEqual(
+    ['permission', 'missing', 'leftCompany', 'waitedTooLong'].map((reason) => row({ reason }).detail),
+    ['You no longer have permission', 'Deleted on another device', 'You are no longer in that company', 'It waited on this phone for more than 30 days']
+  )
+  // It was never on the server: that is no deletion. An edit whose booking is gone still is one.
+  assert.notEqual(row({ reason: 'changed', live: null }).detail, 'Deleted on another device')
+  assert.equal(row({ kind: 'edit', reason: 'changed', live: null }).detail, 'Deleted on another device')
+  // "Open day" only in the booking's own company; an app that does not say which company is open keeps the button.
+  assert.equal(row({}, 'org-1').dayKey, '2026-12-28')
+  assert.equal(row({}, 'ORG-2').dayKey, null)
+  assert.equal(row({}, null).dayKey, null)
+  assert.equal(row({}).dayKey, '2026-12-28')
+  assert.equal(row({ organizationId: undefined }, 'ORG-2').dayKey, '2026-12-28', 'a row kept from before says no company')
+  // The time in the booking's own company, not in the open one.
+  assert.equal(row({}).whenText, '26 Dec, 21:05')
+  assert.equal(row({ timeZone: 'Africa/Johannesburg' }).whenText, '26 Dec, 23:05')
+})
+
 test('1.86.0 offlineReplaceOrganizationReadDecision: wait only on a network failure', () => {
   assert.equal(R112.offlineReplaceOrganizationReadDecision({ code: 'unavailable' }), 'wait')
   assert.equal(R112.offlineReplaceOrganizationReadDecision({ code: 14 }), 'wait')
@@ -24168,6 +24246,30 @@ test('1.128.0 jobCreatedNotices / operativeCreatedNotices: one row per admin, ne
   assert.notEqual(added[0].id, added[1].id)
 })
 
+test('1.198.0 managerCreatedNotices: the iPhone’s words, one row per other admin, the same row when sent again', () => {
+  const role = { isSuperAdmin: false, isAdmin: true, isManager: false, isOperativeMode: false }
+  const roster = [{ id: 'A1', email: 'a1@x.com', isActive: true, role }, { id: 'A2', email: 'a2@x.com', isActive: true, role }]
+  const send = (person: object, actor: object) => R112.managerCreatedNotices({ id: 'U6', ...person }, { actor: { id: 'A1', ...actor }, organizationId: 'org1', roster })
+  assert.deepEqual(send({ firstName: 'Max', surname: 'Lee' }, { firstName: 'Jo', surname: 'Bloggs' }), [
+    { id: R112.notificationDocumentId('managerCreated|U6|A2'), type: 'manager_created', title: 'New Manager Created', message: 'Jo Bloggs created a new manager: Max Lee', userId: 'A2', actorUserId: 'A1', organizationId: 'org1', relatedId: 'U6', catalogue: null },
+  ])
+  assert.equal(send({ email: 'max@x.com' }, { email: 'a1@x.com' })[0].message, 'a1@x.com created a new manager: max@x.com')
+  assert.deepEqual(R112.managerCreatedNotices({ id: ' ' }, { actor: { id: 'A1' }, organizationId: 'org1', roster }), [])
+})
+
+test('1.198.0 holidayBookedForYouNotice: leave changed to a half day is told in a row of its own', () => {
+  const base = { holidayId: 'h-1', recipientUserId: 'U1', bookedByName: 'Pat Lee', startDayKey: '2026-12-08', endDayKey: '2026-12-08' }
+  const booked = R112.holidayBookedForYouNotice({ ...base, timeSlot: 'FULL DAY' })
+  const changed = R112.holidayBookedForYouNotice({ ...base, timeSlot: 'AM', changedAtMs: 1797000000000 })
+  assert.equal(changed?.message, 'Pat Lee booked your annual leave for 8 Dec 2026 (AM). Tap to view your annual leave.')
+  assert.equal(booked?.id, R112.notificationDocumentId('annualLeaveBooked|H-1|U1'))
+  assert.equal(changed?.id, R112.notificationDocumentId('annualLeaveBooked|H-1|U1|2026-12-08|2026-12-08|AM|1797000000000'))
+  // Back to the full day, then to the morning again: told each time; the same save sent again is the same row.
+  const again = (timeSlot: string, changedAtMs: number) => R112.holidayBookedForYouNotice({ ...base, timeSlot, changedAtMs })?.id
+  assert.equal(new Set([booked?.id, changed?.id, again('FULL DAY', 1797000060000), again('AM', 1797000120000)]).size, 4)
+  assert.equal(again('AM', 1797000000000), changed?.id)
+})
+
 test('1.128.0 editUserAccess: the Super Admin and the creator only by themself, Operatives managers operatives only', () => {
   const admin = { id: 'AD', role: 'admin', adminAccess: true }
   const manager = { id: 'MG', role: 'manager', manager: true }
@@ -24585,6 +24687,26 @@ test('1.133.0 P159 / P300: decision note and own-leave removal', () => {
   assert.equal(R112.ownLeaveRemoveOutcomeText('pendingSync'), R112.PENDING_SYNC_MESSAGE)
   assert.notEqual(R112.ownLeaveRemoveOutcomeText('failed'), 'Annual leave removed.')
   assert.equal(R112.offlineAvailability('annual_leave.remove_own'), 'allowedOffline')
+})
+
+test('changing your own leave between full and half day: a waiting request, or approved leave of a self-booker', () => {
+  const allowed = R112.ownLeaveSlotChangeAllowed
+  const person = { isSuperAdmin: false, isAdmin: false, isManager: false, isOperativeMode: true }
+  const admin = { isSuperAdmin: false, isAdmin: true, isManager: false, isOperativeMode: false }
+  const me = { id: 'U1', role: person }
+  // A request that still waits: always, as the server takes it.
+  assert.equal(allowed({ status: 'pending', userId: 'U1' }, { selfBooks: false, viewer: me }), true)
+  // Approved: only who may book their own leave here.
+  assert.equal(allowed({ status: 'approved', userId: 'U1' }, { selfBooks: false, viewer: me }), false)
+  assert.equal(allowed({ status: 'approved', userId: 'U1' }, { selfBooks: true, viewer: me }), true)
+  assert.equal(allowed({ status: 'approved', userId: null, operativeId: 'U1' }, { selfBooks: true, viewer: me }), true)
+  assert.equal(allowed({ status: 'approved' }, { selfBooks: true }), true)
+  // Approved under an old invitation id: only an admin here, outside operative mode.
+  assert.equal(allowed({ status: 'approved', userId: 'INVITE-1' }, { selfBooks: true, viewer: me }), false)
+  assert.equal(allowed({ status: 'approved', userId: 'INVITE-1' }, { selfBooks: false, viewer: { id: 'U1', role: admin } }), true)
+  assert.equal(allowed({ status: 'approved', userId: 'INVITE-1' }, { selfBooks: true, viewer: { id: 'U1', role: { ...admin, isOperativeMode: true } } }), false)
+  assert.equal(allowed({ status: 'rejected', userId: 'U1' }, { selfBooks: true, viewer: me }), false)
+  assert.equal(allowed(null, { selfBooks: true, viewer: me }), false)
 })
 
 test('1.134.0 alignment group 3: pay-run text, one email per pay run, pay wait, claim photo, report failure, notice names', () => {

@@ -1,11 +1,20 @@
-import { APP_STORE_URL, PLAY_STORE_URL } from '@/lib/marketing/content'
+import type { CSSProperties } from 'react'
+import { APP_OUT, APP_STORE_URL, PLAY_STORE_URL, type AppStore } from '@/lib/marketing/content'
 import { MktIcon } from '@/components/marketing/icons'
 
-export function StoreBadge({
-  store,
-}: {
-  store: 'ios' | 'android'
-}) {
+/** The badges of the apps that can be downloaded, in one row; nothing before the first of them is out. */
+export function StoreBadges({ style }: { style?: CSSProperties }) {
+  if (!APP_OUT.ios && !APP_OUT.android) return null
+  return (
+    <div className="row wr" style={style}>
+      <StoreBadge store="ios" />
+      <StoreBadge store="android" />
+    </div>
+  )
+}
+
+export function StoreBadge({ store }: { store: AppStore }) {
+  if (!APP_OUT[store]) return null
   const href = store === 'ios' ? APP_STORE_URL : PLAY_STORE_URL
   const label = store === 'ios' ? 'App Store' : 'Google Play'
   const kicker = store === 'ios' ? 'Download on the' : 'Get it on'

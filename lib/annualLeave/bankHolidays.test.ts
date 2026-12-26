@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   BANK_HOLIDAY_FETCH_TIMEOUT_MS,
+  BankHolidayYearsError,
   NO_BANK_HOLIDAYS,
   countHolidaysInRange,
   holidayMatchesRegion,
@@ -68,6 +69,22 @@ test('review of #551: a bank-holiday request that hangs fails after the timeout 
     assert.ok(Date.now() - started < 5_000)
   } finally {
     clearTimeout(keepAlive)
+    globalThis.fetch = original
+  }
+})
+
+test('one year that does not load leaves the other years, and says that it failed', async () => {
+  const original = globalThis.fetch
+  globalThis.fetch = (async (input: unknown) =>
+    String(input).includes('year=2042')
+      ? new Response('', { status: 502 })
+      : new Response(JSON.stringify([{ date: '2041-12-25', localName: 'Christmas Day', countryCode: 'GB', global: true, counties: null }]), { status: 200 })) as typeof fetch
+  try {
+    const error = await loadBankHolidays('GB-ENG-WLS', [2041, 2042]).then(() => null, (reason: unknown) => reason)
+    assert.ok(error instanceof BankHolidayYearsError)
+    assert.deepEqual(error.holidays, [{ date: '2041-12-25', name: 'Christmas Day' }])
+    assert.equal(error.message, 'Bank holidays for 2042 did not load.')
+  } finally {
     globalThis.fetch = original
   }
 })

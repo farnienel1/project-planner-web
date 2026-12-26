@@ -7,7 +7,7 @@ import { addBookingDeleteWithTombstone, commitBookingMove, deleteBookingWithTomb
 import { BOOKING_TOMBSTONE_COLLECTION } from '@/lib/canonical'
 import { auth, db } from '@/lib/firebase/config'
 import { MissingDocumentError, addPartialDocumentToBatch, createWritePayload, savePartialDocument } from '@/lib/firebase/partialWrite'
-import { bookingUpdateWriteFields } from '@/lib/canonical/workDocumentReaders'
+import { BOOKING_SLOT_WRITE_GROUP, bookingUpdateWriteFields } from '@/lib/canonical/workDocumentReaders'
 import { BOOKING_REPLAY_REFUSED_MESSAGE } from '@/lib/canonical/bookingTombstones'
 import type { BookingReplaceRef } from '@/lib/canonical/bookingReplace'
 import { commitBookingReplace, forgetReplacedBookings } from '@/lib/bookings/bookingReplaceWrite'
@@ -246,8 +246,8 @@ export const useBookingStore = create<BookingState>((set, get) => ({
     })
     // The organisation was switched while the move was written: the write stands, this screen's lists are not touched.
     if (!organizationContextStillCurrent(organizationId, captured)) return
+    // A move tells nobody "You've Been Booked": the person was booked already (as the move the other way, and the phones).
     if (!get().bookings.some((row) => row.id === id)) set({ bookings: [...get().bookings, booking] })
-    notifyBookingCreatedSoon(booking)
     const { notifyManagerSiteBookingRemovedSoon, useManagerScheduleStore } = await import('@/lib/stores/managerScheduleStore')
     // Rulebook 1.33.0 §2: the move deleted the person's manager schedule booking — warn when its day (and, when the move
     // changed the day, the new day too; review of #363) is on a signed or exported timesheet of theirs. The same notice
@@ -308,6 +308,7 @@ export const useBookingStore = create<BookingState>((set, get) => ({
             addPartialDocumentToBatch(tx, ref, payload, bookingUpdateWriteFields, {
               userId: auth?.currentUser?.uid ?? null,
               base: serializeBooking(booking),
+              together: BOOKING_SLOT_WRITE_GROUP,
             }),
         })
         await forgetReplacedBookings(organizationId, removed)
@@ -318,6 +319,7 @@ export const useBookingStore = create<BookingState>((set, get) => ({
           // Diff against the booking this edit started from, so only `updates` are written (never a stale field
           // over another device's change).
           base: serializeBooking(booking),
+          together: BOOKING_SLOT_WRITE_GROUP,
         })
       }
     } catch (error: unknown) {

@@ -3,7 +3,7 @@
  * report. Only the signature pictures are read here.
  */
 import { PDFDocument } from 'pdf-lib'
-import { toolboxTalkPdfLayout, toolboxTalkPdfSignatureRef } from '@/lib/canonical'
+import { healthSafetySignaturePicture, toolboxTalkPdfLayout, toolboxTalkPdfSignatureRef } from '@/lib/canonical'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { stripPngDataUrl } from '@/lib/signature/signatureImage'
 import { renderSiteAuditReportPdf, type SiteAuditReportImage } from '@/lib/siteAudit/siteAuditReportPdf'
@@ -26,10 +26,15 @@ export type ToolboxTalkPdfInput = {
   projectLabel?: string
   /** The organisation's; missing = the open company's. */
   timeZone?: string | null
+  /** Reads a picture that is a document of its own; missing = from the open company. */
+  readPicture?: (path: string) => Promise<string | null>
 }
 
+const readFromOpenCompany = async (path: string) =>
+  (await import('@/lib/healthSafety/signaturePictures')).readSignaturePicture(path)
+
 /** A stored signature (PNG as base64) with its size in pixels, or null when it cannot be drawn: the page then has a line. */
-async function signaturePicture(value: string | undefined, scratch: PDFDocument): Promise<{ bytes: Uint8Array; width: number; height: number } | null> {
+async function signaturePicture(value: string | null | undefined, scratch: PDFDocument): Promise<{ bytes: Uint8Array; width: number; height: number } | null> {
   const raw = stripPngDataUrl(value || '').trim()
   if (!raw) return null
   try {
@@ -45,8 +50,12 @@ export async function buildToolboxTalkPdf(input: ToolboxTalkPdfInput): Promise<U
   const images: Record<string, SiteAuditReportImage> = {}
   const signatures: NonNullable<Parameters<typeof toolboxTalkPdfLayout>[0]['signatures']>[number][] = []
   const scratch = await PDFDocument.create()
-  for (const signature of input.signatures ?? []) {
-    const picture = await signaturePicture(signature.signatureImageBase64, scratch)
+  // Every picture is there before the page is made (`healthSafetySignaturePicture`); one that cannot be loaded stops it.
+  const stored = (input.signatures ?? []).map((signature) => healthSafetySignaturePicture(signature))
+  const paths = [...new Set(stored.flatMap((row) => (row.path ? [row.path] : [])))]
+  const loaded = new Map(await Promise.all(paths.map(async (path) => [path, await (input.readPicture ?? readFromOpenCompany)(path)] as const)))
+  for (const [at, signature] of (input.signatures ?? []).entries()) {
+    const picture = await signaturePicture(stored[at].path ? loaded.get(stored[at].path) : stored[at].base64, scratch)
     if (picture) images[toolboxTalkPdfSignatureRef(signature.id)] = { bytes: picture.bytes, format: 'png' }
     signatures.push({
       id: signature.id,

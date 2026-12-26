@@ -50,15 +50,18 @@ import {
   printWeeklyReport,
 } from '@/lib/weekly-report/weeklyReportGenerator'
 import { WEEKLY_REPORT_SECTION_ICONS, weeklyReportSections } from '@/lib/weekly-report/weeklyReportSections'
-import type { WeeklyReportPaySheet } from '@/lib/canonical'
-import { loadWeeklyReportInputs } from '@/lib/weekly-report/loadTimesheetFeed'
+import { loadWeeklyReportInputs, weeklyReportTimesheetLoad, type WeeklyReportTimesheetRead } from '@/lib/weekly-report/loadTimesheetFeed'
 import { createReportRequests, runReportRequest } from '@/lib/weekly-report/latestReport'
 import { readReportLists } from '@/lib/weekly-report/reportLists'
 import { readReportPeople, reportUsersWithOwnPay } from '@/lib/weekly-report/reportPeople'
 import { readOrNull, readStoredTimesheets } from '@/lib/weekly-report/reportReads'
 import { currentMemberNames } from '@/lib/staff/memberNamesLive'
-import type { ApprovedTimesheetWeek } from '@/lib/weekly-report/timesheetFeed'
-import { emptyDayRateHistory, readOperativeDayRateHistory, type OperativeDayRateHistoryCollection } from '@/lib/timesheets/dayRateHistoryStorage'
+import {
+  emptyDayRateHistory,
+  readOperativeDayRateHistory,
+  watchWholeDayRateHistory,
+  type OperativeDayRateHistoryCollection,
+} from '@/lib/timesheets/dayRateHistoryStorage'
 import type { Booking, HolidayBooking, Operative, Project, Subcontractor, User } from '@/types'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
 import { useBookingStore } from '@/lib/stores/bookingStore'
@@ -262,9 +265,8 @@ export function WeeklyReportScreen({
   const [generating, setGenerating] = useState(false)
   const [generated, setGenerated] = useState(false)
   const [downloadOpen, setDownloadOpen] = useState(false)
-  const [timesheetWeeks, setTimesheetWeeks] = useState<ApprovedTimesheetWeek[]>([])
-  // Rulebook 1.51.0 (Q2): each self-employed person's payment runs in the range, for the invoice check line.
-  const [timesheetSheets, setTimesheetSheets] = useState<WeeklyReportPaySheet[]>([])
+  // The stored timesheets Generate Report read. Priced below with the people and pay rates as they now stand.
+  const [timesheetsRead, setTimesheetsRead] = useState<WeeklyReportTimesheetRead | null>(null)
   const [rateHistory, setRateHistory] = useState<OperativeDayRateHistoryCollection>(emptyDayRateHistory())
   // Clash approvals from both collections, read on Generate. Reports are built live and never stored.
   const [warningDecisions, setWarningDecisions] = useState<WeeklyReportWarningDecisions | null>(null)
@@ -319,10 +321,17 @@ export function WeeklyReportScreen({
   const reportUsers = useMemo(() => (orgPayReady ? reportUsersWithOwnPay(organizationId, users) : users), [orgPayReady, organizationId, users])
   // Rulebook 1.70.0 §7, §11: leave of a deleted person reads "Former: Jane Smith" (`weeklyReportLeaveRows`).
   const formerPeople = useFormerPeople(organizationId)
+  // The approved weeks and, rulebook 1.51.0 (Q2), each self-employed person's payment runs in the range, for the invoice
+  // check line: from the same people and pay rates as the rest of the report.
+  const timesheetLoad = useMemo(
+    () => guardedReportBuild(() => (timesheetsRead ? weeklyReportTimesheetLoad({ ...timesheetsRead, users: reportUsers, history: rateHistory }) : null)),
+    [timesheetsRead, reportUsers, rateHistory]
+  )
   // Owner 7 Dec: a report that cannot be built for this period says so on this page (and is reported to Errors), never
   // replacing the whole screen with the error screen.
   const candidateBuild = useMemo(() => {
     if (!orgDetails || !period || !bank.loaded || !orgPayReady) return { value: null, error: null }
+    if (timesheetLoad.error) return { value: null, error: timesheetLoad.error }
     return guardedReportBuild(() => {
       const built = buildWeeklyReportData({
         bankHolidayDayKeys,
@@ -341,11 +350,11 @@ export function WeeklyReportScreen({
         smallWorks,
         holidays,
         orgDetails,
-        timesheetWeeks,
+        timesheetWeeks: timesheetLoad.value?.weeks,
         history: rateHistory,
         userIdAliases,
         warningDecisions,
-        timesheetSheets,
+        timesheetSheets: timesheetLoad.value?.sheets,
         // Rulebook 1.32.0 §7 / §8: rates and pay only for viewers `canViewPersonPay` allows (inside `weeklyReportPayRows`);
         // the screen and every export use this one report, and the grand total covers visible rows only.
         viewer: viewer ? ({ ...viewer, isPlatformOwner: isPlatformOwnerEmail(viewer.email) } as never) : null,
@@ -359,7 +368,7 @@ export function WeeklyReportScreen({
     bankHolidayDayKeys,
     formerPeople,
     unreadNotice,
-    timesheetSheets,
+    timesheetLoad,
     viewer,
     period,
     organizationName,
@@ -375,10 +384,20 @@ export function WeeklyReportScreen({
     smallWorks,
     holidays,
     orgDetails,
-    timesheetWeeks,
     rateHistory,
     warningDecisions,
   ])
+  // A generated report stays open and is printed or downloaded later. The people, their pay and the bookings are live, so
+  // the pay rates are too: a rate changed on any device meanwhile is in every figure, never half old and half new. Asked
+  // again at each Generate, whose own read may be older than the last answer here.
+  useEffect(() => {
+    if (!generated || !organizationId || !timesheetsRead) return
+    return watchWholeDayRateHistory(organizationId, (history) => {
+      if (history) return setRateHistory(history)
+      setGenerated(false)
+      setReadError(reportReadsCheck({ payRateHistoryFailed: true }).message ?? '')
+    })
+  }, [generated, organizationId, timesheetsRead])
   const candidateReport = candidateBuild.value?.report ?? null
   const buildError = candidateBuild.error
   useEffect(() => {
@@ -509,8 +528,7 @@ export function WeeklyReportScreen({
           setUnreadNotice(inputs.unreadNotice)
           setWarningDecisions(inputs.warningDecisions)
           setRateHistory(inputs.history)
-          setTimesheetWeeks(inputs.weeks)
-          setTimesheetSheets(inputs.sheets)
+          setTimesheetsRead(inputs.timesheets)
           setGenerated(true)
           setDownloadOpen(true)
         },
@@ -551,9 +569,8 @@ export function WeeklyReportScreen({
     setReadError('')
     setDownloadError('')
     setUnreadNotice(null)
-    setTimesheetWeeks([])
     // The previous period's payment runs never price the next period's check lines.
-    setTimesheetSheets([])
+    setTimesheetsRead(null)
     next()
   }
 

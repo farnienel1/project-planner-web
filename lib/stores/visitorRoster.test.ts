@@ -13,6 +13,7 @@ const { useOrgUserStore } = loadWithFakeFirestore<typeof import('./siteAuditStor
 const { useOperativeStore } = loadWithFakeFirestore<typeof import('./operativeStore.ts')>('../stores/operativeStore.ts')
 const { useOrganizationDocumentStore } = loadWithFakeFirestore<typeof import('./organizationDocumentStore.ts')>('../stores/organizationDocumentStore.ts')
 const { useAuthStore } = loadWithFakeFirestore<typeof import('./authStore.ts')>('../stores/authStore.ts')
+const { companyListNeedsRoster } = loadWithFakeFirestore<typeof import('../staff/rosterLevel.ts')>('../staff/rosterLevel.ts')
 const { useUserStore } = loadWithFakeFirestore<typeof import('./userStore.ts')>('../stores/userStore.ts')
 const { permissionLevelOf, superAdminPromotable, superAdminSuccessors } = loadWithFakeFirestore<typeof import('../canonical/index.ts')>('../canonical/index.ts')
 const switches = loadWithFakeFirestore<typeof import('../access/securitySwitches.ts')>('../access/securitySwitches.ts')
@@ -508,4 +509,25 @@ test("a pay read that never answers: a new admin's own reminder still goes, and 
   ])
   assert.equal(sent, 1)
   assert.deepEqual(writes.filter(({ path }) => path.includes('/notifications/')).map(({ data }) => data.userId), ['dee'])
+})
+
+test("a change on the company's own list is seen here at once, for whoever the live query on people never returns", async () => {
+  const members = { ann: 'admin', sam: 'operative', nia: 'operative', max: 'manager', kim: 'manager' }
+  const list = (organizationId: string, next: Data, creatorUserId = 'ann') => ({ organizationId, members: next, creatorUserId })
+  const own = new Set(['ann', 'kim'])
+  const needs = (after: ReturnType<typeof list>) => companyListNeedsRoster(list(ORG, members), after, own)
+  assert.equal(needs(list(ORG, { ...members })), false, 'something else on the company document')
+  assert.equal(needs(list(ORG, { ...members, kim: 'operative' })), false, 'their own account says it')
+  assert.equal(needs(list(ORG, { ...members, nia: 'manager' })), true, 'an account that names no company')
+  assert.equal(needs(list(ORG, { ...members, zoe: 'operative' })), true, 'somebody joined')
+  assert.equal(needs(list(ORG, members, 'kim')), true, 'Super Admin was passed on')
+  assert.equal(needs(list('org-other', { sam: 'admin' })), false, 'another company was opened')
+
+  await useOrgUserStore.getState().loadUsers(ORG)
+  assert.equal(levelOf('sam'), 'operative')
+  // On another device sam is made a manager here: only the company's own document changes.
+  store.set(`organizations/${ORG}`, { ...store.get(`organizations/${ORG}`), members: { ann: 'admin', sam: 'manager', nia: 'operative', max: 'manager' } })
+  useOrganizationDocumentStore.setState({ organizationId: ORG, data: store.get(`organizations/${ORG}`) as never })
+  await new Promise((resolve) => setTimeout(resolve, 1700))
+  assert.equal(levelOf('sam'), 'manager')
 })

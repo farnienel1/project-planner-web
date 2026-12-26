@@ -140,7 +140,7 @@ export function MaterialsAddSheet({ project, selectedDate, existing, onClose, on
         size: size.trim() || undefined,
         category: category.trim() || undefined,
         websiteURL: websiteURL.trim() || undefined,
-      })
+      }, existing)
       if (!existing) {
         // The job's managers (`materialOrderRecipients`). The line is saved; the inbox rows follow.
         void notifyMaterialOrderPlaced({

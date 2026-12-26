@@ -172,6 +172,22 @@ test('S2: a self-confirmed line is a mismatch when the person has an active line
   assert.equal(r.res.ok, false)
   assert.deepEqual(r.res.problems.map((p) => [p.code, p.severity]), [['self_reviewed', 'mismatch']])
 })
+test('S2: a line manager whose own company is another one counts at the level and status they have here', async () => {
+  const b = labour('2026-11-05', '07:30', '18:00'); const i = appInput('bookings', 'B1', b, jobs)
+  const ownLine = async ({ home = { operativeMode: true }, membership = null, members }) => {
+    const r = await run({ bookings: { 'bookings/B1': b }, reviews: { sam_B1: rev('B1', i, 'approved', 'sam', null) }, jobs,
+      users: { sam: { firstName: 'Sam', email: 's@x', assignedManagerUserIds: ['lee'] }, lee: { firstName: 'Lee', surname: 'Line', organizationId: 'org2', ...home } },
+      extra: { [`organizations/${ORG}`]: { ...org, ...(members ? { members } : {}) }, ...(membership ? { [`users/lee/orgMemberships/${ORG}`]: membership } : {}) } })
+    return r.res.problems.map((p) => p.severity).join()
+  }
+  const manager = { role: 'manager', permissions: { manager: true }, accountActive: true }
+  assert.equal(await ownLine({ membership: manager }), 'mismatch', 'a manager here, an operative at home')
+  assert.equal(await ownLine({ home: { manager: true, isActive: false }, membership: manager }), 'mismatch', 'switched off at home only')
+  assert.equal(await ownLine({ members: { lee: 'manager' } }), 'mismatch', 'listed in the members map only')
+  assert.equal(await ownLine({ home: { manager: true }, membership: { role: 'operative', permissions: { operativeMode: true }, accountActive: true } }), 'note', 'an operative here')
+  assert.equal(await ownLine({ home: { manager: true }, membership: { ...manager, accountActive: false } }), 'note', 'switched off here')
+  assert.equal(await ownLine({ home: { manager: true } }), 'note', 'not in this organisation any more')
+})
 test('N3: an unreadable decider leaves the name unchecked with a note', async () => {
   const b = labour('2026-11-05', '07:30', '18:00'); const i = appInput('bookings', 'B1', b, jobs)
   const r = await run({ bookings: { 'bookings/B1': b }, reviews: { sam_B1: rev('B1', i, 'declined', 'lee') }, jobs })

@@ -51,21 +51,22 @@ export const useInviteStore = create<InviteState>(() => ({
     const result = await inviteUserCore({ ...input, invitedBy } satisfies InviteUserCoreInput)
     // Rulebook 1.31.0 §13 (owner decision 7): the admins hear that an operative was added (`operative_created`,
     // company activity, never the actor) — by an admin or by a manager with the Operatives permission. Best effort.
+    // Rulebook 1.198.0: and that a manager was added (`manager_created`, `managerCreatedNotices`), as on the iPhone.
     const operative = input.role === 'operative' || (input.role == null && input.permissions.operativeMode === true)
-    if (operative && result.inviteType === 'new_user') {
+    if ((operative || input.role === 'manager') && result.inviteType === 'new_user') {
       void (async () => {
-        const [{ notifyOperativeCreated }, { useAuthStore }, { useOrgUserStore }] = await Promise.all([
+        const [{ notifyManagerCreated, notifyOperativeCreated }, { useAuthStore }, { useOrgUserStore }] = await Promise.all([
           import('@/lib/notifications/companyActivity'),
           import('@/lib/stores/authStore'),
           import('@/lib/stores/siteAuditStore'),
         ])
-        await notifyOperativeCreated({
+        await (operative ? notifyOperativeCreated : notifyManagerCreated)({
           organizationId: input.organizationId,
           person: { id: result.userId, firstName: input.firstName, surname: input.surname, email: input.email },
           actor: useAuthStore.getState().user,
           users: useOrgUserStore.getState().users,
         })
-      })().catch((error) => console.warn('[inviteStore] operative_created notice skipped', error))
+      })().catch((error) => console.warn('[inviteStore] person added notice skipped', error))
     }
     return result
   },

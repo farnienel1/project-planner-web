@@ -6,10 +6,11 @@
 'use client'
 
 import { create } from 'zustand'
-import { doc, FieldPath, getDoc, onSnapshot, runTransaction, serverTimestamp, setDoc, Timestamp, updateDoc, type Unsubscribe } from 'firebase/firestore'
+import { doc, FieldPath, onSnapshot, runTransaction, serverTimestamp, setDoc, Timestamp, updateDoc, type Unsubscribe } from 'firebase/firestore'
 import { deadlineAssignedProjectIds, type DeadlineAssignmentWriteFields } from '@/lib/canonical/workDocumentReaders'
 import { db } from '@/lib/firebase/config'
 import { liveResultStillCurrent } from '@/lib/firebase/liveResult'
+import { watchOrgDocument } from '@/lib/firebase/watchOrgQuery'
 import { parseFirestoreDate } from '@/lib/firebase/firestoreUtils'
 import { deadlinesSettingsDocId } from '@/lib/deadlines/codec'
 import { createDeadlineSaver, DeadlineChangedError, deadlinesFromRows, type DeadlineEdit } from '@/lib/deadlines/deadlineSaver'
@@ -17,6 +18,9 @@ import type { Deadline } from '@/lib/deadlines/types'
 
 let deadlineUnsub: Unsubscribe | null = null
 let deadlineListeningKey = ''
+
+/** The one listener on `settings/deadlineAssignments`: whose, and the first answer callers wait for. */
+let assignments: { key: string; stop: () => void; first: Promise<void>; settle: () => void } | null = null
 
 const saver = createDeadlineSaver()
 /** Saves still running or waiting per job, and that job's newest list that arrived meanwhile: shown only if they do not succeed. */
@@ -181,19 +185,45 @@ export const useDeadlineStore = create<DeadlineState>((set, get) => ({
     }
   },
 
-  loadAssignedProjectIds: async (organizationId, personIds) => {
+  // Rulebook §1 (`LIVE_COLLECTIONS` `deadlines`): live, so a job whose deadline a person was just put on shows without a
+  // reload. Resolves on the first answer; asked again for the same person it keeps the listener that runs.
+  loadAssignedProjectIds: (organizationId, personIds) => {
     const trimmed = (typeof personIds === 'string' ? [personIds] : [...personIds]).map((id) => id.trim()).filter(Boolean)
-    if (trimmed.length === 0) {
-      set({ assignedProjectIds: [] })
-      return
+    const key = trimmed.length > 0 ? `${organizationId}|${trimmed.join('|')}` : ''
+    if (key && assignments?.key === key) return assignments.first
+    assignments?.stop()
+    assignments?.settle()
+    assignments = null
+    // Written only when it changed: the read plan starts its job listeners again on every new list.
+    const show = (ids: string[]) => {
+      if (ids.join('|') !== get().assignedProjectIds.join('|')) set({ assignedProjectIds: ids })
     }
-    try {
-      const snap = await getDoc(assignmentsRef(organizationId))
-      // Rulebook `deadlineAssignedProjectIds`: ids compare without case; a legacy literal `projects.{KEY}` field reads too.
-      const ids = deadlineAssignedProjectIds(snap.exists() ? (snap.data() as Record<string, unknown>) : null, trimmed)
-      set({ assignedProjectIds: ids })
-    } catch {
-      set({ assignedProjectIds: [] })
+    if (!key) {
+      show([])
+      return Promise.resolve()
     }
+    let settle: () => void = () => undefined
+    const first = new Promise<void>((resolve) => (settle = resolve))
+    const current = { key, stop: () => undefined as void, first, settle }
+    assignments = current
+    current.stop = watchOrgDocument(
+      organizationId,
+      ['settings', 'deadlineAssignments'],
+      (data) => {
+        if (assignments !== current) return
+        // Rulebook `deadlineAssignedProjectIds`: ids compare without case; a legacy literal `projects.{KEY}` field reads too.
+        show(deadlineAssignedProjectIds(data, trimmed))
+        settle()
+      },
+      {
+        onError: () => {
+          if (assignments !== current) return
+          assignments = null
+          show([])
+          settle()
+        },
+      }
+    )
+    return first
   },
 }))

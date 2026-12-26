@@ -208,10 +208,11 @@ test('pay strip: privatePay off — everything reads exactly as before', () => {
   assert.equal(userWithPayProfile(user, payeProfile, { privatePay: false, rawDocument: withPay }), user)
   assert.equal(canAccessMyTimesheetsWithPolicy(own.user as User, DEFAULT_INVOICING, NOW, TZ), true)
   assert.equal(readStoredRates(own.user as User).dayRate, 180)
-  // Reminders: the roster as given.
-  const roster = [user]
-  const audience = timesheetReminderAudience({ privatePay: false, viewerReadsEveryPay: false, payProfiles: 'loading', roster, own })
-  assert.deepEqual(audience, roster)
+  // Reminders: an admin the roster as given, anybody else only their own row.
+  const roster = [user, { ...user, id: 'sam' } as User]
+  const audience = (viewerReadsEveryPay: boolean) => timesheetReminderAudience({ privatePay: false, viewerReadsEveryPay, payProfiles: 'loading', roster, own })
+  assert.deepEqual(audience(true), roster)
+  assert.deepEqual(audience(false), [user])
   // Overtime reopen: the row's employment type, as before.
   assert.equal(reopenPayePreCheck({ privatePay: false, person: user, profile: payeProfile }), 'notPaye')
   assert.equal(reopenPayePreCheck({ privatePay: false, person: { employmentType: 'paye' }, profile: null }), 'paye')

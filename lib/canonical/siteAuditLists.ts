@@ -3,6 +3,9 @@
  * moved from web `lib/siteAudit/siteAuditCreateDraft.ts` unchanged; the type grouping from `SiteAuditScreen.tsx`.
  * Audits are read with `parseSiteAuditDocument` first (a web screen passes its own rows with the same field names).
  */
+import { dayKeyInZone } from '../orgTime/zoneTime'
+import { zoneOrLondon } from './dayKeys'
+import { normalizeDocumentId } from './scheduleSources'
 
 /** The four audit types, in the order every chip row and picker shows them. */
 export const SITE_AUDIT_TYPES = ['Pre-Start', 'General', 'Variations', 'Snags'] as const
@@ -38,6 +41,29 @@ export function siteAuditAuthoredJobIds(
   return (audits ?? []).flatMap((audit) =>
     audit.projectId && ids.has(audit.createdByUserId ?? '') ? [audit.projectId] : []
   )
+}
+
+/**
+ * The order of a job's site audits on every list of them (owner, 26 Dec, audit 3 point 13): the newest audit date first,
+ * by day in the company's time zone; on the same day the one made last first; made at the same moment, by id. An audit
+ * without a date stands on the day it was made, one without either at the end. "Last submitted" is not the top row: it is
+ * the audit made last (`lastByCreated`).
+ */
+export function siteAuditListOrder<
+  T extends { id?: string | null; dateMs?: number | null; createdAtMs?: number | null },
+>(audits: ReadonlyArray<T> | null | undefined, timeZone?: string | null): T[] {
+  const zone = zoneOrLondon(timeZone)
+  const moment = (value: number | null | undefined) =>
+    typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
+  const down = (a: string, b: string) => (a === b ? 0 : a < b ? 1 : -1)
+  return (audits ?? [])
+    .map((audit) => {
+      const madeMs = moment(audit.createdAtMs)
+      const dateMs = moment(audit.dateMs) || madeMs
+      return { audit, madeMs, dayKey: dateMs ? dayKeyInZone(new Date(dateMs), zone) : '', id: normalizeDocumentId(audit.id) }
+    })
+    .sort((a, b) => down(a.dayKey, b.dayKey) || b.madeMs - a.madeMs || down(b.id, a.id))
+    .map((row) => row.audit)
 }
 
 /**

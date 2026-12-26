@@ -329,10 +329,10 @@ function DocumentForm({
         await addOrgComplianceDocument({ organizationId, section: section.key, details, file: file!, actorUid, todayKey })
         onDone('Document uploaded.')
       } else if (mode.kind === 'replace') {
-        await replaceOrgComplianceFile({ organizationId, section: section.key, entryId: mode.entry.id, details, file: file!, actorUid, todayKey })
+        await replaceOrgComplianceFile({ organizationId, section: section.key, entryId: mode.entry.id, details, opened: mode.entry, file: file!, actorUid, todayKey })
         onDone('File replaced.')
       } else {
-        await updateOrgComplianceDocument({ organizationId, section: section.key, entryId: mode.entry.id, details, actorUid, todayKey })
+        await updateOrgComplianceDocument({ organizationId, section: section.key, entryId: mode.entry.id, details, opened: mode.entry, actorUid, todayKey })
         onDone('Details saved.')
       }
     } catch (err) {

@@ -13,6 +13,8 @@
  * reads documents and writes the one check document.
  */
 
+const { organizationPerson } = require('./organizationRoster')
+
 function trimmed(value) {
   return String(value ?? '').trim()
 }
@@ -117,8 +119,9 @@ function createReportIntegrityCheck({ store, canonical, logger, serverTimestamp 
    *   - every id they go by is `overtimePersonIds` over the organisation's users roster (the person's own document with
    *     its stored `formerUserIds` and `sameEmailUserIds`, and every users document of this organisation on their email,
    *     compared with `emailKey`) and the organisation's `operatives` rows (read once, matched with `emailKey`);
-   *   - "has a line manager" is `hasActiveLineManager` over their listed line managers' users documents, and false for
-   *     the organisation's Super Admin (`isOrganizationSuperAdmin`), who changes their own overtime directly (§25);
+   *   - "has a line manager" is `hasActiveLineManager` over their listed line managers as this organisation has them
+   *     (`lineManagerHere`), and false for the organisation's Super Admin (`isOrganizationSuperAdmin`), who changes
+   *     their own overtime directly (§25);
    *   - their name is `parseUserDocument`'s first name and surname, else email.
    */
   /** This organisation's own name for a person (`memberNames/{uid}`), else null (1.81.0). */
@@ -127,6 +130,22 @@ function createReportIntegrityCheck({ store, canonical, logger, serverTimestamp 
       .getDoc(`organizations/${orgId}/memberNames/${userId}`)
       .then((data) => (data ? canonical.parseMemberNameDocument(userId, data) : null))
       .catch(() => null)
+  }
+
+  /**
+   * A line manager's roster row. One whose own company is another one (`ownCompanyIsAnother`) has the level and active
+   * status of this organisation (`organizationPerson`: membership, `members`), never their own company's; null when
+   * they are not in it.
+   */
+  async function lineManagerHere(orgId, id, orgPromise) {
+    const data = await store.getDoc(`users/${id}`).catch(() => null)
+    if (!data) return null
+    if (!canonical.ownCompanyIsAnother({ organizationId: orgId, homeOrganizationId: data.organizationId })) return canonical.parseUserDocument(id, data, {})
+    const memberships = async () => {
+      const membership = await store.getDoc(`users/${id}/orgMemberships/${orgId}`).catch(() => null)
+      return membership ? { [id]: membership } : {}
+    }
+    return organizationPerson({ store: { memberships }, canonical, orgId, org: (await orgPromise).org, id, data })
   }
 
   async function personOf(orgId, userId, orgPromise) {
@@ -152,12 +171,7 @@ function createReportIntegrityCheck({ store, canonical, logger, serverTimestamp 
       // Only the fields `personIdSet` / `overtimePersonIds` read (users) and the email (operatives): field masks, no limit.
       store.query('users', 'organizationId', orgId, ROSTER_FIELDS).catch(() => []),
       listCollection(`organizations/${orgId}/operatives`, ['email']),
-      Promise.all(
-        managerIds.map(async (id) => {
-          const doc = await store.getDoc(`users/${id}`).catch(() => null)
-          return doc ? canonical.parseUserDocument(id, doc, {}) : null
-        })
-      ),
+      Promise.all(managerIds.map((id) => lineManagerHere(orgId, id, orgPromise))),
     ])
     // Roster rows keep the stored alias lists (the reader does not return `sameEmailUserIds`).
     const rosterRow = (id, data) => ({

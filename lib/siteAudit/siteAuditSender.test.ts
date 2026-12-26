@@ -66,3 +66,11 @@ test('187: the day of an audit is that day in its own company, whichever company
   const saved = store.get(PATH)?.date as { toDate: () => Date }
   assert.deepEqual([saved.toDate().toISOString(), dayKeyInZone(saved.toDate(), 'America/New_York')], ['2026-12-21T05:00:00.000Z', '2026-12-21'])
 })
+
+test('an audit was made when it was submitted, however long its photos took', async () => {
+  open('org-a', operative)
+  const submitted = Date.parse('2026-12-21T16:05:00.000Z')
+  assert.equal((await sendSiteAudit({ ...hidden(), createdAtMs: submitted })).saved, true)
+  const saved = store.get(PATH)?.createdAt as { toDate: () => Date }
+  assert.equal(saved.toDate().getTime(), submitted)
+})

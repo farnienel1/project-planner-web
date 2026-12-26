@@ -34,7 +34,7 @@ test('1.179.0: an Operatives entry is saved only after the save of its account w
 test('1.113.0: Edit User copies as staff with the organisation roster', () => {
   const calls = editUser.match(/syncLinkedOperative\([^)]*\)/g) || []
   assert.equal(calls.length, 2)
-  for (const call of calls) assert.match(call, /\{ actor: 'staff', roster: rosterDocs, previousEmail: (?:previous|storedBefore)\.email, (previousMobile: storedBefore\?\.mobileNumber, )?activeHere: (activeChanged \? toSave\.isActive !== false : undefined|next) \}/)
+  for (const call of calls) assert.match(call, /\{ actor: 'staff', roster: rosterDocs, previousEmail: (?:previous|storedBefore)\.email, (previousMobile: storedBefore\?\.mobileNumber, )?activeHere: (activeChanged \? toSave\.isActive !== false : undefined|next), opened: storedBefore(?: \?\? previous)? \}/)
 })
 
 test('1.113.0: My Profile copies the saved name and phone onto the person own row as self', () => {

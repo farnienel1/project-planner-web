@@ -515,7 +515,8 @@ async function membershipForDeviceOrg(
     unconfirmed: Boolean(membershipFromCache || orgFromCache),
   })
   if (probe === 'denied') return { probe, membership: null, listedRole: null }
-  return { probe, membership: pending ? null : membership, listedRole }
+  // Its creator is an admin here also when nothing else says so (`organizationSessionProfile`).
+  return { probe, membership: pending ? null : membership, listedRole: listedRole ?? (isCreator ? 'admin' : null) }
 }
 
 /** Company last chosen on this browser. Does not write users/{uid}.organizationId. */

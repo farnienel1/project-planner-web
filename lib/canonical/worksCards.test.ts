@@ -48,6 +48,18 @@ test('1.122.0: the organisation day, not the device or London', () => {
   assert.equal(worksCardDeadline(job, now, 'America/New_York').label, '1 day left')
 })
 
+test("a job manager of this company whose own company is another one is named; everybody with one company reads as before", () => {
+  const person = (id: string, organizationId: string, over = {}) => ({ id, firstName: id, surname: 'Lee', email: `${id}@x.test`, isActive: true, passwordSet: true, organizationId, permissions: { manager: true }, ...over })
+  const managers = ['kim', 'eve'].map((id) => ({ id: `row-${id}`, firstName: id, lastName: 'Lee', email: `${id}@x.test`, isActive: true }))
+  const names = (users: object[], managerIds: string[]) => jobManagerDisplayName({ managerIds }, { managers, users: users as never, organizationId: 'org-1' })
+  assert.equal(names([person('kim', 'org-1'), person('eve', 'org-2')], ['kim', 'eve']), 'kim Lee, eve Lee')
+  assert.equal(names([person('kim', 'org-1'), person('eve', 'org-2')], ['row-eve']), 'eve Lee', 'by the catalogue row the job stores')
+  // Their level and status here count, as the people list has them.
+  for (const here of [{ permissions: { operativeMode: true } }, { isActive: false }]) assert.equal(names([person('kim', 'org-1'), person('eve', 'org-2', here)], ['kim', 'row-eve']), 'kim Lee')
+  // Somebody not on the list is not named by their account.
+  assert.equal(names([person('kim', 'org-1')], ['kim', 'eve']), 'kim Lee')
+})
+
 test('1.122.0: job type label and colour', () => {
   assert.deepEqual(jobTypeDisplay({ jobType: 'CAT A' }), { label: 'CAT A', swatch: 'proj' })
   assert.deepEqual(jobTypeDisplay({ jobType: 'CAT B' }), { label: 'CAT B', swatch: 'blue' })

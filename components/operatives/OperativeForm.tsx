@@ -2,7 +2,6 @@
 
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import { dayKeyInOrganizationZone, editUserTradeError, PAY_RATE_HISTORY_COLLECTION } from '@/lib/canonical'
-import { dateFromDayKey } from '@/lib/ios-parity/londonTime'
 import { FormEvent, useEffect, useRef, useState } from 'react'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
@@ -15,6 +14,7 @@ import { PayBasisFields, payChoiceFromProfile, payChoiceToRates, typedPayRateErr
 import { usePaySaveGate } from '@/components/users/PayRateChangeDialogs'
 import { ErrorBanner } from '@/components/dashboard/PageShell'
 import { isPlausibleDayKey } from '@/lib/security/boundedValue'
+import { operativeFromForm } from '@/lib/operatives/operativeFormRow'
 import { linkedAccountToSave, linkedPayBaseline, linkedPayLocked } from '@/lib/pay/linkedPayBaseline'
 import { watchPayEditorPrivatePay, withPayFieldsFrom } from '@/lib/pay/payEditorSwitchReload'
 
@@ -51,6 +51,7 @@ export function OperativeForm({
     tradeTypeCustom: initial?.tradeTypeCustom || '',
     isActive: initial?.isActive !== false,
   })
+  const [openedStartDay] = useState(form.startDate)
   // Rulebook 1.26.1 §8 (`payEditorStartingValues`): the pay this form started from — its save diff and the rate-history
   // "previous" row. `initial` until `privatePay` changes while the form is open; then the reloaded row's pay.
   const [payStart, setPayStart] = useState<Operative | null | undefined>(initial)
@@ -156,26 +157,10 @@ export function OperativeForm({
     setSaving(true)
     setError(null)
     try {
-      const operative: Operative = {
-        id: initial?.id || '',
-        firstName: first,
-        lastName: last,
-        email: form.email.trim(),
-        phone: form.phone.trim() || undefined,
-        // Midday on that organisation day, so every zone reads the same calendar day back.
-        startDate: new Date(dateFromDayKey(form.startDate, timeZone).getTime() + 12 * 60 * 60 * 1000),
-        payBasis: rates.payBasis,
-        hourlyRate: rates.payBasis === 'hourly' ? rates.hourlyRate ?? 0 : 0,
-        dayRate: rates.payBasis === 'day' ? rates.dayRate : undefined,
-        skills: initial?.skills || [],
-        qualifications: initial?.qualifications || [],
-        isActive: form.isActive,
-        tradeTypePreset: form.tradeTypePreset.trim() || undefined,
-        tradeTypeCustom: form.tradeTypePreset === 'Other' ? form.tradeTypeCustom.trim() || undefined : undefined,
-        organizationId: organization.id,
-        createdAt,
-        updatedAt: new Date(),
-      }
+      // Rulebook §1: the entry as it was opened with what this person typed over it, so its notes, certificate dates
+      // and certificate files stay, and nothing they left alone is written.
+      const opened = initial ? withPayFieldsFrom<Operative>(initial, payStart ?? initial) : null
+      const operative = operativeFromForm({ opened, form, rates, organizationId: organization.id, createdAt, openedStartDay, timeZone })
       // Rulebook 1.10.0 §8 (`payRateChangeWrites`): work out the pay history rows before anything is written; a
       // history that did not load refuses the save (never a duplicate seed row).
       const previousBasis = payStart?.payBasis
@@ -202,7 +187,7 @@ export function OperativeForm({
       const baseline = linked && (await linkedPayBaseline(linked, organization.id, getUser))
       const account = baseline && linkedAccountToSave(baseline, rates, { payChanged, payLocked, emailBefore: initial?.email })
       if (account) await prepareSaveUser(account, organization.id, undefined, { baseline, payHistoryRows: preflightRows })
-      const id = await saveOperative(organization.id, operative)
+      const id = await saveOperative(organization.id, operative, opened)
       const historyRows = initial?.id ? preflightRows : await historyRowsFor(id)
       if (linked && account) {
         await saveUser(

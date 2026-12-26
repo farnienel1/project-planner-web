@@ -53,6 +53,51 @@ export function toolboxIssueIsScheduled(issue: { publishAtMs?: number | null }, 
   return publishAt != null && publishAt > nowMs
 }
 
+// MARK: - Taking a talk back
+
+/**
+ * 1.198.0: taking a talk back, or one person off a scheduled one. The first four are the iPhone's words; the rest, the
+ * question before it and why it is refused, are PROPOSED WORDS, waiting for the owner.
+ */
+export const TOOLBOX_TAKE_BACK_COPY = {
+  scheduledTitle: 'Scheduled Talk',
+  recipients: 'Recipients',
+  remove: 'Remove',
+  cancelTalk: 'Cancel Toolbox Talk',
+  removeDetail: 'Take this talk back. Nobody has signed it yet',
+  removeQuestion: 'Remove this toolbox talk?',
+  removeText: 'Nobody it was sent to is asked to sign it any more. This cannot be undone.',
+  cancelQuestion: 'Cancel this toolbox talk?',
+  cancelText: 'It does not go out, and nobody is asked to sign it. This cannot be undone.',
+  personQuestion: 'Remove from this talk?',
+  /** After the person's name. */
+  personText: 'will not be asked to sign it.',
+  keep: 'Keep',
+  signed: 'Somebody has signed this talk, so it stays.',
+  sent: 'This talk has been sent, so nobody can be taken off it.',
+  notSaved: 'This was not saved. Check your connection, then try again.',
+} as const
+
+/**
+ * Why a talk may not be taken back (`userId` left out), or one person may not be taken off it: null when they may.
+ * `signed`: somebody has signed it, so the record stays whole. `sent`: a person comes off a scheduled talk only, while it
+ * has not gone out. The words are `TOOLBOX_TAKE_BACK_COPY[refusal]`. Asked again on the talk as it is stored, in the
+ * transaction that removes it.
+ */
+export function toolboxTalkTakeBackRefusal(input: {
+  issue: { id: string; publishAtMs?: number | null }
+  signatures: ReadonlyArray<ToolboxSignatureRow>
+  nowMs: number
+  userId?: string | null
+}): 'signed' | 'sent' | null {
+  const issueId = normalizeDocumentId(input.issue?.id)
+  const signed = (input.signatures || []).some(
+    (row) => normalizeDocumentId(row.issueId) === issueId && normalizeHSSignatureStatus(row.status) === 'signed'
+  )
+  if (signed) return 'signed'
+  return text(input.userId) && !toolboxIssueIsScheduled(input.issue, input.nowMs) ? 'sent' : null
+}
+
 /**
  * The rows still to sign: unsigned, and the person has not signed that issue under another id they go by (§1
  * `personIdSet` over the roster: a former invite id, a second account on their email). Someone sent a talk under two ids

@@ -169,7 +169,8 @@ test('fault 17: an operative cannot add, change or remove a deadline; still read
   }
   await assertLogicalDeny(setDoc(settingsOf(db, 'deadlines_projects_DL-NEW'), { items: [] }))
   await setDoc(settingsOf(db, `healthSafety_projects_${JOB}`), { talks: [] }, { merge: true })
-  await deleteDoc(settingsOf(db, `healthSafety_projects_${JOB}`))
+  // 1.198.0: the record of a job is kept (`healthSafetyRecord.rules.test.ts`).
+  await assertLogicalDeny(deleteDoc(settingsOf(db, `healthSafety_projects_${JOB}`)))
   // A manager removes a list, as before.
   const manager = (await claimsContext(env, MGR, { email: EMAILS[MGR], email_verified: true })).firestore()
   await deleteDoc(settingsOf(manager, `deadlines_${JOB}`))

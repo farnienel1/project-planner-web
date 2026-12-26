@@ -7,8 +7,9 @@
 import { doc, getDoc, onSnapshot, type Unsubscribe } from 'firebase/firestore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import { ownStaffRows } from '@/lib/canonical/linkedRosterRow'
-import { isActiveHere } from '@/lib/canonical/orgRoster'
-import { isOfAnotherCompany } from '@/lib/pay/organizationPayUser'
+import { isActiveHere, organizationSelfManageFlags } from '@/lib/canonical/orgRoster'
+import { homeOf, isOfAnotherCompany } from '@/lib/pay/organizationPayUser'
+import { withCompanyLevel, withMembershipLevel, type CompanyMemberList } from '@/lib/staff/rosterLevel'
 import type { User } from '@/types'
 
 type Data = Record<string, unknown>
@@ -69,4 +70,21 @@ export function withStatusHere(user: User, organizationId: string): User {
     membership || staff.organizationId !== organizationId ? [] : ownStaffRows({ ...staff, user: { id: user.id, data: { ...user } } }).map((row) => row.data)
   const isActive = isActiveHere({ organizationId, person: { ...user }, membership, staffRows })
   return user.isActive === isActive ? user : { ...user, isActive }
+}
+
+/**
+ * The level and the switches of somebody whose own company is another one, as every list of the open company shows them:
+ * by their membership here as last read (`withMembershipLevel`, as Edit user and their own session), and without it by the
+ * company's own list with the standard switches of that level. Annual Leave Management and Timesheet self-sign are off
+ * where neither says them (`organizationSelfManageFlags`), never the ones of the other company. `stored` names the company
+ * of the account.
+ */
+export function withLevelHere(user: User, stored: Record<string, unknown>, organizationId: string, list: CompanyMemberList | null): User {
+  if (!isOfAnotherCompany(organizationId, user)) return withCompanyLevel(user, stored, list)
+  const membership = memberships.get(keyOf(organizationId, user.id)) ?? null
+  const here = withMembershipLevel(user, stored, organizationId, list, membership)
+  const { annualLeaveSelfBook, timesheetSelfSign } = organizationSelfManageFlags({
+    organizationId, userId: user.id, user: { organizationId: homeOf(user) }, membership, creatorUserId: list?.creatorUserId,
+  })
+  return { ...here, permissions: { ...here.permissions, annualLeaveSelfBook, timesheetSelfSign } }
 }

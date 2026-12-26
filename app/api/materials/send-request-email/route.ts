@@ -12,6 +12,7 @@ import {
   materialOrderIncludesDeliveryRequired,
   memberDetailsPath,
   organizationLevelFor,
+  organizationTimeZone,
   parseWholesalerDocument,
 } from '@/lib/canonical'
 import { materialContactCreateFields, materialContactPath, materialRequestSafeSenderNotice } from '@/lib/canonical/materialSafeSender'
@@ -303,14 +304,16 @@ export async function POST(request: NextRequest) {
   const sendAsPlainText = body.value.sendAsPlainText
   const isQuote = requestType === 'quote'
   const sentAt = new Date()
+  // The company's time zone, as the email function's `material_request` and the phones.
+  const timeZone = organizationTimeZone(typeof orgDoc?.countryCode === 'string' ? orgDoc.countryCode : null)
   const parsedRequired = Date.parse(body.value.deliveryRequiredAt)
   const deliveryRequiredAt = materialOrderIncludesDeliveryRequired(requestType)
     ? Number.isFinite(parsedRequired)
       ? new Date(parsedRequired)
-      : defaultMaterialDeliveryRequiredAt(sentAt.toISOString())
+      : defaultMaterialDeliveryRequiredAt(sentAt.toISOString(), timeZone)
     : null
   const deliveryRequiredLabel = deliveryRequiredAt
-    ? formatMaterialDeliveryRequired(deliveryRequiredAt)
+    ? formatMaterialDeliveryRequired(deliveryRequiredAt, timeZone)
     : undefined
   // Owner (3 Nov): one email per recipient — the recipient in To and the sending user in CC — sent as
   // "<user> via Project Planner" from the verified address with Reply-To the user (the email function decides the
@@ -359,6 +362,7 @@ export async function POST(request: NextRequest) {
         companyLogoURL,
         materials,
         sentAt,
+        timeZone,
         deliveryRequiredLabel,
       },
       isQuote,

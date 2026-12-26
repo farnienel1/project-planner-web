@@ -898,6 +898,9 @@ export {
   mergeHealthSafetyRowCopies,
   healthSafetyIssueStatus,
   healthSafetySignatureKey,
+  HEALTH_SAFETY_PAGE_FULL_MESSAGE,
+  healthSafetySignatureImageSpec,
+  healthSafetySignaturePicture,
   healthSafetySignatureWriteFields,
   isKnownNotificationType,
   normalizeHSIssueStatus,
@@ -2285,6 +2288,7 @@ export {
   OFFLINE_SYNC_RESULT_REASONS,
   OFFLINE_SYNC_RESULT_TITLE,
   offlineReplaceOrganizationReadDecision,
+  offlineBookingRefusedReason,
   offlineSyncBookingText,
   offlineSyncResultNotificationText,
   offlineSyncResultRows,
@@ -2650,6 +2654,7 @@ export {
   SITE_AUDIT_TYPES,
   siteAuditsVisibleToViewer,
   siteAuditAuthoredJobIds,
+  siteAuditListOrder,
   siteAuditTypeChip,
   siteAuditListStats,
 } from './siteAuditLists'
@@ -2774,8 +2779,8 @@ export {
   homeQuickActionLayout,
   homeQuickActionRemovable,
   homeQuickActionTitle,
-  operativesManagerWritesAccepted,
 } from './homeQuickActions'
+export { operativesManagerWritesAccepted } from './orgLineManagers'
 export {
   HOME_TASK_LIMIT_ROWS_MAX,
   HOME_TASK_LIMIT_TITLE,
@@ -2839,6 +2844,7 @@ export {
   inviteDetailsError,
   inviteEmailValid,
   invitePlaceholderUserCreateFields,
+  managerCreatedNotices,
   operativeCreatedNotices,
 } from './userForms'
 export { STAFF_TRADE_TYPES, inviteNeedsTrade, inviteTradeFields, staffTradeComplete } from './staffTrade'
@@ -2848,6 +2854,7 @@ export { canManageWholesalers } from './staffAccess'
 // 1.131.0 leave decisions, row actions and adjustments (Android P272, P274, P275, P281)
 export {
   ownLeaveRowAction,
+  ownLeaveSlotChangeAllowed,
   leaveDecisionActions,
   leaveDecisionState,
   LEAVE_DECISION_CLOSED_MESSAGE,

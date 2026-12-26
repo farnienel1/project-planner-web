@@ -7,7 +7,6 @@ import {
   doc,
   runTransaction,
   serverTimestamp,
-  setDoc,
   Timestamp,
   updateDoc,
   writeBatch,
@@ -39,7 +38,7 @@ import { onPlatformConfigChange, operativeOwnLeaveFor, securitySwitchesReady } f
 import { captureOrganizationContext, currentOrganizationId, organizationContextStillCurrent, type OrganizationContextSnapshot } from '@/lib/canonical'
 import { liveResultStillCurrent } from '@/lib/firebase/liveResult'
 import type { HolidayBooking, HolidayStatus, HolidayTimeSlot } from '@/types'
-import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
+import { onActiveOrganizationTimeZoneChange, organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { dateFromDayKeyInZone } from '@/lib/orgTime/zoneTime'
 import { newUuid, parseFirestoreDate } from '@/lib/firebase/firestoreUtils'
 import { markRowsRemoved, retainScopedRows } from '@/lib/staff/rosterRetain'
@@ -110,6 +109,12 @@ function holidayPayload(booking: HolidayBooking) {
   }
 }
 
+/** The stored record with only what was changed since it was opened: a change made meanwhile elsewhere stays. */
+function withLeaveChanges(stored: HolidayBooking, edited: HolidayBooking, opened: HolidayBooking): HolidayBooking {
+  const changed = Object.entries(edited).filter(([key, value]) => value !== opened[key as keyof HolidayBooking])
+  return { ...stored, ...Object.fromEntries(changed) }
+}
+
 /** The request was decided, changed or withdrawn by somebody else first (`leaveDecisionState`): nothing was written. */
 export class LeaveDecisionClosedError extends Error {
   constructor() {
@@ -117,6 +122,9 @@ export class LeaveDecisionClosedError extends Error {
     this.name = 'LeaveDecisionClosedError'
   }
 }
+
+/** The words My leave shows when a save did not work. */
+export const LEAVE_NOT_SAVED_MESSAGE = 'Could not save that leave.'
 
 /** The words for a leave decision that was not made, or null for an error of another kind. */
 export function leaveDecisionErrorText(error: unknown): string | null {
@@ -169,7 +177,8 @@ interface HolidayState {
   error: string | null
   loadedOrgId: string | null
   loadBookings: (organizationId: string) => Promise<void>
-  saveBooking: (organizationId: string, booking: HolidayBooking) => Promise<void>
+  /** `opened`: the record as the form or question opened it. Only what differs from it is saved. */
+  saveBooking: (organizationId: string, booking: HolidayBooking, opened?: HolidayBooking) => Promise<void>
   deleteBooking: (organizationId: string, id: string) => Promise<void>
   /** Returns the leave as saved, with this request's `cancellationRequestedAt`: the notice names the request by it. */
   requestCancellation: (organizationId: string, booking: HolidayBooking, userId: string) => Promise<HolidayBooking>
@@ -200,6 +209,13 @@ export function isPendingHolidayRequest(booking: HolidayBooking): boolean {
 }
 
 let holidayOrgId = ''
+/**
+ * Reads the listener's last documents again. The leave can arrive before the organisation document says its zone, and a
+ * day read in another zone can be the day before: when the zone is known (or a switch changes it) the days are read
+ * once more.
+ */
+let readHolidayDocsAgain: (() => void) | null = null
+onActiveOrganizationTimeZoneChange(() => readHolidayDocsAgain?.())
 const HOLIDAY_LISTENER_KEY = 'holidayStore:holidayBookings'
 /** Rulebook 1.56.0: the organisation `loadBookings` was last asked for, and the leave plan (and user) its listener runs. */
 let holidayRequestedOrgId: string | null = null
@@ -291,6 +307,7 @@ function currentLeavePlanParts(organizationId: string) {
 /** Drop the leave rows on screen (review of #356): a previous user's, or a whole company's after the plan narrowed. */
 function clearHolidayRows(): void {
   holidayOrgId = ''
+  readHolidayDocsAgain = null
   useHolidayStore.setState({ bookings: [], loadedOrgId: null })
 }
 
@@ -349,26 +366,25 @@ export const useHolidayStore = create<HolidayState>((set, get) => ({
     return promise
   },
 
-  saveBooking: async (organizationId, booking) => {
-    const id = booking.id || newUuid()
-    const payload = holidayPayload({ ...booking, id, updatedAt: new Date() })
-    const ref = doc(db, 'organizations', organizationId, 'holidayBookings', id)
-    const previous = booking.id ? get().bookings.find((row) => row.id === booking.id) : undefined
-    if (previous) {
-      // An edit is a partial update of the fields this save changed (rulebook §1, §9): never a whole-document
-      // rewrite from the local copy, and never `createdAt` / a client `updatedAt`.
-      const { createdAt: _created, updatedAt: _updated, ...next } = payload
-      const { createdAt: _pc, updatedAt: _pu, ...before } = holidayPayload(previous)
-      void _created
-      void _updated
-      void _pc
-      void _pu
-      const changed = changedFirestoreFields(next, before)
-      if (Object.keys(changed).length > 0) {
-        await updateDoc(ref, { ...changed, ...holidayWriteMetadata() })
-      }
-    } else {
-      await setDoc(ref, { ...payload, ...holidayWriteMetadata() }, { merge: true })
+  saveBooking: async (organizationId, edited, opened) => {
+    // A change to a record that is gone from the list: somebody removed it meanwhile. It is refused, never written back
+    // (new leave is `createRequests`).
+    const previous = get().bookings.find((row) => row.id === edited.id)
+    if (!previous) throw new Error(LEAVE_NOT_SAVED_MESSAGE)
+    const booking = opened ? withLeaveChanges(previous, edited, opened) : edited
+    const { id } = previous
+    const payload = holidayPayload({ ...booking, updatedAt: new Date() })
+    // An edit is a partial update of the fields this save changed (rulebook §1, §9): never a whole-document
+    // rewrite from the local copy, and never `createdAt` / a client `updatedAt`.
+    const { createdAt: _created, updatedAt: _updated, ...next } = payload
+    const { createdAt: _pc, updatedAt: _pu, ...before } = holidayPayload(previous)
+    void _created
+    void _updated
+    void _pc
+    void _pu
+    const changed = changedFirestoreFields(next, before)
+    if (Object.keys(changed).length > 0) {
+      await updateDoc(doc(db, 'organizations', organizationId, 'holidayBookings', id), { ...changed, ...holidayWriteMetadata() })
     }
     // Rulebook 1.9.0 (L14): a save that finishes after the user switched company never touches the new one's list.
     if (!liveResultStillCurrent(organizationId)) return
@@ -469,7 +485,7 @@ export const useHolidayStore = create<HolidayState>((set, get) => ({
       cancellationRequestedByUserId: userId,
       updatedAt: new Date(),
     }
-    await get().saveBooking(organizationId, updated)
+    await get().saveBooking(organizationId, updated, booking)
     return updated
   },
 }))
@@ -537,6 +553,9 @@ async function runHolidayLoad(organizationId: string): Promise<void> {
       const previous = holidayOrgId === organizationId ? useHolidayStore.getState().bookings : []
       const kept = retainScopedRows(`holidayBookings:${organizationId}`, previous, bookings, meta)
       holidayOrgId = organizationId
+      readHolidayDocsAgain = () => {
+        if (!superseded()) onDocs(docs, meta)
+      }
       useHolidayStore.setState({ bookings: kept, loading: false, error: null, loadedOrgId: organizationId })
     }
     // Rulebook 1.56.0 (`leaveQueryPlan`): with `operativeOwnLeave` on, an operative listens only to their own leave —

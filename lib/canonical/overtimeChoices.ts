@@ -19,9 +19,11 @@ import { formatClockMinutes, parseClockMinutes } from './engine'
 import { idKey } from './personIds'
 import {
   OVERTIME_DONE_LINE_STATES,
+  OVERTIME_GENERATE_CHECKING_MESSAGE,
   OVERTIME_GENERATE_NOT_MARKED_MESSAGE,
   OVERTIME_GENERATE_NOT_READY_MESSAGE,
   OVERTIME_GENERATE_SAVED_MESSAGE,
+  OVERTIME_GENERATE_UNREAD_MESSAGE,
   OVERTIME_GENERATE_UNSENT_MESSAGE,
   OVERTIME_NO_LINES_MESSAGE,
   OVERTIME_RETURNED_LINE_STATES,
@@ -38,6 +40,7 @@ import {
   type OvertimeLine,
   type OvertimeLineState,
   type OvertimeOrganization,
+  type OvertimeReadState,
   type OvertimeReportSnapshot,
   type OvertimeRequestLine,
 } from './payeOvertime'
@@ -366,13 +369,19 @@ export function overtimeChoiceView(input: {
  * was set, and 1.29–1.32 cancelled lines, count as finished. When `reports` (saved reports of exactly this range) holds
  * one that is not out of date, Generate stays grey (`OVERTIME_GENERATE_SAVED_MESSAGE`); once a line changes the saved
  * report reads out of date and Generate turns green again for a replacement.
+ *
+ * 1.198.0 (owner, 26 Dec): `reportsState` says how far `reports` has come. `read` only when the server answered for this
+ * person in this company; a list still loading, refused, or out of the device's own copy is not read, and nobody can say
+ * whether the range has its report already. Then Generate is grey with the reason, and with `retry` the app offers "Try
+ * again" beside it. Without `reportsState` the answer is as before 1.198.0.
  */
 export function overtimeGenerateReady(input: {
   lines: ReadonlyArray<OvertimeLine>
   hasLineManager?: boolean | null
   choices?: Record<string, OvertimeChoice | null | undefined> | null
   reports?: ReadonlyArray<Pick<OvertimeReportSnapshot, 'lines' | 'rangeStart' | 'rangeEnd'>> | null
-}): { ready: boolean; message: string | null } {
+  reportsState?: OvertimeReadState | null
+}): { ready: boolean; message: string | null; retry?: true } {
   const lines = input.lines || []
   if (lines.length === 0) return { ready: false, message: OVERTIME_NO_LINES_MESSAGE }
   const finished = (state: OvertimeLineState) =>
@@ -393,6 +402,8 @@ export function overtimeGenerateReady(input: {
   if ((input.reports || []).some((report) => !overtimeReportOutOfDate({ report, lines }))) {
     return { ready: false, message: OVERTIME_GENERATE_SAVED_MESSAGE }
   }
+  if (input.reportsState === 'reading') return { ready: false, message: OVERTIME_GENERATE_CHECKING_MESSAGE }
+  if (input.reportsState != null && input.reportsState !== 'read') return { ready: false, message: OVERTIME_GENERATE_UNREAD_MESSAGE, retry: true }
   return { ready: true, message: null }
 }
 
@@ -406,6 +417,7 @@ export function canGenerateOvertimeReport(
     hasLineManager?: boolean | null
     choices?: Record<string, OvertimeChoice | null | undefined> | null
     reports?: ReadonlyArray<Pick<OvertimeReportSnapshot, 'lines' | 'rangeStart' | 'rangeEnd'>> | null
+    reportsState?: OvertimeReadState | null
   } | null
 ): boolean {
   return overtimeGenerateReady({ lines, ...(options || {}) }).ready

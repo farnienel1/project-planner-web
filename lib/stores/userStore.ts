@@ -51,6 +51,7 @@ import {
 } from '@/lib/canonical'
 import { staffAccountRole } from '@/lib/permissions'
 import { companyMemberList, membershipLevel, membershipTogglesHeld, withCompanyLevel, withMembershipLevel, type CompanyMemberList } from '@/lib/staff/rosterLevel'
+import { savedOverStored } from '@/lib/staff/editUserCopies'
 import { readDetailsHere, withDetailsHere } from '@/lib/staff/memberDetailsHere'
 import { emailsGivenHere, holdStatusHere, readMembershipHere, withStatusHere } from '@/lib/staff/statusHere'
 import { useOrganizationDocumentStore } from '@/lib/stores/organizationDocumentStore'
@@ -172,13 +173,14 @@ interface UserStoreState {
    * the person (`self`, My Profile) or staff (Edit User, the default). `roster` is the organisation's users documents.
    * 1.179.0: `activeHere` is the status this save gave the person here; of somebody whose own company is another one
    * the active flag is copied only then, and their account's pay never. 1.191.0: that status goes on every entry of theirs
-   * here, the Managers entry too, through `staffRowsActiveWrites` alone; it is what a manager sees.
+   * here, the Managers entry too, through `staffRowsActiveWrites` alone; it is what a manager sees. `opened`: the copy Edit
+   * user was opened with; what the save did not change is then copied as it is stored now (`savedOverStored`).
    */
   syncLinkedOperative: (
     organizationId: string,
     user: User,
     operatives: Operative[],
-    options?: { actor?: LinkedRosterRowActor; roster?: ReadonlyArray<User>; previousEmail?: string; previousMobile?: string; activeHere?: boolean }
+    options?: { actor?: LinkedRosterRowActor; roster?: ReadonlyArray<User>; previousEmail?: string; previousMobile?: string; activeHere?: boolean; opened?: User }
   ) => Promise<void>
   /** Rulebook 1.34.0 §11 `ghostCreateWrites`: add a ghost operative (bookable, no app login). Returns its users id. */
   createGhost: (input: { organizationId: string; actor: User; draft: GhostDraft; roster: ReadonlyArray<User> }) => Promise<string>
@@ -679,10 +681,30 @@ const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, orga
   return { commit: () => batch.commit() }
 }
 
+/**
+ * The account of somebody whose own company is another one with the toggles of their membership here in place of its own
+ * ones: a change of user type keeps the toggles its page does not show, and those are this company's. Read now; not
+ * readable, nothing is changed.
+ */
+async function withTogglesHere(userId: string, account: Record<string, unknown>, organizationId: string): Promise<Record<string, unknown>> {
+  let membership: Record<string, unknown>
+  try {
+    membership = (await getDoc(doc(db, 'users', userId, 'orgMemberships', organizationId))).data() ?? {}
+  } catch (cause) {
+    throw new Error(COMPANY_DETAILS_UNREAD_MESSAGE, { cause })
+  }
+  const permissions = membershipTogglesHeld(membership)
+  const rest = Object.fromEntries(Object.entries(account).filter(([key]) => !(ORG_MEMBERSHIP_PERMISSION_KEYS as readonly string[]).includes(key)))
+  return { ...rest, ...permissions, permissions }
+}
+
 const prepareChangeAccountTypeImpl: UserStoreState['prepareChangeAccountType'] = async (user, accountType, organizationId, roster, permissions) => {
   const stored = await getDoc(doc(db, 'users', user.id))
   // An account that is not there is no account that names no company: it is refused as before.
-  const person = { ...(stored.exists() ? (stored.data() as Record<string, unknown>) : { organizationId }), id: user.id, email: user.email }
+  const account: Record<string, unknown> = stored.exists() ? stored.data() : { organizationId }
+  const home = documentOrganizationId(account.organizationId)
+  const isElsewhere = ownCompanyIsAnother({ organizationId, homeOrganizationId: home })
+  const person = { ...(isElsewhere ? await withTogglesHere(user.id, account, organizationId) : account), id: user.id, email: user.email }
   // Rulebook 1.30.3: the roster screens hold one document per email (the fold), so a same-email duplicate was never
   // in `roster` and kept the old level — after admin → manager → admin the two documents disagreed and the fold could
   // show the stale one. Read this organisation's documents on the email so `accountTypeChangeWrites` updates them all.
@@ -706,8 +728,7 @@ const prepareChangeAccountTypeImpl: UserStoreState['prepareChangeAccountType'] =
   // Rulebook 1.31.0 (audit finding 3): same-email documents already listed in `members` get the new role too.
   const orgData = useOrganizationDocumentStore.getState().data
   // 1.191.0: for somebody whose account names another company, or none, this company's own document decides.
-  const home = documentOrganizationId(stored.exists() ? stored.data().organizationId : organizationId)
-  const list = !home || ownCompanyIsAnother({ organizationId, homeOrganizationId: home }) ? await companyListNow(organizationId) : null
+  const list = !home || isElsewhere ? await companyListNow(organizationId) : null
   const members =
     list?.members ?? (orgData && typeof orgData.members === 'object' && orgData.members ? (orgData.members as Record<string, unknown>) : null)
   const buildPlan = (rosterRows: Row[]) =>
@@ -760,7 +781,10 @@ const levelOnList = (organizationId: string, userId: string) => {
   return organizationLevelFor({ organizationId, userId, membersRole: members?.[userId] }).level
 }
 
-const copyProfileOntoOperativeRow: UserStoreState['syncLinkedOperative'] = async (organizationId, given, operatives, options) => {
+const copyProfileOntoOperativeRow: UserStoreState['syncLinkedOperative'] = async (organizationId, saved, operatives, options) => {
+  const now = options?.opened ? await useUserStore.getState().getUser(saved.id) : null
+  // Details this company keeps that could not be read are not "none": what the page has is copied then.
+  const given = options?.opened && now && (!now.detailsHere || now.detailsHere === 'loaded') ? savedOverStored(saved, options.opened, now) : saved
   // 26 Dec: of somebody whose own company is another one only this company's details go on its entry, never the account's.
   const user = given.detailsHere ? given : withDetailsHere(given, organizationId)
   // 1.179.0: the level on the account of somebody whose own company is another one is their level there; here they

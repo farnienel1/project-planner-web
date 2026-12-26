@@ -177,3 +177,53 @@ test('1.78.0 sign-off reminders: a line manager who belongs through the members 
   assert.deepEqual(asked, ['VIS'], 'only anchored ids not already read')
   assert.deepEqual([...store.created.values()].map((row) => [row.userId, row.detail]), [['VIS', 'Op Visited']])
 })
+
+test('sign-off reminders: whether somebody has a timesheet follows the employment type of this company', async () => {
+  const signed = { operativeSignedAt: SIGNED, operativeSignedByName: 'Signed' }
+  const runWith = async ({ people, anchored = [], profiles, privatePay = false }) => {
+    const store = storeWith({
+      orgs: [{ id: ORG, data: { countryCode: 'GB', invoicing: INVOICING, creatorUserId: 'ADMIN', members: Object.fromEntries(anchored.map((row) => [row.id, 'operative'])) } }],
+      users: [...users, ...people],
+      sheets: [...people, ...anchored].map((row) => sheet(row.id, signed)),
+    })
+    store.usersByIds = async (ids) => anchored.filter((row) => ids.includes(row.id))
+    store.memberships = async () => Object.fromEntries(anchored.map((row) => [row.id, { role: 'operative', permissions: { operativeMode: true } }]))
+    store.memberLineManagers = async () => Object.fromEntries(anchored.map((row) => [row.id, { assignedManagerUserIds: ['MGR'] }]))
+    store.platformConfig = async () => ({ privatePay })
+    const asked = []
+    store.payProfiles = async (_org, ids) => {
+      asked.push(...ids)
+      return Object.fromEntries(ids.filter((id) => profiles[id]).map((id) => [id, profiles[id]]))
+    }
+    await createTimesheetSignOffReminders({ store, canonical, logger: { info() {}, error() {} }, now: () => DUE_NOW }).run()
+    return { told: [...store.created.values()].map((row) => row.userId), asked }
+  }
+  const visitor = { id: 'VIS', data: { organizationId: 'other-org', firstName: 'Vi', surname: 'Sitor', employmentType: 'paye', passwordSet: true } }
+  // PAYE at their own company, self-employed here (also while no type is kept here yet): their sheet waits for sign-off.
+  assert.deepEqual(await runWith({ people: [], anchored: [visitor], profiles: { VIS: { employmentType: 'self_employed' } } }), { told: ['MGR'], asked: ['VIS'] })
+  assert.deepEqual((await runWith({ people: [], anchored: [visitor], profiles: {} })).told, ['MGR'])
+  // Self-employed at their own company, PAYE here: no timesheet here.
+  const other = { ...visitor, data: { ...visitor.data, employmentType: 'self_employed' } }
+  assert.deepEqual((await runWith({ people: [], anchored: [other], profiles: { VIS: { employmentType: 'paye' } } })).told, [])
+  // Own people: the account, and while private pay is on the pay profile laid over it.
+  const own = { id: 'OP3', data: { organizationId: ORG, firstName: 'Own', surname: 'Three', operativeMode: true, employmentType: 'paye', assignedManagerUserIds: ['MGR'] } }
+  const profiles = { OP3: { employmentType: 'self_employed' } }
+  assert.deepEqual(await runWith({ people: [own], profiles }), { told: [], asked: [] })
+  assert.deepEqual((await runWith({ people: [own], profiles, privatePay: true })).told, ['MGR'])
+})
+
+test('sign-off reminders: people are listed by the name they have in this company; a failed names read lists the account names', async () => {
+  const detailWith = async (memberNames) => {
+    const store = storeWith({
+      orgs: [{ id: ORG, data: { countryCode: 'GB', invoicing: INVOICING, creatorUserId: 'ADMIN' } }],
+      users,
+      sheets: [sheet('OP1', { operativeSignedAt: SIGNED, operativeSignedByName: 'Signed' }), sheet('OP2', { operativeSignedAt: SIGNED, operativeSignedByName: 'Signed' })],
+    })
+    if (memberNames) store.memberNames = memberNames
+    await createTimesheetSignOffReminders({ store, canonical, logger: { info() {}, warn() {}, error() {} }, now: () => DUE_NOW }).run()
+    return [...store.created.values()].map((row) => row.detail)
+  }
+  assert.deepEqual(await detailWith(async () => [{ id: 'OP1', data: { firstName: 'Oliver', surname: 'Here' } }, { id: 'OP2', data: {} }]), ['Oliver Here, Pat Two'])
+  assert.deepEqual(await detailWith(async () => { throw new Error('down') }), ['Olly One, Pat Two'])
+  assert.deepEqual(await detailWith(null), ['Olly One, Pat Two'])
+})

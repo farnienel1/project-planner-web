@@ -21,13 +21,13 @@ import { useWholesalerStore } from '@/lib/stores/wholesalerStore'
 import { jsonAuthHeaders } from '@/lib/security/clientAuthHeaders'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { formatSiteAddress } from '@/lib/maps/siteAddress'
+import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import { loadOrganizationDetails } from '@/lib/settings/organizationSettings'
 import { ErrorBanner } from '@/components/dashboard/PageShell'
 import { FormInput } from '@/components/forms/FormShell'
 import { FeatureCard, StatusPill, materialStatusTone } from '@/components/projects/features/featureUi'
 import { useToast } from '@/components/ui/ToastProvider'
 import {
-  CANONICAL_TIME_ZONE,
   MATERIAL_ORDER_ONE_WHOLESALER_MESSAGE,
   MATERIAL_ORDER_ONE_WHOLESALER_TITLE,
   MATERIAL_ONE_OFF_NEEDS_NAME_MESSAGE,
@@ -118,7 +118,12 @@ export function MaterialsSendListSheet({
   const [whatsAppPhone, setWhatsAppPhone] = useState('')
   const [whatsAppCopyHint, setWhatsAppCopyHint] = useState<string | null>(null)
   const [savingContactPhone, setSavingContactPhone] = useState(false)
-  const [deliveryAt, setDeliveryAt] = useState(() => defaultMaterialDeliveryRequiredAt(new Date().toISOString()))
+  // The company's time zone, as the iPhone and the email itself; the default follows it until another time is picked.
+  const timeZone = useOrganizationTimeZone()
+  const [openedAt] = useState(() => new Date().toISOString())
+  const defaultDeliveryAt = useMemo(() => defaultMaterialDeliveryRequiredAt(openedAt, timeZone), [openedAt, timeZone])
+  const [pickedDeliveryAt, setDeliveryAt] = useState<Date | null>(null)
+  const deliveryAt = pickedDeliveryAt ?? defaultDeliveryAt
 
   // A new material list ticks what it opened with again.
   const [selectedFor, setSelectedFor] = useState(materials)
@@ -217,6 +222,7 @@ export function MaterialsSendListSheet({
       projectAddress: siteAddress,
       deliveryAt: deliveryAt ?? null,
       countryCode,
+      timeZone,
       materials: selectedMaterials.map((item) => ({
         material: item.material,
         ...materialSendLineQuantityFields(item),
@@ -245,6 +251,7 @@ export function MaterialsSendListSheet({
     siteAddress,
     deliveryAt,
     countryCode,
+    timeZone,
     selectedMaterials,
     whatsAppPhone,
   ])
@@ -614,11 +621,11 @@ export function MaterialsSendListSheet({
                 Day
                 <input
                   type="date"
-                  value={dayKeyInZone(deliveryAt, CANONICAL_TIME_ZONE)}
+                  value={dayKeyInZone(deliveryAt, timeZone)}
                   onChange={(event) => {
                     const nextDay = event.target.value
                     if (!nextDay) return
-                    setDeliveryAt(materialDeliveryInstant(nextDay, clockMinutesFromDeliveryInstant(deliveryAt)))
+                    setDeliveryAt(materialDeliveryInstant(nextDay, clockMinutesFromDeliveryInstant(deliveryAt, timeZone), timeZone))
                   }}
                   className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
                 />
@@ -627,20 +634,18 @@ export function MaterialsSendListSheet({
                 Time
                 <input
                   type="time"
-                  value={formatClockMinutes(clockMinutesFromDeliveryInstant(deliveryAt))}
+                  value={formatClockMinutes(clockMinutesFromDeliveryInstant(deliveryAt, timeZone))}
                   onChange={(event) => {
                     const minutes = parseClockMinutes(event.target.value)
                     if (minutes == null) return
-                    setDeliveryAt(
-                      materialDeliveryInstant(dayKeyInZone(deliveryAt, CANONICAL_TIME_ZONE), minutes)
-                    )
+                    setDeliveryAt(materialDeliveryInstant(dayKeyInZone(deliveryAt, timeZone), minutes, timeZone))
                   }}
                   className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-900"
                 />
               </label>
             </div>
             <p className="text-[11px] text-slate-500">
-              Defaults to {formatMaterialDeliveryRequired(defaultMaterialDeliveryRequiredAt(new Date().toISOString()))}.
+              Defaults to {formatMaterialDeliveryRequired(defaultDeliveryAt, timeZone)}.
               Weekend send opens on Monday 08:00.
             </p>
           </FeatureCard>

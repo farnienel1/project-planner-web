@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mergeHealthSafetyPayload, parseHealthSafetyPayload } from './parseHealthSafety.ts'
+import { serializeSignature } from './serializeHealthSafety.ts'
 
 test('merge keeps iOS signatures when the nested web doc is empty', () => {
   const ios = parseHealthSafetyPayload(
@@ -53,4 +54,19 @@ test('merge prefers a signed overlay over a pending copy of the same signature',
   assert.equal(merged.signatures.length, 1)
   assert.equal(merged.signatures[0].status, 'signed')
   assert.equal(merged.signatures[0].signatureImageBase64, 'abc')
+})
+
+test('a signature whose picture is in a document of its own keeps that through a read, a merge and a save (rulebook 1.198.0)', () => {
+  const id = 'healthSafety_projects_JOB1_signature_i1__u1_2000'
+  const row = { id: 'S1', issueId: 'i1', userId: 'u1', status: 'signed', readConfirmed: true }
+  const older = parseHealthSafetyPayload({ signatures: [{ ...row, signatureImageBase64: 'OLD', signedAt: 1000 }] }, 'JOB1')
+  const newer = parseHealthSafetyPayload({ signatures: [{ ...row, signatureImageId: id, signedAt: 2000 }] }, 'JOB1')
+  assert.equal(newer.signatures[0].signatureImageId, id)
+  const saved = serializeSignature(newer.signatures[0])
+  assert.deepEqual([saved.signatureImageId, 'signatureImageBase64' in saved], [id, false])
+  const merged = mergeHealthSafetyPayload(older, newer).signatures[0]
+  assert.deepEqual([merged.signatureImageId, merged.signatureImageBase64], [id, undefined])
+  // A row without one is read and saved as before.
+  assert.equal('signatureImageId' in older.signatures[0], false)
+  assert.equal('signatureImageId' in serializeSignature(older.signatures[0]), false)
 })

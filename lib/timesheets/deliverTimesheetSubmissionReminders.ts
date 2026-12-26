@@ -16,14 +16,15 @@ import { loadOrganizationDetails } from '@/lib/settings/organizationSettings'
 import { organizationTimeZone } from '@/lib/canonical'
 import { isOfAnotherCompany } from '@/lib/pay/organizationPayUser'
 import { timesheetReminderAudience } from '@/lib/timesheets/timesheetReminderAudience'
+import { isPermissionDenied } from '@/lib/timesheets/timesheetQueue'
 import type { User } from '@/types'
 
 const deliveredThisSession = new Set<string>()
 
 /**
  * Pay strip: sends the due reminders for the people this viewer may judge (`timesheetReminderAudience`). `roster` is
- * the listed roster; while `privatePay` is off it is used as given (as before). While it is on, an admin waits for the
- * pay laid over the roster and uses the store's roster then; anyone else sends only their own, from their own pay.
+ * the listed roster; while `privatePay` is off an admin uses it as given. While it is on, an admin waits for the pay laid
+ * over the roster and uses the store's roster then. Anyone else sends only their own, from their own pay.
  */
 export async function deliverTimesheetRemindersForViewer(organizationId: string, roster: User[], payWaitMs = 20_000): Promise<number> {
   const orgId = String(organizationId || '').trim()
@@ -44,9 +45,11 @@ export async function deliverTimesheetRemindersForViewer(organizationId: string,
   const openOrganizationId = useAuthStore.getState().organization?.id
   if (openOrganizationId && openOrganizationId !== orgId) return 0
   const privatePay = privatePayFor(orgId)
-  if (!privatePay && !roster.some((row) => isOfAnotherCompany(orgId, row))) return deliverDueTimesheetSubmissionReminders(orgId, roster)
   const viewer = useAuthStore.getState().user
   const viewerReadsEveryPay = payProfileReadPlan(viewer as never, []).kind === 'all'
+  if (viewerReadsEveryPay && !privatePay && !roster.some((row) => isOfAnotherCompany(orgId, row))) {
+    return deliverDueTimesheetSubmissionReminders(orgId, roster)
+  }
   // A read under way (they were just made an admin) is waited for: the status still speaks of the read before it. One
   // that does not answer in time leaves only their own reminder, as when the status does not.
   const readAnswered = viewerReadsEveryPay && (await withTimeoutFallback(overlay.payProfilesSettled().then(() => true), payWaitMs, false))
@@ -117,13 +120,16 @@ export async function deliverDueTimesheetSubmissionReminders(
   }
   if (pending.length === 0) return 0
   const checked = await Promise.all(
-    pending.map(async (entry) => {
+    pending.map(async (row) => {
+      const entry = { ...row, id: await syntheticUuidFromKey(row.key).catch(() => '') }
       try {
-        const id = await syntheticUuidFromKey(entry.key)
-        const existing = await getDoc(doc(db, 'organizations', orgId, 'notifications', id))
-        return { ...entry, id, exists: existing.exists() }
-      } catch {
-        // Not read: let a later session try again.
+        const existing = await getDoc(doc(db, 'organizations', orgId, 'notifications', entry.id))
+        return { ...entry, exists: existing.exists() }
+      } catch (error) {
+        // The rules let nobody but an admin ask about a row that is not there yet, so a refusal means "not there", as on
+        // the iPhone. A row that does stand is never written over: the rules refuse that too.
+        if (entry.id && isPermissionDenied(error)) return { ...entry, exists: false }
+        // Not read: let a later run try again.
         deliveredThisSession.delete(entry.key)
         return { ...entry, exists: true }
       }
@@ -150,8 +156,9 @@ export async function deliverDueTimesheetSubmissionReminders(
             actorUserId: null,
           })
           written += 1
-        } catch {
-          deliveredThisSession.delete(key)
+        } catch (error) {
+          // A refusal is an answer, and stays the same; without one a later run tries again.
+          if (!isPermissionDenied(error)) deliveredThisSession.delete(key)
         }
       })
   )

@@ -4,7 +4,7 @@
  * `companyActivityRecipients(actor, roster)` (active admins and super admins outside operative mode, never the
  * actor), each with `userId` and `actorUserId`. A row without `userId` is never written.
  */
-import { clientCreatedNotices, companyActivityRecipients, COMPANY_ACTIVITY_NOTICE_TYPES, operativeCreatedNotices, operativeDeletedNotice } from '@/lib/canonical'
+import { clientCreatedNotices, companyActivityRecipients, COMPANY_ACTIVITY_NOTICE_TYPES, jobCreatedNotices, managerCreatedNotices, noticePersonName, operativeCreatedNotices, operativeDeletedNotice } from '@/lib/canonical'
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 import type { User } from '@/types'
@@ -101,6 +101,50 @@ export async function notifyClientCreated(input: {
 }): Promise<void> {
   if (!input.actor) return
   const rows = clientCreatedNotices(input.client, {
+    organizationId: input.organizationId,
+    actor: { ...input.actor },
+    roster: rulebookRoster(input.users),
+  })
+  await Promise.all(
+    rows.map(({ id, type, title, message, userId, relatedId, organizationId }) =>
+      saveInboxNotification({ id, organizationId, type, title, message, userId, relatedId })
+    )
+  )
+}
+
+/** Rulebook 1.128.0 `jobCreatedNotices`: "New Project" / "New Small Works" — its words, who gets it and the row ids. */
+export async function notifyJobCreated(input: {
+  organizationId: string
+  job: Parameters<typeof jobCreatedNotices>[0]
+  collection: Parameters<typeof jobCreatedNotices>[1]['collection']
+  actor: User | null | undefined
+  users: ReadonlyArray<User>
+}): Promise<void> {
+  if (!input.actor) return
+  const rows = jobCreatedNotices(input.job, {
+    collection: input.collection,
+    organizationId: input.organizationId,
+    actorUserId: input.actor.id,
+    actorEmail: input.actor.email,
+    actorName: noticePersonName({ ...input.actor }),
+    roster: rulebookRoster(input.users),
+  })
+  await Promise.all(
+    rows.map(({ id, type, title, message, userId, relatedId, organizationId }) =>
+      saveInboxNotification({ id, organizationId, type, title, message, userId, relatedId, catalogue: input.collection })
+    )
+  )
+}
+
+/** Rulebook 1.198.0 `managerCreatedNotices`: "New Manager Created" — its words, who gets it and the row ids. */
+export async function notifyManagerCreated(input: {
+  organizationId: string
+  person: Parameters<typeof managerCreatedNotices>[0]
+  actor: User | null | undefined
+  users: ReadonlyArray<User>
+}): Promise<void> {
+  if (!input.actor) return
+  const rows = managerCreatedNotices(input.person, {
     organizationId: input.organizationId,
     actor: { ...input.actor },
     roster: rulebookRoster(input.users),

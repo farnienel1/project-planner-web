@@ -1,9 +1,11 @@
 import Link from 'next/link'
 import { MktIcon } from '@/components/marketing/icons'
 import { Platforms } from '@/components/marketing/Platforms'
-import { StoreBadge } from '@/components/marketing/StoreBadge'
+import { StoreBadges } from '@/components/marketing/StoreBadge'
+import { APP_OUT } from '@/lib/marketing/content'
 
 export function DownloadPage() {
+  const appOut = APP_OUT.ios || APP_OUT.android
   return (
     <div className="page">
       <div className="phero">
@@ -40,12 +42,16 @@ export function DownloadPage() {
               </div>
               <h3 style={{ fontSize: 22, marginBottom: 8 }}>Been invited by your employer?</h3>
               <p className="ink2" style={{ marginBottom: 18 }}>
-                Download the app and sign in with the email your admin invited. You&apos;ll set your password on first sign-in.
+                {appOut ? 'Download the app and sign in' : 'Sign in'} with the email your admin invited. You&apos;ll set your
+                password on first sign-in.
               </p>
-              <div className="row wr">
-                <StoreBadge store="ios" />
-                <StoreBadge store="android" />
-              </div>
+              {appOut ? (
+                <StoreBadges />
+              ) : (
+                <Link href="/login" className="btn primary">
+                  Open web app
+                </Link>
+              )}
             </div>
           </div>
         </div>

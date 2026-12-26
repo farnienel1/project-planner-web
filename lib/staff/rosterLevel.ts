@@ -35,6 +35,17 @@ export function withCompanyLevel(user: User, stored: Record<string, unknown>, li
   return { ...user, role, isSuperAdmin: level.isSuperAdmin, permissions: { ...user.permissions, ...permissions } }
 }
 
+/**
+ * Whether the list of people is to be read again after a change on the company's own list: somebody joined or left, the
+ * level changed of somebody whose account is not this company's, or Super Admin was passed on. `own` are the ids of the
+ * accounts that name this company: their own document says their level, and that one is live.
+ */
+export function companyListNeedsRoster(before: CompanyMemberList, after: CompanyMemberList, own: ReadonlySet<string>): boolean {
+  if (before.organizationId !== after.organizationId) return false
+  if (before.creatorUserId !== after.creatorUserId) return true
+  return [...new Set([...Object.keys(before.members), ...Object.keys(after.members)])].some((id) => !own.has(id) && before.members[id] !== after.members[id])
+}
+
 /** The toggles a membership holds, in its map or beside it. */
 export function membershipTogglesHeld(membership: Record<string, unknown>): Partial<Record<OrgMembershipPermissionKey, boolean>> {
   const nested = (membership.permissions && typeof membership.permissions === 'object' ? membership.permissions : {}) as Record<string, unknown>

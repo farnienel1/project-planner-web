@@ -89,7 +89,8 @@ interface OperativeState {
   loadQualifications: (organizationId: string) => Promise<void>
   getOperative: (organizationId: string, id: string) => Promise<Operative | null>
   getManager: (organizationId: string, id: string) => Promise<Manager | null>
-  saveOperative: (organizationId: string, operative: Operative) => Promise<string>
+  /** `opened`: the entry as the editor opened it (null for a new one): only what differs from it is written. */
+  saveOperative: (organizationId: string, operative: Operative, opened?: Operative | null) => Promise<string>
   /** `baseline`: the row as the editor loaded it (review of #415: only the person's changes against it are written). */
   patchOperativeQualifications: (organizationId: string, operative: Operative, baseline?: Operative) => Promise<string>
   saveManager: (organizationId: string, manager: Manager) => Promise<string>
@@ -363,26 +364,32 @@ export const useOperativeStore = create<OperativeState>((set, get) => ({
     } as Manager
   },
 
-  saveOperative: async (organizationId, operative) => {
+  saveOperative: async (organizationId, operative, opened) => {
     await refuseDuplicateOperativeRow(organizationId, operative, get().operatives)
     const id = operative.id || newUuid()
     await securitySwitchesReady()
     // Rulebook 1.26.0 (`sharedDocumentPayWrite`): with `privatePay` on, pay goes only to the pay profile.
-    const payload = sharedDocumentPayWrite(
-      serializeOperative({ ...operative, id, organizationId }, { currencyCode: currentOrganizationCurrency() }),
-      { privatePay: privatePayFor(organizationId) }
-    )
+    const privatePay = privatePayFor(organizationId)
+    const currencyCode = currentOrganizationCurrency()
+    const stored = (row: Operative) => sharedDocumentPayWrite(serializeOperative({ ...row, id, organizationId }, { currencyCode }), { privatePay })
     operativeMutationEpoch += 1
     // Partial update of the changed fields only (rulebook §1, `operativeRowWriteFields`).
     await savePartialDocument(
       doc(db, 'organizations', organizationId, 'operatives', id),
-      payload,
+      stored(operative),
       operativeRowWriteFields,
-      // Rulebook 1.9.0: an edit of an operative deleted elsewhere is refused, never re-created.
-      { userId: auth?.currentUser?.uid, missing: get().operatives.some((row) => row.id === id) ? 'refuse' : 'create' }
+      {
+        userId: auth?.currentUser?.uid,
+        // Rulebook 1.9.0: an edit of an operative deleted elsewhere is refused, never re-created.
+        missing: opened || get().operatives.some((row) => row.id === id) ? 'refuse' : 'create',
+        base: opened ? stored(opened) : null,
+      }
     )
     operativeMutationEpoch += 1
-    const saved = { ...operative, id, organizationId, updatedAt: new Date() }
+    // On screen the change goes over the row as it is now, never over the older copy the form opened.
+    const live = opened && get().operatives.find((row) => row.id === id)
+    const changed = Object.entries(operative).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(opened?.[key as keyof Operative]))
+    const saved = { ...(live || operative), ...Object.fromEntries(changed), id, organizationId, updatedAt: new Date() }
     set({ operatives: [...get().operatives.filter((o) => o.id !== id), saved] })
     return id
   },

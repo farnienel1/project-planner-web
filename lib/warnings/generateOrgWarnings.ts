@@ -23,6 +23,7 @@ import { isActiveBookingStatus } from '@/lib/ios-parity/enums'
 import {
   dayKeyInOrganizationZone,
   isAnonymisedDeletedProfile,
+  isClashApproved,
   isClashGroupApproved,
   isWarningActive,
   organizationTimeZone,
@@ -417,4 +418,21 @@ export function activeOrgWarnings(result: OrgWarningsResult, decisions: WarningD
     unverifiedWarnings: result.unverifiedWarnings.filter((w) => active({ resolutionKey: w.id })),
     coverageFallbackReason: result.coverageFallbackReason,
   })
+}
+
+/**
+ * The clashes of a scan (already the viewer's own, `warningScopeFor`) that were approved on any device, for the Warnings
+ * page's "Approved clashes": the rulebook's `isClashGroupApproved` / `isClashApproved` over `approvedWarningKeys`, as the
+ * weekly report and iOS list them. A dismissed clash is hidden but not approved, so it is not here.
+ */
+export function approvedOrgClashes(
+  result: Pick<OrgWarningsResult, 'clashWarnings' | 'managerClashWarnings'>,
+  approvals: { approvedKeys: readonly string[]; acceptedClashes: readonly AcceptedClashRecord[] }
+): Pick<OrgWarningsResult, 'clashWarnings' | 'managerClashWarnings'> {
+  // Both lists named: without `approvedKeys` the rulebook would count dismissals too.
+  const decisions = { approvedKeys: approvals.approvedKeys, acceptedClashes: approvals.acceptedClashes }
+  return {
+    clashWarnings: result.clashWarnings.filter((w) => isClashGroupApproved(w, decisions)),
+    managerClashWarnings: result.managerClashWarnings.filter((w) => isClashApproved(w, decisions)),
+  }
 }

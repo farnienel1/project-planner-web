@@ -9,11 +9,6 @@ service firebase.storage {
       return firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data;
     }
 
-    function userDocExists() {
-      return signedIn()
-        && firestore.exists(/databases/(default)/documents/users/$(request.auth.uid));
-    }
-
     // §16, §19: the platform owner is the verified token email (as Firestore isPlatformOwner); never locked out by a
     // lapsed or scheduled-for-deletion organisation.
     function isPlatformOwner() {
@@ -321,14 +316,14 @@ service firebase.storage {
       let o = firestore.get(path).data.get('organizationId', '');
       let d = o == null || o is string && (o == '' || o.lower() == orgId.lower()) ? firestore.get(path).data
             : firestore.exists(mp) ? firestore.get(mp).data : {};
+      // The caller is active here: orgMember, which the caller of this function checks first.
       return signedIn() && uid != request.auth.uid
-        // 1.30.0 review: the caller is active (as Firestore canAccessOrganization requires).
-        && userDocExists() && userData().get('isActive', true) != false
         && firestore.exists(path)
         && (request.auth.uid in d.get('assignedManagerUserIds', []) || d.get('assignedManagerUserId', '') == request.auth.uid)
         && d.get('hasNoLineManager', false) != true
-        // 1.31.0 (no rights carry over on a level change): an operative is nobody's line manager.
-        && !(truthyBool(userData().get('operativeMode', false)) || userData().get('role', '') == 'operative');
+        // An operative is nobody's line manager. 1.198.0 §14: the level in the open company, as Firestore reads it.
+        && !(callerOrgMatches(orgId) ? truthyBool(userData().get('operativeMode', false)) || userData().get('role', '') == 'operative'
+          : listedRole(orgId) == 'operative');
     }
 
     // An admin of this organisation, as Firestore isOrganizationAdmin and canonical isAdminOutsideOperativeMode read it

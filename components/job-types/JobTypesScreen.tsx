@@ -90,13 +90,13 @@ export function JobTypesScreen() {
 
     // Rulebook 1.9.0 §1: live while this screen is open, so a change on iOS appears here.
     let first = true
-    const stop = watchJobTypes(orgId, (stored) => {
+    const stop = watchJobTypes(orgId, (names) => {
       if (cancelled) return
       if (first) {
         first = false
         return
       }
-      showList(mergeJobTypeCatalogues(stored, []))
+      showList(names)
     })
 
     return () => {

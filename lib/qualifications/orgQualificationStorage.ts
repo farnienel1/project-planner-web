@@ -8,9 +8,10 @@
  * deletes the whole collection and rewrites the in-memory list — an empty load followed
  * by any save wipes templates. Expiry dates live on operative assignment maps, not templates.
  */
-import { collection, doc, getDocs, getDocsFromServer, setDoc, Timestamp } from 'firebase/firestore'
+import { collection, doc, getDocs, getDocsFromServer, setDoc, Timestamp, type Unsubscribe } from 'firebase/firestore'
 import { db } from '@/lib/firebase/config'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
+import { watchOrgCollection } from '@/lib/firebase/watchOrgQuery'
 import {
   parseQualificationDocument,
   parseRemovedQualification,
@@ -87,15 +88,7 @@ export type OrganisationQualificationLibrary = {
   removed: RemovedQualification[]
 }
 
-export async function loadOrganisationQualificationLibrary(
-  organizationId: string,
-  options?: { fromServer?: boolean }
-): Promise<OrganisationQualificationLibrary> {
-  const ref = collection(db, 'organizations', organizationId, 'qualifications')
-  const snapshot = options?.fromServer
-    ? await getDocsFromServer(ref).catch(() => getDocs(ref))
-    : await getDocs(ref)
-  const docs = snapshot.docs.map((entry) => ({ id: entry.id, data: entry.data() as Record<string, unknown> }))
+function libraryFromDocuments(docs: ReadonlyArray<{ id: string; data: Record<string, unknown> }>): OrganisationQualificationLibrary {
   return {
     rows: docs
       .map((entry) => parseQualificationDoc(entry.id, entry.data))
@@ -104,6 +97,26 @@ export async function loadOrganisationQualificationLibrary(
     documentIds: docs.map((entry) => entry.id),
     removed: docs.map((entry) => parseRemovedQualification(entry.id, entry.data)).filter((row): row is RemovedQualification => row !== null),
   }
+}
+
+export async function loadOrganisationQualificationLibrary(
+  organizationId: string,
+  options?: { fromServer?: boolean }
+): Promise<OrganisationQualificationLibrary> {
+  const ref = collection(db, 'organizations', organizationId, 'qualifications')
+  const snapshot = options?.fromServer
+    ? await getDocsFromServer(ref).catch(() => getDocs(ref))
+    : await getDocs(ref)
+  return libraryFromDocuments(snapshot.docs.map((entry) => ({ id: entry.id, data: entry.data() as Record<string, unknown> })))
+}
+
+/** The library while a screen that shows it is open: entries added, renamed or deleted elsewhere show at once (§1). */
+export function watchOrganisationQualificationLibrary(
+  organizationId: string,
+  onLibrary: (library: OrganisationQualificationLibrary) => void,
+  onError?: (error: unknown) => void
+): Unsubscribe {
+  return watchOrgCollection(organizationId, 'qualifications', (docs) => onLibrary(libraryFromDocuments(docs)), { onError })
 }
 
 /** Re-create org templates from names still assigned on staff. Does not delete anything. */

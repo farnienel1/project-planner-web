@@ -5,7 +5,7 @@
 
 import type { Booking, HolidayBooking, Manager, Operative, ProjectTask, User } from '@/types'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
-import { homeOverviewMetrics, type DailyOverviewScope } from '@/lib/canonical'
+import { homeOverviewMetrics, rosterAliasIdsFor, type DailyOverviewScope } from '@/lib/canonical'
 import { holidayBookingDayKeys } from '@/lib/annualLeave/holidayDayKeys'
 
 // Rulebook 1.124.0 §23 (P24): the metric catalogue is the rulebook's.
@@ -52,6 +52,8 @@ export function computeHomeOverviewMetrics(params: {
   managerBookings: ManagerSiteBooking[]
   holidays: HolidayBooking[]
   organizationUsers: User[]
+  /** The roster's map of folded same-email accounts (`userIdAliases`), so a person's bookings and leave are one person's. */
+  userIdAliases?: Readonly<Record<string, string>> | null
   liveProjectCount: number
   timeZone: string
   now?: Date
@@ -79,6 +81,7 @@ export function computeHomeOverviewMetrics(params: {
       isSuperAdmin: user.isSuperAdmin ?? null,
       permissions: (user.permissions ?? null) as unknown as Record<string, unknown> | null,
       formerUserIds: user.formerUserIds ?? [],
+      sameEmailUserIds: rosterAliasIdsFor(user.id, params.userIdAliases),
     })),
     operatives: params.operatives.map((row) => ({ id: row.id, email: row.email ?? null, isActive: row.isActive ?? null })),
     managers: params.managers.map((row) => ({ id: row.id, email: row.email ?? null })),

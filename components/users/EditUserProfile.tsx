@@ -88,10 +88,12 @@ import {
   type OrgAnnualLeaveDefaults,
 } from '@/lib/settings/organizationSettings'
 import { useEmploymentTypeSaveGate } from '@/components/users/EmploymentTypeChangeDialog'
-import type { Qualification, User, UserPermissions } from '@/types'
+import type { User, UserPermissions } from '@/types'
 import { OperativeQualificationsEditor } from '@/components/qualifications/OperativeQualificationsEditor'
 import {
   mergeQualificationTemplates,
+  watchOrganisationQualificationLibrary,
+  type OrganisationQualificationLibrary,
   assignedQualificationTemplates,
 } from '@/lib/qualifications/orgQualificationStorage'
 import { loadOrganisationQualificationsEnsuringStarter } from '@/lib/qualifications/starterLibrary'
@@ -428,7 +430,7 @@ export function EditUserProfile({
   const [activeSaving, setActiveSaving] = useState(false)
   const [rateHistory, setRateHistory] = useState<OperativeDayRateHistoryCollection>(emptyDayRateHistory())
   const [orgLeaveDefaults, setOrgLeaveDefaults] = useState<OrgAnnualLeaveDefaults>(DEFAULT_ANNUAL_LEAVE)
-  const [qualificationTemplates, setQualificationTemplates] = useState<Qualification[]>([])
+  const [qualificationLibrary, setQualificationLibrary] = useState<OrganisationQualificationLibrary | null>(null)
   const [qualSaving, setQualSaving] = useState(false)
   const [qualError, setQualError] = useState<string | null>(null)
   const { request: requestPaySave, ui: payDialogs } = usePaySaveGate()
@@ -464,6 +466,12 @@ export function EditUserProfile({
     return watchOperativeDayRateHistory(organization.id, setRateHistory)
   }, [organization?.id])
 
+  // §1: the qualification library is live while this profile is open.
+  useEffect(() => {
+    if (!organization?.id) return
+    return watchOrganisationQualificationLibrary(organization.id, setQualificationLibrary)
+  }, [organization?.id])
+
   useEffect(() => {
     if (!organization?.id) return
     const generation = ++profileLoadGen.current
@@ -475,12 +483,8 @@ export function EditUserProfile({
         if (details?.annualLeaveDefaults) setOrgLeaveDefaults(details.annualLeaveDefaults)
       })
       .catch(() => undefined)
-    void loadOrganisationQualificationsEnsuringStarter(organization.id, { fromServer: true })
-      .then((existing) => {
-        const assigned = assignedQualificationTemplates(useOperativeStore.getState().operatives)
-        setQualificationTemplates(mergeQualificationTemplates(existing.rows, assigned, existing.removed))
-      })
-      .catch(() => undefined)
+    // Puts missing ready-made entries in the library; the list itself is live (`watchOrganisationQualificationLibrary`).
+    void loadOrganisationQualificationsEnsuringStarter(organization.id, { fromServer: true }).catch(() => undefined)
     // Rulebook 1.26.1 §8 (`payEditorStartingValues`): the form, `savedUser` (the save diff) and the original rate /
     // basis / employment type (the rate-history "previous" row) all start from the same copy — the pay profile laid
     // over the users document while `privatePay` is on, the users document as stored while it is off.
@@ -586,6 +590,11 @@ export function EditUserProfile({
     }
   }, [organization?.id, userId, getUser])
 
+  const qualificationTemplates = useMemo(
+    () =>
+      mergeQualificationTemplates(qualificationLibrary?.rows ?? [], assignedQualificationTemplates(operatives), qualificationLibrary?.removed),
+    [qualificationLibrary, operatives]
+  )
   const linkedOperative = target ? operativeRecordForUser(target, operatives, organization?.id, rosterDocs) : undefined
   // Rulebook 1.35.0 §12: the person's leave under every id they go by (`leaveRecordsForAccount`: former and same-email
   // ids, catalogue rows on their email, the email itself), with the region's bank holidays — the same figure as their
@@ -1349,7 +1358,7 @@ export function EditUserProfile({
         )
       }
       afterProfile('syncLinkedOperative', 'operativesRecord', () =>
-        syncLinkedOperative(organization.id, toSave, operatives, { actor: 'staff', roster: rosterDocs, previousEmail: previous.email, previousMobile: storedBefore?.mobileNumber, activeHere: activeChanged ? toSave.isActive !== false : undefined })
+        syncLinkedOperative(organization.id, toSave, operatives, { actor: 'staff', roster: rosterDocs, previousEmail: previous.email, previousMobile: storedBefore?.mobileNumber, activeHere: activeChanged ? toSave.isActive !== false : undefined, opened: storedBefore ?? previous })
       )
       // Off their jobs once the save is through (it runs on if this screen stops waiting — never blocks Save).
       const jobsChange: PersonAccessChange | null =
@@ -1488,7 +1497,7 @@ export function EditUserProfile({
             )
           )
         }
-        afterPrimaryWrite('syncLinkedOperative', write.then(() => syncLinkedOperative(orgId, nextStored, operatives, { actor: 'staff', roster: rosterDocs, previousEmail: storedBefore.email, activeHere: next }), () => undefined))
+        afterPrimaryWrite('syncLinkedOperative', write.then(() => syncLinkedOperative(orgId, nextStored, operatives, { actor: 'staff', roster: rosterDocs, previousEmail: storedBefore.email, activeHere: next, opened: storedBefore }), () => undefined))
       }
       const confirmed = await confirmPersonWrite(noticeTarget, write, {
         refused: (message) => {

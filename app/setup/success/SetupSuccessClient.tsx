@@ -10,6 +10,7 @@ import { getFirebaseAuth, getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import { doc, getDoc } from 'firebase/firestore'
 import { requestFounderConfirmEmail } from '@/lib/orgSetup/requestFounderConfirmEmail'
 import { saveFounderConfirmEmailPayload } from '@/lib/orgSetup/founderConfirmEmail'
+import { clearSetupWizardDraft } from '@/lib/orgSetup/setupWizardDraft'
 import { grantMfaSkip } from '@/lib/auth/mfa/mfaClient'
 import { jsonAuthHeaders } from '@/lib/security/clientAuthHeaders'
 import { waitForSignedInUser } from '@/lib/firebase/waitForAuthToken'
@@ -74,6 +75,7 @@ export default function SetupSuccessClient() {
           currentPeriodEnd: data.currentPeriodEnd ? new Date(data.currentPeriodEnd) : undefined,
           activatedAt: new Date(),
         })
+        clearSetupWizardDraft()
 
         const adminUserId = getFirebaseAuth().currentUser?.uid
         if (adminUserId) {

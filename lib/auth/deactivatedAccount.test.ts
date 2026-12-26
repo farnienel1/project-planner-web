@@ -30,3 +30,13 @@ test('deactivated gate lists every other organisation and hides the switch when 
   assert.equal(membershipAccountIsActive(undefined), true)
   assert.equal(membershipAccountIsActive(false), false)
 })
+
+test('a deactivated account and a company that could not be opened offer the person’s other company', async () => {
+  const { readFile } = await import('node:fs/promises')
+  for (const page of [
+    'auth/DeactivatedAccountScreen.tsx',
+    'auth/CompanyNotOpenedScreen.tsx',
+  ]) {
+    assert.match(await readFile(new URL(`../../components/${page}`, import.meta.url), 'utf8'), /<SwitchOrganisationChoice/, page)
+  }
+})

@@ -37,6 +37,7 @@ import { activateOrganizationSubscription } from '@/lib/orgSetup/activateSubscri
 import { switchActiveOrganization } from '@/lib/orgMembership/membershipService'
 import { requestFounderConfirmEmail } from '@/lib/orgSetup/requestFounderConfirmEmail'
 import { saveFounderConfirmEmailPayload } from '@/lib/orgSetup/founderConfirmEmail'
+import { clearSetupWizardDraft, readSetupWizardDraft, saveSetupWizardDraft } from '@/lib/orgSetup/setupWizardDraft'
 import { saveGuidedSetupDraft } from '@/lib/orgSetup/persistGuidedSetup'
 import { jsonAuthHeaders } from '@/lib/security/clientAuthHeaders'
 import { HoneypotField } from '@/components/security/HoneypotField'
@@ -69,28 +70,6 @@ type PlanOption = ReturnType<typeof getSubscriptionPlanDisplayOptions>[number]
 const ACTIVATION_OVERALL_MS = 15000
 const ACTIVATION_TIMEOUT_MESSAGE =
   'Activation is taking too long. Your details are saved on this tab — click Activate again. If it still sticks, open /setup in a new private window.'
-const WIZARD_DRAFT_KEY = 'pp.setupWizard.v1'
-
-type WizardDraft = {
-  step?: WizardStep
-  firstName?: string
-  surname?: string
-  mobileNumber?: string
-  email?: string
-  organizationName?: string
-  planKey?: SubscriptionPlanKey
-}
-
-function readWizardDraft(): WizardDraft | null {
-  if (typeof window === 'undefined') return null
-  try {
-    const raw = window.sessionStorage.getItem(WIZARD_DRAFT_KEY)
-    if (!raw) return null
-    return JSON.parse(raw) as WizardDraft
-  } catch {
-    return null
-  }
-}
 
 const STEPS: { id: WizardStep; label: string }[] = [
   { id: 'account', label: 'Your Account' },
@@ -173,9 +152,10 @@ export function OrgSetupWizard() {
   const [guidedData, setGuidedData] = useState<GuidedSetupData>(createEmptyGuidedSetupData())
   const [guidedStepIndex, setGuidedStepIndex] = useState(0)
   const [draftReady, setDraftReady] = useState(false)
+  const companyMade = useRef(false)
 
   useEffect(() => {
-    const draft = readWizardDraft()
+    const draft = readSetupWizardDraft<WizardStep>()
     if (draft) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- restores the saved wizard draft from browser storage after mount
       if (draft.firstName) setFirstName(draft.firstName)
@@ -204,21 +184,8 @@ export function OrgSetupWizard() {
   }, [draftReady, searchParams])
 
   useEffect(() => {
-    if (!draftReady) return
-    try {
-      const draft: WizardDraft = {
-        step,
-        firstName,
-        surname,
-        mobileNumber,
-        email,
-        organizationName,
-        planKey,
-      }
-      window.sessionStorage.setItem(WIZARD_DRAFT_KEY, JSON.stringify(draft))
-    } catch {
-      // private mode
-    }
+    if (!draftReady || companyMade.current) return
+    saveSetupWizardDraft({ step, firstName, surname, mobileNumber, email, organizationName, planKey })
   }, [draftReady, step, firstName, surname, mobileNumber, email, organizationName, planKey])
 
   useEffect(() => {
@@ -583,6 +550,8 @@ export function OrgSetupWizard() {
         ACTIVATION_TIMEOUT_MESSAGE
       )
       window.clearTimeout(watchdog)
+      companyMade.current = true
+      clearSetupWizardDraft()
 
       if (!created.needsEmailConfirmation) {
         didNavigate = true

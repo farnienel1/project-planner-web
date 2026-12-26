@@ -16,6 +16,7 @@ import {
   organizationTodayCalendarDate,
 } from '@/lib/orgTime/organizationWeek'
 import { useAuthStore } from '@/lib/stores/authStore'
+import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import { useMaterialProjectStore } from '@/lib/stores/materialProjectStore'
 import { useWholesalerStore } from '@/lib/stores/wholesalerStore'
 import { canChangeMaterialLine } from '@/lib/materials/materialLineAccess'
@@ -135,6 +136,7 @@ function MaterialLineCard({
 
 export function ProjectMaterialsSection({ project }: { project: Project }) {
   const { organization, user } = useAuthStore()
+  const timeZone = useOrganizationTimeZone()
   const { materials, sendRecords, loading, error, watchProjectMaterials, deleteMaterialLine } = useMaterialProjectStore()
   const { wholesalers, loadWholesalers } = useWholesalerStore()
 
@@ -401,7 +403,7 @@ export function ProjectMaterialsSection({ project }: { project: Project }) {
                     </p>
                     {record.requestType === 'order' && record.deliveryRequiredAt ? (
                       <p className="mt-0.5 text-xs text-slate-500">
-                        Required {formatMaterialDeliveryRequired(record.deliveryRequiredAt)}
+                        Required {formatMaterialDeliveryRequired(record.deliveryRequiredAt, timeZone)}
                       </p>
                     ) : null}
                     <p className="mt-0.5 text-xs text-slate-400">

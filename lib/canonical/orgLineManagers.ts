@@ -116,6 +116,30 @@ export function ownCompanyIsAnother(input: { organizationId: unknown; homeOrgani
   return home != null && text(input?.organizationId) !== '' && !isHomeOrganization({ organizationId: home }, input.organizationId)
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
+}
+
+function storedTrue(value: unknown): boolean {
+  return value === true || value === 1
+}
+
+/**
+ * Whether the security rules accept an Operatives manager's people writes: `manager` and `operatives` stored on at the
+ * TOP level of their users document (a flag only in the `permissions` map does not count) with `operativeMode` not on,
+ * and that document's organisation is the open one. An app that passes a
+ * parsed user passes the stored top-level values as `storedTopLevelFlags`.
+ */
+export function operativesManagerWritesAccepted(user: unknown, options?: { organizationId?: string | null } | null): boolean {
+  if (!isRecord(user)) return false
+  const flags = isRecord(user.storedTopLevelFlags) ? user.storedTopLevelFlags : user
+  if (!storedTrue(flags.manager) || !storedTrue(flags.operatives) || storedTrue(flags.operativeMode)) return false
+  const own = documentOrganizationId(user.organizationId)
+  const home = documentOrganizationId(user.homeOrganizationId) ?? own
+  const open = documentOrganizationId(options?.organizationId) ?? own
+  return !home || (open !== null && home.toLowerCase() === open.toLowerCase())
+}
+
 /**
  * The organisation's records (`memberLineManagers` documents as `{ id, data }`) as lower-case users id → fields; a
  * record holding none of the three keys is left out.

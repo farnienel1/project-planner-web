@@ -19,7 +19,7 @@ import {
   parseMaterialCatalogueDocument,
   type MaterialCatalogueCsvRow,
 } from '@/lib/canonical'
-import { firestoreUpdateFields, savePartialDocument } from '@/lib/firebase/partialWrite'
+import { documentAfterWrite, firestoreUpdateFields, savePartialDocument } from '@/lib/firebase/partialWrite'
 import { writeMetadataFields } from '@/lib/canonical/writeMetadata'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { db } from '@/lib/firebase/config'
@@ -77,7 +77,8 @@ interface MaterialCatalogState {
   loading: boolean
   error: string | null
   loadItems: (organizationId: string) => Promise<void>
-  saveItem: (organizationId: string, item: Omit<MaterialCatalogItem, 'createdAt'> & { createdAt?: Date }) => Promise<void>
+  /** `opened`: the item as the form opened it; only what differs from it is saved. Null for a new item. */
+  saveItem: (organizationId: string, item: CatalogueItemInput, opened?: CatalogueItemInput | null) => Promise<void>
   /** A material typed on a job joins the catalogue when the rulebook says so (`materialCatalogueItemFromLine`). */
   addItemFromLine: (organizationId: string, line: LineForCatalogue, person: CataloguePerson) => Promise<void>
   deleteItem: (organizationId: string, id: string) => Promise<void>
@@ -118,19 +119,27 @@ export const useMaterialCatalogStore = create<MaterialCatalogState>((set, get) =
     }
   },
 
-  saveItem: async (organizationId, item) => {
+  saveItem: async (organizationId, item, opened) => {
     const id = item.id || newUuid()
     const docRef = doc(db, 'organizations', organizationId, 'materialCatalogue', id)
+    const openedPayload = opened ? materialPayload({ ...opened, id }) : null
+    let saved: Record<string, unknown> = {}
     // Rulebook 1.8.0 §1: a partial update of the fields that changed (`materialCatalogueItemWriteFields`).
-    await savePartialDocument(docRef, materialPayload({ ...item, id }), materialCatalogueItemWriteFields, {
+    const writeFields = (before: Record<string, unknown> | null, next: Record<string, unknown>) => {
+      const write = materialCatalogueItemWriteFields(before && openedPayload ? openedPayload : before, next)
+      saved = documentAfterWrite(before, write)
+      return write
+    }
+    await savePartialDocument(docRef, materialPayload({ ...item, id }), writeFields, {
       userId: useAuthStore.getState().user?.id,
-      // Rulebook 1.9.0: an edit of an item deleted elsewhere is refused, never re-created.
-      missing: get().items.some((row) => row.id === id) ? 'refuse' : 'create',
+      // Rulebook 1.9.0: an edit of an item deleted elsewhere is refused, never re-created. The live list may have
+      // dropped it already.
+      missing: opened || get().items.some((row) => row.id === id) ? 'refuse' : 'create',
+      atomic: true,
     })
-    const { items } = get()
-    const mapped = mapMaterialCatalogItem(id, materialPayload({ ...item, id, createdAt: item.createdAt || new Date() }))
+    const mapped = mapMaterialCatalogItem(id, saved)
     if (!mapped) return
-    const next = [...items.filter((entry) => entry.id !== id), mapped].sort((a, b) => a.name.localeCompare(b.name))
+    const next = [...get().items.filter((entry) => entry.id !== id), mapped].sort((a, b) => a.name.localeCompare(b.name))
     set({ items: next })
   },
 

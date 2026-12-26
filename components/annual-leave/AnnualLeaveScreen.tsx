@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useHolidayStore } from '@/lib/stores/holidayStore'
 import { DEFAULT_ANNUAL_LEAVE, loadOrganizationDetails, type OrgAnnualLeaveDefaults } from '@/lib/settings/organizationSettings'
+import { useLiveOrganizationDetails } from '@/lib/settings/useLiveOrganizationDetails'
 import { ErrorBanner } from '@/components/dashboard/PageShell'
 import { OperativeAnnualLeaveManagement } from './OperativeAnnualLeaveManagement'
 import { PersonalLeave } from './PersonalLeave'
@@ -49,7 +50,10 @@ export function AnnualLeaveScreen() {
   const requestedTab = searchParams.get('tab') === 'team' ? 'team' : 'mine'
   const [tab, setTab] = useState<'mine' | 'team'>(requestedTab)
   const [queueCount, setQueueCount] = useState(0)
-  const [orgLeaveDefaults, setOrgLeaveDefaults] = useState<OrgAnnualLeaveDefaults>(DEFAULT_ANNUAL_LEAVE)
+  const [readLeaveDefaults, setReadLeaveDefaults] = useState<OrgAnnualLeaveDefaults>(DEFAULT_ANNUAL_LEAVE)
+  // The live settings, so a leave year or allowance changed elsewhere counts here at once.
+  const liveLeaveDefaults = useLiveOrganizationDetails(organization?.id)?.annualLeaveDefaults
+  const orgLeaveDefaults = liveLeaveDefaults ?? readLeaveDefaults
   const [leaveDefaultsOrgId, setLeaveDefaultsOrgId] = useState<string | null>(null)
 
   // A new `?tab=` switches the tab (render-time reset, not an effect).
@@ -64,12 +68,12 @@ export function AnnualLeaveScreen() {
     const orgId = organization.id
     loadOrganizationDetails(orgId)
       .then((details) => {
-        if (details?.annualLeaveDefaults) setOrgLeaveDefaults(details.annualLeaveDefaults)
+        if (details?.annualLeaveDefaults) setReadLeaveDefaults(details.annualLeaveDefaults)
       })
       .catch(() => undefined)
       .finally(() => setLeaveDefaultsOrgId(orgId))
   }, [organization?.id])
-  const leaveDefaultsLoaded = Boolean(organization?.id) && leaveDefaultsOrgId === organization?.id
+  const leaveDefaultsLoaded = Boolean(organization?.id) && (Boolean(liveLeaveDefaults) || leaveDefaultsOrgId === organization?.id)
 
   const myBookings = useMemo(
     () =>

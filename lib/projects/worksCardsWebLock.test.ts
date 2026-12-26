@@ -104,7 +104,7 @@ export const MANAGER_CASES: Array<{ name: string; job: { managerId?: string; man
   { name: 'primary not in the list comes first', job: { managerId: 'user-carl', managerIds: ['mgr-1'] }, roster: 'full', label: 'Carl Row, Ada North' },
   { name: 'same person twice is named once', job: { managerIds: ['user-carl', 'cat-row-carl'] }, roster: 'full', label: 'Carl Row' },
   { name: 'id nobody loaded falls back to the legacy name', job: { managerIds: ['ghost-id'], manager: { name: 'Old Name', email: '' } }, roster: 'full', label: 'Old Name' },
-  { name: 'another company\'s account is not read', job: { managerIds: ['other-org'], manager: { name: '', email: '' } }, roster: 'full', label: '—' },
+  { name: 'somebody of this company whose own company is another one is named', job: { managerIds: ['other-org'], manager: { name: '', email: '' } }, roster: 'full', label: 'Eve Away' },
 ]
 
 test('P19 lock: the card manager line web shows today', () => {
