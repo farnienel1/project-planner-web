@@ -379,7 +379,7 @@ export function OvertimeScreen() {
     return (
       <PageShell>
         <NavBar title={PAYE_PAGES_COPY.customRange} back={overtimeBack} />
-        <CustomRangeForm onView={(a, b) => router.push(overtimeHref({ ...here, start: a, end: b }))} />
+        <CustomRangeForm page="overtime" onView={(a, b) => router.push(overtimeHref({ ...here, start: a, end: b }))} />
       </PageShell>
     )
   }

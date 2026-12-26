@@ -10,7 +10,7 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline'
 import { useAuthStore } from '@/lib/stores/authStore'
-import { SIGN_IN_EMAIL_REQUIRED_MESSAGE, SIGN_IN_PASSWORD_REQUIRED_MESSAGE } from '@/lib/canonical/signInForm'
+import { signInFormMessages } from '@/lib/canonical/signInForm'
 import { AppLogoMark } from '@/components/ui/AppLogoMark'
 import { formatLoginError } from '@/lib/auth/formatLoginError'
 import { consumeWebIdleExpiredFlag } from '@/lib/auth/webIdleSession'
@@ -79,18 +79,15 @@ export function LoginBrandScreen() {
   }
 
   const trimmedEmail = email.trim()
-  const isFormValid = trimmedEmail.length > 0 && password.length > 0
   const displayError = localError || error
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setLocalError('')
-    if (!trimmedEmail) {
-      setLocalError(SIGN_IN_EMAIL_REQUIRED_MESSAGE)
-      return
-    }
-    if (!password.trim()) {
-      setLocalError(SIGN_IN_PASSWORD_REQUIRED_MESSAGE)
+    // Point 142: every problem at once, one line each, as on the phones.
+    const problems = signInFormMessages({ email, password })
+    if (problems.length > 0) {
+      setLocalError(problems.join('\n'))
       return
     }
     // Owner 24 Nov: audio may start only inside the person's own press, so the sign-in chord is armed here (sounds on
@@ -178,12 +175,12 @@ export function LoginBrandScreen() {
             </p>
           ) : null}
           {displayError ? (
-            <p className="banner mt-4" data-hue="red">
+            <p className="banner mt-4 whitespace-pre-line" data-hue="red" role="alert">
               {displayError}
             </p>
           ) : null}
 
-          <form onSubmit={handleSubmit} className="form mt-6" style={{ gridTemplateColumns: '1fr' }}>
+          <form noValidate onSubmit={handleSubmit} className="form mt-6" style={{ gridTemplateColumns: '1fr' }}>
             <HoneypotField id="login-website" value={website} onChange={setWebsite} />
             <label className="f">
               Email
@@ -229,7 +226,7 @@ export function LoginBrandScreen() {
             </label>
             <button
               type="submit"
-              disabled={submitting || !isFormValid}
+              disabled={submitting}
               className="btn primary block"
               style={{ height: 52, marginTop: 4 }}
             >

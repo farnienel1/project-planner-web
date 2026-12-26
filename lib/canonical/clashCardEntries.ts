@@ -104,7 +104,7 @@ export function clashCardEntry(
     locationLabel: manager
       ? managerSiteBookingDisplayTitle(booking, job ? new Map([[String(booking.locationId), clashJobPlaceLabel(job)]]) : null)
       : clashJobPlaceLabel(job),
-    timeLabel: clashTimeText(booking, options.kind),
+    timeLabel: clashTimeText(booking, options.kind, interval),
     startMinutes: interval.start,
     endMinutes: interval.end,
     hoursLabel: `${warningHoursText(paid)}h`,

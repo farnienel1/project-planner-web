@@ -97,6 +97,7 @@ import {
   quickActionMeta,
   saveQuickActionOrder,
 } from '@/lib/home/quickActions'
+import { withOrganizationSuperAdmin } from '@/lib/staff/activeOrganizationIdentity'
 import { IosModal } from '@/components/ios/primitives'
 import { activeOrgWarnings, generateOrgWarnings, qualificationExpiryOperatives, type WarningDecisionInputs } from '@/lib/warnings/generateOrgWarnings'
 import { watchAcceptedBookingClashes, type AcceptedBookingClash } from '@/lib/warnings/acceptedClashStorage'
@@ -865,7 +866,7 @@ export function HomeScreen() {
   if (!displayUser || !user) return null
 
   // Rulebook 1.126.0 §38: the tiles this person may add.
-  const eligibleAdd = homeQuickActionChoices(displayUser).filter((id) => !actionIds.includes(id))
+  const eligibleAdd = homeQuickActionChoices(withOrganizationSuperAdmin(displayUser)).filter((id) => !actionIds.includes(id))
 
   const persistActions = (ids: string[]) => {
     setActionIds(ids)
@@ -909,7 +910,7 @@ export function HomeScreen() {
   }
 
   const quickActions = actionIds
-    .map((id) => quickActionMeta(id, organization?.settings))
+    .map((id) => quickActionMeta(id, displayUser, organization?.settings))
     .filter((m): m is NonNullable<typeof m> => Boolean(m))
     .map((meta) => ({ id: meta.id, title: meta.title.replace(/\n/g, ' '), href: meta.href, icon: meta.icon, removable: homeQuickActionRemovable(meta.id, displayUser) }))
 
@@ -1068,7 +1069,7 @@ export function HomeScreen() {
           ) : (
             <div className="rows">
               {eligibleAdd.map((id) => {
-                const meta = quickActionMeta(id, organization?.settings)
+                const meta = quickActionMeta(id, displayUser, organization?.settings)
                 if (!meta) return null
                 return (
                   <button

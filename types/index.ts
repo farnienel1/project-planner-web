@@ -503,6 +503,8 @@ export interface ProjectMaterialLine {
   quantityText: string
   material: string
   addedBy: string
+  /** The account that added it; an older line has none. */
+  addedByUserId?: string
   projectId: string
 
   date: Date

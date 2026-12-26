@@ -4,9 +4,11 @@ import {
   canSeeVariationCosts,
   canSeeVariations,
   isJobManager,
+  jobManagerUserIds,
 } from '@/lib/canonical'
 import { jobAccessViewer } from '@/lib/access/bookingAccess'
 import { staffAccountRole } from '@/lib/permissions'
+import { rulebookRoster } from '@/lib/staff/rulebookPeople'
 import type { User } from '@/types'
 
 export type VariationParentAccess = {
@@ -21,6 +23,18 @@ export type VariationManagerProfile = {
 
 export function assignedManagerIds(parent: VariationParentAccess): string[] {
   return [parent.managerId || '', ...(parent.managerIds || [])].map((id) => id.trim()).filter(Boolean)
+}
+
+/**
+ * Who a notice about the job's variations counts as its managers: their accounts (rulebook `jobManagerUserIds`, which
+ * finds one stored as a managers list row or under an old login), and the ids as the job stores them.
+ */
+export function jobNoticeManagerIds(
+  parent: VariationParentAccess,
+  managers: ReadonlyArray<VariationManagerProfile>,
+  users: ReadonlyArray<User>
+): string[] {
+  return [...assignedManagerIds(parent), ...jobManagerUserIds(parent, managers, rulebookRoster(users))]
 }
 
 /**

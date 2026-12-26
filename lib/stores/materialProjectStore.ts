@@ -4,12 +4,12 @@ import { create } from 'zustand'
 import { collection, deleteDoc, doc, getDocs, onSnapshot, query, serverTimestamp, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore'
 import {
   captureOrganizationContext,
-  jobIdQueryValues,
+  jobRecordIds,
+  jobRecordRows,
   materialLineFields,
   materialLineWriteFields,
   materialSendRecordCreateDocument,
   materialSendStatusUpdate,
-  normalizeDocumentId,
   organizationContextStillCurrent,
   parseMaterialLineDocument,
   parseMaterialSendRecordDocument,
@@ -48,6 +48,7 @@ function mapMaterialLine(docId: string, data: Record<string, unknown>): ProjectM
     quantityText: parsed.quantityText,
     material: parsed.material,
     addedBy: parsed.addedBy,
+    addedByUserId: parsed.addedByUserId ?? undefined,
     projectId: parsed.projectId,
     date: day ?? (parsed.dateMs != null ? new Date(parsed.dateMs) : new Date(0)),
     dayKey: parsed.dayKey ?? undefined,
@@ -112,6 +113,8 @@ export type SaveMaterialLineInput = {
   material: string
   addedBy: string
   addedByUserId: string
+  /** An operative's own older line without an owner: it is made theirs first (§28 `canManageMaterialLine`). */
+  claimFirst?: boolean
   projectId: string
   date: Date
   /** The materials day (organisation zone). When left out, the organisation-zone day of `date`. */
@@ -155,11 +158,12 @@ interface MaterialProjectState {
 }
 
 /**
- * §1 "Job keys": a job's lines or sends under every spelling of its id (`jobIdQueryValues`), as the iPhone and Android
- * ask. An old iPhone filed them under the id in capitals. A document stores one spelling, so none comes twice.
+ * §1 "Job keys": a job's lines or sends under every id they may be filed under (`jobRecordIds`), as the iPhone asks.
+ * An old iPhone filed them under the id in capitals, or under one it worked out itself. A document stores one, so none
+ * comes twice.
  */
 function jobRowsQuery(organizationId: string, name: 'materials' | 'materialSendRecords', projectId: string) {
-  const ids = jobIdQueryValues([projectId])
+  const ids = jobRecordIds(projectId)
   return query(collection(db, 'organizations', organizationId, name), where('projectId', 'in', ids.length > 0 ? ids : [projectId]))
 }
 
@@ -170,7 +174,14 @@ async function fetchProjectMaterials(organizationId: string, projectId: string):
   } catch {
     snapshot = await getDocs(collection(db, 'organizations', organizationId, 'materials'))
   }
-  return mapMaterialLines(snapshot.docs).filter((m) => m.projectId.toLowerCase() === projectId.toLowerCase())
+  return jobRecordRows(mapMaterialLines(snapshot.docs), projectId)
+}
+
+/** The rows of one job, and the rest (`jobRecordRows`). */
+function splitByJob(rows: ProjectMaterialLine[], projectId: string): { own: ProjectMaterialLine[]; others: ProjectMaterialLine[] } {
+  const own = jobRecordRows(rows, projectId)
+  const held = new Set(own)
+  return { own, others: rows.filter((row) => !held.has(row)) }
 }
 
 let materialsOrgId = ''
@@ -201,18 +212,10 @@ export const useMaterialProjectStore = create<MaterialProjectState>((set, get) =
   error: null,
 
   loadProjectMaterials: async (organizationId, projectId) => {
-    const already = get().materials.some(
-      (row) => row.projectId.toLowerCase() === projectId.toLowerCase()
-    )
-    if (already) {
+    if (splitByJob(get().materials, projectId).own.length > 0) {
       void fetchProjectMaterials(organizationId, projectId)
         .then((loaded) => {
-          const others = get().materials.filter(
-            (row) => row.projectId.toLowerCase() !== projectId.toLowerCase()
-          )
-          const previous = get().materials.filter(
-            (row) => row.projectId.toLowerCase() === projectId.toLowerCase()
-          )
+          const { own: previous, others } = splitByJob(get().materials, projectId)
           const kept = keepMaterialRows(organizationId, previous, loaded)
           materialsOrgId = organizationId
           set({ materials: [...others, ...kept], loading: false })
@@ -223,12 +226,7 @@ export const useMaterialProjectStore = create<MaterialProjectState>((set, get) =
     set({ loading: true, error: null })
     try {
       const loaded = await fetchProjectMaterials(organizationId, projectId)
-      const others = get().materials.filter(
-        (row) => row.projectId.toLowerCase() !== projectId.toLowerCase()
-      )
-      const previous = get().materials.filter(
-        (row) => row.projectId.toLowerCase() === projectId.toLowerCase()
-      )
+      const { own: previous, others } = splitByJob(get().materials, projectId)
       const kept = keepMaterialRows(organizationId, previous, loaded)
       materialsOrgId = organizationId
       set({ materials: [...others, ...kept], loading: false })
@@ -287,7 +285,7 @@ export const useMaterialProjectStore = create<MaterialProjectState>((set, get) =
       let sendRecords = snapshot.docs
         .map((entry) => mapSendRecord(entry.id, entry.data() as Record<string, unknown>))
         .filter((r): r is MaterialSendRecord => r !== null)
-      if (projectId) sendRecords = sendRecords.filter((r) => r.projectId.toLowerCase() === projectId.toLowerCase())
+      if (projectId) sendRecords = jobRecordRows(sendRecords, projectId)
       sendRecords.sort((a, b) => b.sentAt.getTime() - a.sentAt.getTime())
       set({ sendRecords })
       // Rulebook 1.10.0: the org-wide send-record list (material cut-off warnings) stays live after the first read.
@@ -319,25 +317,23 @@ export const useMaterialProjectStore = create<MaterialProjectState>((set, get) =
 
   watchProjectMaterials: (organizationId, projectId, options) => {
     const captured = captureOrganizationContext()
-    const projectKey = projectId.toLowerCase()
-    const inProject = (row: ProjectMaterialLine) => row.projectId.toLowerCase() === projectKey
     const current = () => organizationContextStillCurrent(organizationId, captured)
-    if (!get().materials.some(inProject) || materialsOrgId !== organizationId) set({ loading: true, error: null })
+    if (splitByJob(get().materials, projectId).own.length === 0 || materialsOrgId !== organizationId) set({ loading: true, error: null })
 
     const unsubscribeMaterials = onSnapshot(
       jobRowsQuery(organizationId, 'materials', projectId),
       (snapshot) => {
         if (!current()) return
-        const loaded = mapMaterialLines(snapshot.docs).filter(inProject)
+        const loaded = jobRecordRows(mapMaterialLines(snapshot.docs), projectId)
         const scoped = materialsOrgId === organizationId ? get().materials : []
-        const previous = scoped.filter(inProject)
+        const { own: previous, others } = splitByJob(scoped, projectId)
         // A server snapshot is the job's list, even when another device removed the last line.
         // A cache snapshot must not blank lines already on screen.
         const rows = snapshot.metadata.fromCache
           ? retainScopedRows(`materials:${organizationId}`, previous, loaded)
           : loaded
         materialsOrgId = organizationId
-        set({ materials: [...scoped.filter((row) => !inProject(row)), ...rows], loading: false, error: null })
+        set({ materials: [...others, ...rows], loading: false, error: null })
       },
       () => {
         if (!current()) return
@@ -359,7 +355,7 @@ export const useMaterialProjectStore = create<MaterialProjectState>((set, get) =
           .map((entry) => mapSendRecord(entry.id, entry.data() as Record<string, unknown>))
           .filter((record): record is MaterialSendRecord => record !== null)
           .sort((a, b) => b.sentAt.getTime() - a.sentAt.getTime())
-        const shown = get().sendRecords.some((record) => record.projectId.toLowerCase() === projectKey)
+        const shown = jobRecordRows(get().sendRecords, projectId).length > 0
         if (snapshot.metadata.fromCache && sendRecords.length === 0 && shown) return
         set({ sendRecords })
       },
@@ -387,9 +383,8 @@ export const useMaterialProjectStore = create<MaterialProjectState>((set, get) =
     const fields = materialLineFields(
       {
         id,
-        // A stored line keeps the spelling of the job id it has (§1 "Job keys").
-        projectId:
-          existing && normalizeDocumentId(existing.projectId) === normalizeDocumentId(line.projectId) ? existing.projectId : line.projectId,
+        // A stored line keeps the job id it has (§1 "Job keys").
+        projectId: existing && jobRecordRows([existing], line.projectId).length > 0 ? existing.projectId : line.projectId,
         quantity: line.quantity,
         orderUnit: line.orderUnit,
         contentAmount: line.contentAmount ?? null,
@@ -420,8 +415,11 @@ export const useMaterialProjectStore = create<MaterialProjectState>((set, get) =
     }
 
     try {
+      const ref = doc(db, 'organizations', organizationId, 'materials', id)
+      // §28: the security rules take the claim only on its own, with nothing beside it, and then the edit.
+      if (line.claimFirst) await updateDoc(ref, { addedByUserId: line.addedByUserId })
       await savePartialDocument(
-        doc(db, 'organizations', organizationId, 'materials', id),
+        ref,
         payload,
         materialLineWriteFields,
         { userId: line.addedByUserId }
@@ -429,7 +427,12 @@ export const useMaterialProjectStore = create<MaterialProjectState>((set, get) =
       const mapped = mapMaterialLine(id, payload)
       if (!mapped) return
       const saved: ProjectMaterialLine = existing
-        ? { ...mapped, lastSentAt: existing.lastSentAt, lastSentRequestType: existing.lastSentRequestType }
+        ? {
+            ...mapped,
+            addedByUserId: line.claimFirst ? line.addedByUserId : existing.addedByUserId,
+            lastSentAt: existing.lastSentAt,
+            lastSentRequestType: existing.lastSentRequestType,
+          }
         : mapped
       set({ materials: [...get().materials.filter((m) => m.id !== id), saved], error: null })
     } catch (error: unknown) {

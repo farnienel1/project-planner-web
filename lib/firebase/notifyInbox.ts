@@ -3,12 +3,14 @@
  * Spec: docs/ios-parity/sections/09-clients.md
  */
 
-import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocsFromServer, query, runTransaction, serverTimestamp, setDoc, where } from 'firebase/firestore'
 import { notificationCreateFields, notificationRelatedIdFor, type NotificationCreateInput } from '@/lib/canonical'
 import { auth, db } from '@/lib/firebase/config'
+import { parseFirestoreDate } from '@/lib/firebase/firestoreUtils'
 import { serializeNotification } from '@/lib/ios-parity/converters'
 import { newUppercaseUuid } from '@/lib/ios-parity/uuid'
 
+/** True when the row was made now, false when one stood under the given id already. */
 export async function saveInboxNotification(input: {
   organizationId: string
   type: string
@@ -36,8 +38,8 @@ export async function saveInboxNotification(input: {
    * browser's clock.
    */
   scheduledAt?: Date | null
-}): Promise<void> {
-  if (!db) return
+}): Promise<boolean> {
+  if (!db) return false
   const id = input.id || newUppercaseUuid()
   const validated = serializeNotification({
     organizationId: input.organizationId,
@@ -75,8 +77,34 @@ export async function saveInboxNotification(input: {
     } as NotificationCreateInput,
     stored
   )
-  if (!create) return
+  if (!create) return false
   await setDoc(ref, create.set)
+  return true
+}
+
+/** The notices about one record, as the server has them. Admins only (§16). */
+export async function readInboxNotificationsAbout(organizationId: string, relatedId: string) {
+  const found = await getDocsFromServer(query(collection(db, 'organizations', organizationId, 'notifications'), where('relatedId', '==', relatedId)))
+  return found.docs.map((row) => {
+    const { type, userId, createdAt } = row.data()
+    return { id: row.id, type: String(type ?? ''), userId: String(userId ?? ''), createdAtMs: parseFirestoreDate(createdAt)?.getTime() ?? null }
+  })
+}
+
+/**
+ * Takes back a notice written ahead of its time (a deadline's reminder) that has not been shown yet. Admins only (§16).
+ * True once the server says it is gone; it fails when there is no answer.
+ */
+export function deleteInboxNotificationToCome(organizationId: string, id: string): Promise<boolean> {
+  const ref = doc(db, 'organizations', organizationId, 'notifications', id)
+  return runTransaction(db, async (transaction) => {
+    const stored = await transaction.get(ref)
+    if (!stored.exists()) return true
+    const showsAt = parseFirestoreDate(stored.data().createdAt)
+    if (!showsAt || showsAt.getTime() <= Date.now()) return false
+    transaction.delete(ref)
+    return true
+  })
 }
 
 /** The signed-in uid (`actorUserId` on every inbox row), unless the caller passes null for a scheduled notice. */

@@ -321,6 +321,10 @@ test('timesheetTotalsShown: the note shows only when the total moved', () => {
     R.timesheetTotalsShown({ sheet: { ...open, ...person, ...signedOff, weeklyReportOverride: null, expenseEntries: entries, ...extra }, payrollLines: [], extrasMode: 'decided', managerHasSigned: true })
   const declined = shown([parking, fuel])
   assert.deepEqual([declined.extras, declined.extrasWas, declined.note], [12, 24, 'Includes line manager adjustments'])
+  // Point 146: every one declined still shows the row, £0.00 beside the struck amount; nothing submitted shows none.
+  const all = shown([parking])
+  assert.deepEqual([all.extras, all.extrasWas, all.extrasShown], [0, 12, true])
+  assert.equal(shown([]).extrasShown, false)
   // Edited back to the same amount: web said "Includes line manager adjustments" before.
   const same = shown([{ ...fuel, managerDecision: 'edited', managerRevisedAmount: 12 }])
   assert.deepEqual([same.extrasWas, same.note], [null, null])

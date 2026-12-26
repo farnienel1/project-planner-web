@@ -8,10 +8,17 @@
  * deletes the whole collection and rewrites the in-memory list — an empty load followed
  * by any save wipes templates. Expiry dates live on operative assignment maps, not templates.
  */
-import { collection, deleteDoc, doc, getDocs, getDocsFromServer, setDoc, Timestamp } from 'firebase/firestore'
+import { collection, doc, getDocs, getDocsFromServer, setDoc, Timestamp } from 'firebase/firestore'
 import { db } from '@/lib/firebase/config'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
-import { parseQualificationDocument, qualificationLibraryWrite, qualificationShownCode } from '@/lib/canonical'
+import {
+  parseQualificationDocument,
+  parseRemovedQualification,
+  qualificationLibraryWrite,
+  qualificationShownCode,
+  qualificationWasRemoved,
+  type RemovedQualification,
+} from '@/lib/canonical'
 import type { Operative, Qualification } from '@/types'
 
 /** Rulebook 1.156.0 §1 `parseQualificationDocument`; web's own fallbacks: no code reads as the id of a starter entry (never a made-up id), no created time as 1970. */
@@ -58,9 +65,14 @@ export function assignedQualificationTemplates(operatives: Operative[]): Qualifi
   return Array.from(byName.values()).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
 }
 
-export function mergeQualificationTemplates(existing: Qualification[], assigned: Qualification[]): Qualification[] {
+/** `removed`: ready-made entries the company deleted; somebody still having one does not put it back (point 131). */
+export function mergeQualificationTemplates(
+  existing: Qualification[],
+  assigned: Qualification[],
+  removed: readonly RemovedQualification[] = []
+): Qualification[] {
   const byName = new Map<string, Qualification>()
-  for (const row of [...existing, ...assigned]) {
+  for (const row of [...existing, ...assigned.filter((entry) => !qualificationWasRemoved(entry, removed))]) {
     const key = row.name.trim().toLowerCase()
     if (!key) continue
     if (!byName.has(key)) byName.set(key, row)
@@ -68,32 +80,44 @@ export function mergeQualificationTemplates(existing: Qualification[], assigned:
   return Array.from(byName.values()).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
 }
 
-export async function loadOrganisationQualifications(
+export type OrganisationQualificationLibrary = {
+  rows: Qualification[]
+  /** Every document's id, the marks of deleted ready-made entries included. */
+  documentIds: string[]
+  removed: RemovedQualification[]
+}
+
+export async function loadOrganisationQualificationLibrary(
   organizationId: string,
   options?: { fromServer?: boolean }
-): Promise<Qualification[]> {
+): Promise<OrganisationQualificationLibrary> {
   const ref = collection(db, 'organizations', organizationId, 'qualifications')
   const snapshot = options?.fromServer
     ? await getDocsFromServer(ref).catch(() => getDocs(ref))
     : await getDocs(ref)
-  return snapshot.docs
-    .map((entry) => parseQualificationDoc(entry.id, entry.data() as Record<string, unknown>))
-    .filter((row): row is Qualification => row !== null)
-    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+  const docs = snapshot.docs.map((entry) => ({ id: entry.id, data: entry.data() as Record<string, unknown> }))
+  return {
+    rows: docs
+      .map((entry) => parseQualificationDoc(entry.id, entry.data))
+      .filter((row): row is Qualification => row !== null)
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' })),
+    documentIds: docs.map((entry) => entry.id),
+    removed: docs.map((entry) => parseRemovedQualification(entry.id, entry.data)).filter((row): row is RemovedQualification => row !== null),
+  }
 }
 
 /** Re-create org templates from names still assigned on staff. Does not delete anything. */
 export async function restoreOrganisationQualificationsFromAssignments(
   organizationId: string,
   operatives: Operative[],
-  alreadyLoaded?: Qualification[]
-): Promise<Qualification[]> {
-  const existing = alreadyLoaded ?? (await loadOrganisationQualifications(organizationId))
+  alreadyLoaded: OrganisationQualificationLibrary
+): Promise<OrganisationQualificationLibrary> {
+  const existing = alreadyLoaded
   const assigned = assignedQualificationTemplates(operatives)
-  const merged = mergeQualificationTemplates(existing, assigned)
-  const existingNames = new Set(existing.map((row) => row.name.trim().toLowerCase()))
+  const merged = mergeQualificationTemplates(existing.rows, assigned, existing.removed)
+  const existingNames = new Set(existing.rows.map((row) => row.name.trim().toLowerCase()))
   const missing = merged.filter((row) => !existingNames.has(row.name.trim().toLowerCase()))
-  if (missing.length === 0) return merged
+  if (missing.length === 0) return { ...existing, rows: merged }
   await Promise.all(
     missing.map((row) =>
       saveOrganisationQualification(organizationId, {
@@ -103,7 +127,7 @@ export async function restoreOrganisationQualificationsFromAssignments(
       })
     )
   )
-  return loadOrganisationQualifications(organizationId)
+  return loadOrganisationQualificationLibrary(organizationId)
 }
 
 /** What adding or renaming a library entry stores: the rulebook's `qualificationLibraryWrite` (P673), as Timestamps. */
@@ -182,8 +206,4 @@ export async function saveOrganisationQualification(
   const fields = qualificationTemplateFirestoreFields(payload)
   await setDoc(doc(db, 'organizations', organizationId, 'qualifications', id), fields, { merge: true })
   return payload
-}
-
-export async function deleteOrganisationQualification(organizationId: string, id: string): Promise<void> {
-  await deleteDoc(doc(db, 'organizations', organizationId, 'qualifications', id))
 }

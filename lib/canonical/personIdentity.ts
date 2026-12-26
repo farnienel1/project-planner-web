@@ -121,7 +121,8 @@ export type PersonIdentityInput = {
   emailClaimUserId?: string | null
   /**
    * 1.186.0: true when `sameEmailAccounts` or that claim could not be read. A new address is refused then; with the address
-   * as it was the save goes on and leaves the claim as it is.
+   * as it was the save goes on and leaves the claim as it is. 1.188.0: then only the Operatives and Managers rows with an id
+   * or the full name of this person take the change: one of somebody else on the address could not be told apart.
    */
   emailUnread?: boolean | null
   /** Whose the claim on the old address is (`parseUserEmailClaim`), for `oldEmailClaim` 'deleted'. */
@@ -185,9 +186,16 @@ export function personIdentityWrites(input: PersonIdentityInput, rule: PersonIde
     accounts: [...names.flatMap((own) => (own ? [{ ...own, id: person.id }] : [])), ...others.map((row) => ({ ...row, email: next.email }))],
     emailClaimUserId: input.emailClaimUserId,
   }
+  const ownIds = new Set(owner.ids.map(idKey))
+  const ownNames = new Set(names.flatMap((own) => (own ? accountNameKeys(own) : [])))
+  const rowNamesPerson = (row: PersonIdentityInput['staffRows'][number]) =>
+    [row.id, row.linkedUserId, row.userId, row.uid].some((id) => idKey(id) !== '' && ownIds.has(idKey(id))) ||
+    accountNameKeys(row).some((name) => ownNames.has(name))
   for (const row of input.staffRows) {
     if (!next.email || normalizeEmailText(row.email) !== next.email) continue
     if (others.length > 0 && !personRosterRowBelongs({ id: row.id, data: row }, owner)) continue
+    // 1.188.0: who else has the address is not known, so only a row with an id or the full name of this person.
+    if (input.emailUnread === true && !rowNamesPerson(row)) continue
     update(`organizations/${organizationId}/${row.collection}/${row.id}`, taken(row.collection === 'managers' ? rule.managersRow : 'name'))
   }
   if (nameChanged) {

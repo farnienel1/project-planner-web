@@ -4,6 +4,9 @@ import type { User, UserPermissions } from '../../types/index.ts'
 import { UserRole } from '../../types/index.ts'
 import { ALL_NAV_ITEMS, getDashboardNavItems } from './dashboardNavigation.ts'
 import { menuItemLabel } from '../canonical/menuLabels.ts'
+import { loadSavedQuickActionOrder } from '../home/quickActions.ts'
+import { canOpenPage } from '../permissions.ts'
+import { setActiveOrganizationIdentity } from '../staff/activeOrganizationIdentity.ts'
 
 function perms(partial: Partial<UserPermissions>): UserPermissions {
   return {
@@ -334,4 +337,16 @@ test('1.133.0 P155: the menu uses the rulebook words; stored company labels are 
   assert.equal(items.find((item) => item.id === 'dashboard_small_works')?.label, 'Small works')
   assert.equal(items.find((item) => item.id === 'dashboard_projects')?.label, 'Projects')
   assert.equal(items.find((item) => item.id === 'dashboard_help')?.label, 'Help & support')
+})
+
+test("point 73: the company's founder sees every main page with no Super Admin mark stored; the same person in another company does not", () => {
+  const founder = user({ role: UserRole.MANAGER, permissions: { manager: true, wholesalersOrderHistory: false } })
+  const main = ['dashboard_operatives', 'dashboard_managers', 'dashboard_wholesalers', 'dashboard_sub_contractors']
+  const shown = () => getDashboardNavItems(founder, null).map((item) => item.id).filter((id) => main.includes(id)).sort()
+  setActiveOrganizationIdentity({ organizationId: 'ORG', creatorUserId: 'U1' })
+  assert.deepEqual([shown(), canOpenPage(founder, 'managers')], [[...main].sort(), true])
+  assert.ok(loadSavedQuickActionOrder('U1', founder).includes('staff-managers'), 'and their tiles on Home')
+  setActiveOrganizationIdentity({ organizationId: 'ORG', creatorUserId: 'U2' })
+  assert.deepEqual([shown(), canOpenPage(founder, 'managers')], [[], false])
+  setActiveOrganizationIdentity(null)
 })

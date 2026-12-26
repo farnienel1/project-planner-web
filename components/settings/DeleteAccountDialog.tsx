@@ -1,6 +1,6 @@
 'use client'
 
-import { SUPER_ADMIN_SUCCESSOR_EMPTY, ownCompanyIsAnother, personSignatureName, superAdminSuccessors } from '@/lib/canonical'
+import { SUPER_ADMIN_SUCCESSOR_EMPTY, ownCompanyIsAnother, personSignatureName, superAdminChangeQuestion, superAdminSuccessors } from '@/lib/canonical'
 import { useEffect, useRef, useState } from 'react'
 import { EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth'
 import { useRouter } from 'next/navigation'
@@ -11,6 +11,7 @@ import { ACCOUNT_DELETE_CONFIRMATION, ACCOUNT_DELETE_COPY } from '@/lib/account/
 import { ACCOUNT_DELETE_ROW_ID } from '@/lib/auth/mfa/mfaConstants'
 import { requestAccountDelete, type AccountDeleteOrg } from '@/lib/account/requestAccountDelete'
 import { ACCOUNT_HANDOVER_REQUIRED_MESSAGE, organizationDeleteConfirmationError } from '@/lib/canonical/organizationDeletion'
+import { compareNameThenId } from '@/lib/canonical/nameOrder'
 import { rosterSegment } from '@/lib/canonical/userRosterSegment'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useUserStore } from '@/lib/stores/userStore'
@@ -213,6 +214,9 @@ function HandoverSuperAdminDialog({ org, onClose }: { org: AccountDeleteOrg | nu
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [done, setDone] = useState(false)
+  /** Point 130: the person picked, asked about before Super Admin is passed on. */
+  const [picked, setPicked] = useState<{ person: User; promote: boolean } | null>(null)
+  const question = picked ? superAdminChangeQuestion(picked.person, { makeAdmin: picked.promote }) : null
   const sameOrg = !!org && !!organization && org.orgId.toLowerCase() === organization.id.toLowerCase()
 
   useEffect(() => {
@@ -226,7 +230,7 @@ function HandoverSuperAdminDialog({ org, onClose }: { org: AccountDeleteOrg | nu
   const members = users
     .filter((row) => row.id !== user?.id && !adminIds.has(row.id) && rosterSegment(row) === 'active')
     .filter((row) => !ownCompanyIsAnother({ ...openCompany, homeOrganizationId: row.homeOrganizationId || row.organizationId }))
-    .sort((a, b) => a.email.localeCompare(b.email))
+    .sort((a, b) => compareNameThenId({ name: personSignatureName(a), id: a.id }, { name: personSignatureName(b), id: b.id }))
 
   const handOver = async (target: User, promote: boolean) => {
     if (!user || !organization) return
@@ -240,12 +244,14 @@ function HandoverSuperAdminDialog({ org, onClose }: { org: AccountDeleteOrg | nu
       setError(err instanceof Error ? err.message : 'Could not hand over super admin.')
     } finally {
       setBusy(false)
+      setPicked(null)
     }
   }
 
   const close = () => {
     if (busy) return
     setError('')
+    setPicked(null)
     if (done) window.location.reload()
     setDone(false)
     onClose()
@@ -269,12 +275,25 @@ function HandoverSuperAdminDialog({ org, onClose }: { org: AccountDeleteOrg | nu
           <p className="text-sm text-emerald-700">{ACCOUNT_DELETE_COPY.handoverDone}</p>
         ) : !sameOrg ? (
           <p className="text-sm leading-relaxed text-(--ink2)">{ACCOUNT_DELETE_COPY.handoverOtherOrg(org?.orgName || '')}</p>
+        ) : picked && question ? (
+          <>
+            <p className="text-sm font-semibold text-(--ink)">{question.title}</p>
+            <p className="text-sm leading-relaxed text-(--ink2)">{question.message}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" disabled={busy} onClick={() => setPicked(null)}>
+                {question.cancel}
+              </Button>
+              <Button disabled={busy} onClick={() => void handOver(picked.person, picked.promote)}>
+                {question.confirm}
+              </Button>
+            </div>
+          </>
         ) : (
           <>
             <p className="text-sm font-semibold text-(--ink)">{ACCOUNT_DELETE_COPY.handoverPickLabel}</p>
             {admins.length === 0 ? <p className="text-sm text-(--ink3)">{SUPER_ADMIN_SUCCESSOR_EMPTY}</p> : null}
             {admins.map((row) => (
-              <Button key={row.id} variant="secondary" disabled={busy} onClick={() => void handOver(row, false)}>
+              <Button key={row.id} variant="secondary" disabled={busy} onClick={() => setPicked({ person: row, promote: false })}>
                 {personSignatureName(row)}
               </Button>
             ))}
@@ -282,7 +301,7 @@ function HandoverSuperAdminDialog({ org, onClose }: { org: AccountDeleteOrg | nu
               <>
                 <p className="text-sm font-semibold text-(--ink)">{ACCOUNT_DELETE_COPY.handoverPromoteLabel}</p>
                 {members.map((row) => (
-                  <Button key={row.id} variant="secondary" disabled={busy} onClick={() => void handOver(row, true)}>
+                  <Button key={row.id} variant="secondary" disabled={busy} onClick={() => setPicked({ person: row, promote: true })}>
                     {personSignatureName(row)}
                   </Button>
                 ))}

@@ -29,6 +29,7 @@ import { serializeBooking } from '@/lib/ios-parity/converters'
 import { resolveBookingJobCollection } from '@/lib/bookings/jobCollection'
 import { bookingOperativeIdForEdit, bookingOperativeIdForWrite } from '@/lib/bookings/bookingPersonWrite'
 import { announceSignedTimesheetDelete, announceSignedTimesheetMove } from '@/lib/bookings/signedTimesheetDeleteNotice'
+import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
 import type { Booking } from '@/types'
 import {
   bookingDownloadConstraints,
@@ -371,10 +372,13 @@ async function newBookingRecord(bookingData: Omit<Booking, 'id' | 'createdAt' | 
   }
 }
 
-/** Rulebook 1.10.0 §13: the booked person gets `booking_created` (never the booker). Best effort, after the write. */
-function notifyBookingCreatedSoon(booking: Booking): void {
+/**
+ * Rulebook 1.10.0 §13: the booked person gets `booking_created` (never the booker), and so does a manager booked through
+ * the manager schedule (point 66). Best effort, after the write.
+ */
+export function notifyBookingCreatedSoon(booking: Booking | ManagerSiteBooking): void {
   void (async () => {
-    const [{ notifyBookingCreated }, { useOrgUserStore }, { useOperativeStore }, { useProjectStore }, { useAuthStore }] =
+    const [{ managerBookingForNotice, notifyBookingCreated }, { useOrgUserStore }, { useOperativeStore }, { useProjectStore }, { useAuthStore }] =
       await Promise.all([
         import('@/lib/notifications/bookingNotices'),
         import('@/lib/stores/siteAuditStore'),
@@ -383,11 +387,13 @@ function notifyBookingCreatedSoon(booking: Booking): void {
         import('@/lib/stores/authStore'),
       ])
     const { projects, smallWorks } = useProjectStore.getState()
-    const job = [...projects, ...smallWorks].find((row) => row.id.toLowerCase() === String(booking.projectId || '').toLowerCase())
+    const actor = useAuthStore.getState().user
+    const created = 'locationType' in booking ? managerBookingForNotice(booking, actor) : booking
+    const job = [...projects, ...smallWorks].find((row) => row.id.toLowerCase() === String(created.projectId || '').toLowerCase())
     await notifyBookingCreated({
-      booking,
+      booking: created,
       job,
-      actor: useAuthStore.getState().user,
+      actor,
       users: useOrgUserStore.getState().users,
       operatives: useOperativeStore.getState().operatives,
       timeZone: organizationZoneOr(),

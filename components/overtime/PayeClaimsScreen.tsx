@@ -197,7 +197,7 @@ export function PayeClaimsSection(props: Props) {
     return (
       <PageShell>
         <NavBar title={PAYE_PAGES_COPY.customRange} back={{ label: title, href: sectionHref }} />
-        <CustomRangeForm onView={(a, b) => router.push(overtimeHref({ ...here, range: 'custom', start: a, end: b }))} />
+        <CustomRangeForm page={kind} onView={(a, b) => router.push(overtimeHref({ ...here, range: 'custom', start: a, end: b }))} />
       </PageShell>
     )
   }

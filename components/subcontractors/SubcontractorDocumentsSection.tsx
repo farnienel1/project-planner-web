@@ -2,8 +2,9 @@
 
 /**
  * Rulebook 1.80.0 (owner decision 24 Nov, option (a)): a subcontractor's Insurance and RAMS documents, uploaded by
- * staff (`canManageSubcontractors`; the page itself already requires it). Every rule is the rulebook's
- * (`lib/canonical/subcontractorDocuments.ts`, `uploadPolicy.ts`, `storedFiles.ts`); this file only shows them.
+ * staff (`canManageSubcontractors`; the founder without the admin mark opens the page and only reads them). Every rule
+ * is the rulebook's (`lib/canonical/subcontractorDocuments.ts`, `uploadPolicy.ts`, `storedFiles.ts`); this file only
+ * shows them.
  */
 
 import { useEffect, useRef, useState } from 'react'
@@ -20,6 +21,7 @@ import {
   SUBCONTRACTOR_DOCUMENT_KINDS,
   SUBCONTRACTOR_DOCUMENT_LABELS,
   SUBCONTRACTOR_DOCUMENTS_EMPTY_TEXT,
+  canManageSubcontractors,
   subcontractorDocumentExpiryError,
   subcontractorDocumentExpiryState,
   type SubcontractorDocumentEntry,
@@ -105,6 +107,7 @@ function DocumentKindBlock({
   const [progress, setProgress] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
   const label = SUBCONTRACTOR_DOCUMENT_LABELS[kind]
+  const canChange = canManageSubcontractors(user)
   const inputId = `sub-doc-expiry-${kind}`
   // Owner report 25 Nov: an upload kept running after the person left the firm, and its result then showed on another
   // firm's panel (or nowhere). The block is now one per firm (keyed by the firm id); a result that arrives after it
@@ -250,6 +253,7 @@ function DocumentKindBlock({
                     Expiry
                     <input
                       key={entry.expiresOn ?? 'none'}
+                      disabled={!canChange}
                       type="date"
                       className="in"
                       style={{ maxWidth: 170, height: 32 }}
@@ -269,9 +273,11 @@ function DocumentKindBlock({
                   <button type="button" className="btn sm" onClick={() => void onOpen(entry)}>
                     View
                   </button>
-                  <button type="button" className="btn sm" onClick={() => void onRemove(entry)} aria-label={`Remove ${entry.name}`}>
-                    Remove
-                  </button>
+                  {canChange ? (
+                    <button type="button" className="btn sm" onClick={() => void onRemove(entry)} aria-label={`Remove ${entry.name}`}>
+                      Remove
+                    </button>
+                  ) : null}
                 </span>
               </div>
             )
@@ -310,13 +316,13 @@ function DocumentKindBlock({
             </button>
           </div>
         </div>
-      ) : (
+      ) : canChange ? (
         <div className="row wrap" style={{ gap: 8, marginTop: 10, alignItems: 'flex-end' }}>
           <button type="button" className="btn sm tint" disabled={busy} onClick={() => fileInput.current?.click()}>
             {`Upload ${label}`}
           </button>
         </div>
-      )}
+      ) : null}
       <input
         ref={fileInput}
         type="file"
@@ -325,7 +331,7 @@ function DocumentKindBlock({
         accept={uploadAcceptAttribute('subcontractor_document')}
         onChange={(e) => onPick(e.target.files)}
       />
-      <p className="muted small" style={{ marginTop: 4 }}>{uploadAllowedHint('subcontractor_document')}</p>
+      {canChange ? <p className="muted small" style={{ marginTop: 4 }}>{uploadAllowedHint('subcontractor_document')}</p> : null}
       {error ? (
         <p className="banner" data-hue="red" role="alert">
           {error}

@@ -8,7 +8,6 @@
  */
 
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
-import { syntheticUuidFromKey } from '@/lib/ios-parity/uuid'
 import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
 import { currentOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import {
@@ -78,12 +77,6 @@ export function holidayRequestDecisionMessage(input: {
   return `${who} declined your annual leave request${when}. ${note}`
 }
 
-export function holidayDecisionDedupeKey(bookingId: string, userId: string, approved: boolean, cancellation = false): string {
-  const base = `holidayDecision|${bookingId}|${userId}|${approved}`
-  // A decision on a cancellation request is its own notice (the original approval row keeps its id and read state).
-  return cancellation ? `${base}|cancellation` : base
-}
-
 /** The requester hears that their request to cancel approved leave was accepted (removed) or refused (it stands). */
 export function holidayCancellationDecisionMessage(input: { accepted: boolean; decidedByName: string; dateText: string }): string {
   const who = trimmed(input.decidedByName) || 'Manager'
@@ -94,6 +87,8 @@ export function holidayCancellationDecisionMessage(input: { accepted: boolean; d
 }
 
 export type HolidayRequestDecisionWrite = {
+  /** The rulebook's row id: one per decision, and one per answer to each cancellation request. */
+  id: string
   organizationId: string
   type: typeof HOLIDAY_REQUEST_APPROVED | typeof HOLIDAY_REQUEST_DECLINED
   title: string
@@ -145,10 +140,12 @@ export function buildHolidayRequestDecisionNotification(input: {
     endDayKey: dayKeyInZone(input.booking.endDate, timeZone),
     timeSlot: input.booking.timeSlot,
     reason: note,
+    cancellationRequestedAtMs: input.booking.cancellationRequestedAt?.getTime() ?? null,
   })
   if (!notice) return null
 
   return {
+    id: notice.id,
     organizationId,
     type,
     title: notice.title,
@@ -196,6 +193,7 @@ export function buildLeaveDecisionPeerNotifications(input: {
     startDayKey: dayKeyInZone(input.booking.startDate, timeZone),
     endDayKey: dayKeyInZone(input.booking.endDate, timeZone),
     timeSlot: input.booking.timeSlot,
+    cancellationRequestedAtMs: input.booking.cancellationRequestedAt?.getTime() ?? null,
     roster: rulebookRoster(users),
   })
 }
@@ -231,11 +229,8 @@ export async function notifyHolidayRequestDecisionToUser(input: {
   const payload = buildHolidayRequestDecisionNotification(input)
   if (!payload) return
   try {
-    const id = await syntheticUuidFromKey(
-      holidayDecisionDedupeKey(payload.relatedId, payload.userId, input.approved === true, input.cancellation === true)
-    )
     await saveInboxNotification({
-      id,
+      id: payload.id,
       organizationId: payload.organizationId,
       type: payload.type,
       title: payload.title,

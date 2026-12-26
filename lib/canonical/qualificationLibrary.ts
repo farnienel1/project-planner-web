@@ -104,6 +104,31 @@ export function qualificationLibraryWrite(input: {
   return { ok: true, documentId, set, timestampFields, serverTimeFields: [], withWriteMetadata: false }
 }
 
+// MARK: - A ready-made entry that was deleted (1.188.0)
+
+export type RemovedQualification = { id: string; name: string | null }
+
+/**
+ * The mark `qualificationLibraryDelete` leaves in place of a ready-made entry, or null for anything else. It holds no
+ * `name`, so every app, an older one too, lists no entry for it, and its id is still there, so none writes the row
+ * again. A document with a name is an entry, whatever else it holds.
+ */
+export function parseRemovedQualification(docId: string, data: Record<string, unknown> | null | undefined): RemovedQualification | null {
+  const id = text(docId)
+  if (!id || data?.removed !== true || text(data.name)) return null
+  return { id, name: text(data.removedName) || null }
+}
+
+/** Whether a qualification somebody still has is one the company deleted from its library, so it is not put back there. */
+export function qualificationWasRemoved(
+  assigned: { id?: string | null; name?: string | null } | null | undefined,
+  removed: ReadonlyArray<RemovedQualification> | null | undefined
+): boolean {
+  const id = text(assigned?.id)
+  const name = nameKey(assigned?.name)
+  return (removed ?? []).some((row) => (id !== '' && row.id === id) || (name !== '' && nameKey(row.name) === name))
+}
+
 // MARK: - A person's own row
 
 export const QUALIFICATION_ROW_NOT_LINKED_MESSAGE =
@@ -111,10 +136,16 @@ export const QUALIFICATION_ROW_NOT_LINKED_MESSAGE =
 /** 1.184.0: the only entry on their email names a colleague's account. A second one on that email would hide the first. */
 export const QUALIFICATION_ROW_OF_COLLEAGUE_MESSAGE =
   'The entry on the Operatives list with this email belongs to somebody else. Give each person their own email, then try again.'
+/** 1.188.0: an operative with no row yet. Only a manager or an admin may make one, so this shows in place of the page. */
+export const QUALIFICATION_ROW_ASK_ADMIN_MESSAGE =
+  'Your account is not linked to an operative profile yet. Ask an admin to link it in Manage Users.'
 export const OPERATIVE_ROWS_NOT_LOADED_MESSAGE = 'The Operatives list is still loading. Wait a moment, then save again.'
 
 export type QualificationRowPlan = {
-  /** `existing`: use `rowId`. `create`: they have none, make `rowId` with the first save. `wait`, `none`: show `message`. */
+  /**
+   * `existing`: use `rowId`. `create`: they have none, make `rowId` with the first save, but show `message` instead when
+   * there is one. `wait`, `none`: show `message`.
+   */
   decision: 'existing' | 'create' | 'wait' | 'none'
   rowId: string | null
   /** Whether the security rules accept the new row from this viewer: a manager or an admin of the company. */
@@ -128,6 +159,7 @@ export type QualificationRowPlan = {
  * row takes their users id as its document id, and is made by the first save, not by opening the page. Nothing is made
  * for somebody with no email, nor before the list has loaded (`listLoaded` false), because their row could not be seen,
  * nor on an email whose only entry is a colleague's. The app checks `operativeRowDuplicateOf` before it creates.
+ * 1.188.0: an operative (`viewerLevel`) cannot make one, and is told so before they fill anything in (`message`).
  */
 export function qualificationRowPlan(input: {
   person: OperativeRowOwner | null | undefined
@@ -145,7 +177,7 @@ export function qualificationRowPlan(input: {
   if (!id || !text(input?.person?.email)) return none(QUALIFICATION_ROW_NOT_LINKED_MESSAGE)
   if (!input.listLoaded) return { decision: 'wait', rowId: null, viewerMayCreate, message: OPERATIVE_ROWS_NOT_LOADED_MESSAGE }
   if (own?.colleaguesRow) return none(QUALIFICATION_ROW_OF_COLLEAGUE_MESSAGE)
-  return { decision: 'create', rowId: id, viewerMayCreate, message: null }
+  return { decision: 'create', rowId: id, viewerMayCreate, message: input.viewerLevel === 'operative' ? QUALIFICATION_ROW_ASK_ADMIN_MESSAGE : null }
 }
 
 /**

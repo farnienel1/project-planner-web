@@ -35,7 +35,7 @@ import { setupSectionIcon } from '@/lib/users/profileUi'
 import { PayBasisFields, payChoiceToRates, shownPayChoice, typedPayRateError } from '@/components/users/PayBasisFields'
 import { maySetPayOf, payChangedElsewhereText, userPayRateRequiredError } from '@/lib/staff/payRateRequired'
 import { savedUserForRoster } from '@/lib/pay/linkedPayBaseline'
-import { editUserAnnualLeaveSection, editUserEmploymentTypeSection, editUserTaxIdsSectionShown } from '@/lib/staff/editUserSections'
+import { editUserAnnualLeaveSection, editUserEmploymentTypeSection, editUserStartDateEditable, editUserTaxIdsSectionShown } from '@/lib/staff/editUserSections'
 import { PreviousRatesList, usePaySaveGate } from '@/components/users/PayRateChangeDialogs'
 import {
   emptyDayRateHistory,
@@ -57,16 +57,18 @@ import {
   maskSensitiveValue,
   leaveYearEndMonth,
   leaveYearStartMonth,
+  addUserLeaveDaysCheck,
   validateLeaveYearMonths,
   ghostBadgeLabel,
   isGhostUser,
   leaveRecordsForAccount,
   personSignatureName,
+  editUserTradeError,
   fileReportAllowed,
 } from '@/lib/canonical'
 import { loadTaxIds, saveTaxIds, taxIdsValidationError } from '@/lib/sensitiveProfile/taxIdsService'
 import { readTaxIds, TAX_IDS_LOADING, TAX_IDS_NOT_LOADED_MESSAGE, taxIdsToSave, type TaxIdsRead } from '@/lib/sensitiveProfile/taxIdsForm'
-import { LEAVE_DAYS_SAVE_MAX, parseBoundedNumber } from '@/lib/security/boundedValue'
+import { QUANTITY_SAVE_MAX, parseBoundedNumber } from '@/lib/security/boundedValue'
 import { useHolidayStore } from '@/lib/stores/holidayStore'
 import { useOrgBankHolidays } from '@/components/annual-leave/useOrgBankHolidays'
 import {
@@ -120,6 +122,7 @@ import {
   type PersonAccessChange,
   type ProfileSaveStep,
   SUPER_ADMIN_CHANGE_SUBTITLE,
+  superAdminChangeQuestion,
   superAdminChangedText,
   superAdminSuccessors,
   userDeleteLeftMessage,
@@ -393,6 +396,8 @@ export function EditUserProfile({
   const [confirmAdmin, setConfirmAdmin] = useState(false)
   const [showTransfer, setShowTransfer] = useState(false)
   const [transferring, setTransferring] = useState(false)
+  /** Point 130: the administrator picked, asked about before Super Admin is passed on. */
+  const [transferChoiceId, setTransferChoiceId] = useState<string | null>(null)
   const [lockedNotice, setLockedNotice] = useState<string | null>(null)
   const [baseline, setBaseline] = useState<string | null>(null)
   // Tax ids live at users/{uid}/private/taxIds. Draft null = unchanged, '' = remove.
@@ -462,7 +467,7 @@ export function EditUserProfile({
     void loadOrganisationQualificationsEnsuringStarter(organization.id, { fromServer: true })
       .then((existing) => {
         const assigned = assignedQualificationTemplates(useOperativeStore.getState().operatives)
-        setQualificationTemplates(mergeQualificationTemplates(existing, assigned))
+        setQualificationTemplates(mergeQualificationTemplates(existing.rows, assigned, existing.removed))
       })
       .catch(() => undefined)
     // Rulebook 1.26.1 §8 (`payEditorStartingValues`): the form, `savedUser` (the save diff) and the original rate /
@@ -701,6 +706,8 @@ export function EditUserProfile({
   const mayChangeSuperAdmin = canChangeSuperAdmin(currentUser && { ...currentUser }, target && { ...target }, { creatorUserId: organization?.creatorUserId })
   // 1.179.0: nobody whose own company is another one is offered.
   const superAdminChoices = mayChangeSuperAdmin && currentUser ? superAdminSuccessors(users, currentUser.id, { organizationId: organization?.id }) : []
+  const transferChoice = superAdminChoices.find((person) => person.id === transferChoiceId) ?? null
+  const transferQuestion = transferChoice ? superAdminChangeQuestion(transferChoice) : null
   const canAdminTools = canUseAdminAccountTools(currentUser)
   // Rulebook 1.10.0 section 11: Delete shows only when `canDeleteUser` allows it (the store checks again).
   const mayDeleteTarget = Boolean(
@@ -1003,6 +1010,12 @@ export function EditUserProfile({
       if (!lineManagerFieldShown) setError(lineManagerMessage)
       return
     }
+    // Point 85 (`editUserTradeError`): a trade that was changed is not saved empty. One that was stored empty stays as it is.
+    const tradeMessage = editUserTradeError(savedUser.current, target)
+    if (tradeMessage) {
+      setError(tradeMessage)
+      return
+    }
     // Rulebook 1.14.0 `payRateRequiredError`: a self-employed person (including a change to self-employed, immediate
     // or effective-dated — `employmentType` is the new type) must have a day or hourly rate above 0. Only when the
     // signed-in user may set this person's pay (`canChangePersonPay`).
@@ -1115,8 +1128,15 @@ export function EditUserProfile({
     const leaveYearError = leaveYearChanged
       ? validateLeaveYearMonths(toSave.annualLeaveYearStartMonth ?? 1, toSave.annualLeaveYearEndMonth ?? 12)
       : null
-    if (leaveYearError) {
-      setError(leaveYearError)
+    // Point 136: changed to more than 365 days a year is refused with the message of Settings. Days stored before stay.
+    const leaveDaysError =
+      toSave.annualLeaveEnabled !== false &&
+      toSave.annualLeaveDaysPerYear != null &&
+      toSave.annualLeaveDaysPerYear !== savedUser.current?.annualLeaveDaysPerYear
+        ? addUserLeaveDaysCheck(toSave.annualLeaveDaysPerYear, orgLeaveDefaults).message
+        : null
+    if (leaveYearError || leaveDaysError) {
+      setError(leaveYearError || leaveDaysError)
       return
     }
     setSaving(true)
@@ -1542,6 +1562,11 @@ export function EditUserProfile({
     }
   }
 
+  const closeTransfer = () => {
+    setShowTransfer(false)
+    setTransferChoiceId(null)
+  }
+
   const handleTransfer = async (successor: { id: string; firstName?: string; surname?: string; email?: string }) => {
     if (!mayChangeSuperAdmin || !target || !currentUser || !organization?.id || transferring) return
     setTransferring(true)
@@ -1555,12 +1580,12 @@ export function EditUserProfile({
         setTarget(refreshed)
         savedUser.current = refreshed
       }
-      setShowTransfer(false)
       setSuccess(superAdminChangedText(successor))
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Could not change super admin')
     } finally {
       setTransferring(false)
+      closeTransfer()
     }
   }
 
@@ -2044,7 +2069,7 @@ export function EditUserProfile({
                     setTarget({
                       ...target,
                       annualLeaveDaysPerYear:
-                        parseBoundedNumber(e.target.value, { min: 0, max: LEAVE_DAYS_SAVE_MAX }) ?? undefined,
+                        parseBoundedNumber(e.target.value, { min: 0, max: QUANTITY_SAVE_MAX }) ?? undefined,
                     })
                   }
                 />
@@ -2094,10 +2119,7 @@ export function EditUserProfile({
                 <Input
                   type="date"
                   value={target.employmentStartDate || ''}
-                  disabled={
-                    !canEdit ||
-                    (currentUser?.id === target.id && !currentUser?.permissions.adminAccess && !currentUser?.isSuperAdmin)
-                  }
+                  disabled={!canEdit || !editUserStartDateEditable(currentUser, target)}
                   onChange={(e) => setTarget({ ...target, employmentStartDate: e.target.value || undefined })}
                 />
               </Field>
@@ -2533,11 +2555,13 @@ export function EditUserProfile({
       {showTransfer && target && currentUser && mayChangeSuperAdmin && (
         <div
           className="up-dialog-wrap"
-          onClick={() => setShowTransfer(false)}
+          onClick={() => closeTransfer()}
         >
           <div className="up-dialog" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
-            <h2>Change Super Admin</h2>
-            {superAdminChoices.length === 0 ? (
+            <h2>{transferQuestion ? transferQuestion.title : 'Change Super Admin'}</h2>
+            {transferQuestion ? (
+              <p>{transferQuestion.message}</p>
+            ) : superAdminChoices.length === 0 ? (
               <p>{SUPER_ADMIN_SUCCESSOR_EMPTY}</p>
             ) : (
               <ul>
@@ -2546,7 +2570,7 @@ export function EditUserProfile({
                     <button
                       type="button"
                       disabled={transferring}
-                      onClick={() => void handleTransfer(person)}
+                      onClick={() => setTransferChoiceId(person.id)}
                     >
                       <b>
                         {person.firstName} {person.surname}
@@ -2560,11 +2584,22 @@ export function EditUserProfile({
             <div className="up-dialog-f">
               <button
                 type="button"
-                onClick={() => setShowTransfer(false)}
+                onClick={() => closeTransfer()}
+                disabled={transferring}
                 className="pu-btn"
               >
                 Cancel
               </button>
+              {transferQuestion && transferChoice ? (
+                <button
+                  type="button"
+                  onClick={() => void handleTransfer(transferChoice)}
+                  disabled={transferring}
+                  className="pu-btn primary"
+                >
+                  {transferQuestion.confirm}
+                </button>
+              ) : null}
             </div>
           </div>
         </div>

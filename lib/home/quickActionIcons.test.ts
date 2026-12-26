@@ -40,8 +40,16 @@ const QUICK_ACTION_IDS = [
 
 test('every registered quick-action icon has a Heroicon mapping', () => {
   for (const id of QUICK_ACTION_IDS) {
-    const meta = quickActionMeta(id)
+    const meta = quickActionMeta(id, null)
     assert.ok(meta, `missing meta for ${id}`)
     assert.ok(QUICK_ACTION_ICON_NAME_SET.has(meta.icon), `${id} icon "${meta.icon}" is not mapped`)
   }
+})
+
+test('point 83: "Add user" on Home reads "Add operative" for a manager who may only add operatives', () => {
+  const person = (over: object) => ({ id: 'u-1', email: 'a@site.example', permissions: {}, ...over }) as never
+  const title = (user: never) => quickActionMeta('staff-add-user', user)?.title.replace(/\n/g, ' ')
+  assert.equal(title(person({ role: 'manager', permissions: { manager: true, operatives: true } })), 'Add operative')
+  assert.equal(title(person({ role: 'admin', permissions: { adminAccess: true } })), 'Add user')
+  assert.equal(title(person({ role: 'manager', isSuperAdmin: true, permissions: { manager: true } })), 'Add user')
 })

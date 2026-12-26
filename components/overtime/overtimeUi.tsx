@@ -6,7 +6,7 @@
 import { useState, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { ChevronRightIcon } from '@heroicons/react/24/solid'
-import { OVERTIME_HUB_LABEL, PAYE_PAGES_COPY, payeCustomRange, personSignatureName } from '@/lib/canonical'
+import { OVERTIME_HUB_LABEL, PAYE_PAGES_COPY, payeCustomRange, payeRangeButtonLabel, personSignatureName } from '@/lib/canonical'
 import { ActionCard, Card, IconTile, PageBand, PuButton, type PuTileTone } from '@/components/ui/page'
 import type { User } from '@/types'
 
@@ -99,7 +99,7 @@ export function orgLogo(orgDoc: Record<string, unknown> | null | undefined): str
   return typeof url === 'string' && url.trim() ? url : null
 }
 
-export function CustomRangeForm({ onView }: { onView: (start: string, end: string) => void }) {
+export function CustomRangeForm({ page, onView }: { page: Parameters<typeof payeRangeButtonLabel>[0]; onView: (start: string, end: string) => void }) {
   const [a, setA] = useState('')
   const [b, setB] = useState('')
   const picked = payeCustomRange(a, b)
@@ -117,7 +117,7 @@ export function CustomRangeForm({ onView }: { onView: (start: string, end: strin
           </label>
         </div>
         <PuButton variant="green" disabled={!picked} onClick={() => picked && onView(picked.start, picked.end)}>
-          View Overtime
+          {payeRangeButtonLabel(page)}
         </PuButton>
       </div>
     </Card>

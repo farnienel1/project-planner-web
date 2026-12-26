@@ -207,6 +207,7 @@ test('1.186.0: who already shares an email stays editable, and takes neither the
   assert.ok(!tookOver.some((line) => line.includes('userEmails')), "an old id the colleague took over: the claim is the colleague's")
   const unread = brief(edit('a new name, the email not checked').writes)
   assert.ok(unread.length > 1 && !unread.some((line) => line.includes('userEmails')), 'a claim that could not be read is left alone')
+  assert.deepEqual(unread.filter((line) => /operatives|managers/.test(line)), [`update operatives/row-6 ${NAMES}`, `update operatives/row-8 ${NAMES}`], '1.188.0: no row of somebody else, and none that names nobody')
 })
 
 // MARK: - P812

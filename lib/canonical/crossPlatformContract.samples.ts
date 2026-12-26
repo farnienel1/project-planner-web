@@ -72,7 +72,9 @@ import { androidScreenCheckCases } from './androidScreenChecks.samples'
 import { androidLastRuleCases } from './androidLastRules.samples'
 import { formsAuditsDeadlinesCases } from './formsAuditsDeadlines.samples'
 import { accountsLinksNoticesCases } from './accountsLinksNotices.samples'
+import { listsAndWordsCases } from './listsAndWords.samples'
 import { lostAnswerCases } from './lostAnswer.samples'
+import { noticesAndAccessCases } from './noticesAndAccess.samples'
 import { uploadsAndWordsCases } from './uploadsAndWords.samples'
 import { jobSpellingAndOwnSheetCases } from './jobSpellingsAndOwnSheet.samples'
 import { androidWaitingScreenCases } from './androidWaitingScreens.samples'
@@ -2791,10 +2793,14 @@ export function ruleCallCases(): RuleCallCase[] {
   for (const sample of accountsLinksNoticesCases()) out.push(sample as RuleCallCase)
   // Android P110 (words), P111 (e), P709, P710.
   for (const sample of uploadsAndWordsCases()) out.push(sample as RuleCallCase)
+  // The owner's list of 26 December: lists and what screens say.
+  for (const sample of listsAndWordsCases()) out.push(sample as RuleCallCase)
   // 1.186.0: a save whose answer was lost.
   for (const sample of lostAnswerCases()) out.push(sample as RuleCallCase)
   // Android P796.
   for (const sample of ownCompanyCases()) out.push(sample as RuleCallCase)
+  // The owner's list of 26 December: notices and access.
+  for (const sample of noticesAndAccessCases()) out.push(sample as RuleCallCase)
   // Android P701, P702.
   for (const sample of siteAuditEditCases()) out.push(sample as RuleCallCase)
   // The owner's list of 26 December: people, files and site audits.

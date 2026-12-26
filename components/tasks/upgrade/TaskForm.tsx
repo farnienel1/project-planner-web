@@ -347,7 +347,7 @@ export function TaskForm({
               <option value="">Choose a project or small works</option>
               {ws.liveLocations.map((row) => (
                 <option key={row.id} value={row.id}>
-                  {row.kind === 'smallWorks' ? 'Small works' : 'Project'} · {[row.code, row.name].filter(Boolean).join(' ')}
+                  {row.label}
                 </option>
               ))}
             </select>

@@ -11,10 +11,11 @@
  *   `syntheticUuidFromKey` derive (SHA-256 of the key, first 16 bytes, version 4 / variant bits, upper case).
  */
 
+import { managerSiteBookingDisplayTitle } from './dailyOverviewPeople'
 import { englishDayKeyText } from './englishText'
 import { sha256Bytes, utf8Bytes } from './sha256'
 import { operativeRowsForPerson } from './operativeQualifications'
-import { bookingCreatedRecipients, notificationRecipientAccountId, type NotificationCatalogueRow } from './notificationRecipients'
+import { bookingCreatedRecipients, leaveCancellationRequestKeyPart, notificationRecipientAccountId, type NotificationCatalogueRow } from './notificationRecipients'
 
 function text(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
@@ -42,24 +43,38 @@ export function bookingNoticeJobText(job: { jobNumber?: unknown; siteName?: unkn
   return [text(job?.jobNumber), text(job?.siteName)].filter(Boolean).join(' ') || 'a job'
 }
 
+/** Where a manager's booking is (`managerSiteBookings`): its stored `locationType` and `customLocationName`. */
+export type BookingNoticePlace = { locationType?: string | null; customLocationName?: string | null }
+
+/** The job of a booking, or the name of its place when it is not on a job ("Office", "Site survey"). */
+export function bookingNoticePlaceText(
+  job: { id?: unknown; jobNumber?: unknown; siteName?: unknown } | null | undefined,
+  place: BookingNoticePlace | null | undefined
+): string {
+  const type = text(place?.locationType)
+  if (text(job?.id) || !type || type === 'project' || type === 'small_work') return bookingNoticeJobText(job)
+  return managerSiteBookingDisplayTitle({ locationType: type, customLocationName: text(place?.customLocationName) }, null)
+}
+
 /**
  * One "You've Been Booked" row for one recipient of one save. `dayKeys` are the organisation days booked for that
  * person (any order, repeats ignored). `bookedPersonId` is the id the bookings are filed under (part of the key, upper
  * case, as iOS writes its UUID).
- * Null when there is no recipient.
+ * `place`: where a manager is booked when it is not a job. Null when there is no recipient.
  */
 export function bookingCreatedNotice(input: {
   recipientUserId: string
   bookedPersonId: string
   bookedBy: string
   job?: { id?: string | null; jobNumber?: string | null; siteName?: string | null } | null
+  place?: BookingNoticePlace | null
   dayKeys: ReadonlyArray<string>
 }): NoticeText | null {
   const recipient = text(input?.recipientUserId)
   if (!recipient) return null
   const days = [...new Set((input.dayKeys || []).map(text).filter((key) => /^\d{4}-\d{2}-\d{2}$/.test(key)))].sort()
   const dateText = days.map((key) => englishDayKeyText(key, 'dayShortMonthYear')).join(', ')
-  const jobText = bookingNoticeJobText(input.job)
+  const jobText = bookingNoticePlaceText(input.job, input.place)
   const by = text(input.bookedBy) || 'Your manager'
   const message = dateText ? `${by} booked you for ${jobText} on ${dateText}.` : `${by} booked you for ${jobText}.`
   const key = `bookedUsers|${recipient}|${text(input.bookedPersonId).toUpperCase()}|${jobText.toLowerCase()}|${dateText.toLowerCase()}`
@@ -84,6 +99,8 @@ export function holidayRequestNotice(input: {
   startDayKey: string
   endDayKey?: string | null
   cancellation?: boolean | null
+  /** The cancellation request's own `cancellationRequestedAt` (epoch ms): each request is told. */
+  cancellationRequestedAtMs?: number | null
 }): NoticeText | null {
   const approver = text(input?.approverUserId)
   const holidayId = text(input?.holidayId)
@@ -94,8 +111,9 @@ export function holidayRequestNotice(input: {
   const name = text(input.requesterName) || 'Someone'
   const what = cancellation ? 'annual leave cancellation' : 'annual leave'
   const prefix = cancellation ? 'holidayCancellation' : 'holidaySubmitted'
+  const request = cancellation ? leaveCancellationRequestKeyPart(input.cancellationRequestedAtMs) : ''
   return {
-    id: notificationDocumentId(`${prefix}|${holidayId.toUpperCase()}|${approver}`),
+    id: notificationDocumentId(`${prefix}|${holidayId.toUpperCase()}|${approver}${request}`),
     title: cancellation ? HOLIDAY_CANCELLATION_NOTICE_TITLE : HOLIDAY_REQUEST_NOTICE_TITLE,
     message: `${name} requested ${what} ${start} – ${end}. Tap to review.`,
     dayKey: null,
@@ -110,7 +128,8 @@ export type BookingCreatedNoticeRow = NoticeText & { recipientUserId: string }
  * bookings are filed under. Each booked id is resolved to its account (`bookingCreatedRecipients`: never the booker,
  * never a ghost or an unknown id); two ids of one person become one row listing all their days, once each, in date
  * order. The account id is the id in the row's key, so the row is the same whichever id came first. Before 1.125.0
- * iOS and Android wrote one row per booked id.
+ * iOS and Android wrote one row per booked id. Point 66 (26 Dec): a manager booked by somebody else is told too, on a
+ * job or off one (`place`); `personId` is then the `userId` of their `managerSiteBookings` row.
  */
 export function bookingCreatedNotices(input: {
   booked: ReadonlyArray<{ personId: string; dayKeys: ReadonlyArray<string> }>
@@ -119,6 +138,7 @@ export function bookingCreatedNotices(input: {
   operatives?: ReadonlyArray<NotificationCatalogueRow> | null
   bookedBy: string
   job?: { id?: string | null; jobNumber?: string | null; siteName?: string | null } | null
+  place?: BookingNoticePlace | null
 }): BookingCreatedNoticeRow[] {
   // With no roster nobody can be resolved to an account, and a row id is not an inbox.
   if (!Array.isArray(input?.roster) || input.roster.length === 0) return []
@@ -135,6 +155,7 @@ export function bookingCreatedNotices(input: {
       bookedPersonId: recipientUserId,
       bookedBy: input.bookedBy,
       job: input.job,
+      place: input.place,
       dayKeys: daysFor.get(recipientUserId) || [],
     })
     return notice ? [{ ...notice, recipientUserId }] : []

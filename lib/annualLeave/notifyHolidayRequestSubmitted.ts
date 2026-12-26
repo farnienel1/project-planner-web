@@ -58,7 +58,8 @@ export type HolidayRequestSubmittedWrite = {
 
 export async function buildHolidayRequestSubmittedNotifications(input: {
   organizationId: string
-  booking: Pick<HolidayBooking, 'id' | 'startDate' | 'endDate'>
+  /** For a cancellation, the leave as saved with this request's `cancellationRequestedAt`: each request is told. */
+  booking: Pick<HolidayBooking, 'id' | 'startDate' | 'endDate' | 'cancellationRequestedAt'>
   requester: User
   requesterName: string
   /** The organisation roster (`users` on `organizationId`): full people, with aliases and line managers. */
@@ -80,6 +81,7 @@ export async function buildHolidayRequestSubmittedNotifications(input: {
       startDayKey: dayKey(input.booking.startDate, input.timeZone),
       endDayKey: dayKey(input.booking.endDate, input.timeZone),
       cancellation,
+      cancellationRequestedAtMs: input.booking.cancellationRequestedAt?.getTime() ?? null,
     })
     if (!notice) continue
     rows.push({

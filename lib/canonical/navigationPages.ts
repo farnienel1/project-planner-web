@@ -71,24 +71,25 @@ export function staffAccountRoleOf(user: object): StaffAccountRole {
 /**
  * The pages this person gets, in `NAVIGATION_PAGE_KEYS` order. `user` is the users document (or a roster row or
  * the same fields: `role`, `isSuperAdmin`, `organizationSuperAdmin`, the permission flags at the top level or in
- * `permissions`). Null, a non-object or `profileLoading` gives the pages everyone gets plus Help.
+ * `permissions`). The Super Admin gets every page, the company's creator with no mark stored on them included when the app
+ * passes `organizationSuperAdmin` (point 73). Null, a non-object or `profileLoading` gives the pages everyone gets plus Help.
  */
 export function navigationPages(user: unknown, options?: NavigationPagesOptions | null): NavigationPageKey[] {
   if (!user || typeof user !== 'object' || Array.isArray(user) || options?.profileLoading === true) {
     return inOrder([...EVERYONE, 'help'])
   }
+  const role = staffAccountRoleOf(user)
+  if (role.isSuperAdmin) return [...NAVIGATION_PAGE_KEYS]
   const level = permissionLevelOf(user)
   if (level === 'operative') return inOrder(EVERYONE)
 
   const flags = effectivePermissions(user, level)
-  const role = staffAccountRoleOf(user)
-  const superAdmin = role.isSuperAdmin
   const staff = isStaffAccount(role)
 
   const pages: NavigationPageKey[] = [...EVERYONE, 'help']
-  if (superAdmin || canManageOperatives(user)) pages.push('operatives')
+  if (canManageOperatives(user)) pages.push('operatives')
   if (level === 'admin') pages.push('managers')
-  if (superAdmin || (staff && flags.wholesalersOrderHistory === true)) pages.push('wholesalers')
+  if (staff && flags.wholesalersOrderHistory === true) pages.push('wholesalers')
   if (canManageSubcontractors(user)) pages.push('subContractors')
   return inOrder(pages)
 }

@@ -16,6 +16,7 @@ import {
 } from '@/lib/settings/organizationSettings'
 import {
   DEFAULT_BANK_HOLIDAY_REGION_ID as CANONICAL_DEFAULT_BANK_HOLIDAY_REGION_ID,
+  annualLeaveDaysPerYearCheck,
   bankHolidayCountries,
   bankHolidayCountryTitle,
   bankHolidayRegionLabel,
@@ -215,6 +216,11 @@ export function companyIdentityFirestoreFields(input: {
  */
 export function orgSetupWorkingHoursError(features: Pick<OrganisationFeaturesSetup, 'payrollTimePolicy'>): string | null {
   return validatePayrollTimePolicy(withDerivedWeekdayPaidHours(features.payrollTimePolicy), null)
+}
+
+/** Point 136: the days of leave a year in the guided setup pass the check of Settings → Annual leave. Null when valid. */
+export function orgSetupLeaveDaysError(features: Pick<OrganisationFeaturesSetup, 'annualLeaveDefaults'>): string | null {
+  return annualLeaveDaysPerYearCheck(features.annualLeaveDefaults.daysPerYear).message
 }
 
 /** Fields written to organizations/{id} from guided setup. */

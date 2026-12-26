@@ -63,19 +63,22 @@ const filterFields = (fields: PeopleFilterField[], placeholder?: string) =>
   fields.map((field) => ({ field, label: FILTER_LABELS[field], placeholder: placeholder ?? `Filter by ${FILTER_LABELS[field]}` }))
 
 /** The filter sheet of each page: its words, and its fields in order. Both open on the first name; "Done" closes them,
- * and on Operatives choosing a field does too. */
+ * and on Operatives choosing a field does too. `pendingFields` (1.188.0, point 116): the fields to offer on the Pending
+ * tab, without the three of the staff record, which nobody there has. */
 export const PEOPLE_FILTER_SHEETS = {
   operatives: {
     title: 'Filter',
     fieldHeading: null,
     textHeading: 'Search text',
     fields: filterFields(['firstName', 'surname', 'email', 'startDate', 'qualifications', 'dayRate']),
+    pendingFields: filterFields(['firstName', 'surname', 'email']),
   },
   managers: {
     title: 'Filter Managers',
     fieldHeading: 'Filter By',
     textHeading: 'Search',
     fields: filterFields(['firstName', 'surname', 'email', 'mobileNumber'], 'Enter search term'),
+    pendingFields: filterFields(['firstName', 'surname', 'email', 'mobileNumber'], 'Enter search term'),
   },
 }
 
@@ -91,17 +94,19 @@ export type PeopleFilterPerson = PeopleSearchPerson & {
   hourlyRate?: number | null
 }
 
-/** A rate without its pence as the phone writes it: exactly a half goes to the even number (22.5 is "22", 23.5 is "24"). */
-function wholeRateText(rate: number): string {
-  const down = Math.floor(rate)
-  return String(rate - down === 0.5 ? down + (down % 2) : Math.round(rate))
+/** The rate typed, in pence: "150", "£150", "22.5", "1,500"; null when it is not an amount. */
+function typedPence(text: string): number | null {
+  const plain = text.replace(/[£$€,\s]/g, '')
+  return /^\d+(\.\d*)?$|^\.\d+$/.test(plain) ? Math.round(Number(plain) * 100) : null
 }
 
 /**
  * The people whose chosen field holds the text of the filter sheet, in the order given. Capitals do not count, accents do,
  * "ss" finds "ß", and the text is used as typed, spaces too; no text keeps everybody. `dayRate` looks at the day rate, or
- * the hourly rate without one, rounded to a whole number: "150" finds 150.25 and 1500. A person with no value is not found, except
- * on the Pending tab (`pending`), where the start date, the qualifications and the rate leave everybody in.
+ * the hourly rate without one, for exactly the amount typed (1.188.0, point 116): "150" finds 150.00, never 1500 or
+ * 150.25; "22.5" finds 22.50. A person with no value is not found, except
+ * on the Pending tab (`pending`), where the start date, the qualifications and the rate leave everybody in (they are not
+ * offered there: `pendingFields`).
  *
  * It shows nobody's pay to anybody new: a rate goes in only when the viewer was given it, and nothing about it comes out.
  */
@@ -117,13 +122,14 @@ export function peopleFilter<T extends PeopleFilterPerson>(input: {
   const { field } = input
   const plain = (value: string | null | undefined) => phoneText(value).replace(/ß/g, 'ss')
   const holds = (value: string | null | undefined) => phoneTextHolds(plain(value), plain(typed))
+  const pence = field === 'dayRate' ? typedPence(typed) : null
   if (field === 'startDate' || field === 'qualifications' || field === 'dayRate') {
     if (input.pending) return people
     return people.filter((person) => {
       if (field === 'startDate') return holds(person.startDateText)
       if (field === 'qualifications') return (person.qualificationNames ?? []).some(holds)
       const rate = person.dayRate ?? person.hourlyRate
-      return typeof rate === 'number' && Number.isFinite(rate) && wholeRateText(rate).includes(typed)
+      return typeof rate === 'number' && Number.isFinite(rate) && Math.round(rate * 100) === pence
     })
   }
   return people.filter((person) => holds(person[field]))

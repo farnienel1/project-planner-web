@@ -22,6 +22,7 @@ import {
   ownTimesheetPerPeriod,
   parseMaterialLineDocument,
   timesheetPayrollLines,
+  variationParentIdForms,
 } from './index'
 import { weeklyReportFigures } from './weeklyReportData'
 import { weeklyReportSections } from './weeklyReportSections'
@@ -67,6 +68,20 @@ test('the material cut-off warning: a line or a booking stored in capitals count
   const both = cutOffInput(JOB, JOB, 'draft')
   both.bookings.push(...cutOffInput(JOB_IN_CAPITALS, null).bookings)
   assert.deepEqual(materialCutOffWarningRows(both), own)
+})
+
+test('1.188.0: the material cut-off warning counts a line an old iPhone filed under the id it worked out for the job', () => {
+  const input = cutOffInput(JOB, JOB, 'draft')
+  const hand = 'job_42'
+  const named = (projectId: string) => ({
+    ...input,
+    projects: input.projects.map((row) => ({ ...row, id: hand })),
+    bookings: input.bookings.map((row) => ({ ...row, projectId: hand })),
+    materials: input.materials.map((row) => ({ ...row, projectId })),
+  })
+  const own = materialCutOffWarningRows(named(hand))
+  assert.equal(own[0].unorderedCount, 1)
+  assert.deepEqual(materialCutOffWarningRows(named(variationParentIdForms(hand)[1])), own)
 })
 
 test('the job’s name on clashes, leave cover, a manager’s booking, Home and a timesheet, stored in capitals', () => {

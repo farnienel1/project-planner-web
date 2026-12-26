@@ -3,7 +3,7 @@
 import { create } from 'zustand'
 import { addPayProfileWrite } from '@/lib/pay/payProfileService'
 import { payEditorRecord, startPayEditorProfileRead } from '@/lib/pay/payProfileOverlay'
-import { collection, doc, getDoc, getDocs, limit, query, serverTimestamp, setDoc, updateDoc, Timestamp, where, writeBatch } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, limit, query, serverTimestamp, setDoc, updateDoc, Timestamp, where, writeBatch } from 'firebase/firestore'
 import { jsonAuthHeaders } from '@/lib/security/clientAuthHeaders'
 import type { Operative, User } from '@/types'
 import { auth, db } from '@/lib/firebase/config'
@@ -30,6 +30,7 @@ import {
   userDeleteRefusalText,
   userDeleteWrites,
   USER_DELETE_EMAIL_UNREAD_MESSAGE,
+  USER_DELETE_ROWS_UNREAD_MESSAGE,
   writeMetadataFields,
   linkedRosterRowFor,
   organizationLevelFor,
@@ -731,19 +732,25 @@ export const useUserStore = create<UserStoreState>(() => ({
     const rowReads = personRosterRowsReadPlan({ ids: personIds, emails: [opts?.email, String(stored.email || ''), email] })
     const rowsFor = async (collectionName: 'operatives' | 'managers') => {
       const base = collection(db, 'organizations', orgId, collectionName)
-      const reads = rowReads.queries.map(({ field, op, values }) => getDocs(query(base, where(field, op, values))))
       const found = new Map<string, UserDeleteRow & { data: Record<string, unknown> }>()
       const add = (id: string, data: Record<string, unknown>) => {
         const row = { id, data }
         if (found.has(id) || !personRosterRowBelongs(row, { ids: personIds, email, ...onEmail })) return
         found.set(id, { id, email: String(data.email || ''), userId: personRosterRowLink(row), ...storedPersonName(data), data })
       }
-      for (const snap of await Promise.all(reads.map((read) => read.catch(() => null)))) {
-        for (const row of snap?.docs ?? []) add(row.id, row.data() as Record<string, unknown>)
-      }
-      for (const id of rowReads.documentIds) {
-        const own = await getDoc(doc(db, 'organizations', orgId, collectionName, id)).catch(() => null)
-        if (own?.exists()) add(id, own.data() as Record<string, unknown>)
+      try {
+        const reads = rowReads.queries.map(({ field, op, values }) => getDocsFromServer(query(base, where(field, op, values))))
+        for (const snap of await Promise.all(reads)) {
+          for (const row of snap.docs) add(row.id, row.data() as Record<string, unknown>)
+        }
+        for (const id of rowReads.documentIds) {
+          const own = await getDocFromServer(doc(db, 'organizations', orgId, collectionName, id))
+          if (own.exists()) add(id, own.data() as Record<string, unknown>)
+        }
+      } catch (error: unknown) {
+        // A row that is not seen would stay behind with its bookings, so nothing is deleted.
+        console.warn(`[userStore] ${collectionName} rows not read`, error)
+        throw new Error(USER_DELETE_ROWS_UNREAD_MESSAGE)
       }
       return Array.from(found.values())
     }

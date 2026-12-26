@@ -7,6 +7,7 @@
 import { createHash } from 'node:crypto'
 import type { Booking, Operative, Project, User } from '../../types'
 import { DEFAULT_PAYROLL_POLICY, organizationTimeZone, warningCard, type PayrollTimePolicyState } from '../canonical/index'
+import { clashTimeText } from '../canonical/clashRows'
 import { dayKey } from '../ios-parity/londonTime'
 import { setActiveOrganizationTimeZone } from '../orgTime/activeOrganizationZone'
 import { dateFromDayKeyInZone } from '../orgTime/zoneTime'
@@ -167,6 +168,15 @@ export function runScene(scene: Scene) {
     const options = { users: USERS, payrollPolicyState: state, payrollPolicy: state?.current as never, timeZone: scene.zone }
     const operative = computeOperativeBookingClashWarnings(scene.bookings, OPERATIVES, JOBS, options)
     const manager = computeManagerBookingClashWarnings(scene.places, USERS, JOBS, { ...options, operativeBookings: scene.bookings, operatives: OPERATIVES })
+    // Point 144 (1.188.0): the label of a booking without clock times is now its real times (`listsAndWords.test.ts`).
+    // The word recorded before is put back here, so this record still proves that nothing else on a card changed.
+    const stored = new Map<string, string>([
+      ...scene.bookings.map((booking): [string, string] => [`operative ${booking.id}`, clashTimeText(booking, 'operative')]),
+      ...scene.places.map((booking): [string, string] => [`manager ${booking.id}`, clashTimeText(booking, 'manager')]),
+    ])
+    for (const warning of [...operative, ...manager]) {
+      for (const entry of warning.entries) entry.timeLabel = stored.get(`${entry.managerBookingId ? 'manager' : 'operative'} ${entry.bookingId}`)!
+    }
     return plain({
       operative: operative.map((warning) => ({
         warning,

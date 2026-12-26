@@ -2,6 +2,7 @@
  * Rulebook 1.128.0 §11 (Android P226, P229–P231): Edit user's access and the Add user invite. Before 1.128.0 each app
  * decided these in its own screen or save code.
  */
+import { LEAVE_DAYS_PER_YEAR_MAX, LEAVE_DAYS_PER_YEAR_MESSAGE } from './annualLeaveBalance'
 import { ownCompanyIsAnother } from './orgLineManagers'
 import { companyActivityNoticeRows, type CompanyActivityNoticeRow } from './jobForm'
 import { invitePlaceholderUserWriteFields } from './inviteEmailClaim'
@@ -141,7 +142,7 @@ type StaffTradeFields = { tradeTypePreset?: string | null; tradeTypeCustom?: str
  * stored with none, or with "Other" and no name, never blocks another change. The save is `userProfileWriteFields` with
  * `tradeTypePreset` / `tradeTypeCustom` (null when cleared), then the copy on the person's own roster row
  * (`linkedRosterRowFor`, `linkedRosterRowProfileFields`).
- * Web does not call it yet: web saves an incomplete trade, so calling it would refuse a save (owner question 6).
+ * Web asks it too since point 85 (26 Dec); before, web saved the empty trade.
  */
 export function editUserTradeError(before: StaffTradeFields, after: StaffTradeFields): string | null {
   const same = (['tradeTypePreset', 'tradeTypeCustom'] as const).every((key) => text(before?.[key]) === text(after?.[key]))
@@ -173,6 +174,21 @@ export function addUserLeaveDays(typed: string | number | null | undefined, orgD
   const value = typeof typed === 'number' ? typed : text(typed) ? Number(text(typed).replace(/,/g, '.')) : NaN
   if (!Number.isFinite(value) || value <= 0) return finite(orgDefaults?.daysPerYear) ?? 25
   return Math.min(ADD_USER_LEAVE_DAYS_MAX, value)
+}
+
+/**
+ * A person's own days of leave a year, asked before the save (Add user, a ghost, Edit user). More than 365 and less
+ * than 0 are refused with the message of the company's own setting (`LEAVE_DAYS_PER_YEAR_MESSAGE`); before, more than
+ * that was cut, or replaced by the company's days, without a word. A person may have 0 days, unlike the company's own
+ * setting (`annualLeaveDaysPerYearCheck`). Nothing typed, or words, is the company's days as in `addUserLeaveDays`.
+ */
+export function addUserLeaveDaysCheck(
+  typed: string | number | null | undefined,
+  orgDefaults: { daysPerYear?: number | null } | null | undefined
+): { days: number; message: null } | { days: null; message: string } {
+  const value = typeof typed === 'number' ? typed : text(typed) ? Number(text(typed).replace(/,/g, '.')) : NaN
+  if (!Number.isFinite(value)) return { days: addUserLeaveDays('', orgDefaults), message: null }
+  return value < 0 || value > LEAVE_DAYS_PER_YEAR_MAX ? { days: null, message: LEAVE_DAYS_PER_YEAR_MESSAGE } : { days: value, message: null }
 }
 
 /**

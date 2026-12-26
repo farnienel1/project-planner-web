@@ -216,6 +216,8 @@ export type JobManagerAccount = {
   id: string
   email?: string | null
   isActive?: boolean | null
+  /** Ids the person had before: a job that still stores one is that person's job. Given for notices only. */
+  formerUserIds?: ReadonlyArray<string> | null
 }
 
 function idKey(value: unknown): string {
@@ -465,8 +467,11 @@ export function bookingRemoveAction(
 /**
  * `managerUserIds` to write on a job beside `managerIds` (1.10.0): the account ids of the job's managers, so the
  * security rules can match the signed-in user without reading the managers list. A stored id that is an account id
- * (with or without `user:`) is that account; a managers-list row (by id or iOS stable id) is every active account
- * with its email. De-duplicated without case, account order, stored case.
+ * (with or without `user:`), or an account's former id, is that account; a managers-list row (by id or iOS stable id)
+ * is every active account with its email. De-duplicated without case, account order, stored case.
+ *
+ * The security rules give the people in the stored `managerUserIds` write access to the job. So an account gets its
+ * `formerUserIds` here only to work out who is told (point 78), never when a job is saved.
  */
 export function jobManagerUserIds(
   job: JobManagerFields | Record<string, unknown> | null | undefined,
@@ -494,7 +499,8 @@ export function jobManagerUserIds(
     const key = id.toLowerCase()
     if (!id || seen.has(key) || account.isActive === false) continue
     const email = String(account.email ?? '').trim().toLowerCase()
-    if (stored.has(key) || (email !== '' && emails.has(email))) {
+    const former = idList(account.formerUserIds).some((old) => stored.has(idKey(old)))
+    if (stored.has(key) || former || (email !== '' && emails.has(email))) {
       seen.add(key)
       out.push(id)
     }

@@ -131,7 +131,7 @@ const firestore = {
   // All or nothing: the writes are kept until the body ends, and none is made when one of them is refused.
   runTransaction: async (_db: unknown, body: (transaction: unknown) => Promise<unknown>) => {
     for (;;) {
-      const staged: Array<['set' | 'merge' | 'update', string, Data]> = []
+      const staged: Array<['set' | 'merge' | 'update' | 'delete', string, Data]> = []
       const result = await body({
         get: async (ref: Ref) => {
           if (staged.length > 0) throw new Error('A transaction reads everything before it writes.')
@@ -139,6 +139,7 @@ const firestore = {
         },
         set: (ref: Ref, data: Data, options?: { merge?: boolean }) => staged.push([options?.merge ? 'merge' : 'set', ref.path, data]),
         update: (ref: Ref, data: Data) => staged.push(['update', ref.path, data]),
+        delete: (ref: Ref) => staged.push(['delete', ref.path, {}]),
       })
       const other = trouble.meanwhile.shift()
       if (other) {
@@ -148,7 +149,10 @@ const firestore = {
       const blocked = staged.find(([, path]) => refused.has(path))
       if (blocked) throw new Error(`refused ${blocked[1]}`)
       if (staged.some(([, path, data]) => outgrows(path, data))) throw sizeError()
-      for (const [op, path, data] of staged) write(op, path, data)
+      for (const [op, path, data] of staged) {
+        if (op === 'delete') store.delete(path)
+        else write(op, path, data)
+      }
       if (trouble.lostAnswers > 0) {
         trouble.lostAnswers -= 1
         continue

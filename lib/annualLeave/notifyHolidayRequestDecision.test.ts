@@ -19,7 +19,6 @@ import {
   buildHolidayRequestDecisionNotification,
   buildLeaveChangedForPersonNotification,
   buildLeaveDecisionPeerNotifications,
-  holidayDecisionDedupeKey,
   holidayDecisionRecipientUserId,
   holidayRequestDecisionMessage,
 } from './notifyHolidayRequestDecision.ts'
@@ -198,8 +197,10 @@ test('decision copy and dedupe key match iOS', () => {
     holidayRequestDecisionMessage({ approved: false, decidedByName: 'Alex', dateText: '' }),
     'Alex declined your annual leave request.'
   )
-  assert.equal(holidayDecisionDedupeKey('BOOK-1', 'op-user-1', true), 'holidayDecision|BOOK-1|op-user-1|true')
-  assert.equal(holidayDecisionDedupeKey('BOOK-1', 'op-user-1', false), 'holidayDecision|BOOK-1|op-user-1|false')
+  for (const approved of [true, false]) {
+    const row = buildHolidayRequestDecisionNotification({ organizationId: 'org-1', booking: booking({ id: 'BOOK-1' }), approved, decidedByName: 'Alex' })
+    assert.equal(row?.id, notificationDocumentId(`holidayDecision|BOOK-1|op-user-1|${approved}`))
+  }
 })
 
 test('holidayDecisionRecipients: a decider never notifies themself', () => {
@@ -290,7 +291,19 @@ test('1.9.0 M6: a decision on a cancellation request notifies the requester as i
   assert.equal(refused?.type, HOLIDAY_REQUEST_DECLINED)
   assert.match(refused!.message, /Your leave still stands/)
   // Its own dedupe id: the original approval row keeps its id and read state.
-  assert.notEqual(holidayDecisionDedupeKey('B', 'u', true, true), holidayDecisionDedupeKey('B', 'u', true))
+  const id = (cancellationRequestedAt?: Date) =>
+    buildHolidayRequestDecisionNotification({
+      organizationId: 'org-1',
+      booking: booking({ cancellationRequestedAt, status: 'approved' }),
+      approved: false,
+      cancellation: cancellationRequestedAt != null,
+      decidedByName: 'Alex Manager',
+    })?.id
+  const first = new Date('2026-09-01T09:00:00Z')
+  assert.notEqual(id(first), id())
+  // Point 80: a second request to cancel, refused again, is told again; the same answer tried twice is one row.
+  assert.notEqual(id(first), id(new Date('2026-09-02T09:00:00Z')))
+  assert.equal(id(first), id(new Date(first)))
   // The decider is never notified about their own decision.
   assert.equal(
     buildHolidayRequestDecisionNotification({

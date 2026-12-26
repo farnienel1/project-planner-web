@@ -2093,7 +2093,7 @@ export function TimesheetPeriodPage({
       : [
           { value: money(hoursSubtotal, currency), label: 'Hours subtotal' },
           ...(overtimeAmount > 0 ? [{ value: money(overtimeAmount, currency), label: 'Overtime', tone: 'amber' as const }] : []),
-          ...(extrasTotal + expensesAmount > 0
+          ...(shownTotals.extrasShown
             ? [{ value: money(shownTotals.extras, currency), label: shownTotals.extrasLabel }]
             : []),
         ]
@@ -2344,7 +2344,7 @@ export function TimesheetPeriodPage({
                 <>
                   <Row label="Hours subtotal" value={money(hoursSubtotal, currency)} strong />
                   {overtimeAmount > 0 ? <Row label="Overtime" value={money(overtimeAmount, currency)} /> : null}
-                  {extrasTotal + expensesAmount > 0 ? (
+                  {shownTotals.extrasShown ? (
                     <div className="r">
                       <span>{shownTotals.extrasLabel}</span>
                       {shownTotals.extrasWas != null ? (

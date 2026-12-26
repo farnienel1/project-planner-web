@@ -57,10 +57,10 @@ export const SIGN_OFFS: Record<string, Parameters<typeof timesheetSignedNotices>
   'no day': { ...FIRST_SIGN_OFF, periodStartDayKey: '' },
 }
 
-const deleted = { person: { id: sam.id, firstName: 'Sam', surname: 'Lee', email: sam.email, role: LEVELS.operative }, actor: office, roster: SIGN_OFF_ROSTER, newRowEachTime: true }
+const deleted = { person: { id: sam.id, firstName: 'Sam', surname: 'Lee', email: sam.email, role: LEVELS.operative }, actor: office, roster: SIGN_OFF_ROSTER }
 export const DELETIONS: Record<string, Parameters<typeof operativeDeletedNotice>[0]> = {
-  'an operative, on the website': deleted,
-  'an operative, on the iPhone': { ...deleted, newRowEachTime: false },
+  'an operative: a new row for every admin': deleted,
+  'an app that still asks for the old fixed id: a new row all the same': { ...deleted, newRowEachTime: false } as never,
   'no name: the email': { ...deleted, person: { ...deleted.person, firstName: '', surname: null } },
   'no name and no email': { ...deleted, person: { ...deleted.person, firstName: '', surname: '', email: '' } },
   'deleted by a manager: every admin is told': { ...deleted, actor: ann },

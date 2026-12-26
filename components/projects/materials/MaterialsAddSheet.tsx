@@ -2,14 +2,17 @@
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuthStore } from '@/lib/stores/authStore'
+import { afterPrimaryWrite } from '@/lib/client/afterPrimaryWrite'
+import { materialLineNeedsClaim } from '@/lib/materials/materialLineAccess'
 import { notifyMaterialOrderPlaced } from '@/lib/materials/materialOrderNotifications'
+import { staffAccountRole } from '@/lib/permissions'
 import { useMaterialCatalogStore } from '@/lib/stores/materialCatalogStore'
 import { useMaterialProjectStore } from '@/lib/stores/materialProjectStore'
 import { searchMaterialCatalogue, type MaterialSuggestion } from '@/lib/materials/materialCatalogSearch'
 import { FormInput, FormLabel, FormTextarea } from '@/components/forms/FormShell'
 import { ErrorBanner } from '@/components/dashboard/PageShell'
 import type { MaterialContentMeasure, Project, ProjectMaterialLine } from '@/types'
-import { materialBrandText, materialLineText, materialQuantityError, materialSizeText, normalizeDocumentId, personSignatureName } from '@/lib/canonical'
+import { jobRecordRows, materialBrandText, materialLineText, materialQuantityError, materialSizeText, personSignatureName } from '@/lib/canonical'
 import {
   OrderUnitFields,
   orderUnitDraftFrom,
@@ -28,7 +31,7 @@ type Props = {
 
 export function MaterialsAddSheet({ project, selectedDate, existing, onClose, onSaved }: Props) {
   const { organization, user } = useAuthStore()
-  const { items: catalogue, loadItems } = useMaterialCatalogStore()
+  const { items: catalogue, loadItems, addItemFromLine } = useMaterialCatalogStore()
   const { materials, saveMaterialLine, error: storeError } = useMaterialProjectStore()
 
   const [name, setName] = useState(existing?.material || '')
@@ -51,7 +54,7 @@ export function MaterialsAddSheet({ project, selectedDate, existing, onClose, on
   const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const projectMaterials = useMemo(
-    () => materials.filter((m) => normalizeDocumentId(m.projectId) === normalizeDocumentId(project.id)),
+    () => jobRecordRows(materials, project.id),
     [materials, project.id]
   )
 
@@ -125,6 +128,7 @@ export function MaterialsAddSheet({ project, selectedDate, existing, onClose, on
         material: materialName,
         addedBy: displayName,
         addedByUserId: user.id,
+        claimFirst: existing ? materialLineNeedsClaim(user, existing) : false,
         projectId: project.id,
         date: existing?.date || selectedDate,
         dayKey: existing?.dayKey,
@@ -147,6 +151,25 @@ export function MaterialsAddSheet({ project, selectedDate, existing, onClose, on
           adder: user,
         }).catch(() => {})
       }
+      // §28: a material an admin types on a job joins the company's catalogue, as on the iPhone. The line is saved.
+      afterPrimaryWrite(
+        'addItemFromLine',
+        addItemFromLine(
+          organization.id,
+          {
+            material: materialName,
+            catalogueItemId,
+            brand,
+            productCode,
+            orderUnit: quantityDraft.orderUnit,
+            contentAmount: content.contentAmount,
+            contentMeasure: content.contentMeasure,
+            size,
+            category,
+          },
+          { id: user.id, name: personSignatureName(user), role: staffAccountRole(user) }
+        )
+      )
       onSaved()
       onClose()
     } catch (err: unknown) {

@@ -33,3 +33,12 @@ test('1.23.1 guided setup working hours run validatePayrollTimePolicy, weekend b
   assert.ok(orgSetupWorkingHoursError(withSaturday({ breakWindowStart: '12:30', breakWindowEnd: '12:00' })))
   assert.ok(orgSetupWorkingHoursError(withSaturday({ breakWindowStart: '12:10', breakWindowEnd: '12:40' })))
 })
+
+test('point 136: the guided setup refuses 0 days of leave a year, and more than 365, as Settings does', async () => {
+  const { createDefaultFeaturesSetup, orgSetupLeaveDaysError } = await import('./orgSetupSettings.ts')
+  const { LEAVE_DAYS_PER_YEAR_MESSAGE } = await import('../canonical/annualLeaveBalance.ts')
+  const features = createDefaultFeaturesSetup()
+  const days = (daysPerYear: number) => orgSetupLeaveDaysError({ annualLeaveDefaults: { ...features.annualLeaveDefaults, daysPerYear } })
+  assert.deepEqual([orgSetupLeaveDaysError(features), days(27.5), days(365)], [null, null, null])
+  assert.deepEqual([days(0), days(366)], [LEAVE_DAYS_PER_YEAR_MESSAGE, LEAVE_DAYS_PER_YEAR_MESSAGE])
+})

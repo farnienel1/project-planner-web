@@ -4,6 +4,7 @@
  */
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
+import { variationParentIdForms } from '../canonical/variations.ts'
 import { FakeTimestamp, listened, loadWithFakeFirestore, resetFirestore, signInAs, store, writes } from '../testing/firestoreFake.ts'
 
 const { useMaterialProjectStore: materials } = loadWithFakeFirestore<typeof import('./materialProjectStore.ts')>('../stores/materialProjectStore.ts')
@@ -66,4 +67,19 @@ test('P782: a line stored without a day is on the day it was added, not on 1 Jan
   const row = materials.getState().materials.find((entry) => entry.id === 'OWN')!
   assert.equal(row.dayKey, '2026-12-23')
   assert.equal(row.date.toISOString(), '2026-12-23T00:00:00.000Z')
+})
+
+test('point 138: a job whose id is not a UUID also lists the lines an old iPhone filed under an id of its own making', async () => {
+  const job = 'job_42'
+  const made = variationParentIdForms(job)[1]
+  store.set(`organizations/${ORG}/materials/NEW`, line(job, 'Cable'))
+  store.set(`organizations/${ORG}/materials/VERY-OLD`, line(made, 'Clips'))
+  store.set(`organizations/${ORG}/materialSendRecords/S-VERY-OLD`, order(made))
+  await materials.getState().loadProjectMaterials(ORG, job)
+  assert.deepEqual(ids(materials.getState().materials), ['NEW', 'VERY-OLD'])
+  await materials.getState().loadSendRecords(ORG, job)
+  assert.deepEqual(ids(materials.getState().sendRecords), ['S-VERY-OLD'])
+  const old = materials.getState().materials.find((row) => row.id === 'VERY-OLD')!
+  await materials.getState().saveMaterialLine(ORG, { ...old, projectId: job, quantity: 5 })
+  assert.deepEqual([store.get(`organizations/${ORG}/materials/VERY-OLD`)?.projectId, store.get(`organizations/${ORG}/materials/VERY-OLD`)?.quantity], [made, 5])
 })

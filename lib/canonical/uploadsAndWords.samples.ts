@@ -64,6 +64,7 @@ export const JOB_WITH_REQUEST = {
 export const RAMS_SIGNATURES: Record<string, Parameters<typeof ramsSignatureWrite>[0]> = {
   'the first request, somebody chosen under two ids': { ...ramsJob, stored: JOB_WITH_REQUEST, ramsDocument: { id: 'RAMS-2' }, recipientUserIds: ['u-ann', 'u-bob', 'old-bob'] },
   'one more person on the same request': { ...ramsJob, stored: JOB_WITH_REQUEST, ramsDocument: { id: 'rams-1' }, recipientUserIds: ['u-ann', 'old-bob'] },
+  'one more person, sent by somebody else': { ...ramsJob, sender: { id: 'u-cat' }, stored: JOB_WITH_REQUEST, ramsDocument: { id: 'rams-1' }, recipientUserIds: ['u-ann', 'u-bob'] },
   'nobody new': { ...ramsJob, stored: JOB_WITH_REQUEST, ramsDocument: { id: 'rams-1' }, recipientUserIds: ['old-bob'] },
   'nobody chosen': { ...ramsJob, stored: JOB_WITH_REQUEST, ramsDocument: { id: 'rams-2' }, recipientUserIds: [] },
   'a RAMS that is not there': { ...ramsJob, stored: JOB_WITH_REQUEST, ramsDocument: { id: 'rams-7' }, recipientUserIds: ['u-cat'] },

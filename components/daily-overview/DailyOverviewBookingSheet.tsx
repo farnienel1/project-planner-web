@@ -45,7 +45,7 @@ import type { OverviewPersonRow } from '@/lib/daily-overview/buildDailyOverview'
 import type { Project } from '@/types'
 import { hasAdminAccess } from '@/lib/permissions'
 import { userBookingRemoveAction } from '@/lib/access/bookingAccess'
-import { canBookOtherLocationsFor, customHoursTimesError, normalizeDocumentId, organizationOvertimeMultiplier, overtimeMultiplierMoveFields } from '@/lib/canonical'
+import { canBookOtherLocationsFor, customHoursTimesError, editSlotBreakWarningHours, normalizeDocumentId, organizationOvertimeMultiplier, overtimeMultiplierMoveFields } from '@/lib/canonical'
 import { useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
 import { webJobAccessViewer } from '@/lib/access/readPlan'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
@@ -295,7 +295,10 @@ export function DailyOverviewBookingSheet({
   )
 
   // 1.13.0 lunch warning (`customHoursBreakWarning`): the confirm step before custom hours are saved.
-  const breakConfirmed = () => confirmCustomHoursBreak(payroll, day, hoursSave().shown)
+  const breakConfirmed = () => {
+    const { shown, hoursChanged } = hoursSave()
+    return confirmCustomHoursBreak(payroll, day, editSlotBreakWarningHours({ chip: slot, hoursChanged, hours: shown }))
+  }
 
   // Rulebook 1.16.0 §5 (`bookingLeaveConflicts`): annual leave on this day is asked before the change saves; ✕ drops
   // the day, so nothing is saved. 1.41.0: Replace on the orange row gives the bookings to remove in the same batch

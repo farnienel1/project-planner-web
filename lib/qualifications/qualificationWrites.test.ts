@@ -136,6 +136,8 @@ test('1.184.0: Edit user and My qualifications ask with every users document of 
   for (const [path, roster] of [['../../components/users/EditUserProfile.tsx', 'rosterDocs'], ['../../components/qualifications/QualificationsScreen.tsx', 'rosterDocuments']]) {
     const page = readFileSync(new URL(path, import.meta.url), 'utf8')
     assert.match(page, new RegExp(`operativeRecordForUser\\(\\w+, operatives, organization\\?\\.id, ${roster}\\)`), path)
-    assert.match(page, new RegExp(`notLinkedMessage=\\{linked\\w* \\? null : qualificationRowPlanForUser\\(\\w+, operatives, ${roster}\\)\\.message\\}`), path)
+    // 1.188.0: My qualifications also gives the viewer's level, so an operative reads that an admin has to link them.
+    assert.match(page, new RegExp(`qualificationRowPlanForUser\\(\\w+, operatives, ${roster}(, permissionLevelOf\\(user\\))?\\)`), path)
+    assert.match(page, /notLinkedMessage=\{linked\w* \? null : /, path)
   }
 })

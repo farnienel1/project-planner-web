@@ -153,8 +153,8 @@ export function ProjectSiteAuditSection({ project }: { project: Project }) {
     () => siteAuditListStats(siteAuditStatsRows(projectAudits), { typeReading: 'stored' }),
     [projectAudits]
   )
-  // This page counts every item, the Site Audits page the items with a photo (owner question J-Q2).
-  const photoCount = stats.itemCount
+  // Point 137: "Photos" are the items that hold a photo, as on the Site Audits page.
+  const photoCount = stats.photoCount
   // Owner 26 Dec (point 103): "Last submitted" is the audit made last, not the newest date typed on one.
   const lastSubmitted =
     stats.lastByCreated?.createdAtMs != null

@@ -2,7 +2,6 @@
 
 export const MONEY_SAVE_MAX = 10_000_000
 export const QUANTITY_SAVE_MAX = 1_000_000
-export const LEAVE_DAYS_SAVE_MAX = 365
 export const MULTIPLIER_SAVE_MAX = 100
 export const CALENDAR_YEAR_MIN = 1970
 export const CALENDAR_YEAR_MAX = 2100

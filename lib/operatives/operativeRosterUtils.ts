@@ -2,6 +2,7 @@ import type { Operative, User } from '@/types'
 import { preferredOperativeRow } from '@/lib/canonical/operativeRowPreference'
 import { isPlaceholderOperativeRow } from '@/lib/canonical/operativeQualifications'
 import { accountForNewEntry, qualificationRowPlan, type QualificationRowPlan } from '@/lib/canonical/qualificationLibrary'
+import type { PermissionLevel } from '@/lib/canonical/permissionLevels'
 import { timesheetLinkedOperative, type TimesheetPayrollOperative } from '@/lib/canonical/timesheetPayrollLines'
 import { getOperativeModeUsers, isCurrentLabourNamedPerson } from '@/lib/staff/userRosterUtils'
 
@@ -72,9 +73,9 @@ export function findOperativeForUser(user: User, operatives: Operative[]): Opera
  * Which `operatives` row this login's qualifications are kept on (`qualificationRowPlan`, P674). `users`: every users
  * document of the company (the unfolded roster), so an old login's row is found and a colleague's is not taken (1.184.0).
  */
-export function qualificationRowPlanForUser(user: User, operatives: Operative[], users: User[] = []): QualificationRowPlan {
+export function qualificationRowPlanForUser(user: User, operatives: Operative[], users: User[] = [], viewerLevel?: PermissionLevel | null): QualificationRowPlan {
   // A list still loading is refused by the save (`patchOperativeQualifications`), never by the page.
-  return qualificationRowPlan({ person: user, operatives: operatives as unknown as TimesheetPayrollOperative[], users, listLoaded: true })
+  return qualificationRowPlan({ person: user, operatives: operatives as unknown as TimesheetPayrollOperative[], users, viewerLevel, listLoaded: true })
 }
 
 /**

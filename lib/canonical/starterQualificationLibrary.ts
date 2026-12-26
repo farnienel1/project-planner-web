@@ -305,7 +305,8 @@ export const STARTER_QUALIFICATION_LIBRARY_VERSION = 1
 /**
  * One document per row the company does not have (`missingStarterQualificationCodes`): the row's code as its id, and what
  * a library entry stores (`qualificationLibraryWrite`). `existingDocumentIds` are the ids of every document in
- * `organizations/{orgId}/qualifications`, so an entry the company renamed is left alone. Empty when nothing is missing.
+ * `organizations/{orgId}/qualifications`, so an entry the company renamed is left alone, and one it deleted stays
+ * deleted (`qualificationLibraryDelete`). Empty when nothing is missing.
  */
 export function starterQualificationWrites(input: {
   existingDocumentIds: readonly string[]
@@ -317,4 +318,21 @@ export function starterQualificationWrites(input: {
     const write = qualificationLibraryWrite({ documentId: row.code, name: row.name, stored: row, nowMs: input.nowMs })
     return write.ok ? [write] : []
   })
+}
+
+/**
+ * 1.188.0: deleting a library entry (`organizations/{orgId}/qualifications/{id}`). One of the ready-made rows is
+ * replaced, the whole document, by a mark (`write`, read by `parseRemovedQualification`), so it does not come back the
+ * next time the list loads. Any other entry is deleted (`write` null). `name` is the entry's name as stored.
+ */
+export function qualificationLibraryDelete(input: {
+  documentId: string
+  name?: string | null
+  nowMs: number
+}): { documentId: string; write: { set: Record<string, unknown>; timestampFields: string[] } | null } {
+  const { documentId } = input
+  const row = STARTER_QUALIFICATION_LIBRARY.find((entry) => entry.code === documentId)
+  if (!row) return { documentId, write: null }
+  const removedName = (input.name ?? '').trim() || row.name
+  return { documentId, write: { set: { removed: true, removedName, removedAt: input.nowMs, updatedAt: input.nowMs }, timestampFields: ['removedAt', 'updatedAt'] } }
 }

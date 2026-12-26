@@ -200,14 +200,13 @@ test('P671: but for the link on the other line managers, the rows are the ones t
 
 test('P481: who is told, and in which words', () => {
   const answer = (name: keyof typeof DELETIONS) => operativeDeletedNotice(DELETIONS[name])
-  const website = answer('an operative, on the website')
-  assert.deepEqual(website, { type: 'operative_deleted', title: 'Operative deleted', message: 'Sam Lee was deleted.', relatedId: 'U-SAM', rows: [{ userId: 'U-OWNER', id: null }] })
+  const told = answer('an operative: a new row for every admin')
+  assert.deepEqual(told, { type: 'operative_deleted', title: 'Operative deleted', message: 'Sam Lee was deleted.', relatedId: 'U-SAM', rows: [{ userId: 'U-OWNER', id: null }] })
   assert.equal(answer('no name and no email')?.message, 'An operative was deleted.')
   assert.deepEqual(answer('the only admin deleted them: nobody to tell')?.rows, [])
   for (const name of ['a manager is deleted: no notice', 'an admin is deleted: no notice'] as const) assert.equal(answer(name), null)
-  // The iPhone's id follows the person and the admin: the same when the person is deleted a second time.
-  const iPhone = answer('an operative, on the iPhone')
-  assert.deepEqual(iPhone?.rows, [{ userId: 'U-OWNER', id: notificationDocumentId('operativeDeleted|U-SAM|U-OWNER') }])
+  // Point 81 (owner, 26 Dec): every app gives the row a new id, so somebody deleted a second time is told of again.
+  assert.deepEqual(answer('an app that still asks for the old fixed id: a new row all the same'), told)
   assert.equal(notificationDestination({ type: 'operative_deleted' } as never)?.kind, 'manageUsers')
 })
 
@@ -221,7 +220,7 @@ test('P481: due when the website and the iPhone each sent it; naming Super Admin
     const role = staffAccountRole(target)
     const now = operativeDeletedNotice({
       person: { id: target.id, firstName: target.firstName, surname: target.surname, email: target.email, role },
-      actor: actor ? rulebookPerson(actor, users) : null, roster: rulebookRoster(users), newRowEachTime: true,
+      actor: actor ? rulebookPerson(actor, users) : null, roster: rulebookRoster(users),
     })
     // `deleteUser` in lib/stores/userStore.ts until 1.178.0, with `notifyCompanyActivity`.
     const website = role.isOperativeMode && !role.isAdmin

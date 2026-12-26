@@ -408,6 +408,17 @@ export function timesheetNotificationDedupeKey(input: {
 }
 
 /**
+ * The part of a leave notice's key that says which request it is about: asking to cancel the same leave a second time
+ * is a new request, so it and its answer are new notices. The instant is the record's `cancellationRequestedAt`, in
+ * whole seconds as the iPhone keys its own; without one the key is as before.
+ */
+export function leaveCancellationRequestKeyPart(cancellationRequestedAtMs: unknown): string {
+  return typeof cancellationRequestedAtMs === 'number' && Number.isFinite(cancellationRequestedAtMs) && cancellationRequestedAtMs > 0
+    ? `|req${Math.floor(cancellationRequestedAtMs / 1000)}`
+    : ''
+}
+
+/**
  * The de-dupe key of a `line_manager_peer_update` row (both apps hash it into the document id):
  * `lmPeer|{actorName}|{actionSummary}|{peerId}|{actionVerb}`, as both apps have always written it. Rulebook 1.60.1:
  * with `signedAtMs` (the counter-sign instant) it ends `|sig{ms}`, so a counter-sign again after a reopen (1.47.0) is
@@ -422,7 +433,12 @@ export function lineManagerPeerNoticeKey(input: {
   actionVerb: string
   signedAtMs?: number | null
   /** 1.178.0: the leave decision (`HolidayDecisionNoticeKind`) and the holiday it was made on. */
-  leave?: { kind: string; holidayId: string } | null
+  leave?: {
+    kind: string
+    holidayId: string
+    /** A decision on a request to cancel: that request's `cancellationRequestedAt` (epoch ms), so each answer is told. */
+    cancellationRequestedAtMs?: number | null
+  } | null
 }): string | null {
   const peer = idText(input?.peerId)
   if (!peer) return null
@@ -433,7 +449,9 @@ export function lineManagerPeerNoticeKey(input: {
   const signed = input.signedAtMs
   if (typeof signed === 'number' && Number.isFinite(signed) && signed > 0) return `${base}|sig${Math.floor(signed)}`
   const holidayId = idText(input.leave?.holidayId).toLowerCase()
-  return holidayId ? `${base}|${idText(input.leave?.kind)}|${holidayId}` : base
+  return holidayId
+    ? `${base}|${idText(input.leave?.kind)}|${holidayId}${leaveCancellationRequestKeyPart(input.leave?.cancellationRequestedAtMs)}`
+    : base
 }
 
 export type NotificationWriter = 'web' | 'ios' | 'function'
@@ -494,7 +512,7 @@ export const NOTIFICATION_CATALOG: ReadonlyArray<NotificationCatalogRow> = [
   row('toolbox_talk_issued', 'Toolbox talk issued, or people added to an issued talk (1.111.0)', 'toolboxTalkRecipients; toolboxTalkAddedRecipients for people added later', ['web', 'ios'],
     "1.79.0: relatedId the job id with the job's catalogue; opens that job's Health & safety. 1.111.0: Send to further operatives notifies only the newly added people, once."),
   row('hs_toolbox_reminder', 'Reminder to the people who have not signed a toolbox talk', 'toolboxTalkRecipients', ['web', 'ios'], '1.79.0: as toolbox_talk_issued.'),
-  row('booking_created', 'People booked onto a job', 'bookingCreatedRecipients', ['web', 'ios'],
+  row('booking_created', 'People booked, managers included, on a job or off one', 'bookingCreatedRecipients', ['web', 'ios'],
     'web writes it from 1.10.0. iOS: the "New Booking Created" batch row has no userId (never an inbox row) — stop writing it.'),
   row('booking_cancelled', 'A booking is deleted (1.138.0)', 'bookingCancelledRecipients', ['web'],
     'words and id bookingCancelledNotices; one row per booking per recipient. relatedId is the job id (none off a job). Toggle: bookingCancelled. iOS: write it after a confirmed delete, offline replays included.'),
@@ -506,10 +524,10 @@ export const NOTIFICATION_CATALOG: ReadonlyArray<NotificationCatalogRow> = [
     'tasks store createdByUserId from 1.10.0; older tasks fall back to the creator name. iOS: write createdByUserId on create and address taskCompletedRecipients (it addressed the completer).'),
   row('deadline_assigned', 'Assignees added to a deadline', 'deadlineAssignedRecipients', ['web', 'ios'],
     'both: the actor is not removed; use deadlineAssignedRecipients.'),
-  row('deadline_reminder', 'Scheduled deadline reminder', 'the assignees (on-device schedule, no shared rule)', ['ios'],
-    'iOS only. Scheduled: no actorUserId. Listed from its createdAt (1.10.0).'),
-  row('deadline_due', 'Deadline due', 'the assignees (on-device schedule, no shared rule)', ['ios'],
-    'iOS only. Scheduled: no actorUserId. Listed from its createdAt (1.10.0).'),
+  row('deadline_reminder', 'Scheduled deadline reminder', 'the assignees (deadlineReminderRowPlan)', ['web', 'ios'],
+    'Written when a deadline is saved; iOS also when a job\'s Deadlines open. Scheduled: no actorUserId. Listed from its createdAt (1.10.0).'),
+  row('deadline_due', 'Deadline due', 'the assignees (deadlineReminderRowPlan)', ['web', 'ios'],
+    'Written when a deadline is saved; iOS also when a job\'s Deadlines open. Scheduled: no actorUserId. Listed from its createdAt (1.10.0).'),
   row('operative_created', 'Operative added', 'companyActivityRecipients', ['ios'],
     'one row per admin (userId + actorUserId); never written without userId. Toggle: companyActivity.'),
   row('manager_created', 'Manager added', 'companyActivityRecipients', ['ios'],

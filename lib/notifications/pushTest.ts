@@ -15,7 +15,7 @@ import type { saveInboxNotification } from '@/lib/firebase/notifyInbox'
 
 export const PUSH_TEST_SENT_MESSAGE = 'Sent — check your phone in a minute.'
 
-export type PushTestWrite = (input: Parameters<typeof saveInboxNotification>[0]) => Promise<void>
+export type PushTestWrite = (input: Parameters<typeof saveInboxNotification>[0]) => Promise<unknown>
 
 /** Writes the push_test row; returns how many rows were written (0 when nobody is signed in). */
 export async function sendPushTestToSelf(

@@ -16,7 +16,7 @@ type Ref = { path: string }
 
 const stored = new Map<string, Doc>()
 /** What happens to the next saves: a refusal, or what a colleague does before it is run again (stored first, or not). */
-let next: ({ refuse: true } | { stored: boolean; meanwhile: () => unknown })[] = []
+let next: ({ refuse: true } | { noAnswer: true } | { stored: boolean; meanwhile: () => unknown })[] = []
 
 let refuseSignature = false
 const refused = () => Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' })
@@ -56,8 +56,9 @@ Object.assign(createRequire(createRequire(import.meta.url).resolve('firebase/fir
       const result = await run({ get: async (ref: Ref) => snapshot(ref), set: write, update: write })
       const answer = next.shift()
       if (answer && 'refuse' in answer) throw refused()
-      if (!answer || answer.stored) writes.forEach(([ref, fields]) => lay(ref, fields))
+      if (!answer || 'noAnswer' in answer || answer.stored) writes.forEach(([ref, fields]) => lay(ref, fields))
       if (!answer) return result
+      if ('noAnswer' in answer) throw Object.assign(new Error('no answer'), { code: 'deadline-exceeded' })
       await answer.meanwhile()
     }
   },
@@ -173,25 +174,33 @@ test('more people on a talk somebody removed meanwhile is refused, and nobody is
   }
 })
 
-test('"Send for signatures" on a RAMS: one request on both copies, more people later, the same press never twice, and no notice', async () => {
+test('"Send for signatures" on a RAMS: one request on both copies, more people later, the same press never twice, and one notice each', async () => {
   const job = await load()
   // One copy lost its RAMS row: the request brings it, as the phones read one copy only.
   stored.set(COPIES[1], { ...stored.get(COPIES[1]), ramsDocuments: [] })
   job.show()
   next = [{ stored: true, meanwhile: () => job.show() }]
-  assert.equal(await job.sendRams(['ann', 'dee']), null)
+  assert.equal(await job.sendRams(['pat', 'ann', 'dee']), null)
+  assert.deepEqual(told(), ['ann', 'dee'].map((id) => `toolbox_talk_issued:${id}`), 'not the sender')
   for (const copy of [0, 1]) {
     const request = issue('new', copy)!
-    assert.deepEqual([request.ramsDocumentId, request.talkId, request.status, request.issuedByUserId, request.recipientUserIds], ['R1', '', 'awaiting', 'pat', ['ann', 'dee']])
-    assert.deepEqual(rows('signatures', copy).filter((row) => row.issueId === 'new').map((row) => [row.userId, row.status]), [['ann', 'pending'], ['dee', 'pending']])
+    assert.deepEqual([request.ramsDocumentId, request.talkId, request.status, request.issuedByUserId, request.recipientUserIds], ['R1', '', 'awaiting', 'pat', ['pat', 'ann', 'dee']])
+    assert.deepEqual(rows('signatures', copy).filter((row) => row.issueId === 'new').map((row) => [row.userId, row.status]), [['pat', 'pending'], ['ann', 'pending'], ['dee', 'pending']])
     assert.deepEqual([rows('issues', copy).length, rows('ramsDocuments', copy).map((row) => row.id)], [2, ['R1']])
   }
   // Pressed again with another id, on another device: the RAMS keeps its one request.
   assert.equal(await job.sendRams(['dee', 'eve'], 'other'), null)
-  assert.deepEqual([issue('other'), issue('new')?.recipientUserIds, issue('new', 1)?.ramsDocumentId], [undefined, ['ann', 'dee', 'eve'], 'R1'])
-  assert.deepEqual(told(), [])
+  assert.deepEqual([issue('other'), issue('new')?.recipientUserIds, issue('new', 1)?.ramsDocumentId], [undefined, ['pat', 'ann', 'dee', 'eve'], 'R1'])
+  assert.deepEqual(told(), ['ann', 'dee', 'eve'].map((id) => `toolbox_talk_issued:${id}`))
+  // Bob is asked, it is saved, and the answer never comes. The same press again tells him, and only once.
+  next = [{ noAnswer: true }]
+  await assert.rejects(job.sendRams(['bob'], 'third'))
+  assert.equal(told().includes('toolbox_talk_issued:bob'), false)
+  assert.equal(await job.sendRams(['bob'], 'third'), null)
+  assert.equal(await job.sendRams(['bob'], 'fourth'), null)
+  assert.deepEqual(told(), ['ann', 'bob', 'dee', 'eve'].map((id) => `toolbox_talk_issued:${id}`))
   // Everybody signs: the RAMS is complete, as a talk is.
-  for (const who of ['ann', 'dee', 'eve']) await job.sign(who, 'new')
+  for (const who of ['pat', 'ann', 'dee', 'eve', 'bob']) await job.sign(who, 'new')
   assert.deepEqual([issue('new')?.status, issue('new', 1)?.status], ['completed', 'completed'])
 })
 

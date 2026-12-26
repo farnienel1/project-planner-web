@@ -8,9 +8,9 @@
 import { resolveBookingPerson, rosterAliasIdsFor, type BookingPersonInput } from './bookingPerson'
 import { managerSiteBookingDisplayTitle } from './dailyOverviewPeople'
 import { zoneOrLondon } from './dayKeys'
-import { formatClockMinutes } from './engine'
+import { formatClockMinutes, namedSlotKind, slotInterval, type MinuteInterval } from './engine'
 import type { OrgPayrollTimePolicy } from './organizationSettings'
-import type { PayrollTimePolicyState } from './payrollPolicySchedule'
+import { bookingStandardDayOn, type PayrollTimePolicyState } from './payrollPolicySchedule'
 import { permissionLevelOf, type PermissionLevel } from './permissionLevels'
 import { clashManagerIds } from './rosterLists'
 import { managerClashGroups, operativeClashGroups, type ManagerClashGroup, type OperativeClashGroup } from './scheduleSources'
@@ -69,7 +69,7 @@ export type ClashRowPlace = {
   index: number
   /** Where, as the row prints it: "C123 Station Rd", "Office", "Project" (a labour booking whose job is gone). */
   label: string
-  /** "07:30–16:00", else the stored slot. */
+  /** "07:30–16:00", or the stored word of a Full day without times (`clashTimeText`). */
   time: string
 }
 
@@ -137,13 +137,24 @@ export function clashJobPlaceLabel(job: ClashRowJob | null | undefined): string 
   return job ? `${job.jobNumber} ${job.siteName}`.trim() : 'Project'
 }
 
-/** A booking's time on a clash row: its clock times as stored, else the slot (`_` read as a space for a manager's). */
+/**
+ * A booking's time on a clash row: its clock times as stored. Without them (point 144, 1.188.0) the real times of a
+ * morning, an afternoon or an evening ("07:30–11:45", never "AM") from `interval`, its `slotInterval` that day; a Full
+ * day keeps its word (`_` read as a space for a manager's), which the card shows as "All day".
+ */
 export function clashTimeText(
   booking: { timeSlot?: unknown; workStartTime?: string | null; workEndTime?: string | null },
-  kind: 'operative' | 'manager'
+  kind: 'operative' | 'manager',
+  interval?: MinuteInterval | null
 ): string {
   if (booking.workStartTime?.trim() && booking.workEndTime?.trim()) return `${booking.workStartTime}–${booking.workEndTime}`
+  if (interval && namedSlotKind(String(booking.timeSlot ?? '')) !== 'FULL_DAY') return `${formatClockMinutes(interval.start)}–${formatClockMinutes(interval.end)}`
   return kind === 'manager' ? String(booking.timeSlot).replace('_', ' ') : String(booking.timeSlot)
+}
+
+/** The minutes a booking without clock times is on, under the working hours of its own day. */
+function slotMinutes(booking: ClashRowBookingDay & { timeSlot?: string | null }, day: WorkingHours, zone: string): MinuteInterval | null {
+  return slotInterval({ timeSlot: String(booking.timeSlot ?? '') }, bookingStandardDayOn(day, clashBookingDayKey(booking, zone)) as never)
 }
 
 /** 1.159.0 (P598): an erased person's double booking is never a warning; their bookings stay as they are. */
@@ -206,7 +217,7 @@ export function operativeClashRows(input: {
             kind: 'operative' as const,
             index: item.index,
             label: clashJobPlaceLabel(jobsById.get(String(booking.projectId))),
-            time: clashTimeText(booking, 'operative'),
+            time: clashTimeText(booking, 'operative', slotMinutes(booking, input.day, zone)),
           }
         }),
       }
@@ -260,7 +271,7 @@ export function managerClashRows(input: {
               kind: 'manager',
               index: item.index,
               label: managerSiteBookingDisplayTitle(booking as never, jobTitles),
-              time: clashTimeText(booking, 'manager'),
+              time: clashTimeText(booking, 'manager', slotMinutes(booking, input.day, zone)),
             }
           }
           const booking = input.bookings[item.index]
@@ -268,7 +279,7 @@ export function managerClashRows(input: {
             kind: 'operative',
             index: item.index,
             label: clashJobPlaceLabel(jobsById.get(String(booking.projectId))),
-            time: clashTimeText(booking, 'operative'),
+            time: clashTimeText(booking, 'operative', slotMinutes(booking, input.day, zone)),
           }
         }),
       }

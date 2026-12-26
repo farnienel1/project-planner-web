@@ -250,6 +250,8 @@ export const useManagerScheduleStore = create<ManagerScheduleState>((set, get) =
     }
     const without = get().managerSiteBookings.filter((row) => row.id !== next.id)
     set({ managerSiteBookings: [...without, next] })
+    // Point 66: the manager is told, unless they booked themselves (`bookingCreatedNotices`).
+    void import('@/lib/stores/bookingStore').then(({ notifyBookingCreatedSoon }) => notifyBookingCreatedSoon(next)).catch(() => undefined)
   },
 
   updateManagerSiteBooking: async (organizationId, bookingId, updates, options) => {

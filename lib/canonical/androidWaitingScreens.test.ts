@@ -194,8 +194,13 @@ test('P350: the filter sheets, their words and what each field finds', () => {
   assert.deepEqual([found('firstName', 'AN'), found('firstName', 'zoe'), found('firstName', 'i')], [['ann', 'dan'], [], ['smith']])
   assert.deepEqual([found('surname', 'WEISS'), found('surname', 'weiß'), found('surname', 'élan')], [['weiss'], ['weiss'], ['zoe']])
   assert.deepEqual([found('startDate', 'JAN 2026'), found('qualifications', 'gold')], [['ann'], ['ann']])
-  // Whole numbers, a half to the even one; the hourly rate only where there is no day rate.
-  assert.deepEqual([found('dayRate', '150'), found('dayRate', '22'), found('dayRate', '24'), found('dayRate', '22.5')], [['ann', 'dan'], ['joann'], ['weiss'], []])
+  // Point 116: exactly the amount typed; the hourly rate only where there is no day rate.
+  const rated = [['a', 150, 12], ['b', 1500, null], ['c', 150.25, null], ['d', null, 22.5], ['e', 22, 22.5]].map(([id, dayRate, hourlyRate]) => ({ id, dayRate, hourlyRate })) as Array<{ id: string; dayRate: number | null; hourlyRate: number | null }>
+  const rate = (text: string) => peopleFilter({ people: rated, field: 'dayRate', text }).map((row) => row.id).join('')
+  assert.deepEqual(['150', '£150.00', '1,500', '150.25', '22.5', '22.', '12', '1', 'x', ' '].map(rate), ['a', 'a', 'b', 'c', 'd', 'e', '', '', '', ''])
+  // Point 116: on Pending the fields of the staff record are not offered.
+  assert.deepEqual(PEOPLE_FILTER_SHEETS.operatives.pendingFields.map((row) => row.field), ['firstName', 'surname', 'email'])
+  assert.deepEqual(PEOPLE_FILTER_SHEETS.managers.pendingFields, PEOPLE_FILTER_SHEETS.managers.fields)
   // Somebody whose rate the viewer was not given is not found by it.
   assert.deepEqual(peopleFilter({ people: [{ firstName: 'Ann', dayRate: null, hourlyRate: null }], field: 'dayRate', text: '1' }), [])
   // Pending: the three fields of the staff record leave everybody in.

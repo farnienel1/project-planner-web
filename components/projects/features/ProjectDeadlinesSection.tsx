@@ -36,7 +36,7 @@ import { prepareClientUpload } from '@/lib/security/stripPhotoLocation'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { DeadlineChangedError, type DeadlineEdit } from '@/lib/deadlines/deadlineSaver'
 import { deadlineToDocument } from '@/lib/deadlines/document'
-import { notifyNewDeadlineAssignees } from '@/lib/deadlines/notify'
+import { notifyNewDeadlineAssignees, saveDeadlineReminderRows } from '@/lib/deadlines/notify'
 import { pressedDeadline, projectNotificationName, rescheduleDeadline, withFileAttached } from '@/lib/deadlines/logic'
 import type { Deadline } from '@/lib/deadlines/types'
 import type { Project, User } from '@/types'
@@ -175,6 +175,16 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
       createdBy: authorName,
       actorUserId: user?.id ?? null,
       users,
+    }).catch(() => {})
+    void saveDeadlineReminderRows({
+      organizationId: organization.id,
+      previous: edit.opened,
+      deadline: saved,
+      projectName: projectNotificationName(project.siteName, project.jobNumber),
+      timeZone,
+      actor: user,
+      users,
+      operatives,
     }).catch(() => {})
     return saved
   }

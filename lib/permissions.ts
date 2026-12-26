@@ -32,6 +32,7 @@ import { effectivePermissions, permissionLevelOf } from '@/lib/canonical/permiss
 import type { UserPermissionField } from '@/lib/canonical/userProfile'
 import { normalizeEmploymentType } from '@/lib/ios-parity/enums'
 import { isPlatformOwnerEmail } from '@/lib/platform/owner'
+import { withOrganizationSuperAdmin } from '@/lib/staff/activeOrganizationIdentity'
 
 export type PermissionUser = User | null | undefined
 
@@ -84,7 +85,7 @@ function flag(user: PermissionUser, key: keyof UserPermissions): boolean {
  * answer. `profileLoading`: the profile is still being read (only the pages everyone gets, plus Help).
  */
 export function canOpenPage(user: PermissionUser, page: NavigationPageKey, profileLoading = false): boolean {
-  return navigationPages(user ?? null, { profileLoading }).includes(page)
+  return navigationPages(withOrganizationSuperAdmin(user) ?? null, { profileLoading }).includes(page)
 }
 
 /**

@@ -1,12 +1,13 @@
 /**
  * The words on the Overtime, Price work and Expenses pages (rulebook §25, §26; Android P277): the three range buttons,
  * the past payruns, the saved reports and a waiting request, the same on every app. Words that differ between the apps
- * (the custom range's "View Overtime", the words after a report is made on the Overtime page) stay in each app.
+ * (the words after a report is made on the Overtime page) stay in each app.
  * Days are payrun day text (`formatPayePayrunDay`); a saved report's time is the organisation's, never the device's.
  */
 
 import { zoneOrLondon } from './dayKeys'
 import { englishInstantDayText, englishInstantStampText } from './englishText'
+import type { PayeClaimKind } from './payeClaims'
 import { formatPayePayrunDay } from './payePayrun'
 
 export const PAYE_PAGES_COPY = {
@@ -23,6 +24,12 @@ export const PAYE_PAGES_COPY = {
   savedReportSaving: 'saving…',
   waitingForApproval: 'Waiting for approval',
 } as const
+
+/** The custom range's button, by the page it is on: "View Overtime", "View Price work", "View Expenses" (point 148). */
+export function payeRangeButtonLabel(page: 'overtime' | PayeClaimKind): string {
+  if (page === 'priceWork') return 'View Price work'
+  return page === 'expense' ? 'View Expenses' : 'View Overtime'
+}
 
 /** "26 Oct – 25 Nov": a payrun or range on these pages. */
 export function payeRangeText(range: { start: string; end: string }): string {

@@ -79,13 +79,12 @@ export async function notifyOperativeDeleted(input: {
     person: input.person,
     actor: input.actor ? rulebookPerson(input.actor, input.users) : null,
     roster: rulebookRoster(input.users),
-    newRowEachTime: true,
   })
   if (!notice) return
   const { type, title, message, relatedId, rows } = notice
   await Promise.all(
-    rows.map(({ userId, id }) =>
-      saveInboxNotification({ organizationId: input.organizationId, type, title, message, userId, relatedId, ...(id ? { id } : {}) })
+    rows.map(({ userId }) =>
+      saveInboxNotification({ organizationId: input.organizationId, type, title, message, userId, relatedId })
     )
   )
 }

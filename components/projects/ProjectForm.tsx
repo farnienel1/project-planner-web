@@ -9,6 +9,8 @@ import type { Project } from '@/types'
 import { DEFAULT_JOB_TYPES } from '@/types'
 import { collectionJobTypeForName, recoverJobTypesFromWork } from '@/lib/jobTypes/jobTypesStorage'
 import { dateFromDayKey, dayKey } from '@/lib/ios-parity/londonTime'
+import { afterPrimaryWrite } from '@/lib/client/afterPrimaryWrite'
+import { notifyClientCreated } from '@/lib/notifications/companyActivity'
 import type { ProjectSaveInput } from '@/lib/firebase/projectPayload'
 import { emptyProjectCreateIdentity } from '@/lib/projects/projectCreateRules'
 import { FormActions, FormInput, FormLabel, FormSelect, FormTextarea } from '@/components/forms/FormShell'
@@ -372,6 +374,8 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
   const addQuickClient = async () => {
     if (!organization?.id || !newClientName.trim()) return
     const client = await createClient({ name: newClientName.trim(), organizationId: organization.id })
+    // Point 82: the other admins are told, as for a client added on the Clients page (`clientCreatedNotices`).
+    afterPrimaryWrite('notifyClientCreated', notifyClientCreated({ organizationId: organization.id, client, actor: user, users: foldedUsers }))
     setForm({ ...form, clientId: client.id })
     setNewClientName('')
   }
