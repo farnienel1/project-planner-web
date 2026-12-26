@@ -4,10 +4,12 @@
  */
 
 import {
+  deadlineFormKept as formKept,
   deadlineFormOverNewer as formOverNewer,
   deadlineFormSave,
   deadlineFormValues as formValues,
   deadlineSiteAuditTitle,
+  normalizeDocumentId,
   type DeadlineFormValues,
 } from '@/lib/canonical'
 import { deadlineFromDocument, deadlineToDocument } from '@/lib/deadlines/document'
@@ -19,6 +21,11 @@ export type { DeadlineFormValues }
 /** What the form opens with (rulebook `deadlineFormValues`). */
 export function deadlineFormValues(item: Deadline | null): DeadlineFormValues {
   return formValues(item ? deadlineToDocument(item) : null, { nowMs: new Date().getTime(), timeZone: organizationZoneOr() })
+}
+
+/** The people and the site audit on a deadline that the form's lists do not have (rulebook `deadlineFormKept`). */
+export function deadlineFormKept(item: Deadline | null, people: { id: string }[], audits: { id: string }[]) {
+  return formKept({ item: item ? deadlineToDocument(item) : null, people, audits })
 }
 
 /** What was typed over a newer copy, and what the form then says (rulebook `deadlineFormOverNewer`); `newer` null: deleted. */
@@ -52,7 +59,15 @@ export function deadlineFormChange(input: {
 }): (from: Deadline | null) => Deadline {
   return (from) => {
     const values = input.opened && from ? deadlineFormOverNewer(input.opened, input.values, from).form : input.values
-    const audit = input.audits.find((row) => row.id === values.auditId)
+    // `from` first: somebody a colleague has put on it meanwhile stays too.
+    const kept = [from, input.opened].map((item) => deadlineFormKept(item, input.people, input.audits))
+    const people = [...input.people, ...kept.flatMap((row) => row.people)]
+    const picked = [...new Set(values.people)].flatMap((id) => {
+      const person = people.find((row) => normalizeDocumentId(row.id) === normalizeDocumentId(id))
+      return person ? { id, name: person.name } : []
+    })
+    const audit = input.audits.find((row) => normalizeDocumentId(row.id) === normalizeDocumentId(values.auditId))
+    const keptAudit = kept.find((row) => row.audit?.id === values.auditId)?.audit
     const result = deadlineFormSave({
       existing: from ? deadlineToDocument(from) : null,
       form: {
@@ -64,8 +79,8 @@ export function deadlineFormChange(input: {
         startDayKey: values.start,
         isCritical: values.critical,
         reminder: values.reminder,
-        assignees: input.people.filter((person) => values.people.includes(person.id)).map((person) => ({ id: person.id, name: person.name })),
-        siteAudit: audit ? { id: audit.id, title: deadlineSiteAuditTitle(audit) } : null,
+        assignees: picked,
+        siteAudit: audit ? { id: values.auditId, title: deadlineSiteAuditTitle(audit) } : (keptAudit ?? null),
         pickedFileName: input.pickedFileName,
       },
       // The page fills in the job and who created it.

@@ -163,3 +163,20 @@ test('1.26.1 pay editor: re-seed helpers compare missing / null / blank as one v
   assert.deepEqual(reseedUntouchedPayFields(current, start, next as never), { payBasis: 'day', dayRate: 200, name: 'x' })
   assert.deepEqual(withPayFieldsFrom({ ...start, name: 'x' }, next as never), { payBasis: 'day', dayRate: 200, name: 'x' })
 })
+
+test('private pay switched on while a rate is typed: the typed rate keeps its basis, so its history row is written', () => {
+  const start = { payBasis: 'hourly', hourlyRate: 20, employmentType: 'paye' }
+  const typed = { ...start, dayRate: undefined, hourlyRate: 25 }
+  const reloaded = { payBasis: 'day', dayRate: 150, employmentType: 'self_employed' }
+  const form: Record<string, unknown> = reseedUntouchedPayFields(typed, start, reloaded)
+  assert.deepEqual([form.payBasis, form.dayRate, form.hourlyRate], ['hourly', undefined, 25])
+  // The employment type was not touched: it still takes the reloaded one.
+  assert.equal(form.employmentType, 'self_employed')
+  // What Edit user compares: the reloaded pay (150 a day) against 25 an hour. Before, 150 a day against 150 a day.
+  const base: Record<string, unknown> = withPayFieldsFrom(start, reloaded)
+  const rate = (row: Record<string, unknown>) => [row.payBasis, row.payBasis === 'hourly' ? row.hourlyRate : row.dayRate]
+  assert.notDeepEqual(rate(form), rate(base))
+  // A rate nobody touched takes the whole reloaded rate, as before.
+  const untouched: Record<string, unknown> = reseedUntouchedPayFields({ ...start }, start, reloaded)
+  assert.deepEqual([untouched.payBasis, untouched.dayRate, 'hourlyRate' in untouched], ['day', 150, false])
+})

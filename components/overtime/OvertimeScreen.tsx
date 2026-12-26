@@ -20,9 +20,10 @@ import {
 } from '@/components/pay/PayStatusNotice'
 import { typeNotChosen } from '@/lib/pay/organizationPayUser'
 import { withOwnPay } from '@/lib/pay/ownPayRecord'
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import {
+  employmentTypeChangeUnread,
   BOOKING_TIME_STEP_MINUTES,
   overtimeEditableUntil,
   overtimeLineOutcomeLabel,
@@ -165,7 +166,9 @@ export function OvertimeScreen() {
   // Pay strip: the viewer's own employment type is pay data — from their own pay profile (`useOwnPayUser`).
   const ownPay = useOwnPayUser()
   // Review #342 item 7: each person's employment type is pay data — known only once their pay was read.
-  const payStatusOf = usePayStatusOf(organization?.id)
+  const readPayStatusOf = usePayStatusOf(organization?.id)
+  // As User Timesheets: a change of employment type whose day is on no calendar leaves their type unknown.
+  const payStatusOf = useCallback((row: User) => (employmentTypeChangeUnread(row) ? 'failed' : readPayStatusOf(row)), [readPayStatusOf])
   const viewer = useMemo(
     () => (user ? rulebookPerson(withOwnPay(users.find((row) => row.id === user.id) || user, ownPay), users) : null),
     [user, users, ownPay]

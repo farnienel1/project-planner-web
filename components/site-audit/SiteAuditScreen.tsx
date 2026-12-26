@@ -32,6 +32,7 @@ import { ErrorBanner, LoadingSpinner } from '@/components/dashboard/PageShell'
 import { buildSiteAuditPdfContextFromProject } from '@/lib/siteAudit/siteAuditPdf'
 import { SiteAuditPdfButtons } from '@/components/site-audit/SiteAuditPdfButtons'
 import { SiteAuditEditButton, useLiveSiteAudit } from '@/components/site-audit/SiteAuditEdit'
+import { siteAuditTakenMs } from '@/lib/siteAudit/siteAuditEditPhotos'
 import type { Project, SiteAudit } from '@/types'
 import { ReportFileLink } from '@/components/fileReports/ReportFileLink'
 import { PersonalSiteAuditsView, usePersonalSiteAudits } from '@/components/site-audit/PersonalSiteAudits'
@@ -203,7 +204,7 @@ function AuditDetail({ audit: openedAudit, onClose }: { audit: SiteAudit; onClos
                       {idx + 1}. {item.title}
                     </p>
                     <p className="mt-0.5 text-[11px] font-semibold text-slate-500">
-                      Taken {siteAuditPhotoStampText(item.createdAt.getTime(), timeZone)}
+                      Taken {siteAuditPhotoStampText(siteAuditTakenMs(item), timeZone)}
                     </p>
                     {item.location && <p className="mt-0.5 text-xs text-slate-500">{item.location}</p>}
                     {item.assignee && <p className="text-xs text-slate-500">{item.assignee}</p>}

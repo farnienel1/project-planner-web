@@ -48,7 +48,7 @@ import {
   shouldSkipOrgLoad,
 } from '@/lib/stores/orgLoadCache'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
-import { mergeStoredRows, parseSiteAuditDocument, parseUserEmailClaim, siteAuditEditFields, siteAuditWriteFields, type SiteAuditEdit } from '@/lib/canonical'
+import { mergeStoredRows, parseSiteAuditDocument, parseUserEmailClaim, siteAuditEditFields, siteAuditWriteFields, type SiteAuditEdit, type SiteAuditEditPhotoItem } from '@/lib/canonical'
 import { documentAfterWrite, savePartialDocument } from '@/lib/firebase/partialWrite'
 import { dateFromDayKeyInZone } from '@/lib/orgTime/zoneTime'
 import { inboxActorUserId } from '@/lib/firebase/notifyInbox'
@@ -120,11 +120,28 @@ interface SiteAuditState {
   error: string | null
   loadAudits: (organizationId: string) => Promise<void>
   saveAudit: (organizationId: string, input: SaveSiteAuditInput) => Promise<string>
-  /** A change to a saved audit (`siteAuditEditFields`): only what was changed since it was opened; nothing changed writes nothing. */
-  editAudit: (organizationId: string, auditId: string, change: { opened: SiteAuditEdit; next: SiteAuditEdit; user: User }) => Promise<void>
+  /**
+   * A change to a saved audit (`siteAuditEditFields`): only what was changed since it was opened; nothing changed writes
+   * nothing. With `itemsOpened` and `itemsNow` items and photos are changed too; the answer is the ids of the items this
+   * person changed that somebody else took off meanwhile.
+   */
+  editAudit: (
+    organizationId: string,
+    auditId: string,
+    change: { opened: SiteAuditEdit; next: SiteAuditEdit; user: User; itemsOpened?: SiteAuditEditPhotoItem[]; itemsNow?: SiteAuditEditPhotoItem[] }
+  ) => Promise<string[]>
 }
 
 let siteAuditOrgId = ''
+
+/** An item of a changed audit with its times as they are stored. */
+function itemWithStoredTimes(item: SiteAuditEditPhotoItem): SiteAuditEditPhotoItem {
+  const stored = (value: unknown) => (value instanceof Date ? Timestamp.fromDate(value) : value)
+  return { ...item, imageCapturedAt: stored(item.imageCapturedAt), createdAt: stored(item.createdAt) }
+}
+
+/** A change to a saved audit that is not written, in words for the person who made it. */
+export class SiteAuditEditRefused extends Error {}
 
 export const useSiteAuditStore = create<SiteAuditState>((set, get) => ({
   audits: [],
@@ -172,24 +189,31 @@ export const useSiteAuditStore = create<SiteAuditState>((set, get) => ({
     await savePartialDocument(ref, payload, siteAuditWriteFields, { userId: inboxActorUserId() || input.createdByUserId })
     const storedCreatedAt = stored.exists() ? (stored.data() as Record<string, unknown>).createdAt : undefined
     const mapped = mapSiteAudit(auditId, { ...payload, createdAt: storedCreatedAt ?? payload.createdAt })
-    if (mapped) {
+    // Another company opened while the photos uploaded: the audit is saved, and stays out of that company's list.
+    if (mapped && liveResultStillCurrent(organizationId)) {
       set({ audits: [mapped, ...get().audits.filter((a) => a.id !== auditId)] })
     }
     return auditId
   },
 
-  editAudit: async (organizationId, auditId, { opened, next, user }) => {
-    const asked = siteAuditEditFields({ auditId, stored: {}, opened, next, user })
-    if (Object.keys(asked.fields).length === 0 && !asked.dateKey) return
+  editAudit: async (organizationId, auditId, { itemsOpened, itemsNow, ...change }) => {
+    const { user } = change
+    const zone = organizationZoneOr()
+    const input = { ...change, auditId, itemsOpened: itemsOpened?.map(itemWithStoredTimes), itemsNow: itemsNow?.map(itemWithStoredTimes) }
+    const asked = siteAuditEditFields({ ...input, stored: {} })
+    if (Object.keys(asked.fields).length === 0 && !asked.dateKey) return []
     const ref = doc(db, 'organizations', organizationId, 'siteAudits', auditId)
     let after: Record<string, unknown> | null = null
+    let dropped: string[] = []
     await savePartialDocument(
       ref,
       {},
       (before) => {
-        const { fields, dateKey } = siteAuditEditFields({ auditId, stored: before ?? {}, opened, next, user })
+        const { fields, dateKey, droppedItemIds, error } = siteAuditEditFields({ ...input, stored: before ?? {} })
+        if (error) throw new SiteAuditEditRefused(error)
+        dropped = droppedItemIds ?? []
         // The day is stored as a new audit's is (`sendSiteAudit`): midnight of that day in the company's time zone.
-        const write = siteAuditWriteFields(before, dateKey ? { ...fields, date: Timestamp.fromDate(dateFromDayKeyInZone(dateKey, organizationZoneOr())) } : fields)
+        const write = siteAuditWriteFields(before, dateKey ? { ...fields, date: Timestamp.fromDate(dateFromDayKeyInZone(dateKey, zone)) } : fields)
         after = documentAfterWrite(before, write)
         return write
       },
@@ -197,7 +221,8 @@ export const useSiteAuditStore = create<SiteAuditState>((set, get) => ({
       { userId: inboxActorUserId() || user.id, missing: 'refuse', atomic: true }
     )
     const mapped = after ? mapSiteAudit(auditId, after) : null
-    if (mapped) set({ audits: get().audits.map((audit) => (audit.id === auditId ? mapped : audit)) })
+    if (mapped && liveResultStillCurrent(organizationId)) set({ audits: get().audits.map((audit) => (audit.id === auditId ? mapped : audit)) })
+    return dropped
   },
 
   loadAudits: async (organizationId) => {

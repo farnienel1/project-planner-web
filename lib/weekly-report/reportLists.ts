@@ -5,9 +5,10 @@
  * loaded nothing is read, and the rows are the ones the page already shows.
  */
 import type { Booking, HolidayBooking, Operative, Project, Subcontractor } from '@/types'
+import { recordDatesOffCalendar } from '@/lib/canonical'
 import { securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { bookingCoverageIsArchive } from '@/lib/firebase/orgCollectionMerge'
-import { orgCollectionAnswered, orgCollectionLoaded, reloadOrgCollectionFromServer } from '@/lib/firebase/subscribeOrgCollection'
+import { orgCollectionAnswered, orgCollectionLoaded, peekOrgCollectionCache, reloadOrgCollectionFromServer, type OrgCollectionDoc } from '@/lib/firebase/subscribeOrgCollection'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
 import { useBookingStore } from '@/lib/stores/bookingStore'
 import { useHolidayStore } from '@/lib/stores/holidayStore'
@@ -39,18 +40,19 @@ const LEAVE_KEY = 'holidayStore:holidayBookings'
 const OPERATIVES_KEY = 'operativeStore:operatives'
 const SUBCONTRACTORS_KEY = 'subcontractorStore:subcontractors'
 
-type ReportList = { key: string; holdsAll?: (organizationId: string) => boolean }
+/** `collection`: the records of this list have a day the figures need, so one on no calendar means the list was not read. */
+type ReportList = { key: string; collection?: string; holdsAll?: (organizationId: string) => boolean }
 
 /** Each list's listener, and whether it holds what the report needs: bookings from the first one ever made. */
 const WEEKLY_REPORT_LISTS: ReadonlyArray<ReportList> = [
-  { key: 'bookings', holdsAll: (organizationId) => bookingCoverageIsArchive(useBookingStore.getState().coverage, organizationId) },
-  { key: 'managerSiteBookings', holdsAll: (organizationId) => bookingCoverageIsArchive(useManagerScheduleStore.getState().coverage, organizationId) },
-  { key: REPORT_SUBCONTRACTOR_BOOKINGS_KEY },
+  { key: 'bookings', collection: 'bookings', holdsAll: (organizationId) => bookingCoverageIsArchive(useBookingStore.getState().coverage, organizationId) },
+  { key: 'managerSiteBookings', collection: 'managerSiteBookings', holdsAll: (organizationId) => bookingCoverageIsArchive(useManagerScheduleStore.getState().coverage, organizationId) },
+  { key: REPORT_SUBCONTRACTOR_BOOKINGS_KEY, collection: 'subcontractorBookings' },
   { key: 'projectStore:projects' },
   { key: 'projectStore:smallWorks' },
   { key: OPERATIVES_KEY },
   { key: SUBCONTRACTORS_KEY },
-  { key: LEAVE_KEY },
+  { key: LEAVE_KEY, collection: 'holidayBookings' },
 ]
 
 /** The Snapshot shows no leave and no sub contractors, so those never stop it. */
@@ -61,6 +63,8 @@ export type ReportListReads = {
   started: (keys: ReadonlyArray<string>, organizationId: string) => Promise<void>
   loaded: (key: string, organizationId: string) => boolean
   readAgain: (key: string, organizationId: string) => Promise<boolean>
+  /** The stored documents the list was made from. */
+  documents?: (key: string, organizationId: string) => ReadonlyArray<OrgCollectionDoc> | null
 }
 
 const FIRST_ANSWER_MS = 10_000
@@ -81,6 +85,7 @@ const LIVE_READS: ReportListReads = {
   },
   loaded: orgCollectionLoaded,
   readAgain: reloadOrgCollectionFromServer,
+  documents: peekOrgCollectionCache,
 }
 
 export async function readReportLists(
@@ -91,8 +96,9 @@ export async function readReportLists(
   const lists = report === 'snapshot' ? SNAPSHOT_LISTS : WEEKLY_REPORT_LISTS
   await reads.started(lists.map(({ key }) => key), organizationId)
   const failed = await Promise.all(
-    lists.map(async ({ key, holdsAll = () => true }) => {
-      const held = () => holdsAll(organizationId)
+    lists.map(async ({ key, collection, holdsAll = () => true }) => {
+      const datesRead = () => !collection || !reads.documents?.(key, organizationId)?.some((entry) => recordDatesOffCalendar(collection, entry.data))
+      const held = () => holdsAll(organizationId) && datesRead()
       if (reads.loaded(key, organizationId) && held()) return null
       return (await reads.readAgain(key, organizationId)) && held() ? null : key
     })

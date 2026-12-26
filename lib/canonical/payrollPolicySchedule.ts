@@ -33,6 +33,7 @@ import {
   type OrgPayrollTimePolicy,
   type WeekendPayrollSettings,
 } from './organizationSettings'
+import { calendarInstantMs } from './storedInstants'
 
 const DEFAULT_ZONE = 'Europe/London'
 const DAY_KEY_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -93,7 +94,7 @@ export function payrollDayKeyFromValue(value: unknown, timeZone?: string | null)
     else if (typeof v.seconds === 'number') date = new Date(v.seconds * 1000)
     else if (typeof v._seconds === 'number') date = new Date(v._seconds * 1000)
   }
-  if (!date || Number.isNaN(date.getTime())) return null
+  if (!date || calendarInstantMs(date.getTime()) == null) return null
   return dayKeyInZone(date, zone(timeZone))
 }
 

@@ -50,6 +50,7 @@ import {
   type EmploymentType,
   type UserPermissionField,
 } from './userProfile'
+import { calendarInstantMs, dateOffCalendar } from './storedInstants'
 
 // MARK: - Value readers
 
@@ -93,6 +94,10 @@ export function documentNumber(value: unknown): number | null {
 
 /** A stored instant as epoch milliseconds, or null. See the file header for the accepted shapes. */
 export function documentInstantMs(raw: unknown): number | null {
+  return calendarInstantMs(readDocumentInstantMs(raw))
+}
+
+function readDocumentInstantMs(raw: unknown): number | null {
   if (raw == null || raw === '') return null
   if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? null : raw.getTime()
   if (typeof raw === 'number') {
@@ -445,7 +450,9 @@ export function parseUserDocument(
   const employmentType = normalizeEmploymentType(text(row.employmentType) || null)
   const transitionRaw = text(row.employmentTypeTransitionFrom)
   const effectiveAtMs = documentInstantMs(row.employmentTypeEffectiveAt)
-  const transitionFrom = transitionRaw && effectiveAtMs != null ? normalizeEmploymentType(transitionRaw) : null
+  // A change whose day is on no calendar is kept without a day (`employmentTypeChangeUnread`): it is not "no change".
+  const transitionFrom =
+    transitionRaw && (effectiveAtMs != null || dateOffCalendar(row.employmentTypeEffectiveAt)) ? normalizeEmploymentType(transitionRaw) : null
 
   const leaveStored: UserDocumentAnnualLeave = {
     daysPerYear: documentNumber(row.annualLeaveDaysPerYear),

@@ -1,6 +1,6 @@
 'use client'
 
-import { bookingCoverageAfterPublish, bookingCoverageOnSubscribe } from '@/lib/firebase/orgCollectionMerge'
+import { bookingCoverageAfterPublish, bookingCoverageOnSubscribe, type BookingCoverage } from '@/lib/firebase/orgCollectionMerge'
 import { create } from 'zustand'
 import { doc, getDoc, setDoc, writeBatch } from 'firebase/firestore'
 import { addBookingDeleteWithTombstone, commitBookingMove, deleteBookingWithTombstone } from '@/lib/bookings/bookingTombstoneWrite'
@@ -19,7 +19,7 @@ import { forgetOrgPlanDoc, subscribeOrgPlan, unsubscribeOrgPlan } from '@/lib/fi
 import { bookingPlanInputs, bookingPlanParts, webJobAccessViewer } from '@/lib/access/readPlan'
 import { securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { useAuthStore } from '@/lib/stores/authStore'
-import { captureOrganizationContext, organizationContextStillCurrent, writeMetadataFields } from '@/lib/canonical'
+import { captureOrganizationContext, organizationContextStillCurrent, recordDatesOffCalendar, writeMetadataFields } from '@/lib/canonical'
 import { organizationIdsMatch } from '@/lib/orgMembership/webActiveOrg'
 import { bookingsFromListenerDocs } from '@/lib/stores/bookingListMerge'
 import { newUppercaseUuid } from '@/lib/ios-parity/uuid'
@@ -93,7 +93,7 @@ interface BookingState {
    * it is the whole archive — so a timesheet is never signed before its period's bookings have arrived. `loading`
    * alone is not enough: widening an open listener to the full archive keeps the rows already shown.
    */
-  coverage: { organizationId: string; fullHistory: boolean; fromDayKey: string | null } | null
+  coverage: BookingCoverage | null
   /**
    * Live bookings for the organisation. Without options the listener starts at canonical
    * `bookingLoadStart` (this week's Monday or the warning window start, whichever is earlier).
@@ -164,7 +164,7 @@ export const useBookingStore = create<BookingState>((set, get) => ({
       const bookings = bookingsFromListenerDocs({ organizationId, docs, previous })
       // 1.43.0: `coverage` only from a server answer of this query (every part of a plan): cached or partial rows
       // (a widened bound replays the narrower rows first) never count as the period's bookings.
-      set({ bookings, loading: false, ready: true, coverage: bookingCoverageAfterPublish(coverage, meta) })
+      set({ bookings, loading: false, ready: true, coverage: bookingCoverageAfterPublish(coverage, meta, docs.some((entry) => recordDatesOffCalendar('bookings', entry.data))) })
     }, (error) => {
       set({ error: error.message, loading: false })
     }, { queryId, constraints: bookingDownloadConstraints(bookingDownload) })

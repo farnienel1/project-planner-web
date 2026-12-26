@@ -46,6 +46,8 @@ import {
 } from '@/lib/variations/variationStorage'
 import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
+import { useAuthStore } from '@/lib/stores/authStore'
+import { useMaterialCatalogStore } from '@/lib/stores/materialCatalogStore'
 import { useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
 import { jobNoticeManagerIds } from '@/lib/variations/variationAccess'
 import type { Project, User } from '@/types'
@@ -393,6 +395,12 @@ export function VariationEditor({
   // `variationHourShortcuts`: half a day, a day and a day + 2 of the working hours in effect today.
   const [openedAt] = useState(() => new Date())
   const { data: organizationData } = useOrganizationDocument()
+  // The company's material list, offered while a material's name is typed. One that cannot be read offers nothing.
+  const organizationId = useAuthStore((state) => state.organization?.id)
+  const { items: materialCatalogue, loadItems } = useMaterialCatalogStore()
+  useEffect(() => {
+    if (organizationId) void loadItems(organizationId)
+  }, [organizationId, loadItems])
   const hourPresets = useMemo(() => {
     const timeZone = organizationTimeZone(typeof organizationData?.countryCode === 'string' ? organizationData.countryCode : null)
     return variationHourShortcuts({
@@ -406,6 +414,7 @@ export function VariationEditor({
     trade: line.trade,
     operatives: line.operatives ?? 1,
     hoursEach: line.hoursEach ?? line.hours,
+    ...(line.operatives == null ? { storedHours: line.hours } : {}),
   }))
   const initialMaterials: MaterialLine[] = (existing?.materials || []).map((line) => materialDraft(line))
   const initialCustomLines: CustomLineDraft[] = (existing?.customLines || []).map((line) => ({
@@ -460,6 +469,7 @@ export function VariationEditor({
           trades={tradeOptions}
           recentTrades={tradeOptions.slice(0, 5)}
           hourPresets={hourPresets}
+          materialCatalogue={materialCatalogue}
           initialHeading={existing?.heading || ''}
           initialDescription={existing?.description || ''}
           initialLabour={initialLabour}
@@ -505,15 +515,15 @@ export function VariationEditor({
                 heading: draft.heading.trim(),
                 description: draft.description.trim(),
                 labour: draft.labour
-                  .filter((line) => lineHours(line) > 0)
+                  .filter((line) => line.hoursEach > 0)
                   .map((line): VariationLabourLine => {
                     const stored = storedLabour.get(line.id)
-                    // An untouched line from an older build stays exactly as stored.
-                    if (stored && stored.operatives == null && line.operatives === 1 && line.hoursEach === stored.hours && line.trade === stored.trade) return stored
+                    // An untouched line stays exactly as stored.
+                    if (stored && line.trade === stored.trade && line.operatives === (stored.operatives ?? 1) && line.hoursEach === (stored.hoursEach ?? stored.hours)) return stored
                     return {
                       id: line.id || newUuid(),
                       trade: line.trade,
-                      hours: Math.round(lineHours(line) * 100) / 100,
+                      hours: lineHours(line),
                       operatives: line.operatives || 1,
                       hoursEach: line.hoursEach,
                     }

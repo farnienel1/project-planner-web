@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { resolveSensitiveProfile } from '@/lib/canonical'
+import { resolveSensitiveProfile, sensitiveProfileChangeFields } from '@/lib/canonical'
 import { sequenceProfileSave } from '../users/profileSaveSequence.ts'
 import { readTaxIds, taxIdsToSave, TAX_IDS_LOADING, type TaxIdsRead } from './taxIdsForm.ts'
 
@@ -18,7 +18,8 @@ async function save(read: TaxIdsRead, typed: Typed) {
     },
     tax: next
       ? async () => {
-          stored.taxIds = next
+          const write = sensitiveProfileChangeFields({ privateDoc: stored.taxIds, changed: next, updatedByUserId: 'ADMIN' })
+          if (write.ok) stored.taxIds = { utrNumber: write.fields.utrNumber, vatNumber: write.fields.vatNumber }
           delete stored.user.utrNumber
         }
       : null,
@@ -39,7 +40,7 @@ test('no document is an answer: the fields open, and a typed number is saved', a
   const read = await readTaxIds(async () => resolveSensitiveProfile({ privateDoc: null, legacyUser: null }))
   assert.deepEqual(read, { state: 'ready', saved: { utrNumber: '', vatNumber: '', source: 'none' } })
   assert.equal(taxIdsToSave(read, { utrNumber: null, vatNumber: null }), null)
-  assert.deepEqual(taxIdsToSave(read, { utrNumber: null, vatNumber: 'GB2' }), { utrNumber: '', vatNumber: 'GB2' })
+  assert.deepEqual(taxIdsToSave(read, { utrNumber: null, vatNumber: 'GB2' }), { vatNumber: 'GB2' })
 })
 
 test('numbers that were read: one typed keeps the other, a blank removes one', async () => {

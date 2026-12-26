@@ -7,7 +7,7 @@ import { derivedRowId, documentIdSpellings } from './derivedIds'
 import { changedSinceOpened, rowsOverStored, valuesOverStored } from './editMerge'
 import { normalizeProjectTaskStatus, taskCompletionFields } from './operationsDocuments'
 import { normalizeDocumentId } from './scheduleSources'
-import { TASK_COPY, taskChecklistAfterEdit } from './taskRules'
+import { TASK_COPY, taskChecklistAfterEdit, taskCompleteStep } from './taskRules'
 
 type Fields = Record<string, unknown>
 type Item = { id: string; title?: unknown; description?: unknown }
@@ -44,8 +44,12 @@ const HANDLED = new Set<string>([...LINK_LISTS, ...ASSIGNEES.flat(), ...PDF, ...
  *   replaced one put on since they opened the task. Taking the old PDF off never takes off the new one.
  * - Status: a task a colleague completed meanwhile stays completed, by them, whatever this person's older screen
  *   offered; only Reopen, on a screen that showed it completed, takes that off.
+ *
+ * `refusal` (only when there is one, point 38): this person completes the task while the checklist, as it is stored now
+ * with their own ticks on it, still has something to tick, so a line added meanwhile is never passed over. Nothing is
+ * written then: show the sentence, and the new line to tick.
  */
-export function taskEditFields(input: { stored: Fields; opened: Fields; next: Fields }): { fields: Fields; message: string | null } {
+export function taskEditFields(input: { stored: Fields; opened: Fields; next: Fields }): { fields: Fields; message: string | null; refusal?: string } {
   const stored = input?.stored ?? {}
   const opened = input?.opened ?? {}
   const next = input?.next ?? {}
@@ -103,6 +107,9 @@ export function taskEditFields(input: { stored: Fields; opened: Fields; next: Fi
     fields.items = orNull(items)
     fields.completedItemIds = orNull('items' in changed ? taskChecklistAfterEdit({ items: items as Item[], completedItemIds: ticks }) : ticks)
   }
+  const completes = fields.status === 'Completed' && normalizeProjectTaskStatus(stored.status) !== 'Completed'
+  const checklist = { items: (fields.items ?? stored.items) as Item[], completedItemIds: list('completedItemIds' in fields ? fields.completedItemIds : stored.completedItemIds) }
+  if (completes && !taskCompleteStep(checklist).completeEnabled) return { fields, message, refusal: TASK_COPY.errors.checklistChanged }
   return { fields, message }
 }
 

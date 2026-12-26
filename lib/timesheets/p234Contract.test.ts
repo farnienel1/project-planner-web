@@ -128,6 +128,8 @@ test('P234: plain JSON gives every write of the golden matrix', () => {
   for (const name of caseNames) {
     const [sheet, edit, writer, loaded] = name.split('|')
     const input = planInput(sheet, edit, writer, loaded === 'loaded')
+    // The old sheet's entries have no stored id, so they are known by the document they were read from (`timesheetEntryId`).
+    if (sheet === 'old') input.documentId = sheets[sheet].documentId
     if (digest(applied(planOf(input), input.writerUserId, sheets[sheet].documentId)) === (golden as { matrix: Record<string, string> }).matrix[name]) same += 1
     else finer.push(name)
   }

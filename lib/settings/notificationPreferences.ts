@@ -3,6 +3,7 @@ import { db } from '@/lib/firebase/config'
 import {
   DEFAULT_MATERIAL_CUT_OFF,
   DEFAULT_USER_NOTIFICATION_PREFERENCES,
+  documentWriteFields,
   formatMaterialCutOffClock,
   parseMaterialCutOff,
   parseUserNotificationPreferences,
@@ -135,12 +136,14 @@ export async function loadUserNotificationPreferences(userId: string): Promise<U
 /** Dotted user-toggle writes. Does not replace the map or drop cut-off clock keys. */
 export async function saveUserNotificationPreferences(
   userId: string,
-  prefs: UserNotificationPreferences
+  prefs: UserNotificationPreferences,
+  /** What the page showed before anything was changed: only what differs is written. */
+  opened?: UserNotificationPreferences | null
 ): Promise<void> {
   cacheUserNotificationPreferences(userId, prefs)
   const ref = doc(db, 'users', userId)
   const patch = {
-    ...userNotificationPreferenceFieldPatch(prefs),
+    ...documentWriteFields(opened ? userNotificationPreferenceFieldPatch(opened) : null, userNotificationPreferenceFieldPatch(prefs)).set,
     updatedAt: Timestamp.now(),
   }
   try {

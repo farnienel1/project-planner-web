@@ -26,6 +26,7 @@ import { employmentTypeOnDay, normalizeEmploymentType, type EmploymentType, type
 import { isAnonymisedDeletedProfile } from './userRosterSegment'
 import { personIdSet, type PersonIdsInput, type PersonRosterRow } from './personIds'
 import { ownCompanyIsAnother } from './orgLineManagers'
+import { calendarInstantMs } from './storedInstants'
 
 /** The pay-rate history collection, `organizations/{orgId}/operativeDayRateHistory/{id}` (§1, §8; P496). */
 export const PAY_RATE_HISTORY_COLLECTION = 'operativeDayRateHistory'
@@ -163,12 +164,8 @@ export function historyPayRowOnDay<T extends { payBasis?: string | null; effecti
 }
 
 function toDate(value: unknown): Date | null {
-  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value
-  if (typeof value === 'number' || typeof value === 'string') {
-    const parsed = new Date(value)
-    return Number.isNaN(parsed.getTime()) ? null : parsed
-  }
-  return null
+  const read = value instanceof Date ? value : typeof value === 'number' || typeof value === 'string' ? new Date(value) : null
+  return read && calendarInstantMs(read.getTime()) != null ? read : null
 }
 
 function idSet(values: ReadonlyArray<string | null | undefined>): Set<string> {

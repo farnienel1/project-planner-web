@@ -390,8 +390,9 @@ export function ManageUsersScreen({ scope = 'all' }: { scope?: ManageUsersScope 
     if (!organization?.id) return
     setBusyRow(user.id)
     try {
-      // Sends the existing invitation again (as iOS); never re-runs Add User or rewrites the placeholder.
+      // The open invitation again, a new one only when there is none (as iOS); never Add User or the placeholder again.
       await resendInvitationEmail({
+        roster: useOrgUserStore.getState().rosterDocuments,
         organizationId: organization.id,
         organizationName: organization.name || '',
         person: user,

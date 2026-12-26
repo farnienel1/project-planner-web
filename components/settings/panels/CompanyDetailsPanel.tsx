@@ -105,7 +105,7 @@ export function CompanyDetailsPanel({ onBack }: { onBack: () => void }) {
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
-  const { state: loadState, markLoaded, markFailed, isDirty } = useSettingsBaseline<CompanyDraft>()
+  const { state: loadState, opened, markLoaded, markFailed, isDirty } = useSettingsBaseline<CompanyDraft>()
 
   const draft: CompanyDraft = {
     name,
@@ -268,7 +268,22 @@ export function CompanyDetailsPanel({ onBack }: { onBack: () => void }) {
           defaultLongitude: point?.longitude ?? null,
         },
         currency,
-        user?.id
+        user?.id,
+        opened && {
+          details: {
+            name: opened.name,
+            hasOfficeAddress: opened.hasOffice,
+            officeAddressLine1: opened.line1,
+            officeAddressLine2: opened.line2,
+            officeCity: opened.town,
+            officeCounty: opened.county,
+            officePostcode: opened.postcode,
+            countryCode: opened.country,
+            documentAbbreviation: opened.abbreviation,
+            bankHolidayRegionId: normalizeBankHolidayRegionId(opened.regionId) ?? undefined,
+          },
+          currencyCode: opened.currency,
+        }
       )
 
       const trimmedName = name.trim()

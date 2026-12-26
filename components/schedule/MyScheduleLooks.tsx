@@ -6,7 +6,7 @@
 
 import { overviewFormatHours } from '@/lib/daily-overview/buildDailyOverview'
 import { bookingPayrollHours } from '@/lib/scheduling/paidHours'
-import { bookingStandardDayOn, overtimeIncludedText, payrollMultipliedHours, slotInterval, weekdayPaidHours, workedHoursSplit } from '@/lib/canonical'
+import { bookingStandardDayOn, dayOvertimeIncludedText, slotInterval, weekdayPaidHours } from '@/lib/canonical'
 import { bookingRowHours } from '@/lib/scheduling/bookingRowHours'
 import { namedSlotKind } from '@/lib/scheduling/paidHours'
 import { bookingDayKey, policyForBookingDate } from '@/lib/scheduling/bookingSlotRules'
@@ -151,19 +151,14 @@ export function MyScheduleTotalHoursCard({
   /** The day shown, so weekend all-hours rules apply (`payrollHoursResult`). */
   date?: Date
 }) {
-  // Same pay rule as Daily Overview: `payrollHoursResult` (OT line from `workedHoursSplit`).
+  // Same pay rule as Daily Overview: `payrollHoursResult`.
   // Rulebook 1.19.0: the working hours in effect on the day shown.
   const dayPolicy = date ? policyForBookingDate(date, policy) ?? policy : policy
   const results = bookings.map((b) => bookingPayrollHours({ ...b, policy: dayPolicy, dayKey: date ? bookingDayKey(date) : undefined }))
   // Rulebook 1.20.2: the headline is the pay rule's hours for the day (`totalPaidHours`), the same as each row.
   const paid = results.reduce((sum, r) => sum + r.totalPaidHours, 0)
-  // 1.20.3: clock hours at the multiplier and any unpaid break off them as plain hours (`payrollMultipliedHours`).
-  const ot = results.reduce((sum, r) => sum + (payrollMultipliedHours(r)?.clockHours ?? workedHoursSplit(r).outsideWorkedHours), 0)
-  const otBreak = results.reduce((sum, r) => sum + (payrollMultipliedHours(r)?.breakHours ?? 0), 0)
-  const otMultiplier =
-    results.filter((r) => r.outsideHours > 0).reduce((max, r) => Math.max(max, r.outsideMultiplier), 0) ||
-    policy.weekdayOutsideStandardMultiplier ||
-    1.5
+  // One rate: "incl. 6h OT × 1.5 = 9h"; several: "incl. 4h OT", the hours only, as on the iPhone.
+  const overtimeText = dayOvertimeIncludedText(results)
   // 1.20.0: the weekday paid day (`weekdayPaidHours`) of the day shown.
   const std = weekdayPaidHours(dayPolicy)
   const ticks = ['6:00', '9:00', '12:00', '15:00', '18:00']
@@ -185,12 +180,7 @@ export function MyScheduleTotalHoursCard({
           <div className="text-right">
             <p className="text-[18px] font-medium text-(--ink)">{overviewFormatHours(paid)}</p>
             <p className="text-[10px] font-medium text-(--ink3)">hrs</p>
-            {ot > 0.05 ? (
-              // Rulebook 1.39.0 (owner answer 11 Nov): the overtime is part of the total — "incl. 6h OT × 1.5 = 9h".
-              <p className="text-[10px] font-semibold text-[#854F0B]">
-                {overtimeIncludedText({ clockHours: ot, multiplier: otMultiplier, breakHours: otBreak })}
-              </p>
-            ) : null}
+            {overtimeText ? <p className="text-[10px] font-semibold text-[#854F0B]">{overtimeText}</p> : null}
           </div>
         )}
       </div>

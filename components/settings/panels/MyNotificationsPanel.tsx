@@ -41,7 +41,7 @@ export function MyNotificationsPanel({ onBack }: { onBack: () => void }) {
   const audience = notificationPreferenceAudience(user)
   const visibleKeys = audience ? visibleNotificationPreferenceKeys(audience) : []
   const [prefs, setPrefs] = useState<UserNotificationPreferences>(DEFAULT_USER_NOTIFICATION_PREFERENCES)
-  const { state: loadState, markLoaded, markFailed, isDirty } = useSettingsBaseline<UserNotificationPreferences>()
+  const { state: loadState, opened, markLoaded, markFailed, isDirty } = useSettingsBaseline<UserNotificationPreferences>()
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; msg: string } | null>(null)
@@ -64,7 +64,7 @@ export function MyNotificationsPanel({ onBack }: { onBack: () => void }) {
     setSaving(true)
     setFeedback(null)
     try {
-      await saveUserNotificationPreferences(user.id, prefs)
+      await saveUserNotificationPreferences(user.id, prefs, opened)
       markLoaded(prefs)
       setSaved(true)
       setFeedback({ kind: 'success', msg: 'Saved' })

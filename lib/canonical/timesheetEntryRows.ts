@@ -160,3 +160,72 @@ export function timesheetEmptyFields(fields: Record<string, unknown>): string[] 
     value == null || value === '' || (Array.isArray(value) ? value.length === 0 : isPlainObject(value) && Object.keys(value).length === 0)
   return Object.keys(fields).filter((key) => empty(fields[key])).sort()
 }
+
+/** Something this page changed in the sheet that its save could not keep. `photo`: the file's name, or '' without one. */
+export type TimesheetNotSaved = { kind: 'priceWork' | 'expense'; title: string; what: 'photo' | 'line' | 'decision'; photo?: string }
+
+const comparedFields = (a: Row, b: Row): string[] =>
+  [...new Set([...Object.keys(a), ...Object.keys(b)])].filter(
+    (field) => field !== 'evidence' && !DECISION_FIELDS.includes(field) && !READER_FIELDS.includes(field) && !sameFirestoreValue(a[field] ?? null, b[field] ?? null)
+  )
+
+type TimesheetRowsSaved = { saved: TimesheetNotSaved[]; notSaved: TimesheetNotSaved[] }
+
+/**
+ * This page's changes to one list after its save (owner's list, point 41). `notSaved`: a line or a photo that is not in the
+ * sheet, and a decision that does not count, because somebody deleted or changed the entry meanwhile. `after`: the rows the
+ * sheet then holds. `decisions` false: an owner's save, which makes none.
+ */
+export function timesheetRowsSaved(input: {
+  kind: 'priceWork' | 'expense'
+  loaded: ReadonlyArray<Record<string, unknown>> | null | undefined
+  next: ReadonlyArray<Record<string, unknown>> | null | undefined
+  after: ReadonlyArray<Record<string, unknown>> | null | undefined
+  decisions: boolean
+}): TimesheetRowsSaved {
+  const byKey = (rows: unknown) => new Map(keysOf(rowsOf(rows)).map((key, index) => [key, rowsOf(rows)[index]]))
+  const [before, after] = [byKey(input.loaded), byKey(input.after)]
+  const out: TimesheetRowsSaved = { saved: [], notSaved: [] }
+  for (const [key, row] of byKey(input.next)) {
+    const [was, is] = [before.get(key), after.get(key)]
+    const said = { kind: input.kind, title: text(row.title) }
+    const mine = was ? comparedFields(was, row) : null
+    const kept = mine ? mine.every((field) => is && sameFirestoreValue(is[field] ?? null, row[field] ?? null)) : is != null
+    if (!mine || mine.length > 0) out[kept ? 'saved' : 'notSaved'].push({ ...said, what: 'line' })
+    if (kept) {
+      const paths = (held: Row | undefined) => new Set(rowsOf(held?.evidence).map((file) => text(file.path)))
+      const [had, has] = [paths(was), paths(is)]
+      for (const file of rowsOf(row.evidence)) {
+        const path = text(file.path)
+        if (path && !had.has(path)) out[has.has(path) ? 'saved' : 'notSaved'].push({ ...said, what: 'photo', photo: text(file.name) })
+      }
+    }
+    const decided = input.decisions && was != null && timesheetDecisionKey(was) !== timesheetDecisionKey(row)
+    const counts = is != null && timesheetDecisionKey(is) === timesheetDecisionKey(row) && comparedFields(is, row).length === 0
+    if (decided) out[counts ? 'saved' : 'notSaved'].push({ ...said, what: 'decision' })
+  }
+  return out
+}
+
+/**
+ * What the notice says after a save: this save's `notSaved`, and what it said already (`shown`) until that same thing is
+ * saved. Known by what the person reads, because a line or a photo that is added again has a new id.
+ */
+export function timesheetNotSavedAfter(shown: ReadonlyArray<TimesheetNotSaved> | null | undefined, lists: ReadonlyArray<TimesheetRowsSaved>): TimesheetNotSaved[] {
+  const same = (a: TimesheetNotSaved, b: TimesheetNotSaved) =>
+    a.kind === b.kind && a.what === b.what && text(a.title).toLowerCase() === text(b.title).toLowerCase() && (!text(a.photo) || text(a.photo) === text(b.photo))
+  const notSaved = lists.flatMap((list) => list.notSaved)
+  const done = [...lists.flatMap((list) => list.saved), ...notSaved]
+  return [...(shown ?? []).filter((item) => !done.some((other) => same(item, other))), ...notSaved]
+}
+
+/** What the page says after such a save, or null when everything was kept. */
+export function timesheetNotSavedMessage(notSaved: ReadonlyArray<TimesheetNotSaved> | null | undefined): string | null {
+  const names = (notSaved ?? []).map(({ kind, title, what, photo }) => {
+    const line = title ? `“${title}”` : kind === 'priceWork' ? 'price work' : 'an expense'
+    if (what === 'photo') return photo ? `the photo “${photo}” on ${line}` : `a photo on ${line}`
+    return what === 'decision' ? `your decision on ${line}` : `your change to ${line}`
+  })
+  if (names.length === 0) return null
+  return `Not saved: ${names.join(', ')}. Somebody else changed this timesheet at the same time. Check it, then try again.`
+}

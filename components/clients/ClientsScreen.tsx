@@ -30,7 +30,7 @@ import { clientWorks } from '@/lib/access/workAccess'
 import { useDeadlineAssignedProjectIds } from '@/lib/deadlines/useDeadlineAssignedProjectIds'
 import { notifyClientCreated } from '@/lib/notifications/companyActivity'
 import { EmptyState, IosFormModal, PageHeader } from '@/components/ios/primitives'
-import { WorkCard } from '@/components/projects/WorkCard'
+import { WorkCards } from '@/components/projects/WorkCard'
 import { afterPrimaryWrite } from '@/lib/client/afterPrimaryWrite'
 import { tidyUkPostcodesInText } from '@/lib/maps/ukPostcode'
 import { canDeleteClient, clientsListOrder } from '@/lib/canonical'
@@ -343,17 +343,15 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
         <div>
           <h3 className="h2 mb-3">Projects and small works ({clientProjects.length})</h3>
           <div className="grid g2">
-            {clientProjects.map((project) => (
-              <WorkCard
-                key={`${project.collection ?? ''}:${project.id}`}
-                project={project}
-                href={
-                  jobKind(project, project.collection) === 'smallWorks'
-                    ? `/dashboard/small-works/${project.id}`
-                    : `/dashboard/projects/${project.id}`
-                }
-              />
-            ))}
+            <WorkCards
+              projects={clientProjects}
+              keyOf={(project) => `${project.collection ?? ''}:${project.id}`}
+              hrefOf={(project) =>
+                jobKind(project, project.collection) === 'smallWorks'
+                  ? `/dashboard/small-works/${project.id}`
+                  : `/dashboard/projects/${project.id}`
+              }
+            />
           </div>
         </div>
       ) : null}

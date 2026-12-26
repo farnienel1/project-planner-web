@@ -3,6 +3,7 @@
  * live payroll lines and the stored booking documents to the rulebook (`signedTimesheetBookingChanges`); no comparison
  * happens here.
  */
+import type { BookingCoverage } from '@/lib/firebase/orgCollectionMerge'
 import {
   bookingIdsForAccount,
   signedTimesheetBookingChanges,
@@ -304,11 +305,11 @@ export type BookingChangeCatalogue = Omit<Parameters<typeof collectTimesheetPayr
 
 /** Whether a store's `coverage` (1.43.0) holds every booking from `startDayKey` on (the listeners have no end bound). */
 export function bookingCoverageCoversDay(
-  coverage: { organizationId: string; fullHistory: boolean; fromDayKey: string | null } | null | undefined,
+  coverage: BookingCoverage | null | undefined,
   organizationId: string | null | undefined,
   startDayKey: string
 ): boolean {
-  if (!coverage || !organizationId || coverage.organizationId !== organizationId) return false
+  if (!coverage || !organizationId || coverage.organizationId !== organizationId || coverage.datesUnread) return false
   if (coverage.fullHistory) return true
   return Boolean(coverage.fromDayKey && coverage.fromDayKey <= startDayKey)
 }
@@ -323,7 +324,7 @@ export function bookingsCoveredFromDayKey(
 ): string | null {
   let from = ''
   for (const coverage of coverages) {
-    if (!coverage || !organizationId || coverage.organizationId !== organizationId) return null
+    if (!coverage || !organizationId || coverage.organizationId !== organizationId || coverage.datesUnread) return null
     if (coverage.fullHistory) continue
     if (!coverage.fromDayKey) return null
     if (coverage.fromDayKey > from) from = coverage.fromDayKey

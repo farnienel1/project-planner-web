@@ -7,7 +7,7 @@ import { watchOrgCollection } from '@/lib/firebase/watchOrgQuery'
 import { captureOrganizationContext } from '@/lib/canonical/engine'
 import { sharedRateHistoryKey, sharedRateHistoryListener } from '@/lib/timesheets/sharedRateHistory'
 import { privatePayFor, securitySwitchesReady } from '@/lib/access/securitySwitches'
-import { PAY_RATE_HISTORY_COLLECTION, rateHistoryQueryPlan, type RateHistoryQueryPlan } from '@/lib/canonical'
+import { PAY_RATE_HISTORY_COLLECTION, rateHistoryQueryPlan, recordDatesOffCalendar, STORED_DATE_UNREAD_MESSAGE, type RateHistoryQueryPlan } from '@/lib/canonical'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { payPlanSubjects } from '@/lib/pay/payProfileOverlay'
@@ -168,9 +168,15 @@ async function readRateHistoryDocs(organizationId: string, complete = false): Pr
   return [...byId.values()]
 }
 
+/** The history, for figures and saves: a rate whose day is on no calendar is not read past, so there is no history. */
+function wholeHistoryFromDocs(docs: ReadonlyArray<{ id: string; data: Record<string, unknown> }>): OperativeDayRateHistoryCollection {
+  if (docs.some((row) => recordDatesOffCalendar(PAY_RATE_HISTORY_COLLECTION, row.data))) throw new Error(STORED_DATE_UNREAD_MESSAGE)
+  return historyFromDocs(docs)
+}
+
 /** The whole history from the server, for a report: rejects when any part of it could not be read. */
 export async function readOperativeDayRateHistory(organizationId: string): Promise<OperativeDayRateHistoryCollection> {
-  return historyFromDocs(await readRateHistoryDocs(organizationId, true))
+  return wholeHistoryFromDocs(await readRateHistoryDocs(organizationId, true))
 }
 
 export async function loadOperativeDayRateHistory(
@@ -361,7 +367,7 @@ export async function loadOperativeDayRateHistoryOrNull(
   organizationId: string
 ): Promise<OperativeDayRateHistoryCollection | null> {
   try {
-    return historyFromDocs(await readRateHistoryDocs(organizationId))
+    return wholeHistoryFromDocs(await readRateHistoryDocs(organizationId))
   } catch {
     return null
   }

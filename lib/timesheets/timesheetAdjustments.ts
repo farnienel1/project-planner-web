@@ -4,13 +4,9 @@
 import type {
   TimesheetDraft,
   TimesheetExpenseEntry,
-  TimesheetManagerDecision,
   TimesheetPriceWorkEntry,
 } from '@/lib/timesheets/timesheetDraft'
 import type { TimesheetPayrollLineItem } from '@/lib/timesheets/timesheetPayrollCollector'
-import { formatMoney } from '@/lib/canonical/money'
-import { timesheetLineDisplay } from '@/lib/canonical/timesheetLineDisplay'
-import { formatAbbreviatedDayInZone } from '@/lib/orgTime/zoneTime'
 import {
   payrollLineReview,
   timesheetEntryEffectiveAmount,
@@ -20,7 +16,14 @@ import {
   type PayrollLineLiveBooking,
   type PayrollLineReview,
 } from '@/lib/canonical/timesheetEntryReviews'
-import { timesheetEntryAdjustmentRows, timesheetTotalsShown, type TimesheetTotalsShown } from '@/lib/canonical/timesheetManagerChanges'
+import {
+  timesheetDayAdjustmentRows,
+  timesheetEntryAdjustmentRows,
+  timesheetTotalsShown,
+  type TimesheetDayAdjustmentLine,
+  type TimesheetEntryAdjustmentRow,
+  type TimesheetTotalsShown,
+} from '@/lib/canonical/timesheetManagerChanges'
 import { timesheetTotals, type TimesheetTotals, type TimesheetTotalsInput } from '@/lib/canonical/timesheetTotals'
 import { timesheetLateExtraFingerprintMap } from '@/lib/canonical/timesheetLateExtras'
 import { timesheetSheetReviewEntries, timesheetSheetStoredExported } from '@/lib/canonical/timesheetSavePlan'
@@ -37,12 +40,6 @@ export function draftPayrollLineReview(
   live?: PayrollLineLiveBooking | null
 ): PayrollLineReview | null {
   return payrollLineReview(draft as unknown as Record<string, unknown>, lineId, live)
-}
-
-export type ManagerAdjustmentRow = {
-  title: string
-  decision: TimesheetManagerDecision
-  detail?: string | null
 }
 
 export function effectivePayrollAmount(
@@ -196,48 +193,16 @@ function draftTotalsInput(input: DraftTotalsInput): TimesheetTotalsInput<Timeshe
   }
 }
 
-export function managerAdjustmentCount(draft: TimesheetDraft): number {
-  return managerAdjustmentRows(draft).length
-}
-
-type AdjustmentLine = { id: string; date: Date; jobNumber?: string | null; projectName?: string | null }
-
-/**
- * 1.72.0 (issue 21): an adjusted or removed day names its day and job ("Mon 23 Nov · J-1042 · Station Road"), from the
- * live line or the signed snapshot's line with that id (without case); the line id itself is never shown.
- */
-function adjustedDayLabel(lineId: string, lines: AdjustmentLine[], timeZone: string | null): string | null {
-  const key = lineId.toLowerCase()
-  const line = lines.find((row) => row.id.toLowerCase() === key)
-  if (!line) return null
-  const title = timesheetLineDisplay({ jobNumber: line.jobNumber, projectName: line.projectName }).title
-  return [timeZone ? formatAbbreviatedDayInZone(line.date, timeZone) : '', title].filter(Boolean).join(' · ')
-}
-
+/** The card "Line manager adjustments": the price work and expenses, then the days (`timesheetDayAdjustmentRows`). */
 export function managerAdjustmentRows(
   draft: TimesheetDraft,
   currencyCode?: string,
-  /** The sheet's live payroll lines, so each adjusted day names its day and job (1.72.0). */
-  lines: AdjustmentLine[] = [],
-  /** The organisation's zone (rulebook §1); without it the day is left out. */
+  /** The sheet's payroll lines as they are now: a day not among them is not listed. */
+  lines: ReadonlyArray<TimesheetDayAdjustmentLine> = [],
   timeZone: string | null = null
-): ManagerAdjustmentRow[] {
-  const money = (amount: number) => formatMoney(amount, currencyCode)
-  const rows: ManagerAdjustmentRow[] = timesheetEntryAdjustmentRows({
-    expenseEntries: draft.expenseEntries,
-    priceWorkEntries: draft.priceWorkEntries,
-    currency: currencyCode,
-  })
-  for (const [lineId, review] of Object.entries(draft.payrollLineReviews)) {
-    if (review.decision !== 'declined' && review.decision !== 'edited') continue
-    const known = [...lines, ...(draft.weeklyReportOverride?.lines ?? [])]
-    const label = adjustedDayLabel(lineId, known, timeZone)
-    rows.push({
-      title: `${review.decision === 'declined' ? 'Day removed' : 'Day adjusted'} · ${label ?? 'a booking no longer on this timesheet'}`,
-      decision: review.decision,
-      detail:
-        review.decision === 'edited' ? `New amount ${money(review.revisedAmount ?? 0)}` : null,
-    })
-  }
-  return rows
+): TimesheetEntryAdjustmentRow[] {
+  return [
+    ...timesheetEntryAdjustmentRows({ expenseEntries: draft.expenseEntries, priceWorkEntries: draft.priceWorkEntries, currency: currencyCode }),
+    ...timesheetDayAdjustmentRows({ sheet: { payrollLineReviews: draft.payrollLineReviews }, lines, timeZone, currency: currencyCode }),
+  ]
 }

@@ -279,10 +279,12 @@ export function WarningsPanel({ onBack }: { onBack: () => void }) {
       clashLookaheadDays: clampClashLookaheadDays(draftFields.clashLookaheadDays),
     }
     try {
-      await saveWarningDetection(organization.id, toSave, user?.id)
-      setDraft(toSave)
-      setBaseline(toSave)
-      draftRef.current = toSave
+      const { clashLookaheadDaysFallback: _openedNotice, ...opened } = baseline
+      void _openedNotice
+      const saved = copyWarningDetection(await saveWarningDetection(organization.id, toSave, user?.id, opened))
+      setDraft(saved)
+      setBaseline(saved)
+      draftRef.current = saved
       applySaveFlow({ type: 'saveSucceeded' })
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Could not save warning settings.')

@@ -157,7 +157,8 @@ export function timesheetReviewerCancelChangesConfirmMessage(changeCount: number
  * The record of a price work / expense decision changed in the session: the stored review it replaced (`before`, null
  * when there was none) and the decision the entry itself held (`beforeEntry`, 1.173.0; found by its derived id with
  * `sheetDocId` when it was stored without one). `beforeReviews: false` says the sheet had no reviews at all: then an
- * entry's own decision is all there is, and undoing puts that back too. Null when nothing is recorded: not a session (no
+ * entry's own decision is all there is, and undoing puts that back too. `beforeEntries` is kept only for entries stored
+ * more than once under one id: what each copy held, in stored order. Null when nothing is recorded: not a session (no
  * counter-signature and not a draft), exported, or a record for this entry already exists in the session (the first
  * before-value is kept).
  */
@@ -190,14 +191,15 @@ export function timesheetReviewerReviewRecord(input: {
   const key = `${TIMESHEET_REVIEWER_REVIEW_RECORD_PREFIX}${normalizeDocumentId(id)}`.replace(/[^A-Za-z0-9_-]/g, '_')
   const existing = record(record(row.reviewerBookingEdits)[key])
   if (Object.keys(existing).length > 0 && timesheetReviewerSessionRecords(row).some((r) => r.key === key)) return null
-  const entry = storedEntry(row, id, text(input.sheetDocId))
+  const copies = storedEntries(row, id, text(input.sheetDocId)).map((entry) => ({ managerDecision: entry.row.managerDecision ?? null, managerRevisedAmount: entry.row.managerRevisedAmount ?? null }))
   return {
     key,
     value: {
       kind: 'extraReview',
       entryId: id,
       before: input.before && typeof input.before === 'object' ? input.before : null,
-      ...(entry ? { beforeEntry: { managerDecision: entry.row.managerDecision ?? null, managerRevisedAmount: entry.row.managerRevisedAmount ?? null } } : {}),
+      ...(copies.length > 0 ? { beforeEntry: copies[0] } : {}),
+      ...(copies.length > 1 ? { beforeEntries: copies } : {}),
       ...(parseTimesheetEntryReviews(row) == null ? { beforeReviews: false } : {}),
       editedBy: text(input.editedBy),
       forSignedAtMs: session.forSignedAtMs,
@@ -209,29 +211,37 @@ export function timesheetReviewerReviewRecord(input: {
 
 const ENTRY_LISTS = ['priceWorkEntries', 'expenseEntries'] as const
 
-/** The stored price work or expense entry with this id (its derived one when it has none), and where it stands. */
-function storedEntry(sheet: Record<string, unknown>, id: string, sheetDocId = ''): { list: (typeof ENTRY_LISTS)[number]; index: number; row: Record<string, unknown> } | null {
-  for (const list of ENTRY_LISTS) {
-    const rows = Array.isArray(sheet[list]) ? (sheet[list] as unknown[]) : []
-    const idOf = (row: Record<string, unknown>, index: number) =>
-      text(row.id) || (sheetDocId ? timesheetEntryId(sheetDocId, list === 'priceWorkEntries' ? 'priceWork' : 'expense', index, row) : '')
-    const index = rows.findIndex((row, at) => normalizeDocumentId(idOf(record(row), at)) === normalizeDocumentId(id))
-    if (index >= 0) return { list, index, row: record(rows[index]) }
-  }
-  return null
+type StoredEntry = { list: (typeof ENTRY_LISTS)[number]; index: number; row: Record<string, unknown> }
+
+/** The stored price work and expense entries with this id (its derived one when it has none), and where each stands. */
+function storedEntries(sheet: Record<string, unknown>, id: string, sheetDocId = ''): StoredEntry[] {
+  const wanted = normalizeDocumentId(id)
+  return ENTRY_LISTS.flatMap((list) =>
+    (Array.isArray(sheet[list]) ? (sheet[list] as unknown[]) : []).flatMap((stored, index) => {
+      const row = record(stored)
+      const own = text(row.id) || (sheetDocId ? timesheetEntryId(sheetDocId, list === 'priceWorkEntries' ? 'priceWork' : 'expense', index, row) : '')
+      return normalizeDocumentId(own) === wanted ? [{ list, index, row }] : []
+    })
+  )
 }
 
+type EntryDecision = { managerDecision: unknown; managerRevisedAmount: unknown }
+const entryDecision = ({ managerDecision, managerRevisedAmount }: Record<string, unknown>): EntryDecision => ({
+  managerDecision: managerDecision ?? null,
+  managerRevisedAmount: managerRevisedAmount ?? null,
+})
+
 /**
- * The decision an entry itself held before the session. A record from before 1.173.0 has no `beforeEntry`: the apps always
- * wrote the two together, so it is the one of the review it replaced. Null when neither is known: the entry stays as it is.
+ * The decision the entry itself held before the session, one per stored copy (`copies`: how many entries carry its id; more
+ * than one only by mistake, no app writes that). A record from before 1.173.0 has no `beforeEntry`: the apps always wrote
+ * the two together, so it is the one of the review it replaced. Empty when neither is known: the entry stays as it is. A
+ * record that did not keep each copy's own names the first alone.
  */
-function entryDecisionBefore(value: Record<string, unknown>): { managerDecision: unknown; managerRevisedAmount: unknown } | null {
-  if (value.beforeEntry && typeof value.beforeEntry === 'object') {
-    const { managerDecision, managerRevisedAmount } = value.beforeEntry as Record<string, unknown>
-    return { managerDecision: managerDecision ?? null, managerRevisedAmount: managerRevisedAmount ?? null }
-  }
+function entryDecisionsBefore(value: Record<string, unknown>, copies: number): EntryDecision[] {
+  if (copies > 1 && Array.isArray(value.beforeEntries) && value.beforeEntries.length === copies) return value.beforeEntries.map((row) => entryDecision(record(row)))
+  if (value.beforeEntry && typeof value.beforeEntry === 'object') return [entryDecision(value.beforeEntry as Record<string, unknown>)]
   const { decision, revisedAmount } = record(value.before)
-  return text(decision) ? { managerDecision: decision, managerRevisedAmount: revisedAmount ?? null } : null
+  return text(decision) ? [{ managerDecision: decision, managerRevisedAmount: revisedAmount ?? null }] : []
 }
 
 export type TimesheetReviewerUndoAction =
@@ -277,6 +287,8 @@ export function timesheetReviewerUndoPlan(input: {
   const remove: string[] = []
   const entries: TimesheetReviewerUndoPlan['entries'] = []
   const removeRecordKeys: string[] = []
+  /** Ids stored more than once whose every copy goes back. */
+  const copiesPutBack = new Set<string>()
   for (const entry of records) {
     const value = entry.value
     if (entry.kind === 'review') {
@@ -285,11 +297,13 @@ export function timesheetReviewerUndoPlan(input: {
       const before = value.before && typeof value.before === 'object' ? value.before : null
       if (before) set[`extraEntryReviews.${entryId}`] = before
       else remove.push(`extraEntryReviews.${entryId}`)
-      const held = storedEntry(record(input.sheet), entryId)
-      const was = entryDecisionBefore(value)
-      if (held && was && ((held.row.managerDecision ?? null) !== was.managerDecision || (held.row.managerRevisedAmount ?? null) !== was.managerRevisedAmount)) {
-        entries.push({ list: held.list, index: held.index, id: entryId, set: was })
-      }
+      const held = storedEntries(record(input.sheet), entryId)
+      const was = entryDecisionsBefore(value, held.length)
+      held.slice(0, was.length).forEach(({ list, index, row }, at) => {
+        const now = entryDecision(row)
+        if (now.managerDecision !== was[at].managerDecision || now.managerRevisedAmount !== was[at].managerRevisedAmount) entries.push({ list, index, id: entryId, set: was[at] })
+      })
+      if (held.length > 1 && was.length === held.length) copiesPutBack.add(normalizeDocumentId(entryId))
       removeRecordKeys.push(entry.key)
       continue
     }
@@ -340,11 +354,11 @@ export function timesheetReviewerUndoPlan(input: {
   }
   const refusedCount = actions.filter((a) => a.kind === 'refuse').length
   // A sheet that held no reviews before the session holds none again: an empty map would say nobody reviewed anything,
-  // and an amount raised on the entry itself (an older app's decision) would no longer be paid. Not when an entry's id is
-  // used twice or can hold no review: its own decision was then not put back, and a raise made here would count.
+  // and an amount raised on the entry itself (an older app's decision) would no longer be paid. Not when an entry's id can
+  // hold no review, or is used twice and not every copy was put back: a raise made here would count.
   const kept = Object.keys(record(record(input?.sheet)[TIMESHEET_ENTRY_REVIEWS_FIELD])).filter((id) => !remove.includes(`${TIMESHEET_ENTRY_REVIEWS_FIELD}.${id}`))
   const ids = ENTRY_LISTS.flatMap((list) => (Array.isArray(record(input?.sheet)[list]) ? (record(input?.sheet)[list] as unknown[]) : []).map((row) => normalizeDocumentId(text(record(row).id))))
-  const allPutBack = new Set(ids).size === ids.length && ids.every(timesheetEntryReviewKeyUsable)
+  const allPutBack = ids.every((id, at) => timesheetEntryReviewKeyUsable(id) && (ids.indexOf(id) === at || copiesPutBack.has(id)))
   if (allPutBack && kept.length === 0 && Object.keys(set).length === 0 && records.some((entry) => entry.value.beforeReviews === false)) {
     remove.splice(0, remove.length, TIMESHEET_ENTRY_REVIEWS_FIELD)
   }

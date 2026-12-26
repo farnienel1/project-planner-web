@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useHolidayStore } from '@/lib/stores/holidayStore'
+import { useLeaveDecision } from '@/lib/annualLeave/useLeaveDecision'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useSearchParams } from 'next/navigation'
@@ -88,7 +89,7 @@ export function OperativeAnnualLeaveManagement({
   onQueueCount?: (count: number) => void
 } = {}) {
   const { user, organization } = useAuthStore()
-  const { bookings, saveBooking, deleteBooking, decideBooking } = useHolidayStore()
+  const { bookings, decideBooking, decideCancellation } = useHolidayStore()
   const { operatives, loadOperatives } = useOperativeStore()
   const { users, loadUsers } = useOrgUserStore()
   const userIdAliases = useOrgUserStore((state) => state.userIdAliases)
@@ -158,6 +159,7 @@ export function OperativeAnnualLeaveManagement({
   const [awayMonth, setAwayMonth] = useState(() => organizationTodayCalendarDate())
   const [declineTarget, setDeclineTarget] = useState<HolidayBooking | null>(null)
   const [declineNote, setDeclineNote] = useState('')
+  const { decisionError, decide } = useLeaveDecision()
   const [holidayNote, setHolidayNote] = useState<string | null>(null)
   // The bank holidays of the year the calendar shows (the month being viewed), not the browser's current year.
   const bankYear = awayMonth.getFullYear()
@@ -179,16 +181,8 @@ export function OperativeAnnualLeaveManagement({
     let saved = false
     try {
       if (isCancellationRequest(booking)) {
-        if (status === 'approved') {
-          await deleteBooking(organization.id, booking.id)
-        } else {
-          await saveBooking(organization.id, {
-            ...booking,
-            cancellationRequestedAt: undefined,
-            cancellationRequestedByUserId: undefined,
-            updatedAt: new Date(),
-          })
-        }
+        const action = status === 'approved' ? 'approveCancellation' : 'keepBooking'
+        await decideCancellation(organization.id, booking, { action, approverUid: user.id })
         saved = true
         // The approver's decision on a cancellation request, played once it is saved (before the notice).
         feedback(status === 'approved' ? 'leaveApproved' : 'leaveDeclined')
@@ -468,6 +462,9 @@ export function OperativeAnnualLeaveManagement({
           <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400">
             Waiting for you · {pendingRequests.length}
           </p>
+          {decisionError ? (
+            <p role="alert" className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-950">{decisionError}</p>
+          ) : null}
           {pendingRequests.length === 0 ? (
             <p className="rounded-2xl border border-slate-200 bg-white px-4 py-6 text-sm text-slate-500">
               Nothing is waiting for you. New leave requests and cancellation requests from your team show up here.
@@ -480,7 +477,7 @@ export function OperativeAnnualLeaveManagement({
                 name={resolvePersonName(b, users, operatives)}
                 bankDayKeys={bank.loaded ? bankDayKeys : null}
                 showApprove
-                onApprove={() => updateStatus(b, 'approved')}
+                onApprove={() => decide(updateStatus(b, 'approved'))}
                 onDecline={() => setDeclineTarget(b)}
               />
             ))
@@ -522,7 +519,7 @@ export function OperativeAnnualLeaveManagement({
                   const note = declineNote
                   setDeclineTarget(null)
                   setDeclineNote('')
-                  void updateStatus(target, 'rejected', note)
+                  void decide(updateStatus(target, 'rejected', note))
                 }}
               >
                 Decline

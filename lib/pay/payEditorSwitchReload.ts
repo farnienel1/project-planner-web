@@ -28,17 +28,23 @@ export function samePayValue(a: unknown, b: unknown): boolean {
   return Object.is(comparable(a), comparable(b))
 }
 
+/** A rate is one choice: how somebody is paid and the amount for it (`payChoiceToRates`). */
+const RATE_FIELDS: Fields = ['payBasis', 'dayRate', 'hourlyRate']
+
 /**
  * The editor's `current` values after a reload: each pay field still equal to the old starting value `start` (not
  * touched by the admin) takes the reloaded value from `next`; a field the admin changed keeps the admin's value.
- * Every other field is left as it is.
+ * A typed rate keeps its basis too: half of it reloaded gave "paid by the day" with a typed hourly rate, which was
+ * saved without a pay history row. Every other field is left as it is.
  */
 export function reseedUntouchedPayFields<T extends object>(current: T, start: T, next: T, fields: Fields = PAY_PROFILE_FIELDS): T {
   const out = { ...current } as Record<string, unknown>
   const before = start as Record<string, unknown>
   const after = next as Record<string, unknown>
+  const changed = (key: string) => !samePayValue((current as Record<string, unknown>)[key], before[key])
+  const rateChanged = RATE_FIELDS.some((key) => fields.includes(key) && changed(key))
   for (const key of fields) {
-    if (!samePayValue(out[key], before[key])) continue
+    if (RATE_FIELDS.includes(key) ? rateChanged : changed(key)) continue
     if (Object.prototype.hasOwnProperty.call(after, key) && after[key] !== undefined) out[key] = after[key]
     else delete out[key]
   }

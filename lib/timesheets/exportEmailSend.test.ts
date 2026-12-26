@@ -3,10 +3,9 @@ import assert from 'node:assert/strict'
 import {
   EXPORT_EMAIL_RATE_LIMIT,
   EXPORT_EMAIL_RATE_WINDOW_MS,
-  EXPORT_EMAIL_RETRY_DEFAULT_WAIT_MS,
-  retryAfterMs,
   sendExportEmailWithRetry,
 } from './exportEmailSend.ts'
+import { TIMESHEET_EXPORT_EMAIL_RETRY_DEFAULT_WAIT_MS as EXPORT_EMAIL_RETRY_DEFAULT_WAIT_MS, retryAfterMs } from '../canonical/timesheetExport.ts'
 import { rateLimit } from '../security/rateLimit.ts'
 
 function reply(status: number, retryAfter?: string): Response {

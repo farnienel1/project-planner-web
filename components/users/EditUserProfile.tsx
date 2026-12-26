@@ -55,6 +55,7 @@ import {
   ANNUAL_LEAVE_ALLOWANCE_COPY,
   SENSITIVE_HELD_BY_ADMIN_COPY,
   sensitiveProfileBoxesShown,
+  type SensitiveProfile,
   maskSensitiveValue,
   leaveYearEndMonth,
   leaveYearStartMonth,
@@ -1239,10 +1240,11 @@ export function EditUserProfile({
       // the type, then the profile, then the tax ids (`sequenceProfileSave`, the order before the split). A refused or
       // unanswered type batch never lets the profile's fields go out on their own.
       const typePlan = prepared.typePlan
+      let taxSaved: SensitiveProfile | null = null
       const sequence = sequenceProfileSave({
         type: typePlan ? () => typePlan.commit() : null,
         profile: () => prepared.profilePlan.commit(),
-        tax: taxNext ? () => saveTaxIds(toSave.id, taxNext, writerId) : null,
+        tax: taxNext ? async () => { taxSaved = await saveTaxIds(toSave.id, taxNext, writerId) } : null,
       })
       const persist = sequence.all
       // Owner bug 17 Nov: wait at most `WRITE_CONFIRM_TIMEOUT_MS`; a refusal in that time is shown here and Save comes
@@ -1273,7 +1275,7 @@ export function EditUserProfile({
       if (typePlan?.note) setSuccess(typePlan.note)
       savedUser.current = toSave
       if (taxNext) {
-        setTaxIdsRead({ state: 'ready', saved: { ...taxNext, source: 'private' } })
+        setTaxIdsRead((read) => ({ state: 'ready', saved: taxSaved ?? { utrNumber: '', vatNumber: '', ...read.saved, ...taxNext, source: 'private' } }))
         setTaxDraft({ utrNumber: null, vatNumber: null })
       }
       patchListedUser(toSave)
@@ -1375,8 +1377,9 @@ export function EditUserProfile({
     if (!target || !organization?.id) return
     setBusyAction('invite')
     try {
-      // Sends the existing invitation again (as iOS); never re-runs Add User or rewrites the placeholder.
+      // The open invitation again, a new one only when there is none (as iOS); never Add User or the placeholder again.
       await resendInvitationEmail({
+        roster: useOrgUserStore.getState().rosterDocuments,
         organizationId: organization.id,
         organizationName: organization.name || '',
         person: target,

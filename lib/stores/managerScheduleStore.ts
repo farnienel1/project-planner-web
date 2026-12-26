@@ -1,6 +1,6 @@
 'use client'
 
-import { bookingCoverageAfterPublish, bookingCoverageOnSubscribe } from '@/lib/firebase/orgCollectionMerge'
+import { bookingCoverageAfterPublish, bookingCoverageOnSubscribe, type BookingCoverage } from '@/lib/firebase/orgCollectionMerge'
 import { create } from 'zustand'
 import { doc, getDoc, setDoc, writeBatch } from 'firebase/firestore'
 import { addBookingDeleteWithTombstone, commitBookingMove, deleteBookingWithTombstone } from '@/lib/bookings/bookingTombstoneWrite'
@@ -11,7 +11,7 @@ import { auth, db } from '@/lib/firebase/config'
 import { MissingDocumentError, addPartialDocumentToBatch, createWritePayload, savePartialDocument } from '@/lib/firebase/partialWrite'
 import { commitBookingReplace, forgetReplacedBookings } from '@/lib/bookings/bookingReplaceWrite'
 import type { BookingReplaceOptions } from '@/lib/stores/bookingStore'
-import { BOOKING_REPLAY_REFUSED_MESSAGE, writeMetadataFields } from '@/lib/canonical'
+import { BOOKING_REPLAY_REFUSED_MESSAGE, recordDatesOffCalendar, writeMetadataFields } from '@/lib/canonical'
 import { managerSiteBookingUpdateWriteFields } from '@/lib/canonical/workDocumentReaders'
 import { forgetOrgCollectionDoc, isOrgCollectionSubscribed, subscribeOrgCollection, unsubscribeOrgCollection, type OrgCollectionDoc } from '@/lib/firebase/subscribeOrgCollection'
 import { forgetOrgPlanDoc, subscribeOrgPlan, unsubscribeOrgPlan } from '@/lib/firebase/subscribeOrgPlan'
@@ -106,7 +106,7 @@ interface ManagerScheduleState {
   loading: boolean
   error: string | null
   /** Rulebook 1.43.0: what the last snapshot covers (see `useBookingStore.coverage`). */
-  coverage: { organizationId: string; fullHistory: boolean; fromDayKey: string | null } | null
+  coverage: BookingCoverage | null
   /** Same listener bound as bookings (canonical `bookingLoadStart`); see `useBookingStore.loadBookings`. */
   loadManagerSiteBookings: (
     organizationId: string,
@@ -180,7 +180,7 @@ export const useManagerScheduleStore = create<ManagerScheduleState>((set, get) =
         )
         const rows = retainParsedRows(docs.length, previous, managerSiteBookings)
         // 1.43.0: `coverage` only from a server answer of this query (see `useBookingStore`).
-        set({ managerSiteBookings: rows, loading: false, coverage: bookingCoverageAfterPublish(coverage, meta) })
+        set({ managerSiteBookings: rows, loading: false, coverage: bookingCoverageAfterPublish(coverage, meta, docs.some((entry) => recordDatesOffCalendar('managerSiteBookings', entry.data))) })
       },
       (error) => set({ error: error.message, loading: false }),
       { queryId, constraints: bookingDownloadConstraints(managerDownload) }

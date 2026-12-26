@@ -74,6 +74,8 @@ export function serializeRams(doc: HSRamsDocument): Record<string, unknown> {
     version: doc.version,
     status: doc.status,
     uploadedAt: Timestamp.fromDate(doc.uploadedAt),
+    ...(doc.reviewDate ? { reviewDate: Timestamp.fromDate(doc.reviewDate) } : {}),
+    ...(doc.attachedDocTitles?.length ? { attachedDocTitles: doc.attachedDocTitles } : {}),
     fileURL: nonEmpty(doc.fileURL),
     fileName: nonEmpty(doc.fileName),
   }
@@ -88,7 +90,7 @@ export function serializeOtherDoc(doc: HSOtherDocument): Record<string, unknown>
     uploadedAt: Timestamp.fromDate(doc.uploadedAt),
     fileURL: nonEmpty(doc.fileURL),
     fileName: nonEmpty(doc.fileName),
-    issuableToClient: false,
+    issuableToClient: doc.issuableToClient === true,
   }
 }
 

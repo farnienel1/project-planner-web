@@ -18,6 +18,11 @@ export function syncedTimesheetSubmission(settings: OrgInvoicingSettings): Times
   })
 }
 
+/** The rows the page shows, with the ones kept for the other payment run type behind them (a set period shows one of two). */
+function withKeptRows(settings: OrgInvoicingSettings, rows: TimesheetSubmissionSettings[]): TimesheetSubmissionSettings[] {
+  return [...rows, ...settings.timesheetSubmission.slice(rows.length)]
+}
+
 export function withPaymentDateAt(
   settings: OrgInvoicingSettings,
   index: number,
@@ -36,7 +41,7 @@ export function withRecurringPaymentDay(
 ): Partial<OrgInvoicingSettings> {
   const rows = syncedTimesheetSubmission(settings)
   rows[0] = timesheetSubmissionAfterPaymentWeekdayChange(rows[0], weekday)
-  return { recurringPaymentDay: weekday, timesheetSubmission: rows }
+  return { recurringPaymentDay: weekday, timesheetSubmission: withKeptRows(settings, rows) }
 }
 
 export function withTimesheetSubmissionAt(
@@ -46,7 +51,7 @@ export function withTimesheetSubmissionAt(
 ): TimesheetSubmissionSettings[] {
   const rows = syncedTimesheetSubmission(settings)
   rows[index] = { ...rows[index], ...patch, notifyCustomised: true }
-  return rows
+  return withKeptRows(settings, rows)
 }
 
 export function resetTimesheetSubmissionAt(
@@ -56,7 +61,7 @@ export function resetTimesheetSubmissionAt(
   const rows = syncedTimesheetSubmission(settings)
   if (settings.paymentRunMode === 'recurring_timeframe') {
     rows[0] = defaultTimesheetSubmissionFromPaymentWeekday(settings.recurringPaymentDay)
-    return rows.slice(0, 1)
+    return withKeptRows(settings, rows)
   }
   const paymentDay = Number(settings.paymentDates[index]) || 0
   rows[index] = defaultTimesheetSubmissionFromPaymentDay(paymentDay)

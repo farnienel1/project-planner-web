@@ -8,6 +8,7 @@
  * cache; the audit document is still the one source of truth once saved).
  */
 import { runPhotoUploads, uploadSummary, type PhotoUpload, type UploadSummary } from '@/lib/siteAudit/auditPhotoUploads'
+import { KEPT_ON_DEVICE_DAYS } from '@/lib/canonical/keptChanges'
 import { siteAuditPhotoObjectPath } from '@/lib/canonical/personalSiteAudits'
 
 export type SiteAuditOutboxItem = {
@@ -38,6 +39,8 @@ export type SiteAuditOutboxRecord = {
     customTitle: string
     /** `YYYY-MM-DD` as entered. */
     date: string
+    /** The company's time zone when the audit was made, so its day stays that day when another company is open. Missing: it was not known. */
+    timeZone?: string
     authorName: string
     visibleToOperatives?: boolean
     /** Personal audits. */
@@ -98,7 +101,7 @@ export type SiteAuditPhotoUploadDeps = {
  * rulebook §24): that photo counts as uploaded instead of being refused for ever.
  */
 export async function uploadSiteAuditPhoto(
-  record: SiteAuditOutboxRecord,
+  record: Parameters<typeof siteAuditPhotoPath>[0],
   itemId: string,
   onProgress: (fraction: number) => void,
   deps: SiteAuditPhotoUploadDeps
@@ -118,7 +121,7 @@ export async function uploadSiteAuditPhoto(
 }
 
 /** Unsent audits older than this are removed from the browser (privacy; review of #389). */
-export const SITE_AUDIT_OUTBOX_MAX_AGE_DAYS = 30
+export const SITE_AUDIT_OUTBOX_MAX_AGE_DAYS = KEPT_ON_DEVICE_DAYS
 
 /**
  * The records to remove from this browser: any record not touched for `SITE_AUDIT_OUTBOX_MAX_AGE_DAYS`, and the

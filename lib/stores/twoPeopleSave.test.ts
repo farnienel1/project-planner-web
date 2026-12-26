@@ -72,7 +72,7 @@ test('85: only what this person changed is sent, and a save landing at the same 
 
 test('85: a task somebody completed meanwhile stays completed, by them; Reopen still reopens', async () => {
   const opened = await openTask()
-  await save(opened, { status: 'Completed', completedAt: day('2026-12-23'), completedBy: 'Ann' })
+  await save(opened, { status: 'Completed', completedAt: day('2026-12-23'), completedBy: 'Ann', completedItemIds: ['I1', 'I2'] })
   const completed = useTaskStore.getState().tasks[0]
   await save(opened, { status: 'In Progress' })
   assert.deepEqual([task().status, task().completedBy], ['Completed', 'Ann'], 'an old Start')
@@ -81,6 +81,18 @@ test('85: a task somebody completed meanwhile stays completed, by them; Reopen s
   await save(completed, { status: 'In Progress', completedAt: undefined, completedBy: undefined })
   assert.equal(task().status, 'In Progress')
   assert.equal('completedBy' in task(), false)
+})
+
+test('38: Ben completes the task while Ann adds a checklist line: refused until it is ticked', async () => {
+  const opened = await openTask({ completedItemIds: ['I1'] })
+  const items = [...(opened.items ?? []), { id: 'I3', title: 'Test' }]
+  // It lands between Ben's read and his write; the transaction reads it again.
+  trouble.meanwhile.push(() => store.set(TASK, { ...task(), items }))
+  const completed = { status: 'Completed' as const, completedAt: day('2026-12-24'), completedBy: 'Ben' }
+  await assert.rejects(save(opened, { ...completed, completedItemIds: ['I1', 'I2'] }), { message: TASK_COPY.errors.checklistChanged })
+  assert.deepEqual([task().status, task().completedItemIds], ['To Do', ['I1']], 'nothing was written')
+  await save(opened, { ...completed, completedItemIds: ['I1', 'I2', 'I3'] })
+  assert.equal(task().status, 'Completed')
 })
 
 test('128: Mia and Max each add a photo: both stay', async () => {

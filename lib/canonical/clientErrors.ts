@@ -30,6 +30,7 @@ import { PAY_HISTORY_NOT_LOADED_MESSAGE } from './payRate'
 import { PAYROLL_POLICY_STALE_SAVE_MESSAGE } from './payrollPolicySchedule'
 import { TIMESHEET_SNAPSHOT_FAILED_MESSAGE } from './timesheetSnapshot'
 import { VARIATION_RENUMBER_STALE_MESSAGE } from './variations'
+import { calendarInstantMs } from './storedInstants'
 
 export const CLIENT_ERRORS_COLLECTION = 'clientErrors'
 export const CLIENT_ERROR_PLATFORMS = ['web', 'ios'] as const
@@ -326,6 +327,10 @@ export type ClientErrorRecord = {
 }
 
 function instantMs(value: unknown): number | null {
+  return calendarInstantMs(readInstantMs(value))
+}
+
+function readInstantMs(value: unknown): number | null {
   if (value == null) return null
   if (typeof value === 'number' && Number.isFinite(value)) return value
   if (value instanceof Date) return Number.isFinite(value.getTime()) ? value.getTime() : null

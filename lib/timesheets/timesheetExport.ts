@@ -134,6 +134,7 @@ export function managerExportEmailHTML({
   attachmentNames,
   downloadLinks = [],
   timesheetCount,
+  attached = true,
 }: {
   recipientName: string
   weekTitle: string
@@ -142,6 +143,8 @@ export function managerExportEmailHTML({
   attachmentNames: string[]
   downloadLinks?: Array<{ fileName: string; url: string }>
   timesheetCount: number
+  /** False when the PDFs are too large to attach and the email has only their links. */
+  attached?: boolean
 }): string {
   const list =
     downloadLinks.length === 0
@@ -152,7 +155,7 @@ export function managerExportEmailHTML({
   const attachNote =
     downloadLinks.length === 0
       ? `${timesheetCount} signed-off timesheet PDF${pdfWord} for payment run ${emailStrong(escapeHtml(paymentRunStamp), 'ink')} (${escapeHtml(weekTitle)}) from ${emailStrong(escapeHtml(organizationName), 'ink')} ${noun} attached for your records.`
-      : `${timesheetCount} signed-off timesheet PDF${pdfWord} for payment run ${emailStrong(escapeHtml(paymentRunStamp), 'ink')} (${escapeHtml(weekTitle)}) from ${emailStrong(escapeHtml(organizationName), 'ink')} ${noun} attached, with backup download links below.`
+      : `${timesheetCount} signed-off timesheet PDF${pdfWord} for payment run ${emailStrong(escapeHtml(paymentRunStamp), 'ink')} (${escapeHtml(weekTitle)}) from ${emailStrong(escapeHtml(organizationName), 'ink')} ${noun} ${attached ? 'attached, with backup download links below' : 'at the download links below'}.`
   return emailDocument({
     title: 'Signed timesheets for filing',
     maxWidth: 720,

@@ -58,6 +58,7 @@ export const AUDIT_EDITS: Record<string, SiteAuditEdit> = {
   'hidden from operatives': change({ visibleToOperatives: false }),
   'a photo with its title taken out': change({}, { title: ' ' }),
   'a day that does not exist': change({ dateKey: '2026-02-30' }),
+  'every item taken off': { ...change({}), items: [] },
 }
 
 // P836: an app that also changes the photos.
@@ -123,6 +124,7 @@ export function siteAuditEditCases(): Sample[] {
   for (const [name, { itemsNow, stored }] of Object.entries(PHOTO_EDITS))
     push('siteAuditEditFields', `with the photos: ${name}`, [{ auditId: 'audit-1', stored: stored ?? STORED_WITH_PHOTOS, opened: OPENED_AUDIT, next: OPENED_AUDIT, user: LEVELS.manager, itemsOpened: OPENED_ITEMS, itemsNow }], siteAuditEditFields as never)
   push('siteAuditEditFields', 'with the photos: no new inputs, as before', [{ auditId: 'audit-1', stored: STORED_WITH_PHOTOS, opened: OPENED_AUDIT, next: AUDIT_EDITS['the text of one photo'], user: LEVELS.manager }], siteAuditEditFields as never)
+  push('siteAuditEditFields', 'with the photos: the last one here taken off, the other taken off by a colleague', [{ auditId: 'audit-1', stored: { ...STORED_WITH_PHOTOS, items: STORED_WITH_PHOTOS.items.slice(0, 1) }, opened: OPENED_AUDIT, next: OPENED_AUDIT, user: LEVELS.manager, itemsOpened: OPENED_ITEMS, itemsNow: [OPENED_ITEMS[1]] }], siteAuditEditFields as never)
   for (const ids of [null, [], ['i-1'], ['i-1', 'i-2']]) push('siteAuditDroppedItemsText', `${ids ? ids.length : 'no'} items`, [ids], siteAuditDroppedItemsText as never)
   return out
 }

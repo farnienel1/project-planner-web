@@ -163,47 +163,81 @@ export function jobManagerAssignments(
   roster: ReadonlyArray<JobManagerRosterPerson> | null | undefined,
   catalogue?: ReadonlyArray<JobManagerCatalogueRow> | null
 ): JobManagerAssignment[] {
+  return jobManagerAssignmentsFor(roster, catalogue)(job)
+}
+
+/** The first item for each key, looked up by key; built the first time it is asked. */
+function firstByKey<T>(entries: () => Iterable<readonly [key: string, item: T]>): (key: string) => T | undefined {
+  let first: Map<string, T> | null = null
+  return (key) => {
+    if (!first) {
+      first = new Map()
+      for (const [entryKey, item] of entries()) if (entryKey && !first.has(entryKey)) first.set(entryKey, item)
+    }
+    return first.get(key)
+  }
+}
+
+/** `jobManagerAssignments` for many jobs: who is one person, and who may be a manager, is worked out once. */
+export function jobManagerAssignmentsFor(
+  roster: ReadonlyArray<JobManagerRosterPerson> | null | undefined,
+  catalogue?: ReadonlyArray<JobManagerCatalogueRow> | null
+): (job: JobManagerFields | Record<string, unknown> | null | undefined) => JobManagerAssignment[] {
   const groups = groupsOf(roster)
   const rows = (catalogue || []).filter((row) => row && text(row.id))
-  const out: JobManagerAssignment[] = []
-  const seenPeople = new Set<Group>()
-  for (const storedId of jobManagerIds(job)) {
-    const key = bareKey(storedId)
-    if (!key) continue
-    let group = groups.find((entry) => entry.keys.has(key))
-    let catalogueRow: JobManagerCatalogueRow | undefined
-    if (!group) {
-      catalogueRow = rows.find((row) => idKey(row.id) === key || idKey(stableManagerId(row.id)) === key)
-      const email = emailKey(catalogueRow?.email)
-      if (email) group = groups.find((entry) => entry.rows.some((row) => emailKey(row.email) === email))
-    }
-    if (group) {
-      if (seenPeople.has(group)) continue
-      seenPeople.add(group)
+  const groupById = firstByKey(() => groups.flatMap((group) => [...group.keys].map((key) => [key, group] as const)))
+  const groupByEmail = firstByKey(() => groups.flatMap((group) => group.rows.map((row) => [emailKey(row.email), group] as const)))
+  const rowById = firstByKey(() => rows.flatMap((row) => [[idKey(row.id), row] as const, [idKey(stableManagerId(row.id)), row] as const]))
+  const read = new Map<Group, Pick<JobManagerAssignment, 'candidate' | 'reason'>>()
+  const personOf = (group: Group) => {
+    let known = read.get(group)
+    if (!known) {
       const candidate = candidateOf(group)
-      const reason = candidate ? null : exclusion(group.primary as JobManagerRosterPerson)
-      out.push({
-        storedId,
-        state: candidate ? 'current' : 'former',
-        candidate,
-        name: rosterPersonName(group.primary),
-        reason,
-        note: reason ? JOB_MANAGER_FORMER_NOTES[reason] : null,
-      })
-      continue
+      known = { candidate, reason: candidate ? null : exclusion(group.primary as JobManagerRosterPerson) }
+      read.set(group, known)
     }
-    if (catalogueRow) {
-      out.push({
-        storedId,
-        state: 'former',
-        candidate: null,
-        name: `${text(catalogueRow.firstName)} ${text(catalogueRow.lastName)}`.trim() || text(catalogueRow.email),
-        reason: 'no_account',
-        note: JOB_MANAGER_FORMER_NOTES.no_account,
-      })
-      continue
-    }
-    out.push({ storedId, state: 'unknown', candidate: null, name: '', reason: null, note: null })
+    return known
   }
-  return out
+  return (job) => {
+    const out: JobManagerAssignment[] = []
+    const seenPeople = new Set<Group>()
+    for (const storedId of jobManagerIds(job)) {
+      const key = bareKey(storedId)
+      if (!key) continue
+      let group = groupById(key)
+      let catalogueRow: JobManagerCatalogueRow | undefined
+      if (!group) {
+        catalogueRow = rowById(key)
+        const email = emailKey(catalogueRow?.email)
+        if (email) group = groupByEmail(email)
+      }
+      if (group) {
+        if (seenPeople.has(group)) continue
+        seenPeople.add(group)
+        const { candidate, reason } = personOf(group)
+        out.push({
+          storedId,
+          state: candidate ? 'current' : 'former',
+          candidate,
+          name: rosterPersonName(group.primary),
+          reason,
+          note: reason ? JOB_MANAGER_FORMER_NOTES[reason] : null,
+        })
+        continue
+      }
+      if (catalogueRow) {
+        out.push({
+          storedId,
+          state: 'former',
+          candidate: null,
+          name: `${text(catalogueRow.firstName)} ${text(catalogueRow.lastName)}`.trim() || text(catalogueRow.email),
+          reason: 'no_account',
+          note: JOB_MANAGER_FORMER_NOTES.no_account,
+        })
+        continue
+      }
+      out.push({ storedId, state: 'unknown', candidate: null, name: '', reason: null, note: null })
+    }
+    return out
+  }
 }

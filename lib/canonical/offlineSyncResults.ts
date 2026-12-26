@@ -15,6 +15,7 @@
 
 import { partsInZone } from '../orgTime/zoneTime'
 import { zoneOrLondon } from './dayKeys'
+import { KEPT_ON_DEVICE_DAYS } from './keptChanges'
 
 export const OFFLINE_SYNC_RESULT_TITLE = 'Not synced'
 export const OFFLINE_SYNC_RESULT_OPEN_DAY_LABEL = 'Open day'
@@ -25,10 +26,13 @@ export const OFFLINE_SYNC_RESULT_NOTIFICATION_TITLE = 'Some changes were not syn
 export const OFFLINE_SYNC_RESULT_DETAIL_DELETED = 'deleted on another device'
 export const OFFLINE_SYNC_RESULT_DETAIL_PERMISSION = 'you no longer have permission'
 export const OFFLINE_SYNC_RESULT_DETAIL_CHANGED = 'changed on another device'
+/** A change kept through a sign-out that is not sent any more (`waitingChangesPlan` `notSent`). */
+export const OFFLINE_SYNC_RESULT_DETAIL_WAITED_TOO_LONG = `it waited on this phone for more than ${KEPT_ON_DEVICE_DAYS} days`
+export const OFFLINE_SYNC_RESULT_DETAIL_LEFT_COMPANY = 'you are no longer in that company'
 
 export const OFFLINE_SYNC_RESULT_KINDS = ['replace', 'delete', 'edit'] as const
 export type OfflineSyncResultKind = (typeof OFFLINE_SYNC_RESULT_KINDS)[number]
-export const OFFLINE_SYNC_RESULT_REASONS = ['changed', 'permission', 'missing'] as const
+export const OFFLINE_SYNC_RESULT_REASONS = ['changed', 'permission', 'missing', 'waitedTooLong', 'leftCompany'] as const
 export type OfflineSyncResultReason = (typeof OFFLINE_SYNC_RESULT_REASONS)[number]
 
 /** A booking as the summary shows it. `place` is the app's label for the job or place ("J-1042 · Station Road", "Office"). */
@@ -128,7 +132,7 @@ function changedText(before: OfflineSyncBooking | null | undefined, live: Offlin
 /**
  * One row per refused queued action, newest first (`atMs`), for the "Not synced" page. Title: "You tried to replace
  * <old> with <new>" / "You tried to delete <booking>" / "You tried to change <booking>". Detail: permission →
- * `OFFLINE_SYNC_RESULT_DETAIL_PERMISSION`; missing, or a change whose live booking is gone (`live: null`) →
+ * `OFFLINE_SYNC_RESULT_DETAIL_PERMISSION`; waitedTooLong and leftCompany → their own words; missing, or a change whose live booking is gone (`live: null`) →
  * `OFFLINE_SYNC_RESULT_DETAIL_DELETED`; changed with a live copy → what changed ("now 08:00–17:00"); changed with no read
  * → `OFFLINE_SYNC_RESULT_DETAIL_CHANGED`. `dayKey`: the live booking's day when it moved, else the attempted booking's.
  */
@@ -152,6 +156,8 @@ export function offlineSyncResultRows(
     const reason = text(result.reason)
     let detail: string
     if (reason === 'permission') detail = OFFLINE_SYNC_RESULT_DETAIL_PERMISSION
+    else if (reason === 'waitedTooLong') detail = OFFLINE_SYNC_RESULT_DETAIL_WAITED_TOO_LONG
+    else if (reason === 'leftCompany') detail = OFFLINE_SYNC_RESULT_DETAIL_LEFT_COMPANY
     else if (reason === 'missing' || result.live === null) detail = OFFLINE_SYNC_RESULT_DETAIL_DELETED
     else if (result.live) detail = changedText(result.before ?? (kind === 'replace' ? replaced[0] : attempted), result.live)
     else detail = OFFLINE_SYNC_RESULT_DETAIL_CHANGED

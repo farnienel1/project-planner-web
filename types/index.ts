@@ -205,6 +205,8 @@ export interface User {
   hasNoLineManager?: boolean;
   /** `formerUserIds`: invite placeholder ids from before sign-up (`parseFormerUserIds`). */
   formerUserIds?: string[];
+  /** The stored `sameEmailUserIds`, as they are on the account; the website works its own out from the people list. */
+  storedSameEmailUserIds?: string[];
   dayRate?: number;
   hourlyRate?: number;
   /** "day" or "hourly". Omit when no rate is set. */
@@ -592,6 +594,9 @@ export interface HSRamsDocument {
   version: number
   status: string
   uploadedAt: Date
+  /** Set on a phone. */
+  reviewDate?: Date
+  attachedDocTitles?: string[]
   fileURL?: string
   fileName?: string
 }
@@ -604,6 +609,7 @@ export interface HSOtherDocument {
   uploadedAt: Date
   fileURL?: string
   fileName?: string
+  issuableToClient?: boolean
 }
 
 export enum TimeSlot {

@@ -133,6 +133,8 @@ export function siteAuditOutboxRecord(input: {
   auditDate: string
   authorName: string
   visibleToOperatives: boolean
+  /** The company's time zone, when it is known. */
+  timeZone?: string | null
   items: ReadonlyArray<SiteAuditDraftItem>
   uploads: Record<string, PhotoUpload>
 }): SiteAuditOutboxRecord {
@@ -149,6 +151,7 @@ export function siteAuditOutboxRecord(input: {
       type: input.auditType,
       customTitle: input.customTitle.trim(),
       date: input.auditDate,
+      ...(input.timeZone ? { timeZone: input.timeZone } : {}),
       authorName: input.authorName,
       visibleToOperatives: input.visibleToOperatives,
     },

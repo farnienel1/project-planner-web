@@ -13,7 +13,8 @@
 import { changedFirestoreFields, sameFirestoreValue } from './changedFields'
 import { dateFromDayKeyInZone } from '../orgTime/zoneTime'
 import { normalizeDocumentId } from './scheduleSources'
-import { isJsonTimestamp, isSdkInstant } from './storedInstants'
+import { recordDatesOffCalendar, STORED_DATE_UNREAD_MESSAGE } from './figureDates'
+import { doneInstantMs, isJsonTimestamp, isSdkInstant } from './storedInstants'
 import { TIMESHEET_REVIEWER_BOOKING_EDITS_FIELD, signedTimesheetBookingRecordsDiffer, type SignedTimesheetBooking } from './timesheetBookingChanges'
 import { timesheetOwnerTouchedEntries } from './priceWorkJobNumber'
 import { timesheetEntryEvidenceWriteFields, timesheetOwnerEntriesError } from './timesheetEntryEvidence'
@@ -41,7 +42,7 @@ import {
   timesheetSelfApproved,
   timesheetSignaturesFrozen,
 } from './timesheetOwnerSign'
-import { lateExtraRowKey, timesheetDecisionKey, timesheetEmptyFields, timesheetEntryRowsApplied, timesheetEntryRowsForSave } from './timesheetEntryRows'
+import { lateExtraRowKey, timesheetDecisionKey, timesheetEmptyFields, timesheetEntryRowsApplied, timesheetEntryRowsForSave, timesheetNotSavedAfter, timesheetRowsSaved, type TimesheetNotSaved } from './timesheetEntryRows'
 import { timesheetSignedCopyStoredFields, type TimesheetSignedCopy } from './timesheetPayrollLines'
 import { parseTimesheetStatusFields, timesheetPeriodWriteFields, timesheetTimestampMs } from './timesheetPeriod'
 import { timesheetReviewerReviewRecord } from './timesheetReviewerUndo'
@@ -85,7 +86,7 @@ class Instant {
 function instantMs(value: unknown): number | null {
   if (!isJsonTimestamp(value)) return timesheetTimestampMs(value)
   const row = value as Record<string, number>
-  return (row.seconds ?? row._seconds) * 1000 + Math.floor((row.nanoseconds ?? row._nanoseconds) / 1_000_000)
+  return doneInstantMs((row.seconds ?? row._seconds) * 1000 + Math.floor((row.nanoseconds ?? row._nanoseconds) / 1_000_000))
 }
 
 function instant(...values: unknown[]): Instant | null {
@@ -201,6 +202,32 @@ function withKeptDates(sheet: TimesheetSheetInput, stored: Row | null | undefine
         if (before) kept[key] = new Date(before.ms)
       }
       return kept
+    })
+  }
+  return out
+}
+
+/**
+ * An entry stored without a date keeps none (owner 26 Dec, point 18). Every app shows such a row with the moment it was
+ * read as its date; written back, that is a change to the entry, so a new amount the line manager had approved on it waited
+ * for approval again. The date goes when the stored row (`held`, as the reader gives it) has none and nobody chose one: a
+ * reviewer never does, and the owner's is still the one this page loaded.
+ */
+function withoutFilledDates(sheet: TimesheetSheetInput, held: Row, loaded: TimesheetSheetInput | null, reviewer: boolean): TimesheetSheetInput {
+  const out = { ...sheet }
+  for (const list of ['priceWorkEntries', 'expenseEntries', TIMESHEET_LATE_EXTRAS_FIELD]) {
+    if (!Array.isArray(sheet[list])) continue
+    const [stored, before] = [rowsById(rowsOf(held[list])), rowsById(rowsOf(loaded?.[list]))]
+    out[list] = rowsOf(sheet[list]).map((entry) => {
+      if (!isRow(entry)) return entry
+      const id = normalizeDocumentId(entry.id)
+      const now = stored.get(id)
+      const late = list === TIMESHEET_LATE_EXTRAS_FIELD
+      if (!now || (late && now.kind !== entry.kind)) return entry
+      const [key, msKey] = list === 'priceWorkEntries' || (late && entry.kind === 'priceWork') ? ['startDate', 'startMs'] : ['date', 'dateMs']
+      const [shown, was] = [entry, before.get(id)].map((row) => (row ? instant(row[key], row[msKey]) : null))
+      if (instant(now[key], now[msKey]) || !shown || !(reviewer || was?.ms === shown.ms)) return entry
+      return { ...entry, [key]: null, [msKey]: null }
     })
   }
   return out
@@ -952,6 +979,8 @@ export type TimesheetSavePlanInput = TimesheetSaveRefusalInput & {
    * (`TIMESHEET_SIGN_CHANGED_MESSAGE`). Missing: bookings are not compared.
    */
   bookingsShown?: ReadonlyArray<SignedTimesheetBooking> | null
+  /** 1.190.0: what the page still says was not saved (`notSaved` of the plans before, less what the person closed). */
+  notSavedShown?: ReadonlyArray<TimesheetNotSaved> | null
   /** The app already asked `timesheetSaveRefusal` with what it held before this read. */
   refusalChecked?: boolean
   /**
@@ -992,6 +1021,12 @@ export type TimesheetSavePlan = {
    * deleted since, or anything at all when the page read the sheet before it was stored. After the write, read it again.
    */
   changedElsewhere?: boolean
+  /**
+   * 1.190.0 (point 41): the photos, lines and decisions of this page that this save could not keep, and those of
+   * `notSavedShown` that it did not save either; only when there are any. After the write, show it in place of what is
+   * shown now (`timesheetNotSavedMessage`), until the person closes it.
+   */
+  notSaved?: TimesheetNotSaved[]
 }
 
 /**
@@ -1016,11 +1051,6 @@ export type TimesheetSavePlan = {
 export function timesheetSavePlan(given: TimesheetSavePlanInput): TimesheetSavePlan {
   const json = given.storedInstants !== 'sdk'
   const stored = json && given.stored ? storedWithTimes(given.stored) : given.stored
-  const readable = (sheet: TimesheetSheetInput, before: ReadonlyArray<Row> | null) =>
-    withKeptDates(json && stored ? withHiddenLateExtras(sheet, stored, given, before) : sheet, stored, given.loaded)
-  const before = Array.isArray(given.loaded?.lateExtras) ? rowsOf(given.loaded.lateExtras) : null
-  const edited = readable(given.next, before)
-  const loaded = given.loaded ? readable(given.loaded, before) : given.loaded
   const reviewer = given.writerIsReviewer
   const selfSigned = given.subjectHasLineManager === false
   const read = (sheet: Row): Row =>
@@ -1031,13 +1061,21 @@ export function timesheetSavePlan(given: TimesheetSavePlanInput): TimesheetSaveP
         ownerUserIds: [given.writerUserId, ...(given.ownerUserIds ?? [])],
       }) as unknown as Row
     )
-  const signatures = !reviewer && stored ? ownerSignatureChange({ stored, loaded, next: edited, selfSigned, read }) : null
   const readLateExtras = (sheet: Row) =>
     parseTimesheetLateExtras(
       given.documentId ?? '',
       { userId: given.userId || given.writerUserId, ...sheet },
       { timeZone: given.timeZone, organizationId: given.organizationId, ownerUserIds: [given.writerUserId, ...(given.ownerUserIds ?? [])] }
     ) as unknown as Row[]
+  const held: Row | null = stored ? { ...read(stored), [TIMESHEET_LATE_EXTRAS_FIELD]: readLateExtras(stored) } : null
+  const readable = (sheet: TimesheetSheetInput, before: ReadonlyArray<Row> | null) => {
+    const dated = withKeptDates(json && stored ? withHiddenLateExtras(sheet, stored, given, before) : sheet, stored, given.loaded)
+    return held ? withoutFilledDates(dated, held, given.loaded, reviewer) : dated
+  }
+  const before = Array.isArray(given.loaded?.lateExtras) ? rowsOf(given.loaded.lateExtras) : null
+  const edited = readable(given.next, before)
+  const loaded = given.loaded ? readable(given.loaded, before) : given.loaded
+  const signatures = !reviewer && stored ? ownerSignatureChange({ stored, loaded, next: edited, selfSigned, read }) : null
   const closed =
     signatures && 'refusal' in signatures
       ? signatures.refusal
@@ -1054,6 +1092,8 @@ export function timesheetSavePlan(given: TimesheetSavePlanInput): TimesheetSaveP
   const priorReviews = (next.extraEntryReviews ?? null) as Record<string, TimesheetEntryReview> | null
   const nothing = { update: {}, deleteKeys: [], serverTimestampFields: [], timestampFields: [], withWriteMetadata: false, signatureRemoved: false }
 
+  // A day on no calendar cannot be written back as it is, and the sheet has no figures to sign: nothing is saved over it.
+  if (recordDatesOffCalendar('settings', given.stored)) return { ...nothing, action: 'refused', refusal: STORED_DATE_UNREAD_MESSAGE, entryReviews: priorReviews }
   const refusal = input.refusalChecked ? null : timesheetSaveRefusal(input)
   if (refusal) return { ...nothing, action: 'refused', refusal, entryReviews: priorReviews }
   if (closed) return { ...nothing, action: 'refused', refusal: closed, entryReviews: priorReviews }
@@ -1109,10 +1149,15 @@ export function timesheetSavePlan(given: TimesheetSavePlanInput): TimesheetSaveP
     }
   }
 
+  const saying = (saves: Parameters<typeof timesheetNotSavedAfter>[1]) => {
+    const notSaved = timesheetNotSavedAfter(given.notSavedShown, saves)
+    return notSaved.length > 0 ? { notSaved } : {}
+  }
+
   if (!stored) {
     // One nested map: a merge write never reads a dotted key as a path.
     const nested = reviewIds.length > 0 ? { [TIMESHEET_ENTRY_REVIEWS_FIELD]: Object.fromEntries(reviewIds.map((id) => [id, reviewFields[prefix + id]])) } : {}
-    return planned('create', { ...payloadOf(next, Boolean(next.managerSignedAt ?? next.managerSignedAtMs)), ...nested })
+    return { ...planned('create', { ...payloadOf(next, Boolean(next.managerSignedAt ?? next.managerSignedAtMs)), ...nested }), ...saying([]) }
   }
 
   // Whether the line manager has signed comes from the stored sheet, never from the editor's copy.
@@ -1136,7 +1181,21 @@ export function timesheetSavePlan(given: TimesheetSavePlanInput): TimesheetSaveP
   }
 
   const base = loaded ? payloadOf(loaded, managerSigned) : null
+  // What this page changed, before what another device stored is laid in.
+  const [mine, was] = [payload, base].map((sheet) => ({ ...sheet }))
   const changedElsewhere = keepOthersEntries({ stored, now: read(stored), nowLate: readLateExtras(stored), loaded, next, base, payload }) || others.size > 0 || !loaded
+
+  const saves = (['priceWorkEntries', 'expenseEntries', TIMESHEET_LATE_EXTRAS_FIELD] as const).flatMap((key) => {
+    if (!loaded || !Array.isArray(mine[key])) return []
+    const lists = { loaded: rowsOf(was[key]), next: rowsOf(mine[key]), after: rowsOf(payload[key]) }
+    const kindOf = (row: Row) => (key === 'priceWorkEntries' || row.kind === 'priceWork' ? 'priceWork' : 'expense')
+    return (['priceWork', 'expense'] as const).map((kind) => {
+      const only = (rows: Row[]) => rows.filter((row) => kindOf(row) === kind)
+      return timesheetRowsSaved({ kind, loaded: only(lists.loaded), next: only(lists.next), after: only(lists.after), decisions: reviewer })
+    })
+  })
+
+  const said = saying(saves)
 
   let set: Row
   let remove: string[] = []
@@ -1167,6 +1226,6 @@ export function timesheetSavePlan(given: TimesheetSavePlanInput): TimesheetSaveP
       if (unsaid && payload[key] !== undefined) set[key] = payload[key]
     }
   }
-  if (Object.keys(set).length === 0 && remove.length === 0 && !hasReviews) return { ...nothing, action: 'none', refusal: null, entryReviews }
-  return { ...planned('update', { ...set, ...reviewFields, ...undoRecords }, remove), ...(changedElsewhere ? { changedElsewhere } : {}) }
+  if (Object.keys(set).length === 0 && remove.length === 0 && !hasReviews) return { ...nothing, action: 'none', refusal: null, entryReviews, ...said }
+  return { ...planned('update', { ...set, ...reviewFields, ...undoRecords }, remove), ...(changedElsewhere ? { changedElsewhere } : {}), ...said }
 }

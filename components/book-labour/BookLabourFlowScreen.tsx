@@ -38,6 +38,7 @@ import { dayKey as orgDayKey } from '@/lib/ios-parity/londonTime'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { bookingRequestIdentity, isSameBookingRequest } from '@/lib/canonical/bookingSlots'
 import { managerBookingIdentity, operativeBookingIdentityInput } from '@/lib/scheduling/bookingRequestIdentity'
+import { bookingGroups } from '@/lib/bookings/bookingGroup'
 import { bookingBookedByText, bookingOccupiesDay, customHoursTimesError } from '@/lib/canonical'
 import { type BookingReplaceRef, type PayrollTimePolicyState } from '@/lib/canonical'
 import { samePersonBookingIds } from '@/lib/bookings/bookingPeople'
@@ -132,6 +133,7 @@ export function BookLabourFlowScreen({
   const { user, organization } = useAuthStore()
   const deadlineAssignedProjectIds = useDeadlineAssignedProjectIds()
   const { bookings, loadBookings, createBooking, loading: bookingsLoading, error: bookingsError } = useBookingStore()
+  const [groups] = useState(bookingGroups)
   const {
     managerSiteBookings,
     loadManagerSiteBookings,
@@ -683,22 +685,28 @@ export function BookLabourFlowScreen({
     setErrorBanner(null)
     // Feedback sounds (guide §4): one sound for the whole party; nothing new written plays nothing (owner decision 4).
     let wrote = 0
+    const labourBooking = (person: (typeof people)[number]) => usesOperativePath(person, args.locationType, resolvedProject) && resolvedProject != null
+    const alreadyBooked = (person: (typeof people)[number]) =>
+      resolvedProject != null &&
+      duplicateOperative(
+        person.bookingOperativeId,
+        resolvedProject.id,
+        operativeSlot,
+        args.workStart,
+        args.workEnd,
+        args.breakRemoved,
+        args.rateFields?.otMultiplierOverride
+      )
+    // Several people booked together stay one group (rulebook §5), as on the phones.
+    const bookingGroupId = groups.groupFor(
+      [orgDayKey(day, organizationZoneOr()), resolvedProject?.id].join('|'),
+      activeParty.map((person) => person.user.id),
+      people.filter((person) => labourBooking(person) && !alreadyBooked(person)).map((person) => person.bookingOperativeId)
+    )
     try {
       for (const person of people) {
-        if (usesOperativePath(person, args.locationType, resolvedProject) && resolvedProject) {
-          if (
-            duplicateOperative(
-              person.bookingOperativeId,
-              resolvedProject.id,
-              operativeSlot,
-              args.workStart,
-              args.workEnd,
-              args.breakRemoved,
-              args.rateFields?.otMultiplierOverride
-            )
-          ) {
-            continue
-          }
+        if (labourBooking(person) && resolvedProject) {
+          if (alreadyBooked(person)) continue
           await createBooking({
             // The rulebook row's id: the catalogue row, or the users id when the person has none.
             operativeId: person.bookingOperativeId,
@@ -712,8 +720,10 @@ export function BookLabourFlowScreen({
             workEndTime: args.workEnd,
             isBreakRemoved: args.breakRemoved === true,
             ...(args.rateFields ?? {}),
+            bookingGroupId,
             organizationId: organization.id,
           }, { replaces: args.replacedByUserId?.get(person.user.id) })
+          groups.saved(person.bookingOperativeId)
           wrote += 1
         } else {
           if (duplicateManager(
@@ -744,6 +754,7 @@ export function BookLabourFlowScreen({
           wrote += 1
         }
       }
+      groups.done()
       closeFlow()
       if (wrote > 0) feedback('bookingSaved')
     } catch (error) {

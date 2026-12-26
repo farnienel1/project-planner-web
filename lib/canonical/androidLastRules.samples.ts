@@ -10,6 +10,7 @@ import {
   variationLabourMergedLine,
   variationLabourTwin,
   variationMaterialQuantityTyped,
+  variationMaterialSuggestions,
   variationMaterialUnitFor,
   variationTradeOptions,
 } from './variations'
@@ -26,6 +27,14 @@ export const LABOUR = [labour('L1', 'Electrician', 2, 4), labour('L2', 'Labourer
 export const OLD_LINE = { id: 'L4', trade: 'Welder', hours: 6.5 }
 
 export const QUANTITIES_TYPED: ReadonlyArray<string | null> = [null, '', '   ', ' 2,5 ', '4', '0.001', '1-', '0']
+/** A company's material list: one name twice, and one material found by its brand. */
+export const VARIATION_CATALOGUE = [
+  { name: '2.5mm2 Twin & Earth Cable LSZH', brand: 'Acme', productCode: 'TE25', category: 'Cable', defaultUnit: 'Length' },
+  { name: 'Cable clips', brand: '', category: 'Fixings', defaultUnit: 'Box' },
+  { name: 'Cable clips', brand: 'Other', category: 'Fixings', defaultUnit: 'Number' },
+  { name: 'Back box 35mm', brand: 'Acme', category: 'Boxes', defaultUnit: 'Number' },
+  { name: ' ', brand: 'Acme', category: '', defaultUnit: 'Number' },
+]
 export const MATERIAL_UNITS_STORED: ReadonlyArray<string | null> = ['Number', 'Box', 'box', 'Length', 'Drum', 'Pallet', 'Bag', '', null]
 
 export const PHOTOS: ReadonlyArray<[photos: number, notLoaded: number]> = [[3, 0], [0, 0], [1, 1], [6, 6], [6, 1], [6, 4]]
@@ -49,6 +58,8 @@ export function androidLastRuleCases() {
   push('variationLabourMergedLine', 'a line without a crew', [OLD_LINE, { operatives: 2, hoursEach: 1 }], variationLabourMergedLine as never)
   for (const typed of QUANTITIES_TYPED) push('variationMaterialQuantityTyped', `typed ${JSON.stringify(typed)}`, [typed], variationMaterialQuantityTyped as never)
   for (const unit of MATERIAL_UNITS_STORED) push('variationMaterialUnitFor', `unit ${JSON.stringify(unit)}`, [unit], variationMaterialUnitFor as never)
+  for (const typed of ['cable', ' 2.5mm LS ', 'BOX', 'acme', 'zzz', '  ', ''])
+    push('variationMaterialSuggestions', `typed ${JSON.stringify(typed)}`, [{ typed, catalogue: VARIATION_CATALOGUE }], variationMaterialSuggestions as never)
   for (const [photos, notLoaded] of PHOTOS) push('siteAuditPhotosNotLoadedText', `${notLoaded} of ${photos}`, [{ photos, notLoaded }], siteAuditPhotosNotLoadedText as never)
   push('timesheetEntryAdjustmentRows', 'declined, edited, approved and waiting', [{ ...REVIEWED_SHEET, currency: 'GBP' }], timesheetEntryAdjustmentRows as never)
   push('timesheetEntryAdjustmentRows', 'nothing changed', [{ expenseEntries: [entry('Fuel', 40.5, 'approved')], priceWorkEntries: [], currency: 'EUR' }], timesheetEntryAdjustmentRows as never)

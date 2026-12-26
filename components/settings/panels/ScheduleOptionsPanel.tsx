@@ -41,7 +41,7 @@ export function ScheduleOptionsPanel({ onBack }: { onBack: () => void }) {
     customItems: [],
     customItemEnabled: {},
   })
-  const { state: loadState, markLoaded, markFailed, isDirty } = useSettingsBaseline<MyScheduleOptions>()
+  const { state: loadState, opened, markLoaded, markFailed, isDirty } = useSettingsBaseline<MyScheduleOptions>()
   const [newItem, setNewItem] = useState('')
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -70,11 +70,8 @@ export function ScheduleOptionsPanel({ onBack }: { onBack: () => void }) {
     setSaving(true)
     setFeedback(null)
     try {
-      // Exactly this list, names de-duplicated (canonical `scheduleOptionsWriteFields`).
-      const written = scheduleOptionsWriteFields(opts)
-      await saveMyScheduleOptions(organization.id, written, user?.id)
-      setOpts(written)
-      markLoaded(written)
+      // This list, with what a colleague added or took off meanwhile, names de-duplicated (canonical `scheduleOptionsWriteFields`).
+      apply(await saveMyScheduleOptions(organization.id, scheduleOptionsWriteFields(opts), user?.id, opened))
       setSaved(true)
       setFeedback({ kind: 'success', msg: 'Schedule options saved' })
       window.setTimeout(() => {

@@ -20,6 +20,7 @@ import { securitySwitchesLoaded } from '@/lib/access/securitySwitches'
 import { cachedPayProfileFor, readsPersonPayProfile } from '@/lib/pay/payProfileOverlay'
 import { auth, db } from '@/lib/firebase/config'
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
+import { newUppercaseUuid } from '@/lib/ios-parity/uuid'
 import { rulebookRoster } from '@/lib/staff/rulebookPeople'
 import type { User } from '@/types'
 
@@ -90,10 +91,13 @@ export async function notifyOvertimeLineReopened(input: {
     actorUserId: auth?.currentUser?.uid || null,
     reviews,
     requests,
+    // One id for this change, so the rulebook names each row (`overtimeReopened|…`) as on the phones.
+    changeId: newUppercaseUuid(),
   })
   await Promise.all(
     notices.map((notice) =>
       saveInboxNotification({
+        id: notice.id,
         organizationId: orgId,
         type: notice.type,
         title: notice.title,

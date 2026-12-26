@@ -12,7 +12,7 @@ import { auth, db } from '@/lib/firebase/config'
 import { privatePayFor, securitySwitchesLoaded, securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { writeMetadataFields } from '@/lib/canonical/writeMetadata'
 import { parseFirestoreDate as parseSharedFirestoreDate, sanitizeForFirestore } from '@/lib/firebase/firestoreUtils'
-import { newestFirstOwnIdLast } from '@/lib/canonical/ownTimesheets'
+import { newestFirstOwnIdLast, ownTimesheetPerPeriod, timesheetIsEmpty } from '@/lib/canonical/ownTimesheets'
 import { timesheetDocumentSubjectId } from '@/lib/canonical/timesheetPeriod'
 import { urlDocumentId } from '@/lib/firebase/urlDocumentId'
 import { timesheetSheetHasActivity } from '@/lib/canonical/userTimesheetQueue'
@@ -21,7 +21,7 @@ import { weekStartKey } from '@/lib/timesheets/timesheetWeekUtils'
 import { periodStartKey } from '@/lib/timesheets/paymentRunCopy'
 import { queryIdsSkippingRefused, timesheetMemberIds, timesheetOwnerResolver } from '@/lib/timesheets/timesheetQueue'
 import { personTimesheetDocs, timesheetLookupPlan, timesheetDocumentOwnerId } from '@/lib/timesheets/personTimesheetDocs'
-import { UNKNOWN_BOOKING_PERSON_LABEL, bookingPersonIdHint, formerPersonForId, formerPersonLabel, type FormerPerson } from '@/lib/canonical'
+import { STORED_DATE_UNREAD_MESSAGE, UNKNOWN_BOOKING_PERSON_LABEL, bookingPersonIdHint, formerPersonForId, formerPersonLabel, type FormerPerson } from '@/lib/canonical'
 import {
   pickTimesheetRowForPeriod,
   resolveTimesheetExportedAtMs,
@@ -49,6 +49,7 @@ import {
   timesheetSaveRefusal,
   timesheetSignedCopyStoredFields,
   unreadLateExtraRows,
+  type TimesheetNotSaved,
   type TimesheetSavePlanInput,
   type TimesheetSignedCopy,
   normalizeDocumentId,
@@ -61,6 +62,7 @@ import { draftEntryFingerprints } from '@/lib/timesheets/timesheetAdjustments'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import {
   emptyTimesheetDraft,
+  reviewerRecordsInUpdate,
   type TimesheetDraft,
   type TimesheetLateExtra,
   type WeeklyReportOverride,
@@ -227,6 +229,13 @@ export function draftFromFirestoreMap(
   }
 }
 
+/** A sheet to open, sign or export: refused when one of its days is on no calendar (the lists still show it, without figures). */
+function openedDraft(...given: Parameters<typeof draftFromFirestoreMap>): TimesheetDraft {
+  const draft = draftFromFirestoreMap(...given)
+  if (draft.datesUnread) throw new Error(STORED_DATE_UNREAD_MESSAGE)
+  return draft
+}
+
 /** `timesheetDocumentWriteFields` with Firestore Timestamps. */
 export function draftToFirestoreMap(draft: TimesheetDraft): Record<string, unknown> {
   const { fields, timestampFields } = timesheetDocumentWriteFields(draft)
@@ -375,7 +384,7 @@ async function latestVersionDraft(
   const chain = await readVersionChain(organizationId, documentId, data)
   const latest = timesheetLatestVersion(chain)
   const id = latest?.documentId || documentId
-  const draft = rememberSource(draftFromFirestoreMap(latest?.data || data, { ...options, sheetDocId: id }), id)
+  const draft = rememberSource(openedDraft(latest?.data || data, { ...options, sheetDocId: id }), id)
   if (chain.length > 0) {
     versionChains.set(draft, chain)
     for (const version of chain) versionChainsById.set(version.documentId, chain)
@@ -535,8 +544,9 @@ export async function loadTimesheetDraft(
     try {
       const hit = await loadTimesheetDraftByCandidates(organizationId, alias, weekStart, timeZone, true, ownerUserIds)
       if (hit.draft) return hit.draft
-    } catch {
-      /* not readable by this viewer */
+    } catch (error) {
+      // Never an empty sheet to sign in place of one that is there. Any other: not readable by this viewer.
+      if (error instanceof Error && error.message === STORED_DATE_UNREAD_MESSAGE) throw error
     }
   }
   const ownerKeys = new Set([userId, ...aliases].map((id) => id.toLowerCase()))
@@ -571,6 +581,28 @@ export async function loadTimesheetDraft(
     throw error
   }
   return emptyTimesheetDraft()
+}
+
+/**
+ * `loadTimesheetDraft` for the person's own page: the sheet My Timesheets lists (`ownTimesheetPerPeriod`). Owner 26 Dec,
+ * point 22: with an empty one under the present login and a signed one under a login from before, the signed one.
+ */
+export async function loadOwnTimesheetDraft(...given: Parameters<typeof loadTimesheetDraft>): Promise<TimesheetDraft> {
+  const [organizationId, userId, weekStart, timeZone, , ownerUserIds = [userId]] = given
+  const row = (id: string, sheet: TimesheetDraft) => ({ userId: id, weekStart, startDayKey: '', endDayKey: '', sheet })
+  const rows = [row(userId, await loadTimesheetDraft(...given))]
+  if (timesheetIsEmpty(rows[0].sheet)) {
+    for (const alias of new Set(ownerUserIds.filter((id) => id && id.toLowerCase() !== userId.toLowerCase()))) {
+      try {
+        const { draft } = await loadTimesheetDraftByCandidates(organizationId, alias, weekStart, organizationZoneOr(timeZone), true, ownerUserIds)
+        if (draft) rows.push(row(alias, draft))
+      } catch (error) {
+        // Never an empty sheet to sign in place of one that is there. Any other: not readable by this viewer.
+        if (error instanceof Error && error.message === STORED_DATE_UNREAD_MESSAGE) throw error
+      }
+    }
+  }
+  return ownTimesheetPerPeriod(rows, userId)[0].sheet
 }
 
 function applyKeyedTimesheetDocs(
@@ -864,6 +896,9 @@ export async function saveTimesheetDraft({
   bookingsShown = null,
   onSignatureRemoved,
   onChangedElsewhere,
+  onRecorded,
+  notSavedShown,
+  onNotSaved,
 }: {
   organizationId: string
   userId: string
@@ -873,6 +908,11 @@ export async function saveTimesheetDraft({
   onSignatureRemoved?: () => void
   /** The stored sheet holds something this page has not shown (`changedElsewhere` of the plan): read it again. */
   onChangedElsewhere?: () => void
+  /** What this save recorded for Cancel changes (`reviewerRecordsInUpdate`), for the page's own copy. */
+  onRecorded?: (records: NonNullable<TimesheetDraft['reviewerBookingEdits']>) => void
+  /** What the page still says was not saved, and after the save what it says from then on (`notSaved` of the plan). */
+  notSavedShown?: TimesheetSavePlanInput['notSavedShown']
+  onNotSaved?: (notSaved: TimesheetNotSaved[]) => void
   timeZone?: string
   documentId?: string | null
   weekEnd?: Date | null
@@ -947,6 +987,7 @@ export async function saveTimesheetDraft({
         documentId: id,
         stored,
         bookingsShown,
+        notSavedShown,
         subjectHasLineManager: access?.subjectHasLineManager,
         timeZone,
         period: {
@@ -963,6 +1004,7 @@ export async function saveTimesheetDraft({
       // The sheet changed on another device meanwhile (signed off, exported, or changed under their signature): say so, never a silent "saved".
       if (plan.action === 'refused') throw new Error(plan.refusal ?? 'Could not save the timesheet')
       entryReviews = plan.entryReviews
+      if (plan.action === 'none') onNotSaved?.(plan.notSaved ?? [])
       if (plan.action !== 'create' && plan.action !== 'update') return
       const fields = {
         ...withTimestamps(plan.update, plan.timestampFields),
@@ -974,6 +1016,9 @@ export async function saveTimesheetDraft({
       else await updateDoc(ref, fields)
       if (plan.signatureRemoved) onSignatureRemoved?.()
       if (plan.changedElsewhere) onChangedElsewhere?.()
+      const recorded = reviewerRecordsInUpdate(plan.update)
+      if (recorded) onRecorded?.(recorded)
+      onNotSaved?.(plan.notSaved ?? [])
     })
   )
   return entryReviews
@@ -1060,7 +1105,7 @@ export async function stampTimesheetExport<L>({
     if (!snap.exists()) return { result: 'missing' }
     const stored = snap.data() as Record<string, unknown>
     const nextVersionExists = await nextTimesheetVersionExists(transaction, organizationId, snap.id)
-    const loaded = rememberSource(draftFromFirestoreMap(stored, { includeSignatures: true, sheetDocId: snap.id, timeZone, ownerUserIds }), snap.id)
+    const loaded = rememberSource(openedDraft(stored, { includeSignatures: true, sheetDocId: snap.id, timeZone, ownerUserIds }), snap.id)
     const built = build(loaded)
     const signedCopy = built.draft?.weeklyReportOverride
     const fields = sanitizeForFirestore({

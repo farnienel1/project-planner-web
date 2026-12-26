@@ -313,3 +313,35 @@ export function bookingDeleteSignedTimesheetWarning(
   }
   return null
 }
+
+export type BookingReplaceSignedTimesheetQuestion = {
+  /** Two paragraphs, with an empty line between. */
+  message: string
+  confirmLabel: string
+  cancelLabel: string
+  /** Shown after `cancelLabel`: the Replace stops before anything is written. */
+  nothingSavedMessage: string
+}
+
+/**
+ * Moved from the website, its words unchanged (Android launch, point 4): the question before a Replace is written, when
+ * one of the replaced bookings' days (`dayKeys`) is on a signed or exported timesheet of the booked person
+ * (`bookingDeleteSignedTimesheetWarning`, one person's `sheets` a call); null when none is. The button words are the ones
+ * the browser's own question shows.
+ */
+export function bookingReplaceSignedTimesheetQuestion(input: {
+  dayKeys: ReadonlyArray<unknown> | null | undefined
+  sheets: ReadonlyArray<SignedTimesheetCandidate> | null | undefined
+}): BookingReplaceSignedTimesheetQuestion | null {
+  for (const dayKey of input.dayKeys ?? []) {
+    const warning = bookingDeleteSignedTimesheetWarning(dayKey, input.sheets)
+    if (!warning) continue
+    return {
+      message: `${warning}\n\nReplace the booking anyway?`,
+      confirmLabel: 'OK',
+      cancelLabel: 'Cancel',
+      nothingSavedMessage: 'Not replaced — nothing was saved.',
+    }
+  }
+  return null
+}

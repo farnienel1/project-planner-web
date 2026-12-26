@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { managerAdjustmentRows } from '@/lib/timesheets/timesheetAdjustments'
 import { emptyTimesheetDraft, type TimesheetDraft, type TimesheetManagerDecision } from '@/lib/timesheets/timesheetDraft'
-import { LABOUR, OLD_LINE, REVIEWED_SHEET, androidLastRuleCases } from './androidLastRules.samples'
+import { LABOUR, OLD_LINE, REVIEWED_SHEET, VARIATION_CATALOGUE, androidLastRuleCases } from './androidLastRules.samples'
 import {
   SITE_AUDIT_PHOTO_SPEC,
   TIMESHEET_ADJUSTMENTS_HEADING,
@@ -23,6 +23,7 @@ import {
   variationMaterialLineFields,
   variationMaterialQuantityError,
   variationMaterialQuantityTyped,
+  variationMaterialSuggestions,
   variationMaterialUnitFor,
   variationTotals,
   variationTradeOptions,
@@ -132,6 +133,14 @@ test('P593: the unit a material from the list starts with, as the iPhone has it'
   assert.deepEqual(['Box', 'box', 'Length', 'Number', 'Drum', 'Pallet', '', null].map(variationMaterialUnitFor), ['box', 'box', 'm', 'no', 'no', 'no', 'no', 'no'])
 })
 
+test('the company’s materials offered while a variation’s material is typed: by name, brand or size, each name once', () => {
+  const offered = (typed: string) => variationMaterialSuggestions({ typed, catalogue: VARIATION_CATALOGUE }).map((row) => `${row.name} / ${row.unit}`)
+  assert.deepEqual(offered('cable').sort(), ['2.5mm2 Twin & Earth Cable LSZH / m', 'Cable clips / box'])
+  assert.deepEqual(offered(' 2.5mm LS '), ['2.5mm2 Twin & Earth Cable LSZH / m'])
+  assert.deepEqual(offered('acme').length, 2)
+  assert.deepEqual([offered('zzz'), offered('  '), variationMaterialSuggestions({ typed: 'a', catalogue: [] })], [[], [], []])
+})
+
 test('P131 b, P130 f: the size and quality of a site audit photo, and the photos that did not load', () => {
   assert.deepEqual(SITE_AUDIT_PHOTO_SPEC, { maxLongEdge: 1280, quality: 0.72 })
   for (let photos = 0; photos <= 12; photos++) {
@@ -203,32 +212,19 @@ function randomSheet() {
     priceWorkEntries: list(4, (index) => ({ ...about(`p${index}`), agreedManagerName: 'Al', startDate: new Date('2026-09-21T08:00:00Z') })),
     payrollLineReviews: reviews,
   }
-  return { draft, lines, upToDate: !stale && !gone }
+  return { draft, lines }
 }
 
-test('P759: the rows for price work and expenses are the website’s and the iPhone’s; the rows for days are not the same', () => {
-  const found = { same: 0, 'other days listed': 0, 'other order': 0, 'other amounts': 0 }
+test('P759, point 20: the rows, for price work, expenses and days, are the iPhone’s', () => {
+  let days = 0
   for (let i = 0; i < 20_000; i++) {
-    const { draft, lines, upToDate } = randomSheet()
-    const now = timesheetEntryAdjustmentRows({ ...draft, currency: 'GBP' })
-    const website = managerAdjustmentRows(draft, 'GBP', lines, 'Europe/London')
+    const { draft, lines } = randomSheet()
     const phone = iPhoneAdjustments(draft, lines)
-    assert.deepEqual(now, phone.entries)
-    assert.deepEqual(website.slice(0, now.length), now)
-    const days = website.slice(now.length)
-    assert.ok(days.every((row) => row.title.startsWith('Day ')))
-    if (days.length === 0 && phone.days.length === 0) continue
-    const [webTitles, phoneTitles] = [days, phone.days].map((rows) => rows.map((row) => row.title))
-    if (JSON.stringify([...webTitles].sort()) !== JSON.stringify([...phoneTitles].sort())) {
-      // The website also lists a day whose booking changed since the review, or that is no longer on the sheet.
-      assert.ok(!upToDate && days.length > phone.days.length)
-      found['other days listed']++
-    }
-    else if (JSON.stringify(webTitles) !== JSON.stringify(phoneTitles)) found['other order']++
-    else if (JSON.stringify(days) !== JSON.stringify(phone.days)) found['other amounts']++
-    else found.same++
+    assert.deepEqual(timesheetEntryAdjustmentRows({ ...draft, currency: 'GBP' }), phone.entries)
+    assert.deepEqual(managerAdjustmentRows(draft, 'GBP', lines, 'Europe/London'), [...phone.entries, ...phone.days])
+    days += phone.days.length
   }
-  assert.ok(Object.values(found).every((count) => count > 100), JSON.stringify(found))
+  assert.ok(days > 1_000)
 })
 
 test('P759: the rows and the sentence', () => {

@@ -155,6 +155,7 @@ export const useTaskStore = create<TaskState>((set, get) => ({
         }
       }
       const edit = before && openedFields ? taskEditFields({ stored: before, opened: openedFields, next }) : { fields: next, message: null }
+      if ('refusal' in edit && edit.refusal) throw new Error(edit.refusal)
       const write = taskWriteFields(before, edit.fields)
       sent = edit.fields
       stored = before

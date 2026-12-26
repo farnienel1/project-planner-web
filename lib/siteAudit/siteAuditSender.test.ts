@@ -2,6 +2,8 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { loadWithFakeFirestore, resetFirestore, signInAs, store } from '../testing/firestoreFake.ts'
+import { dayKeyInZone } from '../orgTime/zoneTime.ts'
+import { setActiveOrganizationTimeZone } from '../orgTime/activeOrganizationZone.ts'
 import type { SiteAuditOutboxRecord } from './siteAuditOutbox.ts'
 
 const { useAuthStore } = loadWithFakeFirestore<typeof import('../stores/authStore.ts')>('../stores/authStore.ts')
@@ -53,4 +55,14 @@ test('what the server refuses waits under "Not sent" with an ordinary sentence, 
   open('org-a', operative)
   assert.equal((await sendSiteAudit(first.record)).saved, true)
   assert.equal(store.get(PATH)?.visibleToOperatives, true)
+})
+
+test('187: the day of an audit is that day in its own company, whichever company is open when it is saved', async () => {
+  // Made in a New York company; London is open by the time the photos are up.
+  setActiveOrganizationTimeZone('Europe/London')
+  open('org-b', operative)
+  const queued = hidden()
+  assert.equal((await sendSiteAudit({ ...queued, meta: { ...queued.meta, timeZone: 'America/New_York' } })).saved, true)
+  const saved = store.get(PATH)?.date as { toDate: () => Date }
+  assert.deepEqual([saved.toDate().toISOString(), dayKeyInZone(saved.toDate(), 'America/New_York')], ['2026-12-21T05:00:00.000Z', '2026-12-21'])
 })

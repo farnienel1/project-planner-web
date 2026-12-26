@@ -69,6 +69,7 @@ import {
   variationTotals,
   personSignatureName,
   variationParentName,
+  variationHoursText,
 } from '@/lib/canonical'
 import type { Project } from '@/types'
 import {
@@ -582,7 +583,7 @@ export function VariationTrackerScreen({
               <p className="pu-band-sub vt-band-sub">{variationParentName(project)}</p>
               <div className="vt-stats" aria-label="Totals">
                 <div className="vt-stat"><b>{totals.count}</b><span>Variations</span></div>
-                <div className="vt-stat"><b>{Math.round(totals.labourHours * 100) / 100}h</b><span>Labour hours</span></div>
+                <div className="vt-stat"><b>{variationHoursText(totals.labourHours)}h</b><span>Labour hours</span></div>
                 {/* Owner 7 Dec: "Extra costs" (custom + subcontractor lines, `variationListTotals().costTotal`; same figure). */}
                 {showCost ? <div className="vt-stat"><b>{formatMoney(totals.costTotal, currency)}</b><span>Extra costs</span></div> : null}
               </div>
@@ -840,7 +841,7 @@ export function VariationTrackerScreen({
                           }}
                         />
                       </td>
-                      <td className="vt-c-h vt-num" data-label="Hours">{Math.round(t.labourHours * 100) / 100}</td>
+                      <td className="vt-c-h vt-num" data-label="Hours">{variationHoursText(t.labourHours)}</td>
                       <td className="vt-c-m" data-label="Materials">
                         <TrackerMaterials voNumber={row.voNumber} materials={row.materials} />
                       </td>

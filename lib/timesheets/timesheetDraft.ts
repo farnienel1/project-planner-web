@@ -158,6 +158,8 @@ export type TimesheetDraft = {
    * reader skips is never silently lost (16 Nov scan). Missing when every stored row was read.
    */
   lateExtrasUnread?: Record<string, unknown>[]
+  /** Read only: a stored day of the sheet is on no calendar, so nothing is worked out from it (`recordDatesOffCalendar`). */
+  datesUnread?: true
   /**
    * Review of #347: the stored order of `lateExtras` when some rows were kept unread — each slot either a read row (its
    * id without case) or a kept row (`lateExtraRowKey`). A save writes the rows back in this order, so an unrelated save
@@ -265,4 +267,20 @@ export function decisionTint(decision: TimesheetManagerDecision): string {
 
 export function reviewSelection(decision: TimesheetManagerDecision): TimesheetManagerDecision {
   return decision === 'pending' ? 'approved' : decision
+}
+
+const REVIEWER_RECORD_PREFIX = 'reviewerBookingEdits.'
+
+/**
+ * The records a reviewer's save wrote for Cancel changes (`timesheetSavePlan`, `reviewerBookingEdits.{key}`), or null when
+ * it wrote none. The page's own copy takes them at once, so Cancel changes is offered without reading the sheet again.
+ */
+export function reviewerRecordsInUpdate(update: Record<string, unknown>): Record<string, unknown> | null {
+  const records = Object.entries(update).flatMap(([key, value]) => (key.startsWith(REVIEWER_RECORD_PREFIX) ? [[key.slice(REVIEWER_RECORD_PREFIX.length), value]] : []))
+  return records.length > 0 ? Object.fromEntries(records) : null
+}
+
+/** The draft with those records beside the ones it has. */
+export function draftWithReviewerRecords(draft: TimesheetDraft, records: Record<string, unknown>): TimesheetDraft {
+  return { ...draft, reviewerBookingEdits: { ...(draft.reviewerBookingEdits ?? {}), ...records } }
 }

@@ -58,6 +58,7 @@ import {
   personSignatureName,
   variationParentName,
   fileReportAllowed,
+  variationHoursText,
 } from '@/lib/canonical'
 import { staffAccountRole } from '@/lib/permissions'
 import { safeExternalUrl } from '@/lib/canonical/uploadPolicy'
@@ -73,7 +74,7 @@ function displayUser(user: { firstName?: string; surname?: string; email?: strin
 }
 
 function hoursText(hours: number): string {
-  return `${Math.round(hours * 100) / 100}h`
+  return `${variationHoursText(hours)}h`
 }
 
 export function VariationsWorkspace({

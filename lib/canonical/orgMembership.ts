@@ -10,6 +10,8 @@
  * update, and only an admin of that organisation writes role, permissions, super admin or the active flag. Pure.
  */
 
+import { calendarInstantMs } from './storedInstants'
+
 export const ORG_MEMBERSHIP_PERMISSION_KEYS = [
   'adminAccess',
   'manager',
@@ -73,6 +75,10 @@ function bool(value: unknown): boolean | null {
 }
 
 function instantMs(raw: unknown): number | null {
+  return calendarInstantMs(readInstantMs(raw))
+}
+
+function readInstantMs(raw: unknown): number | null {
   if (raw == null || raw === '') return null
   if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null
   if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? null : raw.getTime()

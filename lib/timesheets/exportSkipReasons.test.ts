@@ -137,6 +137,6 @@ test('one line per reason, naming the people, with the rulebook messages and low
     `Not exported — ${pay.charAt(0).toLowerCase()}${pay.slice(1)} (Sam, Ann)`,
     `${TIMESHEET_LATE_EXTRAS_EXPORT_SKIPPED_MESSAGE} (Lee)`,
   ])
-  for (const message of Object.values(EXPORT_SKIP_REASON_MESSAGES)) assert.match(message, /^Not exported — [a-z]/)
+  for (const message of Object.values(EXPORT_SKIP_REASON_MESSAGES)) assert.match(message, /^Not exported( —|:) [a-z]/)
   assert.deepEqual(exportSkipSummaryLines([]), [])
 })

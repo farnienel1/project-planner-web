@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { format, isSameDay, startOfDay } from 'date-fns'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useHolidayStore } from '@/lib/stores/holidayStore'
+import { useLeaveDecision } from '@/lib/annualLeave/useLeaveDecision'
 import { bookingMatchesPerson, type AnnualLeavePerson } from '@/lib/annualLeave/annualLeavePerson'
 import {
   getBookingForDay,
@@ -144,6 +145,7 @@ export function OperativeAnnualLeaveCalendar({
   const [changeSlot, setChangeSlot] = useState<HolidayTimeSlot>('FULL DAY')
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
+  const { decisionError, decide } = useLeaveDecision()
 
   // Rulebook 1.40.0: this person's balance (PAYE days only), their adjustments, and who may adjust them.
   const timeZone = useOrganizationTimeZone()
@@ -618,7 +620,7 @@ export function OperativeAnnualLeaveCalendar({
             <button
               type="button"
               disabled={saving}
-              onClick={approveRequest}
+              onClick={() => decide(approveRequest())}
               className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
             >
               <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -629,7 +631,7 @@ export function OperativeAnnualLeaveCalendar({
             <button
               type="button"
               disabled={saving}
-              onClick={declineRequest}
+              onClick={() => decide(declineRequest())}
               className="flex items-center justify-center gap-2 rounded-xl bg-red-600 py-3 text-sm font-bold text-white hover:bg-red-700 disabled:opacity-60"
             >
               <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -697,6 +699,10 @@ export function OperativeAnnualLeaveCalendar({
           ))
         )}
       </div>
+
+      {decisionError ? (
+        <p role="alert" className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-950">{decisionError}</p>
+      ) : null}
 
       {message && (
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">

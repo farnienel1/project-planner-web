@@ -66,6 +66,15 @@ test('web CI: the final check passes only when every part is exactly success', (
   }
 })
 
+test('web CI: the Firestore and the Storage rules suites both run on every change', () => {
+  const scripts: Record<string, string> = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).scripts
+  for (const [name, command] of [['rules-tests', 'test:rules'], ['storage-rules-tests', 'test:rules:storage']]) {
+    assert.ok(scripts[command], `package.json has ${command}`)
+    assert.match(job(name), new RegExp(`run: npm run ${command}$`, 'm'))
+    assert.doesNotMatch(job(name), /^\s*(- )?if:|continue-on-error/m, `${name} has no condition or allowed failure`)
+  }
+})
+
 /** The file patterns `npm test` names, from package.json itself. */
 const patterns = testScript.split(/\s+/).filter((word) => /\.test\.(ts|mjs|js)$/.test(word))
 

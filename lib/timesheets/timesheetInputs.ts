@@ -22,6 +22,11 @@ export function payProfilesInputLoad(
   return 'loading'
 }
 
+/** The pay status of one listed sheet: the person's, or `failed` when a day on the sheet is on no calendar (no figures, no export). */
+export function sheetPayStatus<S extends string>(draft: { datesUnread?: true } | null | undefined, person: S): S | 'failed' {
+  return draft?.datesUnread ? 'failed' : person
+}
+
 /** 1.43.0: the period page could not check the person's earlier timesheets; nothing is saved until a Retry loads it. */
 export const TIMESHEET_HISTORY_LOAD_FAILED_MESSAGE = "Couldn't check older timesheets — try again."
 

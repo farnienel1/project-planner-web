@@ -124,15 +124,66 @@ export function leaveDecisionActions(
   record: LeaveRecordLike | null | undefined,
   roster: ReadonlyArray<LeaveRosterMember> | null | undefined
 ): LeaveDecisionAction[] {
-  if (!record) return []
-  const status = normalizeHolidayStatus(record.status)
-  const cancellation = status === 'approved' && holidayCancellationRequested(record)
-  if (status !== 'pending' && !cancellation) return []
+  const waiting = leaveDecisionsWaiting(record)
+  if (!record || waiting.length === 0) return []
   const members = (roster || []).filter((member) => member && text(member.id))
   const requester = leaveDecisionRequester(record, members)
-  if (!requester || !canDecideLeave(viewer, requester, members)) return []
-  return cancellation ? ['approveCancellation', 'keepBooking'] : ['approve', 'decline']
+  return requester && canDecideLeave(viewer, requester, members) ? waiting : []
 }
+
+/** What a record is waiting for, whoever looks at it: a pending request, or approved leave with a cancellation asked. */
+function leaveDecisionsWaiting(record: LeaveRecordLike | null | undefined): LeaveDecisionAction[] {
+  if (!record) return []
+  const status = normalizeHolidayStatus(record.status)
+  if (status === 'pending') return ['approve', 'decline']
+  return status === 'approved' && holidayCancellationRequested(record) ? ['approveCancellation', 'keepBooking'] : []
+}
+
+/**
+ *  - `open`: the stored record still waits for this decision: write it.
+ *  - `made`: the server already has this decision by this person (their own save, whose answer was lost): it is saved,
+ *    and nothing is written again.
+ *  - `closed`: it was decided, changed (also: other days than this person's screen showed) or withdrawn by somebody else. Nothing is written, the first decision stands, and
+ *    the person is told `LEAVE_DECISION_CLOSED_MESSAGE`.
+ */
+export type LeaveDecisionState = 'open' | 'made' | 'closed'
+
+/** The days a leave record is for, as `parseHolidayDocument` gives them. */
+type LeaveDays = { startDayKey?: string | null; endDayKey?: string | null; timeSlot?: unknown }
+
+/**
+ * Two managers decide the same request at the same moment (owner's list, point 34): the first decision stands. An app
+ * reads the record from the server in the transaction that writes the decision, and asks this with what it read
+ * (`stored`: null when the record is gone). `sentBefore`: this same press has already sent its write once and the
+ * transaction runs again, which is how a removed record or a kept booking is known to be this person's own. `seen`: the
+ * days on this person's screen: other days are never decided on without being shown first. Left out: not compared.
+ */
+export function leaveDecisionState(input: {
+  action: LeaveDecisionAction
+  approverUid: string
+  stored: (LeaveRecordLike & LeaveDays & { approvedByUserId?: unknown }) | null | undefined
+  sentBefore?: boolean | null
+  seen?: LeaveDays | null
+}): LeaveDecisionState {
+  const { action, stored } = input ?? {}
+  if (leaveDecisionsWaiting(stored).includes(action)) {
+    const other = (['startDayKey', 'endDayKey', 'timeSlot'] as const).some((field) => {
+      const [was, is] = [text(input.seen?.[field]), text(stored?.[field])]
+      return was !== '' && is !== '' && was.toUpperCase() !== is.toUpperCase()
+    })
+    return other ? 'closed' : 'open'
+  }
+  const status = stored ? normalizeHolidayStatus(stored.status) : null
+  if (action === 'approveCancellation') return !stored && input?.sentBefore ? 'made' : 'closed'
+  if (action === 'keepBooking') return status === 'approved' && input?.sentBefore ? 'made' : 'closed'
+  const me = text(input?.approverUid)
+  const mine = Boolean(me) && text(stored?.approvedByUserId) === me && !holidayCancellationRequested(stored)
+  return mine && status === (action === 'approve' ? 'approved' : 'rejected') ? 'made' : 'closed'
+}
+
+/** 1.190.0 (owner's list, point 34): what the second manager is told. */
+export const LEAVE_DECISION_CLOSED_MESSAGE =
+  'This request was already decided or changed by somebody else. Your decision was not saved. Look at it again.'
 
 /** Who a notice names: a name, or the person themself (named with `noticePersonName`: name, else email). */
 type NoticeActor = Parameters<typeof noticePersonName>[0]

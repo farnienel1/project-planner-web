@@ -76,13 +76,14 @@ export function cachedReplayAuthoritative(input: {
 
 /** 1.43.0: a booking store's `coverage` is the whole archive of the open organisation (the timesheet screens' need). */
 export function bookingCoverageIsArchive(
-  coverage: { organizationId: string; fullHistory: boolean } | null | undefined,
+  coverage: { organizationId: string; fullHistory: boolean; datesUnread?: true } | null | undefined,
   organizationId: string | null | undefined
 ): boolean {
-  return Boolean(coverage && organizationId && coverage.organizationId === organizationId && coverage.fullHistory)
+  return Boolean(coverage && organizationId && coverage.organizationId === organizationId && coverage.fullHistory && !coverage.datesUnread)
 }
 
-export type BookingCoverage = { organizationId: string; fullHistory: boolean; fromDayKey: string | null }
+/** `datesUnread`: one of the bookings has a day no calendar has. The lists show the others; no pay is worked out from them. */
+export type BookingCoverage = { organizationId: string; fullHistory: boolean; fromDayKey: string | null; datesUnread?: true }
 
 /**
  * 1.43.0 (review r318, second round): a booking store's `coverage` after one publish of its listener — the listener's
@@ -92,9 +93,11 @@ export type BookingCoverage = { organizationId: string; fullHistory: boolean; fr
  */
 export function bookingCoverageAfterPublish(
   listenerCoverage: BookingCoverage,
-  meta: { authoritative?: boolean } | null | undefined
+  meta: { authoritative?: boolean } | null | undefined,
+  datesUnread = false
 ): BookingCoverage | null {
-  return meta?.authoritative === true ? listenerCoverage : null
+  if (meta?.authoritative !== true) return null
+  return datesUnread ? { ...listenerCoverage, datesUnread: true } : listenerCoverage
 }
 
 /**

@@ -12,6 +12,7 @@ import {
   timesheetRevisionToSignRecipients,
   notificationDestination,
   timesheetSubmittedRecipients,
+  timesheetDeclinedEntryNotices,
   timesheetSignedNotices,
   timesheetSubmittedNotice,
   personSignatureName,
@@ -20,6 +21,7 @@ import { syntheticUuidFromKey } from '@/lib/ios-parity/uuid'
 import { dayKey } from '@/lib/ios-parity/londonTime'
 import { timesheetsMineHref, timesheetsTeamHref } from '@/lib/timesheets/timesheetRoutes'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
+import type { TimesheetDraft } from '@/lib/timesheets/timesheetDraft'
 import type { User } from '@/types'
 
 /** The inbox writer (tests pass a stub; the app always uses `saveInboxNotification`). */
@@ -78,6 +80,43 @@ export async function notifyTimesheetPendingManagerSignoff({
       deepLinkUserId: notice.deepLinkUserId,
       deepLinkWeekStart: weekStart,
     })
+  }
+}
+
+/** `timesheetDeclinedEntryNotices` (owner 26 Dec, points 14 and 15), once the person's change is saved. */
+export async function notifyDeclinedEntries({
+  organizationId,
+  subjectUser,
+  users,
+  before,
+  after,
+  weekStart,
+  timeZone,
+  currency,
+  save = saveInboxNotification,
+}: {
+  organizationId: string
+  subjectUser: User
+  users: ReadonlyArray<User>
+  before: TimesheetDraft
+  after: TimesheetDraft
+  weekStart: Date
+  timeZone: string
+  currency: string | undefined
+  save?: InboxSave
+}): Promise<void> {
+  const notices = timesheetDeclinedEntryNotices({
+    subject: { ...rulebookPerson(subjectUser, users), displayName: personSignatureName(subjectUser) },
+    before: before as unknown as Record<string, unknown>,
+    after: after as unknown as Record<string, unknown>,
+    periodStartDayKey: dayKey(weekStart, timeZone),
+    timeZone,
+    revision: after.revision ?? null,
+    currency,
+    roster: rulebookRoster(users),
+  })
+  for (const { deepLinkWeekStartMs, ...notice } of notices) {
+    await save({ ...notice, organizationId, deepLinkWeekStart: new Date(deepLinkWeekStartMs) })
   }
 }
 

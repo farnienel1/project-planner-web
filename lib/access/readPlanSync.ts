@@ -5,7 +5,7 @@
  */
 import { setBookingPlanInputs, webJobAccessViewer } from '@/lib/access/readPlan'
 import { onSecuritySwitchChange } from '@/lib/access/securitySwitches'
-import { bookingJobId, readsEveryBooking } from '@/lib/canonical'
+import { readsEveryBooking } from '@/lib/canonical'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { bookingsOrganizationId, useBookingStore } from '@/lib/stores/bookingStore'
 import { managerSiteBookingsOrganizationId, useManagerScheduleStore } from '@/lib/stores/managerScheduleStore'
@@ -14,7 +14,7 @@ import { replanJobs, setJobPlanDocumentIds } from '@/lib/stores/projectStore'
 import { useTaskStore } from '@/lib/stores/taskStore'
 import { useDeadlineStore } from '@/lib/stores/deadlineStore'
 import { replanHolidayBookings } from '@/lib/stores/holidayStore'
-import { operativeJobDocumentIds } from '@/lib/access/workAccess'
+import { jobDocumentIdsToRead } from '@/lib/access/workAccess'
 
 let started = false
 
@@ -42,23 +42,16 @@ function replanLeave(): void {
 function replanOperativeJobs(): void {
   const user = useAuthStore.getState().user
   const viewer = webJobAccessViewer(user)
-  if (!viewer || viewer.role.isAdmin || viewer.role.isSuperAdmin || (viewer.role.isManager && !viewer.role.isOperativeMode)) return
-  // Rulebook 1.21.0 §21 (`operativeJobIds`): the jobs of their own bookings, tasks and deadlines (web read only
-  // bookings before 1.21.0, so a job reached only through a task never loaded), plus job-linked manager site bookings.
-  const ids = [
-    ...useBookingStore.getState().bookings.map((booking) => booking.projectId),
-    ...operativeJobDocumentIds(user, {
-      operatives: useOperativeStore.getState().operatives,
-      managers: useOperativeStore.getState().managers,
-      bookings: [],
-      managerBookings: [],
-      tasks: useTaskStore.getState().tasks,
-      deadlineAssignedProjectIds: new Set(useDeadlineStore.getState().assignedProjectIds),
-    }),
-    ...useManagerScheduleStore.getState().managerSiteBookings
-      .map((booking) => bookingJobId({ collection: 'managerSiteBookings', ...booking }))
-      .filter((id): id is string => Boolean(id)),
-  ]
+  if (!viewer || readsEveryBooking(viewer)) return
+  // `jobReadIds` (§17): the jobs of their own bookings, days as a manager, tasks and deadlines.
+  const ids = jobDocumentIdsToRead(user, {
+    operatives: useOperativeStore.getState().operatives,
+    managers: useOperativeStore.getState().managers,
+    bookings: useBookingStore.getState().bookings,
+    managerBookings: useManagerScheduleStore.getState().managerSiteBookings,
+    tasks: useTaskStore.getState().tasks,
+    deadlineAssignedProjectIds: new Set(useDeadlineStore.getState().assignedProjectIds),
+  })
   if (setJobPlanDocumentIds(ids)) replanJobs()
 }
 

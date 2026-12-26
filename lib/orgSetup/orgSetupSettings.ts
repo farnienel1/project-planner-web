@@ -22,6 +22,7 @@ import {
   bankHolidayRegionLabel,
   defaultBankHolidayRegionForCountry,
   normalizeBankHolidayRegionId,
+  paymentRunSettingsAfterModeChange,
   validatePayrollTimePolicy,
   withDerivedWeekdayPaidHours,
 } from '@/lib/canonical'
@@ -223,6 +224,13 @@ export function orgSetupLeaveDaysError(features: Pick<OrganisationFeaturesSetup,
   return annualLeaveDaysPerYearCheck(features.annualLeaveDefaults.daysPerYear).message
 }
 
+/** What setup saves of its payment runs: what the step shows, not what it kept for the type that was not chosen. */
+function setupInvoicingToSave(invoicing: OrgInvoicingSettings): OrgInvoicingSettings {
+  const { saved } = paymentRunSettingsAfterModeChange(invoicing, invoicing.paymentRunMode)
+  const oneDate = saved.paymentRunMode === 'recurring_timeframe' && saved.paymentDateMode === 'specific_dates'
+  return oneDate ? { ...saved, paymentDates: saved.paymentDates.slice(0, 1) } : saved
+}
+
 /** Fields written to organizations/{id} from guided setup. */
 export function orgSetupSettingsToFirestoreFields(
   settings: OrgSetupSettings,
@@ -246,7 +254,7 @@ export function orgSetupSettingsToFirestoreFields(
     payrollTimePolicy: payrollPolicyToFirestore(withDerivedWeekdayPaidHours(features.payrollTimePolicy)),
     annualLeaveDefaults: features.annualLeaveDefaults,
     warningDetection: warningDetectionToFirestore(features.warningDetection),
-    invoicing: { ...invoicingToFirestore(features.invoicing), ...setupPayePaydayFields(features.payePayday, identity.countryCode) },
+    invoicing: { ...invoicingToFirestore(setupInvoicingToSave(features.invoicing)), ...setupPayePaydayFields(features.payePayday, identity.countryCode) },
     settings: {
       myScheduleOptions: myScheduleOptionsToFirestore(features.myScheduleOptions),
       materialCutOff: features.notificationPreferences,

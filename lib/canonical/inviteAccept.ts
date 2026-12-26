@@ -194,7 +194,7 @@ export function invitationRole(invitation: Record<string, unknown> | null | unde
   return 'manager'
 }
 
-/** Said when an email has no invitation to send again (`pickOpenInvitation` gives null). */
+/** Said by an app that does not ask `resendInvitationPlan` yet, when an email has no invitation to send again. */
 export const RESEND_NO_OPEN_INVITATION_MESSAGE =
   'No open invitation was found for this email. Delete the pending user and add them again to send a new one.'
 
@@ -219,7 +219,7 @@ function instantMs(value: unknown): number {
 /**
  * P694: which invitation every app sends again for "Resend sign-up email": the newest of the person's invitations in
  * this organisation (`invitationListConstraints`) that is not used, with the level it gives (`invitationRole`; `member` is
- * sent as manager). Null when there is none: `RESEND_NO_OPEN_INVITATION_MESSAGE`. Nothing is written. A phone passes
+ * sent as manager). Null when there is none: then `resendInvitationPlan` says what the button does. A phone passes
  * `createdAt` in milliseconds.
  */
 export function pickOpenInvitation(rows: ReadonlyArray<{ id: string; data: Record<string, unknown> }>): OpenInvitation | null {

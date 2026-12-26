@@ -27,7 +27,8 @@ const BEN_DONE: Fields = { status: 'Completed', completedBy: 'Ben', completedAt:
 
 /** What a colleague saved meanwhile, what this person changed, and (Reopen) what else their screen showed. */
 export const TASK_EDITS: Record<string, { meanwhile: Fields; change: Fields; shown?: Fields }> = {
-  'the due date moved meanwhile, completed here: both stay': { meanwhile: { dueDate: 1766620800000 }, change: { ...BEN_DONE, completionImages: ['https://f/done.jpg'] } },
+  'the due date moved meanwhile, completed here: both stay': { meanwhile: { dueDate: 1766620800000 }, shown: { completedItemIds: ['I1', 'I2'] }, change: { ...BEN_DONE, completionImages: ['https://f/done.jpg'] } },
+  'a checklist line added meanwhile, completed here: refused': { meanwhile: { items: [item('I1', 'First fix'), item('I2', 'Second fix'), item('I3', 'Test')] }, shown: { completedItemIds: ['I1', 'I2'] }, change: BEN_DONE },
   'nothing changed here: nothing to write': { meanwhile: { title: 'Fit all lights', attachedImageURLs: null }, change: {} },
   'a photo added on each phone: both photos': { meanwhile: { attachedImageURLs: ['https://f/one.jpg', 'https://f/mia.jpg'] }, change: { attachedImageURLs: ['https://f/one.jpg', 'https://f/max.jpg'] } },
   'a photo taken off here, another added meanwhile': { meanwhile: { attachedImageURLs: ['https://f/one.jpg', 'https://f/mia.jpg'] }, change: { attachedImageURLs: null } },

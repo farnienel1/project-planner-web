@@ -208,6 +208,7 @@ function ProfilePanel({ onBack }: { onBack: () => void }) {
       if (vatNumber.trim().length > SENSITIVE_VALUE_MAX || utrNumber.trim().length > SENSITIVE_VALUE_MAX) {
         throw new Error(`UTR and VAT numbers are ${SENSITIVE_VALUE_MAX} characters at most.`)
       }
+      const mobileChanged = before.mobile !== mobile
       const nameChanged = before.firstName !== firstName || before.surname !== surname
       // Rulebook 1.82.0 §11 `memberNameEditPlan`: the name is always saved as this company's own name for them (its
       // entry); in the person's home organisation the users document's name changes as well (account emails and
@@ -223,12 +224,13 @@ function ProfilePanel({ onBack }: { onBack: () => void }) {
       }
       if (profileChanged) {
         const fields: Record<string, unknown> = {
-          mobileNumber: mobile.trim(),
+          ...(mobileChanged ? { mobileNumber: mobile.trim() } : {}),
           updatedAt: serverTimestamp(),
           ...(writeMetadataFields(user.id, 'web') ?? {}),
         }
-        if (namePlan.writeAccount) Object.assign(fields, { firstName: firstName.trim(), surname: surname.trim() })
-        if ((namePlan.writeAccount && nameChanged) || before.mobile !== mobile) await updateDoc(doc(db, 'users', user.id), fields)
+        const writeAccountName = namePlan.writeAccount && nameChanged
+        if (writeAccountName) Object.assign(fields, { firstName: firstName.trim(), surname: surname.trim() })
+        if (writeAccountName || mobileChanged) await updateDoc(doc(db, 'users', user.id), fields)
       }
       if (nameChanged && organization?.id && namePlan.writeEntry) {
         await setDoc(doc(db, 'organizations', organization.id, MEMBER_NAMES_COLLECTION, user.id), {
@@ -247,7 +249,11 @@ function ProfilePanel({ onBack }: { onBack: () => void }) {
           await operativeStore.loadOperatives(organization.id)
           await useUserStore.getState().syncLinkedOperative(
             organization.id,
-            { ...sessionUser, firstName: firstName.trim(), surname: surname.trim(), mobileNumber: mobile.trim() },
+            {
+              ...sessionUser,
+              ...(nameChanged ? { firstName: firstName.trim(), surname: surname.trim() } : {}),
+              ...(mobileChanged ? { mobileNumber: mobile.trim() } : {}),
+            },
             useOperativeStore.getState().operatives,
             { actor: 'self' }
           )
@@ -255,10 +261,16 @@ function ProfilePanel({ onBack }: { onBack: () => void }) {
           rowCopyError = profileSaveStepFailedText({ step: 'operativesRecord', actor: 'self', reason: e instanceof Error ? e.message : '' })
         }
       }
+      let taxIdsNow = { vatNumber: before.vatNumber, utrNumber: before.utrNumber }
       if (taxIdsChanged) {
-        await saveTaxIds(user.id, { vatNumber: vatNumber.trim(), utrNumber: utrNumber.trim() }, user.id)
-        setVatNumber(vatNumber.trim())
-        setUtrNumber(utrNumber.trim())
+        // Only the number that was changed is sent; the other stays as it is stored now.
+        const savedIds = await saveTaxIds(user.id, {
+          ...(before.vatNumber !== vatNumber ? { vatNumber: vatNumber.trim() } : {}),
+          ...(before.utrNumber !== utrNumber ? { utrNumber: utrNumber.trim() } : {}),
+        }, user.id)
+        taxIdsNow = { vatNumber: savedIds.vatNumber, utrNumber: savedIds.utrNumber }
+        setVatNumber(savedIds.vatNumber)
+        setUtrNumber(savedIds.utrNumber)
       }
       const current = useAuthStore.getState().user
       if (current) {
@@ -280,8 +292,7 @@ function ProfilePanel({ onBack }: { onBack: () => void }) {
           firstName: firstName.trim(),
           surname: surname.trim(),
           mobile: mobile.trim(),
-          vatNumber: taxIdsChanged ? vatNumber.trim() : before.vatNumber,
-          utrNumber: taxIdsChanged ? utrNumber.trim() : before.utrNumber,
+          ...taxIdsNow,
         })
       )
       setSaved(true); setTimeout(() => setSaved(false), 3000)

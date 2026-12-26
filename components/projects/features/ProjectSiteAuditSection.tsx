@@ -19,6 +19,7 @@ import { UnsentSiteAudits } from '@/components/site-audit/UnsentSiteAudits'
 import { buildSiteAuditPdfContextFromProject } from '@/lib/siteAudit/siteAuditPdf'
 import { SiteAuditPdfButtons } from '@/components/site-audit/SiteAuditPdfButtons'
 import { SiteAuditEditButton } from '@/components/site-audit/SiteAuditEdit'
+import { siteAuditTakenMs } from '@/lib/siteAudit/siteAuditEditPhotos'
 import type { Project, SiteAudit } from '@/types'
 import {
   FeatureCard,
@@ -256,7 +257,7 @@ export function ProjectSiteAuditSection({ project }: { project: Project }) {
                 <div key={item.id} className="rounded-xl border border-slate-100 bg-slate-50 p-3">
                   <p className="text-sm font-semibold text-slate-900">{item.title}</p>
                   <p className="text-[11px] font-semibold text-slate-500">
-                    Taken {siteAuditPhotoStampText(item.createdAt.getTime(), timeZone)}
+                    Taken {siteAuditPhotoStampText(siteAuditTakenMs(item), timeZone)}
                   </p>
                   {item.location && <p className="text-xs text-slate-500">{item.location}</p>}
                   {item.assignee ? <p className="text-xs text-slate-500">{item.assignee}</p> : null}

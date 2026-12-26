@@ -3,13 +3,13 @@
  * and the legacy fallback come from lib/canonical/sensitiveProfile.ts.
  */
 
-import { deleteDoc, deleteField, doc, getDoc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore'
+import { deleteDoc, deleteField, doc, getDoc, runTransaction, serverTimestamp, updateDoc } from 'firebase/firestore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import {
   resolveSensitiveProfile,
+  sensitiveProfileChangeFields,
   sensitiveProfileDocPath,
   sensitiveProfileWriteFields,
-  taxIdsDocumentFields,
   type SensitiveProfile,
 } from '@/lib/canonical'
 
@@ -26,10 +26,6 @@ export async function loadTaxIds(
   })
 }
 
-/**
- * Write the private document, then remove any legacy copy from the users
- * document. `stripLegacy: false` for a placeholder that never had one.
- */
 /** The refusal `saveTaxIds` would give, checked before anything is queued (second review of #371); null when valid. */
 export function taxIdsValidationError(
   values: { utrNumber?: string | null; vatNumber?: string | null },
@@ -40,21 +36,38 @@ export function taxIdsValidationError(
   return result.error === 'too_long' ? 'UTR and VAT numbers are 20 characters at most.' : 'Not signed in.'
 }
 
+/**
+ * Write the private document, then remove any legacy copy from the users document (`stripLegacy: false` for a
+ * placeholder that never had one). A number left out of `values` was not touched: it stays as stored now
+ * (`sensitiveProfileChangeFields`, read and written as one). Returns the numbers as they then stand.
+ */
 export async function saveTaxIds(
   userId: string,
   values: { utrNumber?: string | null; vatNumber?: string | null },
   updatedByUserId: string,
   options: { stripLegacy?: boolean } = {}
-): Promise<void> {
-  const result = sensitiveProfileWriteFields({ ...values, updatedByUserId })
-  if (!result.ok) throw new Error(taxIdsValidationError(values, updatedByUserId) ?? 'Not signed in.')
-  // Rulebook 1.9.0 `taxIdsDocumentFields`: the document's only fields, written whole.
-  const fields = taxIdsDocumentFields({ ...values, updatedByUserId }) ?? result.fields
+): Promise<SensitiveProfile> {
+  const refused = taxIdsValidationError(values, updatedByUserId)
+  if (refused) throw new Error(refused)
   const db = getFirebaseDb()
-  await setDoc(doc(db, sensitiveProfileDocPath(userId)), { ...fields, updatedAt: serverTimestamp() })
+  const [ref, userRef] = [doc(db, sensitiveProfileDocPath(userId)), doc(db, 'users', userId)]
+  const saved = await runTransaction(db, async (transaction) => {
+    const stored = await transaction.get(ref)
+    const user = stored.exists() || options.stripLegacy === false ? null : await transaction.get(userRef)
+    const result = sensitiveProfileChangeFields({
+      privateDoc: stored.exists() ? stored.data() : null,
+      legacyUser: user?.exists() ? user.data() : null,
+      changed: values,
+      updatedByUserId,
+    })
+    if (!result.ok) throw new Error(taxIdsValidationError(values, updatedByUserId) ?? 'Not signed in.')
+    transaction.set(ref, { ...result.fields, updatedAt: serverTimestamp() })
+    return result.fields
+  })
   if (options.stripLegacy !== false) {
-    await updateDoc(doc(db, 'users', userId), { utrNumber: deleteField(), vatNumber: deleteField() }).catch(() => undefined)
+    await updateDoc(userRef, { utrNumber: deleteField(), vatNumber: deleteField() }).catch(() => undefined)
   }
+  return { utrNumber: saved.utrNumber, vatNumber: saved.vatNumber, source: 'private' }
 }
 
 /** Invite completion: copy the placeholder's tax ids to the new account, then remove the placeholder copy. */

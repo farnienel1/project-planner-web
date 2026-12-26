@@ -13,16 +13,21 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
-  rankMaterialRecords,
   moneyFieldValue,
   typedMoney,
   variationCustomLineError,
+  variationHoursText,
+  variationLabourLineFields,
+  variationLabourMergedLine,
   variationLabourTwin,
   variationLabourTwinWarning,
   variationLineTotal,
   variationMaterialQuantityError,
   variationMaterialQuantityTyped,
+  variationNewLabourHours,
+  variationMaterialSuggestions,
   variationSubcontractorLineError,
+  variationTotals,
 } from '@/lib/canonical';
 import { evidenceFileAllowed } from '@/lib/variations/variationModel';
 
@@ -35,6 +40,8 @@ export interface LabourLine {
   trade: string;
   operatives: number; // >= 1
   hoursEach: number; // > 0
+  /** The stored hours of an old line without a crew, until it is edited. */
+  storedHours?: number;
 }
 
 export interface MaterialLine {
@@ -42,7 +49,7 @@ export interface MaterialLine {
   name: string;
   quantity: string;
   unit: Unit;
-  /** Rulebook 1.52.0: a stored text that is not a quantity ("1-"). Shown as stored; editing it asks for a number. */
+  /** Rulebook 1.52.0: a stored text that is not a quantity ("1-"). Shown as stored, also in the box; Update asks for a number. */
   legacyText?: string;
 }
 
@@ -81,11 +88,6 @@ export interface EvidenceFile {
   name: string;
 }
 
-export interface CatalogueItem {
-  name: string;
-  defaultUnit: Unit;
-}
-
 export interface VariationDraft {
   voNumber: string;
   heading: string;
@@ -110,7 +112,8 @@ export interface NewVariationSheetProps {
   trades: string[];
   /** most-used trades for this org, in order; falls back to the first five */
   recentTrades?: string[];
-  materialCatalogue?: CatalogueItem[];
+  /** The company's material list: suggested while a material's name is typed. */
+  materialCatalogue?: Parameters<typeof variationMaterialSuggestions>[0]['catalogue'];
   /** `variationHourShortcuts`: the hours buttons from the company's own working hours; none until they are known. */
   hourPresets?: { label: string; hours: number }[];
   /** called when someone types a trade that is not in the list — persist it to the org's trade list */
@@ -134,14 +137,20 @@ export interface NewVariationSheetProps {
 }
 
 const UNITS: Unit[] = ['no', 'm', 'box', 'kg'];
+const NO_MATERIALS: [] = [];
 const UNDO_MS = 5000;
 /** A variation carries a SET of evidence — before shots, after shots, the client's email,
  *  the revised drawing. Several files can be picked at once and more added later. */
 export const MAX_EVIDENCE = 10;
 
 const uid = () => Math.random().toString(36).slice(2, 9);
-const fmt = (h: number) => (Number.isInteger(h) ? String(h) : h.toFixed(1));
-export const lineHours = (l: LabourLine) => (l.operatives || 1) * (l.hoursEach || 0);
+const typedHours = (typed: string) => Math.min(10000, Math.max(0, Number(typed.replace(',', '.')) || 0));
+/** What the "Hours each" box shows: the text as it is typed ("7."), so that a decimal can be typed, else the hours. */
+export const hoursBoxText = (typed: string | null, hours: number): string =>
+  typed != null && /^\d*[.,]?\d*$/.test(typed) && typedHours(typed) === hours ? typed : hours ? String(hours) : '';
+
+/** A line's hours as they are saved. */
+export const lineHours = (l: Pick<LabourLine, 'operatives' | 'hoursEach'>) => variationLabourLineFields({ ...l, id: '', trade: '' }).hours;
 
 /** Flattens to the shape the existing Firestore document expects. */
 export const toPayload = (draft: VariationDraft) => ({
@@ -160,11 +169,11 @@ interface LabourComposer {
   duplicateOf: string | null;
 }
 
-const emptyLabourComposer = (open: boolean): LabourComposer => ({
+const emptyLabourComposer = (open: boolean, hoursEach: number): LabourComposer => ({
   open,
   trade: '',
   operatives: 1,
-  hoursEach: 8,
+  hoursEach,
   editId: null,
   duplicateOf: null,
 });
@@ -184,7 +193,7 @@ export function NewVariationSheet({
   voNumberNote,
   trades,
   recentTrades,
-  materialCatalogue = [],
+  materialCatalogue = NO_MATERIALS,
   hourPresets = [],
   onCustomTrade,
   onSave,
@@ -219,7 +228,8 @@ export function NewVariationSheet({
   const [lineError, setLineError] = useState<string | null>(null);
   const [mError, setMError] = useState<string | null>(null);
 
-  const [lc, setLc] = useState<LabourComposer>(emptyLabourComposer(false));
+  const [lc, setLc] = useState<LabourComposer>(emptyLabourComposer(false, 0));
+  const [hoursTyped, setHoursTyped] = useState<string | null>(null);
   const [tradeSheetOpen, setTradeSheetOpen] = useState(false);
   const [tradeQuery, setTradeQuery] = useState('');
   const [customTradeOpen, setCustomTradeOpen] = useState(false);
@@ -228,6 +238,8 @@ export function NewVariationSheet({
   const [extraTrades, setExtraTrades] = useState<string[]>([]);
 
   const [mName, setMName] = useState('');
+  /** The name is being typed: the company's materials are offered under it until one is picked or the line is added. */
+  const [mTyping, setMTyping] = useState(false);
   const [mQty, setMQty] = useState('');
   const [mUnit, setMUnit] = useState<Unit>('no');
   const [mEditId, setMEditId] = useState<string | null>(null);
@@ -242,21 +254,19 @@ export function NewVariationSheet({
   const fileRef = useRef<HTMLInputElement>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const totalHours = useMemo(() => labour.reduce((s, l) => s + lineHours(l), 0), [labour]);
+  /** A new line starts at the company's full day (`variationNewLabourHours`). */
+  const freshLabour = (open: boolean) => emptyLabourComposer(open, variationNewLabourHours(hourPresets));
+  const totalHours = useMemo(() => variationTotals({ labour: labour.map((l) => ({ hours: lineHours(l) })) }).labourHours, [labour]);
   const chips = [...extraTrades, ...(recentTrades?.length ? recentTrades : trades.slice(0, 5))].slice(0, 6);
-  const composerTotal = lc.operatives * lc.hoursEach;
+  const composerTotal = lineHours(lc);
   const twinLine = lc.duplicateOf ? labour.find((line) => line.id === lc.duplicateOf) : undefined;
   const twinWarning = twinLine ? variationLabourTwinWarning(lc.trade, twinLine.hoursEach) : null;
   const canCommitLabour = Boolean(lc.trade) && lc.operatives >= 1 && lc.hoursEach > 0;
 
-  const suggestions = useMemo(() => {
-    if (!mName.trim()) return [];
-    return rankMaterialRecords(
-      mName,
-      materialCatalogue.map((item) => ({ name: item.name })),
-      12
-    ).map((hit) => materialCatalogue[hit.index]);
-  }, [mName, materialCatalogue]);
+  const suggestions = useMemo(
+    () => (mTyping ? variationMaterialSuggestions({ typed: mName, catalogue: materialCatalogue }) : []),
+    [mTyping, mName, materialCatalogue],
+  );
 
   const allTrades = useMemo(() => [...extraTrades, ...trades], [extraTrades, trades]);
 
@@ -288,7 +298,7 @@ export function NewVariationSheet({
   /* ------------------------------------------------------------- labour */
 
   const chooseTrade = (trade: string) => {
-    setLc((c) => ({ ...c, open: true, trade, duplicateOf: null }));
+    setLc((c) => ({ ...(c.open ? c : freshLabour(true)), trade, duplicateOf: null }));
     setTradeSheetOpen(false);
     setTradeQuery('');
     requestAnimationFrame(() => hoursRef.current?.focus());
@@ -301,13 +311,14 @@ export function NewVariationSheet({
     if (mode === 'merge' && lc.duplicateOf) {
       const target = labour.find((l) => l.id === lc.duplicateOf);
       if (target) {
-        const merged = lineHours(target) + composerTotal;
+        const old = target.storedHours == null ? target : { id: target.id, trade: target.trade, hours: target.storedHours };
+        const merged = variationLabourMergedLine(old, lc).hoursEach;
         setLabour((prev) =>
-          prev.map((l) => (l.id === target.id ? { ...l, operatives: 1, hoursEach: merged } : l)),
+          prev.map((l) => (l.id === target.id ? { id: l.id, trade: l.trade, operatives: 1, hoursEach: merged } : l)),
         );
-        showUndo(`${target.trade} merged — ${fmt(merged)} hrs`);
+        showUndo(`${target.trade} merged — ${variationHoursText(merged)} hrs`);
       }
-      setLc(emptyLabourComposer(false));
+      setLc(freshLabour(false));
       return;
     }
 
@@ -316,12 +327,12 @@ export function NewVariationSheet({
       setLabour((prev) =>
         prev.map((l) =>
           l.id === lc.editId
-            ? { ...l, trade: lc.trade, operatives: lc.operatives, hoursEach: lc.hoursEach }
+            ? { id: l.id, trade: lc.trade, operatives: lc.operatives, hoursEach: lc.hoursEach }
             : l,
         ),
       );
       showUndo(`${lc.trade} updated`);
-      setLc(emptyLabourComposer(false));
+      setLc(freshLabour(false));
       return;
     }
 
@@ -338,7 +349,7 @@ export function NewVariationSheet({
       ...prev,
       { id: uid(), trade: lc.trade, operatives: lc.operatives, hoursEach: lc.hoursEach },
     ]);
-    setLc(emptyLabourComposer(true)); // stay open, ready for the next trade
+    setLc(freshLabour(true)); // stay open, ready for the next trade
   };
 
   const editLabour = (id: string) => {
@@ -359,7 +370,7 @@ export function NewVariationSheet({
     if (index < 0) return;
     const removed = labour[index];
     setLabour((prev) => prev.filter((l) => l.id !== id));
-    if (lc.editId === id) setLc(emptyLabourComposer(false));
+    if (lc.editId === id) setLc(freshLabour(false));
     showUndo(`${removed.trade} removed`, () =>
       setLabour((prev) => {
         const next = [...prev];
@@ -375,7 +386,7 @@ export function NewVariationSheet({
     const name = mName.trim();
     if (!name) return;
     // Rulebook 1.52.0: the quantity is a number (`variationMaterialQuantityError`); the unit is its own field.
-    const qty = variationMaterialQuantityTyped(mQty);
+    const qty = variationMaterialQuantityTyped(mQty, materials.find((m) => m.id === mEditId)?.legacyText);
     const qtyError = variationMaterialQuantityError(qty);
     if (qtyError) {
       setMError(qtyError);
@@ -398,6 +409,7 @@ export function NewVariationSheet({
       ]);
     }
     setMName('');
+    setMTyping(false);
     setMQty('');
     requestAnimationFrame(() => nameRef.current?.focus());
   };
@@ -406,7 +418,8 @@ export function NewVariationSheet({
     const m = materials.find((x) => x.id === id);
     if (!m) return;
     setMName(m.name);
-    setMQty(m.legacyText ? '' : m.quantity);
+    setMTyping(false);
+    setMQty(m.legacyText ?? m.quantity);
     setMUnit(m.unit);
     setMEditId(m.id);
     requestAnimationFrame(() => qtyRef.current?.focus());
@@ -624,7 +637,7 @@ export function NewVariationSheet({
         <section className={card}>
           <div className={headRow}>
             <h3 className="font-semibold text-base font-extrabold">Labour</h3>
-            <span className={pill(totalHours > 0)}>{fmt(totalHours)} hrs</span>
+            <span className={pill(totalHours > 0)}>{variationHoursText(totalHours)} hrs</span>
           </div>
 
           <div className="px-4 pb-4">
@@ -643,12 +656,12 @@ export function NewVariationSheet({
                   <span className="block truncate text-[15px] font-bold">{l.trade}</span>
                   {l.operatives > 1 && (
                     <span className="block text-xs text-(--ink3)">
-                      {l.operatives} operatives × {fmt(l.hoursEach)} hrs each
+                      {l.operatives} operatives × {variationHoursText(l.hoursEach)} hrs each
                     </span>
                   )}
                 </span>
                 <span className="whitespace-nowrap rounded-lg bg-(--soft) px-2.5 py-1 font-semibold text-[15px] font-extrabold tabular-nums">
-                  {fmt(lineHours(l))} hrs
+                  {variationHoursText(lineHours(l))} hrs
                 </span>
                 <button type="button" className={cogBtn} aria-label={`Edit ${l.trade}`} onClick={() => editLabour(l.id)}>
                   <CogIcon />
@@ -707,8 +720,13 @@ export function NewVariationSheet({
                       <button type="button" aria-label="Fewer hours" disabled={lc.hoursEach <= 0} onClick={() => setLc((c) => ({ ...c, hoursEach: Math.max(0, Math.round((c.hoursEach - 0.5) * 2) / 2) }))} className={stepBtn}>−</button>
                       <input
                         ref={hoursRef}
-                        value={lc.hoursEach || ''}
-                        onChange={(e) => setLc((c) => ({ ...c, hoursEach: Math.min(10000, Math.max(0, Number(e.target.value.replace(',', '.')) || 0)) }))}
+                        value={hoursBoxText(hoursTyped, lc.hoursEach)}
+                        onChange={(e) => {
+                          const typed = e.target.value;
+                          setHoursTyped(typed);
+                          setLc((c) => ({ ...c, hoursEach: typedHours(typed) }));
+                        }}
+                        onBlur={() => setHoursTyped(null)}
                         inputMode="decimal"
                         placeholder="0"
                         aria-label="Hours per operative"
@@ -743,17 +761,17 @@ export function NewVariationSheet({
                   ) : (
                     <>
                       {(lc.editId || lc.trade) && (
-                        <button type="button" onClick={() => setLc(emptyLabourComposer(false))} className="flex-1 rounded-2xl bg-(--card) py-3 text-sm font-bold text-(--ink2) shadow-xs">Cancel</button>
+                        <button type="button" onClick={() => setLc(freshLabour(false))} className="flex-1 rounded-2xl bg-(--card) py-3 text-sm font-bold text-(--ink2) shadow-xs">Cancel</button>
                       )}
                       <button type="button" onClick={() => commitLabour('new')} disabled={!canCommitLabour} className="flex-1 rounded-2xl bg-(--blue) py-3 text-sm font-bold text-white disabled:opacity-40">
-                        {lc.editId ? 'Update line item' : `Add${composerTotal > 0 ? ` · ${fmt(composerTotal)} hrs` : ''}`}
+                        {lc.editId ? 'Update line item' : `Add${composerTotal > 0 ? ` · ${variationHoursText(composerTotal)} hrs` : ''}`}
                       </button>
                     </>
                   )}
                 </div>
               </div>
             ) : (
-              <button type="button" onClick={() => setLc(emptyLabourComposer(true))} className="mt-2.5 w-full rounded-2xl border-[1.5px] border-dashed border-(--line2) bg-(--card) py-3 text-sm font-bold text-(--blue)">
+              <button type="button" onClick={() => setLc(freshLabour(true))} className="mt-2.5 w-full rounded-2xl border-[1.5px] border-dashed border-(--line2) bg-(--card) py-3 text-sm font-bold text-(--blue)">
                 + Add labour item
               </button>
             )}
@@ -786,7 +804,7 @@ export function NewVariationSheet({
             <div className={`mt-2.5 rounded-2xl border p-3 ${mEditId ? 'border-(--blue)/30 bg-(--blue-t)' : 'border-(--line) bg-(--soft)'}`}>
               <span className={microLabel}>{mEditId ? 'Editing line item' : 'New material'}</span>
               <div className="flex items-center gap-2">
-                <input ref={nameRef} value={mName} onChange={(e) => setMName(e.target.value)} onKeyDown={onComposerKey} placeholder="Material name" aria-label="Material name" className="min-w-0 flex-1 rounded-2xl bg-(--card) p-3 text-base shadow-xs outline-hidden" />
+                <input ref={nameRef} value={mName} onChange={(e) => { setMName(e.target.value); setMTyping(true); }} onKeyDown={onComposerKey} placeholder="Material name" aria-label="Material name" className="min-w-0 flex-1 rounded-2xl bg-(--card) p-3 text-base shadow-xs outline-hidden" />
                 <input ref={qtyRef} value={mQty} onChange={(e) => setMQty(e.target.value)} onKeyDown={onComposerKey} placeholder="Qty" inputMode="decimal" aria-label="Quantity or length" className="w-20 rounded-2xl bg-(--card) p-3 text-center text-base font-bold tabular-nums shadow-xs outline-hidden" />
               </div>
 
@@ -797,12 +815,12 @@ export function NewVariationSheet({
               </div>
 
               {suggestions.length > 0 && (
-                <ul className="mt-2 overflow-hidden rounded-xl bg-(--card) shadow-xs">
+                <ul className="mt-2 max-h-72 overflow-y-auto rounded-xl bg-(--card) shadow-xs">
                   {suggestions.map((s) => (
                     <li key={s.name}>
-                      <button type="button" onClick={() => { setMName(s.name); setMUnit(s.defaultUnit); requestAnimationFrame(() => qtyRef.current?.focus()); }} className="flex w-full items-center gap-2 border-b border-(--line) px-3 py-2.5 text-left text-[15px] last:border-b-0">
+                      <button type="button" onClick={() => { setMName(s.name); setMUnit(s.unit); setMTyping(false); requestAnimationFrame(() => qtyRef.current?.focus()); }} className="flex w-full items-center gap-2 border-b border-(--line) px-3 py-2.5 text-left text-[15px] last:border-b-0">
                         {s.name}
-                        <small className="ml-auto text-xs font-semibold text-(--ink3)">{s.defaultUnit}</small>
+                        <small className="ml-auto text-xs font-semibold text-(--ink3)">{s.unit}</small>
                       </button>
                     </li>
                   ))}
@@ -994,7 +1012,7 @@ export function NewVariationSheet({
       {/* footer */}
       <footer className="border-t border-(--line) bg-(--bg)/90 px-3 pb-[max(1rem,env(safe-area-inset-bottom))] pt-2.5 backdrop-blur-sm">
         <div className="mb-2 flex flex-wrap justify-center gap-1.5 text-xs font-bold">
-          <span className={`rounded-full border border-(--line) px-3 py-1 ${totalHours ? 'bg-(--proj-t) text-(--proj)' : 'bg-(--card) text-(--ink2)'}`}>{fmt(totalHours)} hrs</span>
+          <span className={`rounded-full border border-(--line) px-3 py-1 ${totalHours ? 'bg-(--proj-t) text-(--proj)' : 'bg-(--card) text-(--ink2)'}`}>{variationHoursText(totalHours)} hrs</span>
           <span className={`rounded-full border border-(--line) px-3 py-1 ${materials.length ? 'bg-(--proj-t) text-(--proj)' : 'bg-(--card) text-(--ink2)'}`}>{materials.length} material{materials.length === 1 ? '' : 's'}</span>
           {costTotal > 0 ? <span className="rounded-full border border-(--line) bg-(--proj-t) px-3 py-1 text-(--proj)">{formatCost(costTotal)}</span> : null}
           <span className={`rounded-full border border-(--line) px-3 py-1 ${evidenceTotal ? 'bg-(--proj-t) text-(--proj)' : 'bg-(--card) text-(--ink2)'}`}>{evidenceTotal} evidence file{evidenceTotal === 1 ? '' : 's'}</span>

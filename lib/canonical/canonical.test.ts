@@ -25260,7 +25260,7 @@ test('1.145.0 §8: a DECLINED £40 item changed to £25 pays £25 — expense, p
     [['declined', 55.5], 55.5, 'edited'],
     [['declined', 40], 40, 'approved'],
     [['declined', 0], 0, 'edited'],
-    // Within a penny of the original: typed after a decline it is still what is paid.
+    // One penny is a change.
     [['declined', 40.01], 40.01, 'edited'],
     [['declined', 39.99], 39.99, 'edited'],
     [['declined', 40.004], 40, 'approved'],
@@ -25273,8 +25273,8 @@ test('1.145.0 §8: a DECLINED £40 item changed to £25 pays £25 — expense, p
     [['edited', 25, 'declined'], 0, 'declined'],
     [['approved', 25], 25, 'edited'],
     [[25, 30], 30, 'edited'],
-    // The 1p question (22 Dec) is still open: without a decline a 1p change is no change.
-    [['approved', 40.01], 40, 'approved'],
+    // Owner 26 Dec, point 6: one penny is a change without a decline too.
+    [['approved', 40.01], 40.01, 'edited'],
   ]
   for (const list of ['expenseEntries', 'priceWorkEntries', 'lateExtras'] as const) {
     for (const [steps, paid, decision] of cases) {

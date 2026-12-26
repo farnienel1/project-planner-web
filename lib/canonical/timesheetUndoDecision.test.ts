@@ -116,11 +116,11 @@ test('P785: a sheet that held no reviews before holds none after, so an amount r
   // One that held reviews, even an empty map, keeps it: a raised amount nobody reviewed is still not paid.
   const empty = cancelled(saves(sheet({ ...own, extraEntryReviews: {} }), { ...seen, extraEntryReviews: {} }, decided({ ...seen, extraEntryReviews: {} }, 'E1', DECLINED), true))
   assert.deepEqual([pays(empty, 'E1')[1], empty.extraEntryReviews], [12.5, {}])
-  // Two entries under one id, both raised to £200 here: only the first is put back, so the map stays and £200 is not paid.
+  // Two entries under one id, both raised to £200 here: both are put back, so the sheet holds no reviews again and £200 is not paid.
   const twice = { ...own, expenseEntries: [spent('E1', 12.5), spent('E1', 7)] }
   const open = page(twice) as Row
   const left = cancelled(saves(sheet(twice), open, decided(open, 'E1', ['edited', 200]), true))
-  assert.deepEqual([left.extraEntryReviews, timesheetEntryDecision(left, (left.expenseEntries as Row[])[1] as never, 'expense').revisedAmount], [{}, null])
+  assert.deepEqual([left.extraEntryReviews, (left.expenseEntries as Row[]).map((row) => [row.managerDecision, row.managerRevisedAmount])], [undefined, [[null, null], [null, null]]])
 })
 
 test('P785: an entry stored without an id is found by the id every app gives it', () => {

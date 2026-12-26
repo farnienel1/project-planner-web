@@ -15,6 +15,7 @@ import {
   jobTypeDisplay,
   worksCardDeadline,
   worksCardProgress,
+  worksCards,
   worksListSearch,
   type JobManagerRoster,
 } from './worksCards'
@@ -27,6 +28,7 @@ export type WorksCardContractCall =
   | 'jobManagerDisplayName'
   | 'jobManagerDisplayNames'
   | 'worksListSearch'
+  | 'worksCards'
 
 export type WorksCardContractCase = { name: string; call: WorksCardContractCall; args: unknown[]; expected: unknown }
 
@@ -145,6 +147,12 @@ export function worksCardContractCases(): WorksCardContractCase[] {
   for (const row of MANAGER_JOBS) {
     add(row.name, 'jobManagerDisplayName', [row.job, row.roster], jobManagerDisplayName(row.job, row.roster))
     add(row.name, 'jobManagerDisplayNames', [row.job, row.roster], jobManagerDisplayNames(row.job, row.roster))
+  }
+  // A whole list in one go: the same jobs, in one call per roster.
+  const listed = [...MANAGER_JOBS.map(({ job }, at) => ({ ...DAY_CASES[at % DAY_CASES.length]!.job, ...TYPE_JOBS[at % TYPE_JOBS.length]!.job, ...job })), null] as Array<WorksListJob | null>
+  for (const [name, roster] of [['everyone loaded', FULL], ['users not loaded', CATALOGUE_ONLY], ['nobody loaded', {}]] as const) {
+    const input = JSON.parse(JSON.stringify({ jobs: listed, roster, now: '2026-12-09', timeZone: LONDON }))
+    add(`a list, ${name}`, 'worksCards', [input], worksCards(input))
   }
   for (const query of SEARCH_QUERIES) {
     add(`search ${JSON.stringify(query)}`, 'worksListSearch', [SEARCH_JOBS, query], worksListSearch(SEARCH_JOBS, query).map((job) => job.id))

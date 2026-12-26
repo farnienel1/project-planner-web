@@ -17,6 +17,22 @@ export type ExportSheetLeftOut =
   /** Its bookings, pay or late extras changed since it was signed: the reason the message after an export gives. */
   | { why: 'changed'; reason: ExportSkipReason }
 
+/**
+ * How the message after an export names a sheet that was not marked exported, so none is left out in silence: with the ones
+ * already exported (another device was first, or a newer version took its place), with its own reason, or with the people
+ * whose bookings were still loading.
+ */
+export function exportLeftOutAs(
+  stamp: { result: 'already-exported' | 'superseded' | 'missing' | 'late-extras-waiting' } | { result: 'left-out'; leftOut: ExportSheetLeftOut }
+): 'exported' | 'inputsLoading' | { reason: ExportSkipReason } {
+  if (stamp.result === 'missing') return { reason: 'missing' }
+  if (stamp.result === 'late-extras-waiting') return { reason: 'lateExtras' }
+  if (stamp.result !== 'left-out') return 'exported'
+  const { leftOut } = stamp
+  if (leftOut.why === 'changed') return { reason: leftOut.reason }
+  return leftOut.why === 'notSigned' ? { reason: 'notSigned' } : leftOut.why
+}
+
 export type ExportReadySheet = { draft: TimesheetDraft; leftOut?: undefined } | { draft?: undefined; leftOut: ExportSheetLeftOut }
 
 export function exportReadySheet(input: {

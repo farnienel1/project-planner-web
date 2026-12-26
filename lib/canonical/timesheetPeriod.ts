@@ -29,6 +29,7 @@ import {
   unixStartOfDayInZone,
 } from '../orgTime/zoneTime'
 import { isPlainCalendarDay } from './dayKeys'
+import { calendarInstantMs, doneInstantMs } from './storedInstants'
 
 export const TIMESHEET_DOCUMENT_PREFIX = 'timesheet_'
 export const TIMESHEET_SETTINGS_COLLECTION = 'organizations/{orgId}/settings'
@@ -113,9 +114,14 @@ function isDayKey(value: string): boolean {
 /**
  * Firestore Timestamp, Date, ISO string, or epoch seconds/ms → epoch ms. Rulebook 1.166.0 §8: a Timestamp given as JSON
  * (`{ seconds, nanoseconds }` / `{ _seconds, _nanoseconds }`, what the phones pass) keeps its milliseconds, as
- * `documentInstantMs` does; until then it was read as whole seconds, so two signatures in one second read as one.
+ * `documentInstantMs` does; until then it was read as whole seconds, so two signatures in one second read as one. A time
+ * past the calendar is its last instant (`doneInstantMs`): signed is signed, exported is exported.
  */
 export function timesheetTimestampMs(value: unknown): number | null {
+  return doneInstantMs(readTimesheetTimestampMs(value))
+}
+
+function readTimesheetTimestampMs(value: unknown): number | null {
   if (value == null || value === '') return null
   if (value instanceof Date) {
     const ms = value.getTime()
@@ -279,10 +285,10 @@ export function isTimesheetAwaitingSignOff(fields: TimesheetStatusFields, hasLin
 export function resolveTimesheetExportedAtMs(data: Record<string, unknown>): number | null {
   const exportedAt = realSignatureMs(data.exportedAt)
   if (exportedAt == null) return null
-  const invoiceGeneratedAt = timesheetTimestampMs(data.invoiceGeneratedAt)
+  const invoiceGeneratedAt = readTimesheetTimestampMs(data.invoiceGeneratedAt)
   if (
     invoiceGeneratedAt != null &&
-    Math.abs(exportedAt - invoiceGeneratedAt) <= TIMESHEET_INVOICE_EXPORT_LEFTOVER_MS
+    Math.abs((readTimesheetTimestampMs(data.exportedAt) ?? exportedAt) - invoiceGeneratedAt) <= TIMESHEET_INVOICE_EXPORT_LEFTOVER_MS
   ) {
     return null
   }
@@ -714,7 +720,7 @@ export function paymentRunHistoryToFirestore(history: readonly PaymentRunHistory
 /** Calendar day of a stored `weekStart` in the organisation zone; a plain "2026-10-12" is that day (1.166.0). */
 export function timesheetStoredStartDayKey(weekStart: unknown, timeZone?: string | null): string {
   if (typeof weekStart === 'string' && isPlainCalendarDay(weekStart.trim())) return weekStart.trim()
-  const ms = timesheetTimestampMs(weekStart)
+  const ms = calendarInstantMs(readTimesheetTimestampMs(weekStart))
   if (ms == null) return ''
   return dayKeyInZone(new Date(ms), zoneOf(timeZone))
 }

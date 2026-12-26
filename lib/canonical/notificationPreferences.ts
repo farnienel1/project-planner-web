@@ -23,6 +23,7 @@ import {
   type WorkCatalogueToggles,
 } from './staffAccess'
 import { TIMESHEET_SUBMISSION_NOTICE_TYPE } from './timesheetSubmission'
+import { calendarInstantMs } from './storedInstants'
 
 export const NOTIFICATION_PREFERENCE_KEYS = [
   'materialOrderCutOff',
@@ -585,6 +586,10 @@ export function inboxNotificationVisibleToUser(
 }
 
 function createdAtInstantMs(value: unknown): number | null {
+  return calendarInstantMs(readCreatedAtInstantMs(value))
+}
+
+function readCreatedAtInstantMs(value: unknown): number | null {
   if (value == null) return null
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.getTime()
   if (typeof value === 'number') return Number.isFinite(value) ? value : null
