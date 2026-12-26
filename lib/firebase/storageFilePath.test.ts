@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { storageFilePathAllowed, storageObjectPathFromDownloadUrl } from '@/lib/firebase/storageFilePath'
-import { siteAuditPdfPhotosNotice } from '@/lib/siteAudit/siteAuditPdfNotice'
+import { siteAuditPdfPhotosNotice } from '@/lib/canonical/siteAuditPhotos'
 
 const BUCKET = 'project-planner-f986c.firebasestorage.app'
 const url = (path: string, bucket = BUCKET) =>
@@ -36,7 +36,7 @@ test('only organisation paths without traversal or control characters are allowe
 
 test('the PDF says when photos are not drawn', () => {
   assert.equal(siteAuditPdfPhotosNotice({ photos: 3, photosNotDrawn: 0 }), null)
-  assert.match(siteAuditPdfPhotosNotice({ photos: 6, photosNotDrawn: 6 }) ?? '', /All 6 photos could not be loaded and are shown as grey boxes/)
+  assert.match(siteAuditPdfPhotosNotice({ photos: 6, photosNotDrawn: 6 }) ?? '', /but all 6 photos could not be loaded and are shown as grey boxes/)
   assert.match(siteAuditPdfPhotosNotice({ photos: 3, photosNotDrawn: 1 }) ?? '', /1 of 3 photos could not be loaded and is shown/)
   // Review of #527: a missing / too large / undecodable photo does not load on a retry, so the notice does not say "try again".
   const unreadable = siteAuditPdfPhotosNotice({ photos: 3, photosNotDrawn: 1, photosUnreadable: 1 }) ?? ''

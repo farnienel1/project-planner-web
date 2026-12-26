@@ -8,7 +8,9 @@ import { canSendMaterialOrders } from '@/lib/canonical/materialOrderAccess'
 import { useEffect, useMemo, useState } from 'react'
 import { addDays, format, startOfDay } from 'date-fns'
 import {
+  calendarDateOfKey,
   calendarDayKey,
+  organizationCalendarWeekStart,
   organizationCurrentWeekStart,
   organizationMidnightOfCalendarDate,
   organizationTodayCalendarDate,
@@ -21,6 +23,7 @@ import { ErrorBanner, LoadingSpinner } from '@/components/dashboard/PageShell'
 import { MaterialsAddSheet } from '@/components/projects/materials/MaterialsAddSheet'
 import { MaterialsSendListSheet } from '@/components/projects/materials/MaterialsSendListSheet'
 import {
+  MATERIAL_NO_DATE_TEXT,
   canViewMaterialOrderHistory,
   formatMaterialDeliveryRequired,
   materialBrandStored,
@@ -134,6 +137,8 @@ export function ProjectMaterialsSection({ project }: { project: Project }) {
   const [showAdd, setShowAdd] = useState(false)
   const [editingLine, setEditingLine] = useState<ProjectMaterialLine | null>(null)
   const [showSend, setShowSend] = useState(false)
+  /** The lines the send list opens with ticked; null for every line of the day. */
+  const [sendTickedIds, setSendTickedIds] = useState<string[] | null>(null)
   const [showHistory, setShowHistory] = useState(false)
   const [historyRecordId, setHistoryRecordId] = useState<string | null>(null)
 
@@ -177,6 +182,9 @@ export function ProjectMaterialsSection({ project }: { project: Project }) {
     [projectMaterials, selectedDate]
   )
 
+  // Lines with no day at all are in no week: they are listed under "No date" below the day (rulebook §28).
+  const undatedMaterials = useMemo(() => projectMaterials.filter((line) => !line.dayKey), [projectMaterials])
+
   const weekItemCount = useMemo(() => {
     let n = 0
     for (let i = 0; i < 7; i++) {
@@ -188,6 +196,20 @@ export function ProjectMaterialsSection({ project }: { project: Project }) {
   const draftSend = materialDraftSend({ lines: projectMaterials, selectedDayKey: calendarDayKey(selectedDate) })
 
   if (loading && projectMaterials.length === 0) return <LoadingSpinner />
+
+  const lineCard = (line: ProjectMaterialLine, removeQuestion: string) => (
+    <MaterialLineCard
+      key={line.id}
+      line={line}
+      canDelete={!isOperative}
+      onOpen={() => setEditingLine(line)}
+      onDelete={async () => {
+        if (!organization?.id) return
+        if (!window.confirm(removeQuestion)) return
+        await deleteMaterialLine(organization.id, line.id)
+      }}
+    />
+  )
 
   return (
     <FeatureScreen>
@@ -244,7 +266,10 @@ export function ProjectMaterialsSection({ project }: { project: Project }) {
             <button
               type="button"
               disabled={dayMaterials.length === 0}
-              onClick={() => setShowSend(true)}
+              onClick={() => {
+                setSendTickedIds(null)
+                setShowSend(true)
+              }}
               className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#E1F5EE] bg-[#E1F5EE] text-[#0F6E56] disabled:opacity-40"
               title="Send to wholesaler"
             >
@@ -279,6 +304,7 @@ export function ProjectMaterialsSection({ project }: { project: Project }) {
           project={project}
           materials={dayMaterials}
           materialsDay={selectedDay}
+          tickedIds={sendTickedIds}
           wholesalers={wholesalers}
           onClose={() => setShowSend(false)}
           onSent={() => setShowSend(false)}
@@ -305,28 +331,30 @@ export function ProjectMaterialsSection({ project }: { project: Project }) {
             </button>
           </FeatureCard>
         ) : (
-          dayMaterials.map((line) => (
-            <MaterialLineCard
-              key={line.id}
-              line={line}
-              canDelete={!isOperative}
-              onOpen={() => setEditingLine(line)}
-              onDelete={async () => {
-                if (!organization?.id) return
-                if (!window.confirm(`Remove ${line.material} from this day's list?`)) return
-                await deleteMaterialLine(organization.id, line.id)
-              }}
-            />
-          ))
+          dayMaterials.map((line) => lineCard(line, `Remove ${line.material} from this day's list?`))
         )}
       </div>
+
+      {undatedMaterials.length > 0 ? (
+        <div className="mt-4 space-y-2">
+          <FeatureSectionLabel>{MATERIAL_NO_DATE_TEXT}</FeatureSectionLabel>
+          {undatedMaterials.map((line) => lineCard(line, `Remove ${line.material}?`))}
+        </div>
+      ) : null}
 
       {canSend && draftSend.show && (
         <FeatureCard className="mt-4 border-[#FAEEDA] bg-[#FAEEDA]/40 p-3">
           <p className="text-xs font-semibold text-[#854F0B]">Draft ready to send</p>
           <button
             type="button"
-            onClick={() => setShowSend(true)}
+            onClick={() => {
+              // Rulebook §28 `materialDraftSend`: the nearest day with a draft, only its drafts ticked.
+              const day = calendarDateOfKey(draftSend.dayKey)
+              setWeekStart(organizationCalendarWeekStart(day))
+              setSelectedDate(day)
+              setSendTickedIds(draftSend.lineIds)
+              setShowSend(true)
+            }}
             className="mt-2 w-full rounded-xl bg-[#0F6E56] py-2.5 text-sm font-semibold text-white"
           >
             Send to wholesaler

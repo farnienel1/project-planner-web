@@ -1,8 +1,8 @@
 'use client'
 
 /**
- * "Report a problem with this file" — shown wherever a file someone else
- * uploaded is visible. Sends the Storage path and a reason to the admin queue.
+ * "Report a problem with this file" — shown wherever `fileReportAllowed` offers it.
+ * Sends the Storage path and a reason to the admin queue.
  */
 
 import { useState } from 'react'

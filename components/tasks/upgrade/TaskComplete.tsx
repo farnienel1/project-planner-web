@@ -50,7 +50,7 @@ export function TaskComplete({
   const [pickError, setPickError] = useState<string | null>(null)
   const [viewing, setViewing] = useState<ViewerFile | null>(null)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
-  const uploads = useTaskUploads()
+  const uploads = useTaskUploads({ proof: true })
   const step = useMemo(() => taskCompleteStep({ items: task.items, completedItemIds: ticks }), [task.items, ticks])
 
   const existing: ViewerFile[] = [

@@ -35,13 +35,17 @@ test('saving something else about it never writes a due date', () => {
   assert.equal(serializeDeadline(setDeadlineProgress(item, 50, 'Pat Lee', NOW)).due, null)
 })
 
-test('the edit form asks for a due date instead of saving today', () => {
+test('the edit form is saved with the due date left empty (1.187.0), never as today; one that has a date still needs one', () => {
   const item = loaded()
   const values = deadlineFormValues(item)
   assert.equal(values.due, '')
-  const change = (due: string) =>
-    deadlineFormChange({ id: 'D-1', opened: item, values: { ...values, due }, people: [], audits: [], contextKind: 'Project', pickedFileName: null, by: BY })
-  assert.throws(() => change('')(item), /due date/i)
+  const change = (due: string, opened: Deadline | null = item) =>
+    deadlineFormChange({ id: 'D-1', opened, values: { ...values, due }, people: [], audits: [], contextKind: 'Project', pickedFileName: null, by: BY })
+  const kept = change('')(item)
+  assert.deepEqual([kept.due, serializeDeadline(kept).due], [null, null])
+  const dated = loaded({ due: new Date('2026-06-20T11:00:00Z') })
+  assert.throws(() => change('', dated)(dated), /due date/i)
+  assert.throws(() => change('', null)(null), /due date/i)
   assert.equal(dueDayKey(change('2026-06-20')(item).due, 'Europe/London'), '2026-06-20')
 })
 

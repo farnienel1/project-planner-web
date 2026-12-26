@@ -32,6 +32,7 @@
  */
 
 import { dateFromDayKeyInZone, dayKeyInZone } from '../orgTime/zoneTime'
+import { isBookingUuid } from './bookings'
 import { derivedRowId } from './derivedIds'
 import { eachDayKey, isPlainCalendarDay, zoneOrLondon } from './dayKeys'
 import { isAdminOutsideOperativeMode } from './leaveRequests'
@@ -1010,9 +1011,19 @@ export type QualificationDocument = {
 }
 
 /**
+ * The code people see for a library entry (the owner's list, 153), or null. The website used to store an entry's own
+ * document id as its code when it was renamed, and an id an app made up (a UUID) is no code. A starter entry's id is its
+ * code ("GAS-CCN1"), so that one is kept.
+ */
+export function qualificationShownCode(documentId: string, storedCode: unknown): string | null {
+  const code = text(storedCode)
+  return !code || (isBookingUuid(code) && code.toLowerCase() === text(documentId).toLowerCase()) ? null : code
+}
+
+/**
  * Rulebook 1.156.0 §1 (P27 item 43): read one `organizations/{orgId}/qualifications/{id}`, the company's qualification
  * library. Null without a document id or a name. Only what is stored: a missing time or code is null, never today's
- * date or the id. `endDate` is a template, never a person's expiry (§5, 1.75.0).
+ * date or the id (`qualificationShownCode`). `endDate` is a template, never a person's expiry (§5, 1.75.0).
  */
 export function parseQualificationDocument(docId: string, data: Record<string, unknown> | null | undefined): QualificationDocument | null {
   const id = text(docId)
@@ -1028,7 +1039,7 @@ export function parseQualificationDocument(docId: string, data: Record<string, u
     endDateMs: documentInstantMs(row.endDate),
     createdAtMs,
     updatedAtMs: documentInstantMs(row.updatedAt) ?? createdAtMs,
-    code: words(row.code),
+    code: qualificationShownCode(id, row.code),
     section: words(row.section),
     subsection: words(row.subsection),
     awardingBody: words(row.awardingBody),

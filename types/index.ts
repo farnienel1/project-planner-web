@@ -506,7 +506,7 @@ export interface ProjectMaterialLine {
   projectId: string
 
   date: Date
-  /** The materials day in the organisation zone (`parseMaterialLineDocument`, rulebook 1.8.0). */
+  /** The materials day in the organisation zone (`parseMaterialLineDocument`, rulebook 1.8.0). Missing: "No date". */
   dayKey?: string
   status: string
   brand?: string

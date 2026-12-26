@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server'
+import { normalizeCompanyCountryCode } from '@/lib/canonical'
 import {
   geocodeQuery,
   geocodeSiteInput,
@@ -47,8 +48,8 @@ export async function GET(request: NextRequest) {
   if (!query) {
     return jsonError('Missing q, or lat and lon', 400)
   }
-  const country = (searchParams.get('country') || 'GB').toUpperCase()
-  if (!/^[A-Z]{2}$/.test(country)) {
+  const country = normalizeCompanyCountryCode(searchParams.get('country') || 'GB')
+  if (!country) {
     return jsonError('Invalid country', 400)
   }
 
@@ -77,11 +78,16 @@ export async function POST(request: NextRequest) {
       siteAddress?: string
     }
     q?: string
+    country?: string
   }>(request)
   if (!body.ok) return body.response
+  const country = normalizeCompanyCountryCode(clampString(body.value.country, 10) || 'GB')
+  if (!country) {
+    return jsonError('Invalid country', 400)
+  }
 
   if (body.value.site) {
-    const point = await geocodeSiteInput(body.value.site)
+    const point = await geocodeSiteInput(body.value.site, country)
     if (!point) {
       return jsonError('Geocode failed', 404)
     }
@@ -93,7 +99,7 @@ export async function POST(request: NextRequest) {
     return jsonError('Missing site or q', 400)
   }
 
-  const point = await geocodeQuery(query)
+  const point = await geocodeQuery(query, country)
   if (!point) {
     return jsonError('Geocode failed', 404)
   }

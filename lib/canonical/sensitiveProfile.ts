@@ -10,6 +10,7 @@
  * and remove the old field.
  */
 
+import { ownCompanyIsAnother } from './orgLineManagers'
 import type { StaffAccountRole } from './staffAccess'
 
 export const SENSITIVE_PROFILE_FIELDS = ['utrNumber', 'vatNumber'] as const
@@ -44,6 +45,20 @@ export function canViewSensitiveProfile(input: {
   if (viewer && viewer === text(input.subjectUserId)) return true
   if (input.viewerRole.isOperativeMode) return false
   return input.viewerRole.isSuperAdmin || input.viewerRole.isAdmin
+}
+
+/**
+ * Whether the page of a person shows the two boxes, VAT number and UTR number (the owner's list, 91): for whoever may see the
+ * numbers (`canViewSensitiveProfile`), but in a company that is not the person's own (`ownCompanyIsAnother`: `organizationId`
+ * is the open company, `homeOrganizationId` the one their account names) only on their own page, because the server refuses
+ * that company's admins. Only the boxes: exports, timesheets and invoices ask `canViewSensitiveProfile`, as before.
+ */
+export function sensitiveProfileBoxesShown(
+  input: Parameters<typeof canViewSensitiveProfile>[0] & { organizationId: unknown; homeOrganizationId: unknown }
+): boolean {
+  const viewer = text(input.viewerUserId)
+  const own = viewer !== '' && viewer === text(input.subjectUserId)
+  return canViewSensitiveProfile(input) && (own || !ownCompanyIsAnother(input))
 }
 
 /** "•••• 1234". Four characters or fewer are fully masked; blank stays blank. */

@@ -12,8 +12,7 @@
    "Plumbing & Gas",
    "Roofing",
    "Scaffolding",
-   "Steel Fixing",
-   "electrical"
+   "Steel Fixing"
   ],
   "locations": [
    "All locations",
@@ -98,7 +97,7 @@
    "lists": [
     "overdue=Overdue [red,floors] nc / thisWeek=This week [amber,floors] jsaopgt / nextWeek=Next week [floors] bukdr / later=Later [floors] himl / completed=Completed [green,floors,hide] qfe",
     "ground floor co / Roof n / 1st Floor j / 2nd Floor sr / Ground Floor a / Kitchen pk / Multiple floors [floors] tbhi / Unassigned area udmq / Risers g / External lf / Basement e",
-    "No trade [floors] nd / Steel Fixing [floors] c / General [floors] jpughm / electrical [floors] o / Electrical [floors] sa / Joinery [floors] k / Plumbing & Gas [floors] b / Scaffolding [floors] t / Groundworks [floors] lf / Painting [floors] r / Roofing [floors] i / Demolition [floors] e / Plant [floors] q",
+    "No trade [floors] nd / Steel Fixing [floors] c / General [floors] jpughm / Electrical [floors] sao / Joinery [floors] k / Plumbing & Gas [floors] b / Scaffolding [floors] t / Groundworks [floors] lf / Painting [floors] r / Roofing [floors] i / Demolition [floors] e / Plant [floors] q",
     "Bo Roof [floors] ni / pat jones [floors] c / Sam Lee [floors] jab / Jo Ng [floors] sg / Pat Jones [floors] o / Ada [floors] p /   [floors] k / Cy Slate [floors] t / Unassigned [floors] udrhmq / Ada North [floors] lfe",
     "overdue=Overdue [red,floors] nc / thisWeek=This week [amber,floors] jatsopg / nextWeek=Next week [floors] bukdr / later=Later [floors] mhil / completed=Completed [green,floors,hide] qfe",
     "ground floor co / Roof n / 1st Floor j / 2nd Floor sr / Ground Floor a / Kitchen pk / Multiple floors [floors] tbhi / Unassigned area mqud / Risers g / External fl / Basement e",
@@ -117,10 +116,10 @@
     "thisWeek=This week [amber,floors] a",
     "overdue=Overdue [red,floors] c / thisWeek=This week [amber,floors] ao",
     "empty: No deadlines match these filters | Change or clear the filters to see more. | Clear filters",
-    "thisWeek=This week [amber,floors] sa",
+    "thisWeek=This week [amber,floors] sao",
     "Sam Lee [floors] j / Ada [floors] p / Unassigned [floors] muh / Jo Ng [floors] g",
     "overdue=Overdue [red,floors] n / thisWeek=This week [amber,floors] t / nextWeek=Next week [floors] b / later=Later [floors] i",
-    "Steel Fixing [floors] c / electrical [floors] o / Electrical [floors] a",
+    "Steel Fixing [floors] c / Electrical [floors] ao",
     "thisWeek=This week [amber,floors] ja",
     "overdue=Overdue [red,floors] c / thisWeek=This week [amber,floors] oa",
     "thisWeek=This week [amber,floors] ja / nextWeek=Next week [floors] b",
@@ -182,7 +181,7 @@
    "lists": [
     "overdue=Overdue [red,floors] nc / thisWeek=This week [amber,floors] j / nextWeek=Next week [floors] saopgtbuk / later=Later [floors] drhiml / completed=Completed [green,floors,hide] qfe",
     "ground floor co / Roof n / 1st Floor j / 2nd Floor sr / Ground Floor a / Kitchen pk / Multiple floors [floors] tbhi / Unassigned area udmq / Risers g / External lf / Basement e",
-    "No trade [floors] nd / Steel Fixing [floors] c / General [floors] jpughm / electrical [floors] o / Electrical [floors] sa / Joinery [floors] k / Plumbing & Gas [floors] b / Scaffolding [floors] t / Groundworks [floors] lf / Painting [floors] r / Roofing [floors] i / Demolition [floors] e / Plant [floors] q",
+    "No trade [floors] nd / Steel Fixing [floors] c / General [floors] jpughm / Electrical [floors] sao / Joinery [floors] k / Plumbing & Gas [floors] b / Scaffolding [floors] t / Groundworks [floors] lf / Painting [floors] r / Roofing [floors] i / Demolition [floors] e / Plant [floors] q",
     "Bo Roof [floors] ni / pat jones [floors] c / Sam Lee [floors] jab / Jo Ng [floors] sg / Pat Jones [floors] o / Ada [floors] p /   [floors] k / Cy Slate [floors] t / Unassigned [floors] udrhmq / Ada North [floors] lfe",
     "overdue=Overdue [red,floors] nc / thisWeek=This week [amber,floors] j / nextWeek=Next week [floors] atsopgbuk / later=Later [floors] mdrhil / completed=Completed [green,floors,hide] qfe",
     "ground floor co / Roof n / 1st Floor j / 2nd Floor sr / Ground Floor a / Kitchen pk / Multiple floors [floors] tbhi / Unassigned area mqud / Risers g / External fl / Basement e",
@@ -251,7 +250,7 @@
    "lists": [
     "overdue=Overdue [red,floors] nc / nextWeek=Next week [floors] jsaopgtbu / later=Later [floors] kdrhiml / completed=Completed [green,floors,hide] qfe",
     "ground floor co / Roof n / 1st Floor j / 2nd Floor sr / Ground Floor a / Kitchen pk / Multiple floors [floors] tbhi / Unassigned area udmq / Risers g / External lf / Basement e",
-    "No trade [floors] nd / Steel Fixing [floors] c / Electrical [floors] sa / General [floors] jpughm / electrical [floors] o / Plumbing & Gas [floors] b / Scaffolding [floors] t / Groundworks [floors] lf / Joinery [floors] k / Painting [floors] r / Roofing [floors] i / Demolition [floors] e / Plant [floors] q",
+    "No trade [floors] nd / Steel Fixing [floors] c / Electrical [floors] sao / General [floors] jpughm / Plumbing & Gas [floors] b / Scaffolding [floors] t / Groundworks [floors] lf / Joinery [floors] k / Painting [floors] r / Roofing [floors] i / Demolition [floors] e / Plant [floors] q",
     "Bo Roof [floors] ni / pat jones [floors] c / Jo Ng [floors] sg / Sam Lee [floors] jab / Ada [floors] p / Pat Jones [floors] o / Cy Slate [floors] t / Unassigned [floors] udrhmq /   [floors] k / Ada North [floors] lfe",
     "overdue=Overdue [red,floors] nc / nextWeek=Next week [floors] jatsopgbu / later=Later [floors] mkdrhil / completed=Completed [green,floors,hide] qfe",
     "ground floor co / Roof n / 1st Floor j / 2nd Floor sr / Ground Floor a / Kitchen pk / Multiple floors [floors] tbhi / Unassigned area mqud / Risers g / External fl / Basement e",
@@ -320,7 +319,7 @@
    "lists": [
     "overdue=Overdue [red,floors] nc / thisWeek=This week [amber,floors] js / nextWeek=Next week [floors] aopgtbuk / later=Later [floors] drhiml / completed=Completed [green,floors,hide] qfe",
     "ground floor co / Roof n / 1st Floor j / 2nd Floor sr / Ground Floor a / Kitchen pk / Multiple floors [floors] tbhi / Unassigned area udmq / Risers g / External lf / Basement e",
-    "No trade [floors] nd / Steel Fixing [floors] c / Electrical [floors] sa / General [floors] jpughm / electrical [floors] o / Joinery [floors] k / Plumbing & Gas [floors] b / Scaffolding [floors] t / Groundworks [floors] lf / Painting [floors] r / Roofing [floors] i / Demolition [floors] e / Plant [floors] q",
+    "No trade [floors] nd / Steel Fixing [floors] c / Electrical [floors] sao / General [floors] jpughm / Joinery [floors] k / Plumbing & Gas [floors] b / Scaffolding [floors] t / Groundworks [floors] lf / Painting [floors] r / Roofing [floors] i / Demolition [floors] e / Plant [floors] q",
     "Bo Roof [floors] ni / pat jones [floors] c / Jo Ng [floors] sg / Sam Lee [floors] jab / Ada [floors] p / Pat Jones [floors] o /   [floors] k / Cy Slate [floors] t / Unassigned [floors] udrhmq / Ada North [floors] lfe",
     "overdue=Overdue [red,floors] nc / thisWeek=This week [amber,floors] js / nextWeek=Next week [floors] atopgbuk / later=Later [floors] mdrhil / completed=Completed [green,floors,hide] qfe",
     "ground floor co / Roof n / 1st Floor j / 2nd Floor sr / Ground Floor a / Kitchen pk / Multiple floors [floors] tbhi / Unassigned area mqud / Risers g / External fl / Basement e",
@@ -389,7 +388,7 @@
    "lists": [
     "overdue=Overdue [red,floors] nc / thisWeek=This week [amber,floors] j / nextWeek=Next week [floors] saopgtbuk / later=Later [floors] drhiml / completed=Completed [green,floors,hide] qfe",
     "ground floor co / Roof n / 1st Floor j / 2nd Floor sr / Ground Floor a / Kitchen pk / Multiple floors [floors] tbhi / Unassigned area udmq / Risers g / External lf / Basement e",
-    "No trade [floors] nd / Steel Fixing [floors] c / General [floors] jpughm / electrical [floors] o / Electrical [floors] sa / Joinery [floors] k / Plumbing & Gas [floors] b / Scaffolding [floors] t / Groundworks [floors] lf / Painting [floors] r / Roofing [floors] i / Demolition [floors] e / Plant [floors] q",
+    "No trade [floors] nd / Steel Fixing [floors] c / General [floors] jpughm / Electrical [floors] sao / Joinery [floors] k / Plumbing & Gas [floors] b / Scaffolding [floors] t / Groundworks [floors] lf / Painting [floors] r / Roofing [floors] i / Demolition [floors] e / Plant [floors] q",
     "Bo Roof [floors] ni / pat jones [floors] c / Sam Lee [floors] jab / Jo Ng [floors] sg / Pat Jones [floors] o / Ada [floors] p /   [floors] k / Cy Slate [floors] t / Unassigned [floors] udrhmq / Ada North [floors] lfe",
     "overdue=Overdue [red,floors] nc / thisWeek=This week [amber,floors] j / nextWeek=Next week [floors] atsopgbuk / later=Later [floors] mdrhil / completed=Completed [green,floors,hide] qfe",
     "ground floor co / Roof n / 1st Floor j / 2nd Floor sr / Ground Floor a / Kitchen pk / Multiple floors [floors] tbhi / Unassigned area mqud / Risers g / External fl / Basement e",
@@ -458,7 +457,7 @@
    "lists": [
     "overdue=Overdue [red,floors] nc / thisWeek=This week [amber,floors] j / nextWeek=Next week [floors] saopgtbuk / later=Later [floors] drhiml / completed=Completed [green,floors,hide] qfe",
     "ground floor co / Roof n / 1st Floor j / 2nd Floor sr / Ground Floor a / Kitchen pk / Multiple floors [floors] tbhi / Unassigned area udmq / Risers g / External lf / Basement e",
-    "No trade [floors] nd / Steel Fixing [floors] c / General [floors] jpughm / electrical [floors] o / Electrical [floors] sa / Joinery [floors] k / Plumbing & Gas [floors] b / Scaffolding [floors] t / Groundworks [floors] lf / Painting [floors] r / Roofing [floors] i / Demolition [floors] e / Plant [floors] q",
+    "No trade [floors] nd / Steel Fixing [floors] c / General [floors] jpughm / Electrical [floors] sao / Joinery [floors] k / Plumbing & Gas [floors] b / Scaffolding [floors] t / Groundworks [floors] lf / Painting [floors] r / Roofing [floors] i / Demolition [floors] e / Plant [floors] q",
     "Bo Roof [floors] ni / pat jones [floors] c / Sam Lee [floors] jab / Jo Ng [floors] sg / Pat Jones [floors] o / Ada [floors] p /   [floors] k / Cy Slate [floors] t / Unassigned [floors] udrhmq / Ada North [floors] lfe",
     "overdue=Overdue [red,floors] nc / thisWeek=This week [amber,floors] j / nextWeek=Next week [floors] atsopgbuk / later=Later [floors] mdrhil / completed=Completed [green,floors,hide] qfe",
     "ground floor co / Roof n / 1st Floor j / 2nd Floor sr / Ground Floor a / Kitchen pk / Multiple floors [floors] tbhi / Unassigned area mqud / Risers g / External fl / Basement e",
@@ -527,7 +526,7 @@
    "lists": [
     "overdue=Overdue [red,floors] nc / nextWeek=Next week [floors] jsaopgtbuk / later=Later [floors] drhiml / completed=Completed [green,floors,hide] qfe",
     "ground floor co / Roof n / 1st Floor j / 2nd Floor sr / Ground Floor a / Kitchen pk / Multiple floors [floors] tbhi / Unassigned area udmq / Risers g / External lf / Basement e",
-    "No trade [floors] nd / Steel Fixing [floors] c / Electrical [floors] sa / General [floors] jpughm / electrical [floors] o / Joinery [floors] k / Plumbing & Gas [floors] b / Scaffolding [floors] t / Groundworks [floors] lf / Painting [floors] r / Roofing [floors] i / Demolition [floors] e / Plant [floors] q",
+    "No trade [floors] nd / Steel Fixing [floors] c / Electrical [floors] sao / General [floors] jpughm / Joinery [floors] k / Plumbing & Gas [floors] b / Scaffolding [floors] t / Groundworks [floors] lf / Painting [floors] r / Roofing [floors] i / Demolition [floors] e / Plant [floors] q",
     "Bo Roof [floors] ni / pat jones [floors] c / Jo Ng [floors] sg / Sam Lee [floors] jab / Ada [floors] p / Pat Jones [floors] o /   [floors] k / Cy Slate [floors] t / Unassigned [floors] udrhmq / Ada North [floors] lfe",
     "overdue=Overdue [red,floors] nc / nextWeek=Next week [floors] jatsopgbuk / later=Later [floors] mdrhil / completed=Completed [green,floors,hide] qfe",
     "ground floor co / Roof n / 1st Floor j / 2nd Floor sr / Ground Floor a / Kitchen pk / Multiple floors [floors] tbhi / Unassigned area mqud / Risers g / External fl / Basement e",

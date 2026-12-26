@@ -1,5 +1,6 @@
 'use client'
 
+import type { PersonRosterRow } from '@/lib/canonical/personIds'
 import { FormEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { addUserDefaultLineManagers } from '@/lib/canonical/userForms'
 import { arrayUnion, doc, serverTimestamp, updateDoc } from 'firebase/firestore'
@@ -11,6 +12,7 @@ import {
   FORMER_PERSON_LINK_TITLE,
   formerPeopleForEmail,
   formerPersonLinkOfferMessage,
+  FORMER_PERSON_LINK_FAILED_NOTE,
   formerPersonLinkWriteFields,
   type FormerPerson,
 } from '@/lib/canonical/formerPeople'
@@ -578,12 +580,21 @@ export function AddUserScreen() {
         // Rulebook 1.59.0 `formerPersonLinkWriteFields`: arrayUnion of the former people's ids onto the new person's
         // formerUserIds (accepting the invitation copies them onto the account). Best effort: the person is added
         // either way, and an admin can still link the ids in Data health.
+        // An id a colleague goes by since is left out (1.187.0), and nothing is linked while the people are not read.
+        const people = useOrgUserStore.getState()
+        const rosterUnread = people.rosterServerOrgId !== organization.id
         const write = formerPersonLinkWriteFields({
           person: { id: result.userId },
           formerPeople: formerMatches,
+          roster: [
+            ...(people.users as PersonRosterRow[]),
+            ...(people.rosterDocumentsOrgId === organization.id ? (people.rosterDocuments as PersonRosterRow[]) : []),
+          ],
+          rosterUnread,
           actorUserId: user.id,
           platform: 'web',
         })
+        if (rosterUnread) formerLinkNote = ` ${FORMER_PERSON_LINK_FAILED_NOTE}`
         if (write) {
           try {
             await updateDoc(doc(getFirebaseDb(), 'users', result.userId), {
@@ -592,7 +603,7 @@ export function AddUserScreen() {
               updatedAt: serverTimestamp(),
             })
           } catch {
-            formerLinkNote = ' Their old records could not be linked — link them in Settings → Data health.'
+            formerLinkNote = ` ${FORMER_PERSON_LINK_FAILED_NOTE}`
           }
         }
       }

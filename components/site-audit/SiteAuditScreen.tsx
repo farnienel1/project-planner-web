@@ -302,9 +302,10 @@ function ProjectAuditsView({
     [projectAudits]
   )
   const typeChips: Array<{ type: AuditTypeFilter; count: number }> = [{ type: 'All', count: stats.auditCount }, ...stats.chips]
-  // This page counts the items with a photo and dates the audit with the newest audit date (owner question J-Q1, J-Q2).
+  // This page counts the items with a photo, a job's page every item (owner question J-Q2).
   const photoCount = stats.photoCount
-  const lastSubmitted = stats.lastByDate
+  // Owner 26 Dec (point 103): "Last submitted" is the audit made last, not the newest date typed on one.
+  const lastSubmitted = stats.lastByCreated
 
   return (
     <div className="space-y-4">
@@ -348,9 +349,9 @@ function ProjectAuditsView({
             · {photoCount} photo{photoCount !== 1 ? 's' : ''}
           </span>
         </p>
-        {lastSubmitted?.dateMs != null && (
+        {lastSubmitted?.createdAtMs != null && (
           <p className="mt-1 text-xs text-blue-200">
-            Last submitted {formatDistanceToNow(lastSubmitted.dateMs, { addSuffix: true })} by{' '}
+            Last submitted {formatDistanceToNow(lastSubmitted.createdAtMs, { addSuffix: true })} by{' '}
             {lastSubmitted.authorName}
           </p>
         )}

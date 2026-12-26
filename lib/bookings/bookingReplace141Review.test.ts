@@ -129,3 +129,12 @@ test('1.41 re-review #6: a save that stops part way names the days already saved
     'Changed on another device — not replaced. Already saved: A — Mon 17 Nov; A — Tue 18 Nov. The rest were not saved.'
   )
 })
+
+test('152: a refused Replace whose right cannot be looked up says the plain refusal, never the technical error', async () => {
+  const { replaceNotSavedMessage } = await import('./bookingReplaceWrite.ts')
+  const { BOOKING_JOB_NOT_MANAGED_MESSAGE, BOOKING_REPLACE_NOT_CONFIRMED_MESSAGE, BOOKING_REPLACE_REFUSED_MESSAGE } = await import('../canonical/index.ts')
+  const failed = async () => { throw new Error('Loading chunk 4821 failed.') }
+  assert.equal(await replaceNotSavedMessage('permission-denied', failed), BOOKING_REPLACE_REFUSED_MESSAGE)
+  assert.equal(await replaceNotSavedMessage('unavailable', failed), BOOKING_REPLACE_NOT_CONFIRMED_MESSAGE)
+  assert.equal(await replaceNotSavedMessage('permission-denied', async () => ({ mayWrite: false, changesBookings: true })), BOOKING_JOB_NOT_MANAGED_MESSAGE)
+})

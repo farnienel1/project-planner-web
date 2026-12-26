@@ -24,15 +24,13 @@ import {
   DEADLINE_REOPEN_LABEL,
   DEADLINE_RESCHEDULE_OTHER_REASON,
   DEADLINE_RESCHEDULE_REASONS,
+  deadlineFormTrades,
   deadlineRescheduleReasonError,
   deadlineRescheduleReasonText,
   deadlineSiteAuditTitle,
   deadlineStatusLabel,
 } from '@/lib/canonical'
-import {
-  DEADLINE_LOCATION_PRESETS,
-  DEADLINE_TRADE_OPTIONS,
-} from '@/lib/deadlines/types'
+import { DEADLINE_LOCATION_PRESETS } from '@/lib/deadlines/types'
 import { DeadlineChangedError, type DeadlineEdit } from '@/lib/deadlines/deadlineSaver'
 import {
   deadlineFormChange,
@@ -454,7 +452,7 @@ export function EditorSheet({
     if (!q) return true
     return person.name.toLowerCase().includes(q) || person.subtitle.toLowerCase().includes(q)
   })
-  const tradeChoices = Array.from(new Set([...(existing?.trade ? [existing.trade] : []), ...DEADLINE_TRADE_OPTIONS]))
+  const tradeChoices = deadlineFormTrades(existing?.trade)
 
   function toggleLocation(name: string) {
     setLocations((current) =>

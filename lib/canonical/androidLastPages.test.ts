@@ -178,19 +178,22 @@ test('P61: a claim reads as the website’s own readers did', () => {
 
 test('P263: the iPhone’s numbers, aiming at the 2 MB a profile photo may be', () => {
   assert.deepEqual(PROFILE_PHOTO_PHONE_REDRAW, {
-    maxLongEdge: 2560, targetBytes: 2 * 1024 * 1024, firstQuality: 0.82, lowerQualities: [0.6, 0.45, 0.3, 0.2, 0.12],
+    maxLongEdge: 512, targetBytes: 2 * 1024 * 1024, firstQuality: 0.82, lowerQualities: [0.6, 0.45, 0.3, 0.2, 0.12],
     firstShrinkFactor: 0.75, shrinkFactor: 0.7, shrinkSteps: 6, minLongEdge: 480,
   })
 })
 
-test('P80: the website’s two checks, unchanged; every other surface offers it', () => {
+test('P80: not on evidence the viewer uploaded; on every certificate, their own included (the list, 163)', () => {
   for (const viewer of ['u-1', 'u-2'])
     for (const other of ['u-1', 'u-2', 'U-1', '']) {
       assert.equal(fileReportAllowed({ surface: 'variation_evidence', viewerUserId: viewer, uploadedByUserId: other }), other !== viewer)
       const target = other ? { id: other } : null
-      assert.equal(fileReportAllowed({ surface: 'qualification_certificate', viewerUserId: viewer, ownerUserId: target?.id }), Boolean(target && target.id !== viewer))
+      assert.equal(fileReportAllowed({ surface: 'qualification_certificate', viewerUserId: viewer, ownerUserId: target?.id }), Boolean(target))
     }
   assert.equal(fileReportAllowed({ surface: 'qualification_certificate', ownerUserId: 'u-1' }), false)
+  for (const surface of FILE_REPORT_SURFACES) {
+    assert.equal(fileReportAllowed({ surface, viewerUserId: 'u-1', uploadedByUserId: 'u-2', ownerUserId: 'u-1', uploading: true }), false, `${surface}, still uploading`)
+  }
   for (const surface of FILE_REPORT_SURFACES.filter((name) => name !== 'variation_evidence' && name !== 'qualification_certificate')) {
     assert.equal(fileReportAllowed({ surface, viewerUserId: 'u-1', uploadedByUserId: 'u-1', ownerUserId: 'u-1' }), true, surface)
   }

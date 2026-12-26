@@ -5,14 +5,14 @@
  * downloads the file. Before 1.68.0 web printed an HTML page, so the browser chose the page breaks and the result
  * differed from the iPhone's.
  */
-import { imageDimensionsFromHeader, siteAuditReportInput, siteAuditReportLayout } from '@/lib/canonical'
+import { imageDimensionsFromHeader, SITE_AUDIT_PDF_PHOTO_SPEC, siteAuditPhotoAnswer, siteAuditReportInput, siteAuditReportLayout } from '@/lib/canonical'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { clearCompanyLogoCache, loadCompanyLogoCached } from '@/lib/pdf/companyLogo'
 import { withTimeout } from '@/lib/client/withTimeout'
 import { fetchStoredFile } from '@/lib/firebase/storageFileFetch'
 import { renderSiteAuditReportPdf, type SiteAuditReportImage } from '@/lib/siteAudit/siteAuditReportPdf'
 import { jpegExifOrientation } from '@/lib/siteAudit/jpegOrientation'
-import { createPromiseCache, siteAuditPdfKey, siteAuditPhotoStatusIsPermanent } from '@/lib/siteAudit/siteAuditPdfCache'
+import { createPromiseCache, siteAuditPdfKey } from '@/lib/siteAudit/siteAuditPdfCache'
 import type { Project, SiteAudit } from '@/types'
 
 export interface SiteAuditPdfContext {
@@ -23,15 +23,11 @@ export interface SiteAuditPdfContext {
   timeZone?: string
 }
 
-/** Photos are drawn at most this many pixels on their long side (the PDF stays small; the layout is unchanged). */
-export const SITE_AUDIT_PDF_PHOTO_MAX_PIXELS = 1600
-
 type LoadedPicture = { image: SiteAuditReportImage | null; width: number; height: number }
 
 /**
  * One photo's load: the picture (null when nothing could be read) and whether a failure is permanent for this page
- * load — the file is missing, malformed or too large (`siteAuditPhotoStatusIsPermanent`) or the browser cannot decode
- * it — rather than a network error, a timeout, a refusal (401 / 403) or a server error, which the next click tries again.
+ * load (`siteAuditPhotoAnswer` says `never`), rather than something the next click tries again.
  */
 export type PictureLoad = { picture: LoadedPicture | null; permanent: boolean }
 
@@ -46,12 +42,17 @@ export async function loadPicture(url: string): Promise<PictureLoad> {
   let blob: Blob
   try {
     const response = await withTimeout(fetchStoredFile(url), 20_000, 'The photo took too long to load.')
-    if (!response.ok) return { picture: null, permanent: siteAuditPhotoStatusIsPermanent(response.status) }
+    if (!response.ok) return { picture: null, permanent: siteAuditPhotoAnswer({ status: response.status }) === 'never' }
     blob = await response.blob()
     bytes = new Uint8Array(await blob.arrayBuffer())
   } catch {
-    return { picture: null, permanent: false }
+    return { picture: null, permanent: siteAuditPhotoAnswer({ status: null }) === 'never' }
   }
+  return pdfPicture(bytes, blob)
+}
+
+/** A stored photo's bytes as the PDF takes them: within `SITE_AUDIT_PDF_PHOTO_SPEC`, else drawn again at that size. */
+async function pdfPicture(bytes: Uint8Array, blob: Blob): Promise<PictureLoad> {
   const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8
   const isPng = bytes[0] === 0x89 && bytes[1] === 0x50
   const orientation = isJpeg ? jpegExifOrientation(bytes) : 1
@@ -64,14 +65,14 @@ export async function loadPicture(url: string): Promise<PictureLoad> {
     bitmap = null
   }
   // Not decodable here (HEIC in Chrome, a damaged file): permanent for this page load.
-  if (!bitmap) return { picture: headerShown ? { image: null, ...headerShown } : null, permanent: true }
+  if (!bitmap) return { picture: headerShown ? { image: null, ...headerShown } : null, permanent: siteAuditPhotoAnswer({ status: 200, drawable: false }) === 'never' }
   const { width, height } = bitmap
   const longSide = Math.max(width, height)
-  if ((isJpeg || isPng) && orientation === 1 && longSide <= SITE_AUDIT_PDF_PHOTO_MAX_PIXELS) {
+  if ((isJpeg || isPng) && orientation === 1 && longSide <= SITE_AUDIT_PDF_PHOTO_SPEC.maxLongEdge) {
     bitmap.close()
     return { picture: { image: { bytes, format: isPng ? 'png' : 'jpg' }, width, height }, permanent: false }
   }
-  const scale = Math.min(1, SITE_AUDIT_PDF_PHOTO_MAX_PIXELS / longSide)
+  const scale = Math.min(1, SITE_AUDIT_PDF_PHOTO_SPEC.maxLongEdge / longSide)
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(width * scale))
   canvas.height = Math.max(1, Math.round(height * scale))
@@ -84,9 +85,15 @@ export async function loadPicture(url: string): Promise<PictureLoad> {
   context.fillRect(0, 0, canvas.width, canvas.height)
   context.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
   bitmap.close()
-  const jpeg = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85))
+  const jpeg = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', SITE_AUDIT_PDF_PHOTO_SPEC.quality))
   if (!jpeg) return { picture: { image: null, width, height }, permanent: false }
   return { picture: { image: { bytes: new Uint8Array(await jpeg.arrayBuffer()), format: 'jpg' }, width, height }, permanent: false }
+}
+
+/** A photo of a personal audit for its PDF: the same size as in a job audit's. As stored when the browser cannot draw it. */
+export async function personalAuditPdfPhoto(bytes: Uint8Array): Promise<Uint8Array> {
+  const load = await pdfPicture(bytes, new Blob([bytes as BlobPart])).catch(() => null)
+  return load?.picture?.image?.bytes ?? bytes
 }
 
 export type SiteAuditPdfResult = {

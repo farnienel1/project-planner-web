@@ -53,7 +53,7 @@ import {
 } from '@/lib/timesheets/timesheetBookingChanges'
 import { BookingsChangedWarning } from '@/components/timesheets/BookingsChangedWarning'
 import { TIMESHEET_ADJUSTMENTS_HEADING, timesheetAdjustmentsSummary, timesheetDecisionsApply, timesheetEntryListTitles, timesheetLineAmountShown, timesheetReviewerChangesForPerson, type TimesheetReviewerChanges } from '@/lib/canonical'
-import { dayKeyInOrganizationZone, TIMESHEET_DOCUMENT_TITLE, TIMESHEET_DOWNLOAD_LABEL, TIMESHEET_GENERATE_LABEL, TIMESHEET_GENERATED_TITLE, TIMESHEET_SHARE_LABEL, SNAPSHOT_BEING_REBUILT_NOTE, SNAPSHOT_BEING_REBUILT_SELF_SIGNED_NOTE, timesheetGenerateButton, organizationOvertimeMultiplier, signedTimesheetActions, SIGNED_TIMESHEET_CHANGED_MESSAGE } from '@/lib/canonical'
+import { dayKeyInOrganizationZone, TIMESHEET_DOCUMENT_TITLE, TIMESHEET_DOWNLOAD_LABEL, TIMESHEET_GENERATE_LABEL, TIMESHEET_GENERATED_TITLE, TIMESHEET_SHARE_LABEL, TIMESHEET_UTR_BLANK_MESSAGE, SNAPSHOT_BEING_REBUILT_NOTE, SNAPSHOT_BEING_REBUILT_SELF_SIGNED_NOTE, timesheetGenerateButton, organizationOvertimeMultiplier, signedTimesheetActions, SIGNED_TIMESHEET_CHANGED_MESSAGE } from '@/lib/canonical'
 import { moneyFieldValue, typedMoney } from '@/lib/canonical'
 import { staffAccountRole } from '@/lib/permissions'
 import {
@@ -2860,7 +2860,9 @@ export function TimesheetPeriodPage({
           }
         >
           <p className="pu-sub" style={{ fontSize: 14 }}>
-            The UTR number is blank. Ask an admin to add it on Edit user so invoices are paid promptly.
+            {viewer?.id === subjectUser.id
+              ? TIMESHEET_UTR_BLANK_MESSAGE
+              : 'The UTR number is blank. Ask an admin to add it on Edit user so invoices are paid promptly.'}
           </p>
         </Modal>
       ) : null}

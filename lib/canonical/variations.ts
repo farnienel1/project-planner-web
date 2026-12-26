@@ -180,6 +180,19 @@ export function variationLabourTwin(lines: ReadonlyArray<{ id: string; trade?: u
   return (lines || []).find((line) => line.trade === trade)?.id ?? null
 }
 
+/**
+ * The question shown with `variationLabourTwin` (the owner's list, 162: the iPhone's words, because they name the hours).
+ * `bold` is the first part, `rest` follows it directly. `hoursEach`: the hours each of the line that is there.
+ */
+export function variationLabourTwinWarning(trade: unknown, hoursEach: unknown): { bold: string; rest: string } {
+  const hours = documentNumber(hoursEach) ?? 0
+  const shown = Math.abs(hours - Math.round(hours)) < 0.05 ? String(Math.round(hours)) : hours.toFixed(1)
+  return {
+    bold: `${typeof trade === 'string' ? trade : ''} is already on this variation`,
+    rest: ` at ${shown} hrs each. Merge them into one line, or add a second line if this was a separate visit.`,
+  }
+}
+
 type LabourHoursInput = { operatives?: unknown; hoursEach?: unknown; hours?: unknown }
 
 /** A line's own hours: its crew's (`variationLabourLineFields`), or the stored `hours` of a line without one. */

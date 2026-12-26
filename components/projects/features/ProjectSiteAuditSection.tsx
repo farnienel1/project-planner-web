@@ -153,11 +153,12 @@ export function ProjectSiteAuditSection({ project }: { project: Project }) {
     () => siteAuditListStats(siteAuditStatsRows(projectAudits), { typeReading: 'stored' }),
     [projectAudits]
   )
-  // This page counts every item and dates the audit with the newest audit date (owner question J-Q1, J-Q2).
+  // This page counts every item, the Site Audits page the items with a photo (owner question J-Q2).
   const photoCount = stats.itemCount
+  // Owner 26 Dec (point 103): "Last submitted" is the audit made last, not the newest date typed on one.
   const lastSubmitted =
-    stats.lastByDate?.createdAtMs != null
-      ? `Last submitted ${format(stats.lastByDate.createdAtMs, 'd MMM yyyy')} by ${stats.lastByDate.authorName}`
+    stats.lastByCreated?.createdAtMs != null
+      ? `Last submitted ${format(stats.lastByCreated.createdAtMs, 'd MMM yyyy')} by ${stats.lastByCreated.authorName}`
       : undefined
 
   const chips = useMemo(() => {

@@ -190,11 +190,11 @@ export function canReviewFileReports(role: StaffAccountRole): boolean {
 }
 
 /**
- * Android P80: whether "Report a problem with this file" (`FILE_REPORT_LINK_LABEL`) is offered, as on the website. The
- * iPhone also offers it on the viewer's own certificate when they open it from Manage Users (question for the owner).
- * Not on variation evidence the viewer uploaded, nor on the viewer's own certificate (nor one whose holder or viewer is
- * not known); on every other surface, always. Ids are compared as stored. A file with no `fileReportStoragePath` has
- * nothing to report.
+ * Android P80: whether "Report a problem with this file" (`FILE_REPORT_LINK_LABEL`) is offered. Not on a file that is
+ * still uploading or waiting to be (`uploading`), nor on variation evidence the viewer uploaded, nor on a certificate
+ * whose holder or viewer is not known; on everything else, the viewer's own certificate included (the owner's list, 163:
+ * somebody else can have uploaded it). Ids are compared as stored. A file with no `fileReportStoragePath` has nothing to
+ * report.
  */
 export function fileReportAllowed(input: {
   surface: FileReportSurface
@@ -203,12 +203,11 @@ export function fileReportAllowed(input: {
   uploadedByUserId?: string | null
   /** A certificate: the person whose qualification it is. */
   ownerUserId?: string | null
+  /** The file is not stored yet. */
+  uploading?: boolean | null
 }): boolean {
+  if (input?.uploading === true) return false
   if (input?.surface === 'variation_evidence') return trimmed(input.uploadedByUserId) !== trimmed(input.viewerUserId)
-  if (input?.surface === 'qualification_certificate') {
-    const viewer = trimmed(input.viewerUserId)
-    const owner = trimmed(input.ownerUserId)
-    return Boolean(viewer && owner) && viewer !== owner
-  }
+  if (input?.surface === 'qualification_certificate') return Boolean(trimmed(input.viewerUserId) && trimmed(input.ownerUserId))
   return isFileReportSurface(input?.surface)
 }

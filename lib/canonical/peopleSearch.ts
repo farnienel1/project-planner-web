@@ -1,9 +1,9 @@
 /**
- * P350: finding a person on the people lists, moved from the iPhone unchanged. Phones only: the website finds and orders
- * people a little differently (§11).
+ * P350: finding a person on the people lists, moved from the iPhone unchanged.
  *
- * - `peopleSearch`: the search box on Operatives and on Manage Users.
- * - `PEOPLE_FILTER_SHEETS`, `peopleFilter`, `peopleFilterLine`: the filter sheets of Operatives and of Managers.
+ * - `peopleSearch`: the search box on Operatives, Managers and Manage Users, on every app (owner, 26 Dec; the website
+ *   had its own until 1.187.0).
+ * - `PEOPLE_FILTER_SHEETS`, `peopleFilter`, `peopleFilterLine`: the filter sheets of Operatives and of Managers. Phones only.
  */
 import { phoneText, phoneTextHolds, phoneTextStarts } from './phoneText'
 import { personSignatureName } from './timesheetNotices'

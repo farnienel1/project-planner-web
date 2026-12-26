@@ -37,6 +37,7 @@ import {
 import {
   ORG_COMPLIANCE_SHARE_CREATED_CARD,
   orgComplianceShareLinkRowText,
+  orgComplianceShareLinksHeading,
   type OrgComplianceShareLinkRow,
 } from '@/lib/canonical/orgComplianceShareLinks'
 import {
@@ -550,7 +551,7 @@ function ShareAndZipBar({
         {linksError ? <p className="muted small">{linksError}</p> : null}
         {active.length ? (
           <div className="stack" style={{ gap: 6 }}>
-            <p className="small" style={{ fontWeight: 600 }}>Active links</p>
+            <p className="small" style={{ fontWeight: 600 }}>{orgComplianceShareLinksHeading(active.length)}</p>
             {active.map((link) => {
               const line = orgComplianceShareLinkRowText(link, timeZone)
               return (

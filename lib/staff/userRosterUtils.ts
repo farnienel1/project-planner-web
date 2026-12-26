@@ -3,6 +3,7 @@ import {
   isAnonymisedDeletedProfile,
   listedRosterUsers,
   matchesRosterSegment as canonicalMatchesRosterSegment,
+  peopleSearch,
   rosterPeople,
   rosterStatusLabel as canonicalRosterStatusLabel,
   rosterListFor,
@@ -20,8 +21,6 @@ export { findUserByAnyId, isRoleOnlyPersonName, rosterDisplayName }
 
 export type { RosterSegment }
 
-export type OperativeFilterField = 'firstName' | 'surname' | 'email'
-export type ManagerFilterField = 'firstName' | 'surname' | 'email' | 'mobileNumber'
 
 function normalizeEmail(email: string): string {
   return email.trim().toLowerCase()
@@ -244,54 +243,20 @@ export function getManagersRosterUsers(
   return usersOnRosterList('managers', users, claimedEmails)
 }
 
-/** iOS OperativesView live search — token match on first / surname / full / email / phone. */
-export function filterRosterByNameQuery(
-  users: User[],
-  search: string,
-  extraPhone?: Record<string, string>
-): User[] {
-  const tokens = search.trim().toLowerCase().split(/\s+/).filter(Boolean)
-  if (tokens.length === 0) return users
-  return users.filter((user) => {
-    const phone = extraPhone?.[user.id] || user.mobileNumber || ''
-    const hay = [
-      user.firstName,
-      user.surname,
-      `${user.firstName} ${user.surname}`,
-      user.email,
-      phone,
-    ]
-      .join(' ')
-      .toLowerCase()
-    return tokens.every((token) => hay.includes(token))
-  })
-}
-
-export function filterUsersBySearch<T extends OperativeFilterField | ManagerFilterField>(
-  users: User[],
-  search: string,
-  field: T,
-  mobileNumbers?: Record<string, string>
-): User[] {
-  const q = search.trim().toLowerCase()
-  if (!q) return users
-
-  return users.filter((user) => {
-    switch (field) {
-      case 'firstName':
-        return user.firstName.toLowerCase().includes(q)
-      case 'surname':
-        return user.surname.toLowerCase().includes(q)
-      case 'email':
-        return user.email.toLowerCase().includes(q)
-      case 'mobileNumber': {
-        const mobile = mobileNumbers?.[user.id] || user.mobileNumber || ''
-        return mobile.toLowerCase().includes(q)
-      }
-      default:
-        return true
-    }
-  })
+/**
+ * The search box of Manage Users, Operatives and Managers: the rulebook's `peopleSearch` (§11), so every word typed is
+ * looked for in the name, the email and the phone number, best match first; nothing typed, everybody by name. `phones`
+ * is the number the page shows for a person when their own profile has none.
+ */
+export function searchRoster(users: ReadonlyArray<User>, search: string, phones?: Record<string, string>): User[] {
+  const people = users.map((user) => ({
+    firstName: user.firstName,
+    surname: user.surname,
+    email: user.email,
+    mobileNumber: phones?.[user.id] || user.mobileNumber,
+    user,
+  }))
+  return peopleSearch({ people, query: search }).map((row) => row.user)
 }
 
 export function emptyRosterTitle(

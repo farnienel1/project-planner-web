@@ -6,6 +6,8 @@ import {
   idsMatch,
   parseBookedPeopleFields,
   resolveSubcontractorBookingPeople,
+  subcontractorDayPeopleText,
+  subcontractorWeekRow,
 } from './bookingPeople.ts'
 
 const firm = {
@@ -77,4 +79,16 @@ test('formatSubcontractorBookingLabel puts people next to the firm', () => {
     formatSubcontractorBookingLabel('Acme Electrical', ['Jane Smith']),
     'Acme Electrical · Jane Smith'
   )
+})
+
+test('a firm that sends Dave on Monday and Steve on Tuesday is one row of the week, and each day names who came', () => {
+  const monday = subcontractorWeekRow({ subcontractorId: 'S1', bookedOperativeNames: ['Dave'] }, firm)
+  const tuesday = subcontractorWeekRow({ subcontractorId: 's1', bookedOperativeNames: ['Steve'] }, firm)
+  assert.equal(monday.personKey, tuesday.personKey)
+  assert.deepEqual([monday.name, tuesday.name], ['Acme Electrical', 'Acme Electrical'])
+  assert.deepEqual([monday, tuesday].map((row) => subcontractorDayPeopleText([row])), ['Dave', 'Steve'])
+  assert.equal(subcontractorDayPeopleText([monday, tuesday, monday]), 'Dave, Steve')
+  const nobody = subcontractorWeekRow({ subcontractorId: 'S9' }, null)
+  assert.deepEqual([nobody.name, subcontractorDayPeopleText([nobody])], ['Sub contractor', 'Sub contractor'])
+  assert.notEqual(nobody.personKey, monday.personKey)
 })

@@ -70,7 +70,7 @@ export function formatOverviewHours(hours: number): string {
 /** A stored slot word read for display: AM, PM, full day, custom hours, evening, or unknown. */
 export type BookingShiftKind = 'am' | 'pm' | 'full' | 'custom' | 'evening' | 'unknown'
 
-export function bookingShiftKind(timeSlot?: string): BookingShiftKind {
+export function bookingShiftKind(timeSlot?: string | null): BookingShiftKind {
   const slot = String(timeSlot || '')
     .toUpperCase()
     .replace(/_/g, ' ')
@@ -84,7 +84,7 @@ export function bookingShiftKind(timeSlot?: string): BookingShiftKind {
 }
 
 /** The shift's words ("Morning (AM)", "Full day", "Custom hours" …); an unknown word as stored, without underscores. */
-export function bookingShiftLabel(timeSlot?: string): string {
+export function bookingShiftLabel(timeSlot?: string | null): string {
   switch (bookingShiftKind(timeSlot)) {
     case 'am':
       return 'Morning (AM)'

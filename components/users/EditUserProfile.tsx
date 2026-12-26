@@ -53,7 +53,7 @@ import {
 import {
   ANNUAL_LEAVE_ALLOWANCE_COPY,
   SENSITIVE_HELD_BY_ADMIN_COPY,
-  canViewSensitiveProfile,
+  sensitiveProfileBoxesShown,
   maskSensitiveValue,
   leaveYearEndMonth,
   leaveYearStartMonth,
@@ -108,7 +108,9 @@ import {
   annualLeaveBalanceNotes,
   lineManagerSelectedIds,
   lineManagerSummary,
+  homeCompanyEditRefusal,
   isHomeOrganization,
+  ownCompanyIsAnother,
   withOrganizationLineManager,
   SELF_EMAIL_INVALID_MESSAGE,
   selfEmailChangeAction,
@@ -117,6 +119,8 @@ import {
   type LineManagerReport,
   type PersonAccessChange,
   type ProfileSaveStep,
+  SUPER_ADMIN_CHANGE_SUBTITLE,
+  superAdminChangedText,
   superAdminSuccessors,
   userDeleteLeftMessage,
 } from '@/lib/canonical'
@@ -752,15 +756,22 @@ export function EditUserProfile({
   const showEmploymentType = employmentTypeSection.shown
   const showQualifications = Boolean(target && canEdit)
   const canManageOrgQuals = canManageOrganisationQualifications(currentUser)
+  // Which company the person's account names, and whether that is another one than the open company.
+  const targetCompanies = { organizationId: organization?.id, homeOrganizationId: target?.homeOrganizationId || target?.organizationId }
   const canViewTaxIds = Boolean(
     target &&
       currentUser &&
-      canViewSensitiveProfile({
+      sensitiveProfileBoxesShown({
         viewerRole: staffAccountRole(currentUser),
         viewerUserId: currentUser.id,
         subjectUserId: target.id,
+        ...targetCompanies,
       })
   )
+  // The email they sign in with is changed in the person's own company only: "Change this in Sam's own company."
+  const emailElsewhere = target
+    ? homeCompanyEditRefusal({ ...targetCompanies, changedFields: ['email'], firstName: target.firstName, isSelf: currentUser?.id === target.id })
+    : null
   const taxSubjectId = target?.id
   // Another person or a change in the viewer's access clears the tax IDs at once (during render); the effect reloads.
   const [taxIdsFor, setTaxIdsFor] = useState({ taxSubjectId, canViewTaxIds })
@@ -800,6 +811,7 @@ export function EditUserProfile({
     target,
     viewerMaySee: canViewTaxIds,
     shownBefore: Boolean(showPayrollFields),
+    ownCompanyElsewhere: ownCompanyIsAnother(targetCompanies),
   })
 
   const lineManagerFieldShown = Boolean(
@@ -1530,12 +1542,12 @@ export function EditUserProfile({
     }
   }
 
-  const handleTransfer = async (nextUserId: string) => {
+  const handleTransfer = async (successor: { id: string; firstName?: string; surname?: string; email?: string }) => {
     if (!mayChangeSuperAdmin || !target || !currentUser || !organization?.id || transferring) return
     setTransferring(true)
     setError(null)
     try {
-      await transferSuperAdmin(organization.id, currentUser.id, nextUserId, rosterDocs)
+      await transferSuperAdmin(organization.id, currentUser.id, successor.id, rosterDocs)
       await reloadSignedInProfile()
       await loadUsers(organization.id, { force: true })
       const refreshed = await getUser(target.id, { payEditor: true })
@@ -1544,7 +1556,7 @@ export function EditUserProfile({
         savedUser.current = refreshed
       }
       setShowTransfer(false)
-      setSuccess('Super admin updated.')
+      setSuccess(superAdminChangedText(successor))
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Could not change super admin')
     } finally {
@@ -1775,12 +1787,12 @@ export function EditUserProfile({
           <Field
             label="Email"
             // firestore.rules: an Operatives manager may not change a person's email (admins only).
-            hint={canEditIdentity && !canAdminTools ? 'Only an admin can change the email.' : undefined}
+            hint={canEditIdentity && !canAdminTools ? 'Only an admin can change the email.' : (emailElsewhere ?? undefined)}
           >
             <Input
               type="email"
               value={target.email}
-              disabled={!canEditIdentity || !canAdminTools}
+              disabled={!canEditIdentity || !canAdminTools || emailElsewhere != null}
               onChange={(e) => setTarget({ ...target, email: e.target.value })}
             />
           </Field>
@@ -2428,7 +2440,7 @@ export function EditUserProfile({
             {mayChangeSuperAdmin ? (
               <ActionButton
                 title="Change Super Admin"
-                subtitle="Pass super admin to another administrator"
+                subtitle={SUPER_ADMIN_CHANGE_SUBTITLE}
                 tone="purple"
                 icon="key"
                 onClick={() => setShowTransfer(true)}
@@ -2534,7 +2546,7 @@ export function EditUserProfile({
                     <button
                       type="button"
                       disabled={transferring}
-                      onClick={() => void handleTransfer(person.id)}
+                      onClick={() => void handleTransfer(person)}
                     >
                       <b>
                         {person.firstName} {person.surname}

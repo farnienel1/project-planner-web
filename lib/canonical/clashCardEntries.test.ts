@@ -147,3 +147,17 @@ test('An erased person has no double-booking row or card; everyone else keeps th
   assert.equal(operativeClashRows(live).length, 2)
   assert.equal(managerClashRows(live).length, 2)
 })
+
+test("A Full day on a Saturday without stored times is measured with Saturday's own hours", () => {
+  const date = stamp('2026-11-21T00:00:00Z') // a Saturday: 07:30 to 13:00 in the default working hours
+  const [clash] = operativeClashCards({
+    ...shared,
+    bookings: [labour('B1', { date }), labour('B2', { date, projectId: 'S1', timeSlot: 'CUSTOM_HOURS', workStartTime: '09:30', workEndTime: '13:30' })],
+  })
+  const full = clash.entries.find((entry) => entry.bookingId === 'B1')!
+  assert.deepEqual([full.startMinutes, full.endMinutes], [450, 780])
+  assert.match(JSON.stringify(clash.card), /3\.5/)
+  // The same booking on a weekday keeps the weekday's own hours.
+  const weekday = clashCardEntry(labour('B1'), { kind: 'operative', job: jobs[0], day: DEFAULT_PAYROLL_POLICY, timeZone: LONDON })
+  assert.deepEqual([weekday.startMinutes, weekday.endMinutes], [450, 960])
+})

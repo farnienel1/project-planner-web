@@ -8,6 +8,16 @@ import { editUserAccess } from './userForms'
 /** In place of the list when nobody can be chosen. */
 export const SUPER_ADMIN_SUCCESSOR_EMPTY = 'You need another administrator first.'
 
+/** Under "Change Super Admin" (the owner's list, 156: the iPhone's words everywhere). */
+export const SUPER_ADMIN_CHANGE_SUBTITLE = 'Pick another administrator to take over.'
+
+/** After it was passed on. `person`: the new Super Admin, as the list showed them; the email when there is no name. */
+export function superAdminChangedText(person: { firstName?: unknown; surname?: unknown; email?: unknown } | null | undefined): string {
+  const part = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
+  const name = [part(person?.firstName), part(person?.surname)].filter(Boolean).join(' ') || part(person?.email)
+  return name ? `Ownership transferred. ${name} is now Super Admin.` : 'Ownership transferred.'
+}
+
 export type SuperAdminSuccessorRow = {
   id: string
   email?: string | null

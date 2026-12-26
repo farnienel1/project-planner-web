@@ -168,6 +168,7 @@ export function androidLastPagesCases(): Case[] {
 
   for (const surface of ['site_audit', 'task_attachment', 'health_safety', 'deadline', 'nowhere']) call('fileReportAllowed', `${surface}, the viewer's own`, [{ surface, viewerUserId: 'u-1', uploadedByUserId: 'u-1', ownerUserId: 'u-1' }], fileReportAllowed)
   for (const uploadedByUserId of ['u-1', 'u-2', null]) call('fileReportAllowed', `evidence uploaded by ${uploadedByUserId}`, [{ surface: 'variation_evidence', viewerUserId: 'u-1', uploadedByUserId }], fileReportAllowed)
+  call('fileReportAllowed', 'evidence still uploading', [{ surface: 'variation_evidence', viewerUserId: 'u-1', uploadedByUserId: 'u-2', uploading: true }], fileReportAllowed)
   for (const ownerUserId of ['u-1', 'u-2', null]) call('fileReportAllowed', `certificate of ${ownerUserId}`, [{ surface: 'qualification_certificate', viewerUserId: 'u-1', ownerUserId }], fileReportAllowed)
 
   for (const [name, user] of STAFF_ROLE_USERS) call('staffAccountRoleOf', name, [user], staffAccountRoleOf)

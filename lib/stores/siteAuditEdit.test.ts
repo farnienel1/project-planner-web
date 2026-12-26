@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import type { User } from '../../types/index.ts'
 import { FakeTimestamp, loadWithFakeFirestore, resetFirestore, signInAs, store, writes } from '../testing/firestoreFake.ts'
-import type { SiteAuditEdit } from '../canonical/index.ts'
+import { siteAuditListStats, type SiteAuditEdit } from '../canonical/index.ts'
+import { siteAuditStatsRows } from '../siteAudit/siteAuditCreateDraft.ts'
 
 type Data = Record<string, unknown>
 const { useSiteAuditStore } = loadWithFakeFirestore<typeof import('./siteAuditStore.ts')>('../stores/siteAuditStore.ts')
@@ -60,4 +61,16 @@ test('P701, P702: the author keeps a hidden audit hidden; an audit that is gone 
   writes.length = 0
   await assert.rejects(useSiteAuditStore.getState().editAudit(ORG, 'audit-1', { opened, next: { ...opened, type: 'Safety Audit', customTitle: 'x' }, user: manager }))
   assert.equal(store.has(PATH), false)
+})
+
+test('103: an old audit stored without the moment it was made counts from its own date, so it is not the one "Last submitted"', async () => {
+  const old: Data = { ...audit(), date: at('2025-03-03T00:00:00Z') }
+  delete old.createdAt
+  store.set(PATH, old)
+  const newer = { id: 'audit-2', type: 'Safety Audit', authorName: 'Pat Roe', date: new Date('2026-12-20T00:00:00Z'), createdAt: new Date('2026-12-20T10:00:00Z'), items: [] }
+  useSiteAuditStore.setState({ audits: [{ id: 'audit-1' }, newer] as never })
+  await useSiteAuditStore.getState().editAudit(ORG, 'audit-1', { opened, next: { ...opened, customTitle: 'South stairs' }, user: manager })
+  const audits = useSiteAuditStore.getState().audits
+  assert.equal(audits[0].createdAt.toISOString(), '2025-03-03T00:00:00.000Z')
+  assert.equal(siteAuditListStats(siteAuditStatsRows(audits), { typeReading: 'stored' }).lastByCreated?.authorName, 'Pat Roe')
 })

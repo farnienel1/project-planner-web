@@ -239,6 +239,7 @@ export const useManagerScheduleStore = create<ManagerScheduleState>((set, get) =
         organizationId,
         booking: { collection: 'managerSiteBookings', bookingId: next.id },
         replaced: replaces,
+        target: { userId: next.userId, locationType: next.locationType, locationId: next.locationId },
         write: (tx, ref) => {
           tx.set(ref, createFields)
         },
@@ -284,6 +285,7 @@ export const useManagerScheduleStore = create<ManagerScheduleState>((set, get) =
           organizationId,
           booking: { collection: 'managerSiteBookings', bookingId: bookingId },
           replaced: replaces,
+          target: { userId: next.userId, locationType: next.locationType, locationId: next.locationId },
           existing: true,
           write: (tx, ref) =>
             addPartialDocumentToBatch(tx, ref, payload, managerSiteBookingUpdateWriteFields, {

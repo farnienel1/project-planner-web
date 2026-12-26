@@ -101,6 +101,11 @@ function failureKind(status: number): OrgComplianceShareOutcome['kind'] {
   return status >= 400 && status < 500 ? 'refused' : 'tryAgain'
 }
 
+/** Above the links that still work (the owner's list, 159: the iPhone's heading). */
+export function orgComplianceShareLinksHeading(active: number): string {
+  return `Active share links · ${active}`
+}
+
 /** The card shown after a link is made. */
 export const ORG_COMPLIANCE_SHARE_CREATED_CARD = {
   heading: `Share link (works for ${ORG_COMPLIANCE_SHARE_LINK_DAYS} days, read only)`,

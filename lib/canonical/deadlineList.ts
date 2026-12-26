@@ -28,6 +28,7 @@ import { addCalendarDayKeys, calendarDaysBetween, deadlineUrgency, dueDayKey, ty
 import { ENGLISH_SHORT_MONTH_NAMES, calendarDayOfDayKey } from './englishText'
 import { compareNameThenId } from './nameOrder'
 import { personIdSet, type PersonRosterRow } from './personIds'
+import { STAFF_TRADE_VALUES } from './staffTrade'
 import { DEADLINE_MULTIPLE_FLOORS_GROUP, deadlineFloorGroup, deadlineOnLocation } from './workDocumentReaders'
 
 // MARK: - Words and choices
@@ -233,10 +234,28 @@ export function deadlineCard(item: DeadlineListItem, nowMs: number, timeZone?: s
 
 // MARK: - Filter choices
 
-/** "All trades", then every trade in use, exactly as stored. */
+/** One trade whatever its capitals: "Electrical" and "electrical" are the same (1.187.0). */
+const tradeKey = (trade: string | null | undefined): string => (trade ?? '').trim().toLowerCase()
+
+/** "All trades", then every trade in use, once each ignoring case (as the first one is spelled), by name. */
 export function deadlineTradeOptions(items: Rows<Pick<DeadlineListItem, 'trade'>>): string[] {
-  const trades = rowsOf(items).map((item) => item.trade).filter((trade): trade is string => Boolean(trade))
-  return [DEADLINE_ALL_TRADES, ...[...new Set(trades)].sort()]
+  const seen = new Map<string, string>()
+  for (const { trade } of rowsOf(items)) if (tradeKey(trade) && !seen.has(tradeKey(trade))) seen.set(tradeKey(trade), String(trade).trim())
+  return [DEADLINE_ALL_TRADES, ...[...seen.values()].sort((a, b) => a.localeCompare(b))]
+}
+
+/** The trade a new deadline opens with, first on the form's list. */
+export const DEADLINE_GENERAL_TRADE = 'General'
+
+/**
+ * The trades the New / Edit deadline form offers (1.187.0): "General", then the trades staff are given
+ * (`STAFF_TRADE_VALUES`). The deadline's own trade, when it is spelled like none of them, comes first, so saving
+ * something else never changes it.
+ */
+export function deadlineFormTrades(current?: string | null): string[] {
+  const offered: string[] = [DEADLINE_GENERAL_TRADE, ...STAFF_TRADE_VALUES]
+  const own = typeof current === 'string' && current.trim() ? current : null
+  return own && !offered.includes(own) ? [own, ...offered] : offered
 }
 
 /** "All locations", then every floor / area in use, once each ignoring case (as the first one is spelled), by name. */
@@ -341,8 +360,8 @@ function hasResponsible(item: DeadlineListItem, value: string, personKey: (id: s
 
 /**
  * The deadlines on a tab that every filter keeps, in the order given. The search looks in the title, floors, trade,
- * company and names, ignoring case and the spaces around it. A trade matches exactly; a floor any of the deadline's
- * floors, ignoring case (`deadlineOnLocation`); a person by every id they go by (with the roster), or by name.
+ * company and names, ignoring case and the spaces around it. A trade matches ignoring case; so does a floor, any of the
+ * deadline's floors (`deadlineOnLocation`); a person by every id they go by (with the roster), or by name.
  */
 export function filterDeadlines<T extends DeadlineListItem>(
   items: Rows<T>,
@@ -357,7 +376,7 @@ export function filterDeadlines<T extends DeadlineListItem>(
   const query = search.trim().toLowerCase()
   return rowsOf(items).filter((item) => {
     if (criticalOnly && !item.isCritical) return false
-    if (trade !== DEADLINE_ALL_TRADES && item.trade !== trade) return false
+    if (trade !== DEADLINE_ALL_TRADES && tradeKey(item.trade) !== tradeKey(trade)) return false
     if (location !== DEADLINE_ALL_LOCATIONS && !deadlineOnLocation(item, location)) return false
     if (responsible !== DEADLINE_EVERYONE && !hasResponsible(item, responsible, personKey)) return false
     if (query) {
@@ -401,7 +420,7 @@ export function sortDeadlines<T extends DeadlineListItem>(
   const compare: Partial<Record<DeadlineSort, (a: T, b: T) => number>> = {
     critical: (a, b) => Number(Boolean(b.isCritical)) - Number(Boolean(a.isCritical)),
     leastProgress: (a, b) => (a.progress ?? 0) - (b.progress ?? 0),
-    trade: (a, b) => lastIfBlank(words(a.trade), words(b.trade)),
+    trade: (a, b) => lastIfBlank(tradeKey(a.trade), tradeKey(b.trade)),
     responsible: (a, b) => lastIfBlank(words(a.assignees?.[0]), words(b.assignees?.[0])),
   }
   const by = sort ? compare[sort] : undefined
@@ -425,7 +444,8 @@ const DATE_SECTION_TONES: Record<string, DeadlineSection<unknown>['tone']> = { o
 /**
  * The sections of the list, empty ones left out.
  * - `date`: overdue, this week, next week, later, completed (`DEADLINE_GROUPS`), each by due day, then title.
- * - `location`: `deadlineFloorGroup`, so a deadline on two or more floors is once under "Multiple floors"; `trade`; and
+ * - `location`: `deadlineFloorGroup`, so a deadline on two or more floors is once under "Multiple floors"; `trade`, one
+ *   section ignoring case, headed as its first deadline spells it; and
  *   `assignee`, the first name. The most urgent first (overdue, today, tomorrow, soon, this week, blocked, later,
  *   completed), then by due day and title; sections go by their first deadline, then by name.
  */
@@ -461,9 +481,11 @@ function keyedSections<T extends DeadlineListItem>(
   nowMs: number,
   timeZone?: string | null
 ): DeadlineSection<T>[] {
+  const tradeNames = new Map<string, string>()
+  for (const { trade } of items) if (tradeKey(trade) && !tradeNames.has(tradeKey(trade))) tradeNames.set(tradeKey(trade), String(trade).trim())
   const nameOf = (item: T): string => {
     if (grouping === 'location') return deadlineFloorGroup(item) ?? DEADLINE_LIST_COPY.noFloor
-    if (grouping === 'trade') return item.trade || DEADLINE_LIST_COPY.noTrade
+    if (grouping === 'trade') return tradeNames.get(tradeKey(item.trade)) ?? DEADLINE_LIST_COPY.noTrade
     return item.assignees?.[0] || DEADLINE_LIST_COPY.nobodyResponsible
   }
   const rank = (item: T) => URGENCY_ORDER.indexOf(deadlineUrgency({ status: item.status, due: at(item.dueMs) }, nowMs, timeZone).kind)
@@ -631,6 +653,8 @@ export type DeadlineList = {
   tabs: { key: DeadlineTabKey; label: string; count: number }[]
   summary: string
   tradeOptions: string[]
+  /** The one of `tradeOptions` to show as chosen: it can be spelled with other capitals than the one given. */
+  tradeValue: string
   locationOptions: string[]
   responsibleOptions: DeadlineResponsibleOption[]
   /** The value of `responsibleOptions` to show as chosen; it can differ from the one given once the roster has loaded. */
@@ -674,10 +698,13 @@ export function deadlineList(input: DeadlineListInput): DeadlineList {
     rows: section.items.map((item) => deadlineCard(item, nowMs, timeZone)),
   }))
   const filtersActive = deadlineFiltersActive(input)
+  const tradeOptions = deadlineTradeOptions(items)
+  const { trade } = given(input)
   return {
     tabs: DEADLINE_TABS.map(({ key, label }) => ({ key, label, count: counts[key] })),
     summary: deadlineSummaryLine(inputs, nowMs, timeZone),
-    tradeOptions: deadlineTradeOptions(items),
+    tradeOptions,
+    tradeValue: tradeOptions.find((option) => tradeKey(option) === tradeKey(trade)) ?? trade,
     locationOptions: deadlineLocationOptions(items),
     responsibleOptions: deadlineResponsibleOptions(items, input.roster),
     responsibleValue: pickedResponsible(given(input).responsible, personKeyReader(input.roster)),

@@ -380,6 +380,8 @@ export const useMaterialProjectStore = create<MaterialProjectState>((set, get) =
     const existing = get().materials.find((row) => row.id === id)
     const zone = organizationZoneOr()
     const dayKey = line.dayKey || existing?.dayKey || dayKeyInZone(line.date, zone)
+    // A stored line with no day (`dayKey` null, listed under "No date") is saved without one: `line.date` is no day of it.
+    const noDay = Boolean(existing) && !line.dayKey && !existing?.dayKey
     // Rulebook 1.8.0 §1: the stored shape is `materialLineFields` (organisation-zone midnight `date` plus `dayKey`),
     // saved as a partial update of the changed fields (`materialLineWriteFields`); owner fields are create-only.
     const fields = materialLineFields(
@@ -412,6 +414,10 @@ export const useMaterialProjectStore = create<MaterialProjectState>((set, get) =
     const dateMs = typeof fields.date === 'number' ? fields.date : dateFromDayKeyInZone(dayKey, zone).getTime()
     const payload: Record<string, unknown> = { ...fields, date: Timestamp.fromMillis(dateMs) }
     if (!existing) payload.createdAt = Timestamp.now()
+    if (noDay) {
+      delete payload.date
+      delete payload.dayKey
+    }
 
     try {
       await savePartialDocument(

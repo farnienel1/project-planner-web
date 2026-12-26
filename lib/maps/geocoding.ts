@@ -1,3 +1,4 @@
+import { normalizeCompanyCountryCode } from '@/lib/canonical'
 import { formatSiteAddress, isMappableSiteAddress } from '@/lib/maps/siteAddress'
 import { buildGeocodeCandidates } from '@/lib/maps/geocodingCandidates'
 import { geocodeWithGoogleClient, reverseGeocodeWithGoogleClient } from '@/lib/maps/googleGeocoderClient'
@@ -56,6 +57,12 @@ function normalizeAddress(address: string): string {
   return address.trim().toLowerCase()
 }
 
+/** What an answer is remembered under in this browser: one address can stand in two countries. */
+function cacheKeyFor(address: string, country: string): string {
+  const key = normalizeAddress(address)
+  return key && country !== 'GB' ? `${country}|${key}` : key
+}
+
 function scheduleGeocode<T>(task: () => Promise<T>): Promise<T> {
   const run = queue.then(async () => {
     const wait = Math.max(0, MIN_INTERVAL_MS - (Date.now() - lastRequestAt))
@@ -91,12 +98,12 @@ async function fetchSiteCoordinateFromApi(input: {
   postcode?: string
   siteName?: string
   siteAddress?: string
-}): Promise<GeoPoint | null> {
+}, country: string): Promise<GeoPoint | null> {
   try {
     const response = await geocodeApiFetch('/api/geocode', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ site: input }),
+      body: JSON.stringify(country === 'GB' ? { site: input } : { site: input, country }),
     })
     if (!response.ok) return null
     const data = (await response.json()) as { latitude?: number; longitude?: number }
@@ -115,12 +122,12 @@ async function geocodeWithClientFallback(input: {
   postcode?: string
   siteName?: string
   siteAddress?: string
-}): Promise<GeoPoint | null> {
+}, country: string): Promise<GeoPoint | null> {
   if (!getClientGoogleMapsApiKey()) return null
 
-  const candidates = buildGeocodeCandidates(input)
+  const candidates = buildGeocodeCandidates(input, country)
   for (const candidate of candidates) {
-    const coords = await geocodeWithGoogleClient(candidate)
+    const coords = await geocodeWithGoogleClient(candidate, country)
     if (coords) return coords
   }
 
@@ -134,10 +141,10 @@ async function resolveSiteCoordinateInternal(input: {
   postcode?: string
   siteName?: string
   siteAddress?: string
-}): Promise<GeoPoint | null> {
-  const fromApi = await fetchSiteCoordinateFromApi(input)
+}, country: string): Promise<GeoPoint | null> {
+  const fromApi = await fetchSiteCoordinateFromApi(input, country)
   if (fromApi) return fromApi
-  return geocodeWithClientFallback(input)
+  return geocodeWithClientFallback(input, country)
 }
 
 async function resolveQueryCoordinateInternal(query: string, country: string): Promise<GeoPoint | null> {
@@ -151,8 +158,8 @@ export async function geocodeAddress(address: string, countryCode = 'GB'): Promi
   const trimmed = address.trim()
   if (!trimmed) return null
 
-  const country = countryCode.trim().toUpperCase() || 'GB'
-  const key = country === 'GB' ? normalizeAddress(trimmed) : `${country}|${normalizeAddress(trimmed)}`
+  const country = normalizeCompanyCountryCode(countryCode) || 'GB'
+  const key = cacheKeyFor(trimmed, country)
   const cache = readCache()
   if (cache[key]) return cache[key]
 
@@ -164,6 +171,7 @@ export async function geocodeAddress(address: string, countryCode = 'GB'): Promi
   return coords
 }
 
+/** A job's address, looked up in the company's own country (`countryCode`); the UK without one. */
 export async function geocodeSiteProject(input: {
   addressLine1?: string
   addressLine2?: string
@@ -171,17 +179,18 @@ export async function geocodeSiteProject(input: {
   postcode?: string
   siteName?: string
   siteAddress?: string
-}): Promise<GeoPoint | null> {
+}, countryCode?: string | null): Promise<GeoPoint | null> {
+  const country = normalizeCompanyCountryCode(countryCode) || 'GB'
   const full = formatSiteAddress(input)
   if (!isMappableSiteAddress(full) && !isMappableSiteAddress(input.siteAddress || '')) {
     return null
   }
 
   const cache = readCache()
-  const cacheKey = normalizeAddress(full || input.siteAddress || '')
+  const cacheKey = cacheKeyFor(full || input.siteAddress || '', country)
   if (cacheKey && cache[cacheKey]) return cache[cacheKey]
 
-  const coords = await scheduleGeocode(() => resolveSiteCoordinateInternal(input))
+  const coords = await scheduleGeocode(() => resolveSiteCoordinateInternal(input, country))
   if (!coords) return null
 
   if (cacheKey) {
@@ -201,10 +210,11 @@ export async function resolveSiteCoordinate(
     siteName?: string
     siteAddress?: string
   },
-  stored?: GeoPoint | null
+  stored?: GeoPoint | null,
+  countryCode?: string | null
 ): Promise<GeoPoint | null> {
   if (stored) return stored
-  return geocodeSiteProject(input)
+  return geocodeSiteProject(input, countryCode)
 }
 
 export async function reverseGeocode(latitude: number, longitude: number): Promise<ReverseGeocodeResult | null> {
@@ -225,8 +235,8 @@ export async function reverseGeocode(latitude: number, longitude: number): Promi
   return reverseGeocodeWithGoogleClient(latitude, longitude)
 }
 
-export function cacheGeocodeResult(address: string, point: GeoPoint): void {
-  const key = normalizeAddress(address)
+export function cacheGeocodeResult(address: string, point: GeoPoint, countryCode?: string | null): void {
+  const key = cacheKeyFor(address, normalizeCompanyCountryCode(countryCode) || 'GB')
   if (!key) return
   const cache = readCache()
   cache[key] = point

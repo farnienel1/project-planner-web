@@ -11,10 +11,10 @@
 import { collection, deleteDoc, doc, getDocs, getDocsFromServer, setDoc, Timestamp } from 'firebase/firestore'
 import { db } from '@/lib/firebase/config'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
-import { parseQualificationDocument, qualificationLibraryWrite } from '@/lib/canonical'
+import { parseQualificationDocument, qualificationLibraryWrite, qualificationShownCode } from '@/lib/canonical'
 import type { Operative, Qualification } from '@/types'
 
-/** Rulebook 1.156.0 §1 `parseQualificationDocument`; web's own fallbacks: no code reads as the id, no created time as 1970. */
+/** Rulebook 1.156.0 §1 `parseQualificationDocument`; web's own fallbacks: no code reads as the id of a starter entry (never a made-up id), no created time as 1970. */
 export function parseQualificationDoc(id: string, data: Record<string, unknown>): Qualification | null {
   const row = parseQualificationDocument(id, data)
   if (!row) return null
@@ -25,7 +25,7 @@ export function parseQualificationDoc(id: string, data: Record<string, unknown>)
     endDate: row.endDateMs === null ? undefined : new Date(row.endDateMs),
     createdAt: new Date(row.createdAtMs ?? 0),
     updatedAt: new Date(row.updatedAtMs ?? 0),
-    code: row.code ?? row.id,
+    code: row.code ?? qualificationShownCode(row.id, row.id) ?? undefined,
     section: row.section ?? undefined,
     subsection: row.subsection ?? undefined,
     awardingBody: row.awardingBody ?? undefined,

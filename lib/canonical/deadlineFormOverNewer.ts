@@ -7,7 +7,7 @@
 
 import { dayKeyInZone } from '../orgTime/zoneTime'
 import { zoneOrLondon } from './dayKeys'
-import { deadlineFloors } from './deadlineList'
+import { DEADLINE_GENERAL_TRADE, deadlineFloors } from './deadlineList'
 import type { DeadlineItemDocument } from './workDocumentReaders'
 
 export type DeadlineFormValues = {
@@ -17,7 +17,7 @@ export type DeadlineFormValues = {
   trade: string
   /** Day key, null when the start date is off. */
   start: string | null
-  /** '' when the deadline has no due date yet; the form then asks for one. */
+  /** '' when the deadline has no due date yet; the box is shown empty, and it may stay so. */
   due: string
   /** Users ids. */
   people: string[]
@@ -49,13 +49,13 @@ export function deadlineFormValues(
   const key = (ms: number) => dayKeyInZone(new Date(ms), zoneOrLondon(options.timeZone))
   if (!item) {
     const today = key(options.nowMs)
-    return { title: '', detail: '', locations: [], trade: 'General', start: today, due: today, people: [], critical: false, reminder: true, auditId: '' }
+    return { title: '', detail: '', locations: [], trade: DEADLINE_GENERAL_TRADE, start: today, due: today, people: [], critical: false, reminder: true, auditId: '' }
   }
   return {
     title: item.title || '',
     detail: item.detail || '',
     locations: deadlineFloors(item),
-    trade: item.trade || 'General',
+    trade: item.trade || DEADLINE_GENERAL_TRADE,
     start: item.startMs != null ? key(item.startMs) : null,
     due: item.dueMs != null ? key(item.dueMs) : '',
     people: [...(item.assigneeUserIds ?? [])],

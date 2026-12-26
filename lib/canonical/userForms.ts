@@ -2,6 +2,7 @@
  * Rulebook 1.128.0 §11 (Android P226, P229–P231): Edit user's access and the Add user invite. Before 1.128.0 each app
  * decided these in its own screen or save code.
  */
+import { ownCompanyIsAnother } from './orgLineManagers'
 import { companyActivityNoticeRows, type CompanyActivityNoticeRow } from './jobForm'
 import { invitePlaceholderUserWriteFields } from './inviteEmailClaim'
 import { isSuperAdminAccount, type LeaveSelfBookUser } from './leaveRequests'
@@ -53,7 +54,8 @@ export type EditUserAccess = {
  * the operative level, and everyone else, edits nobody. `lineManagers` follows `canChangeLineManager` (an Operatives
  * manager only on their own invitation that is not accepted yet) and, like `activeAction`, is never someone's own or
  * the Super Admin's; `permissions` never the Super Admin's; `sensitive` (VAT, UTR) is for admins (§12), never a
- * ghost's; `changeUserType`, `activeAction` never for the Super Admin; `trade` whoever may edit the person, a ghost
+ * ghost's and, given `organizationId`, not of somebody whose own company is another one, except on their own page
+ * (`sensitiveProfileBoxesShown`); `changeUserType`, `activeAction` never for the Super Admin; `trade` whoever may edit the person, a ghost
  * included. Pay is `canChangePersonPay`, delete `canDeleteUser`. `targetIsSuperAdmin` is about the person alone, so it
  * is answered with no viewer too.
  */
@@ -104,7 +106,9 @@ export function editUserAccess(
     sections: {
       lineManagers: !superTarget && !self && canChangeLineManager(viewer, target, { invitation: options?.invitation }),
       allowance: true,
-      sensitive: admin && !ghost,
+      sensitive:
+        admin && !ghost &&
+        (self || !ownCompanyIsAnother({ organizationId: options?.organizationId, homeOrganizationId: target.homeOrganizationId || target.organizationId })),
       permissions: !ghost && !superTarget,
       changeUserType: admin && !ghost && !superTarget,
       activeAction: !superTarget && !self,

@@ -68,12 +68,14 @@ export function editUserAnnualLeaveSection(current: User | null, target: User | 
  * (`canViewSensitiveProfile`, §12: the person themself and admins), for every level — so the Super Admin and admins
  * now get them on Edit user (they sat inside the operative / manager-only "Timesheets enabled" block). A viewer who
  * saw the "Held by admin" placeholder before (`shownBefore`) still does. Never a ghost (no tax ids, §11).
+ * Somebody whose own company is another one (`ownCompanyElsewhere`) has no boxes here, except on their own page.
  */
 export function editUserTaxIdsSectionShown(input: {
   target: User | null
   viewerMaySee: boolean
   shownBefore: boolean
+  ownCompanyElsewhere?: boolean
 }): boolean {
   if (!input.target || isGhostUser(input.target)) return false
-  return input.viewerMaySee || input.shownBefore
+  return input.viewerMaySee || (input.shownBefore && input.ownCompanyElsewhere !== true)
 }

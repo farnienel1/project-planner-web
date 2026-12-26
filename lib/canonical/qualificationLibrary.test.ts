@@ -142,8 +142,9 @@ test('1.184.0 operativeRowDuplicateOf: what the plan opens is refused as a secon
   assert.equal(check({ id: 'u-new', email: 'new@x.test' }), null)
 })
 
-test('P691 materialCatalogueCounts: the website’s figures on a computer in the company’s own time zone', () => {
-  // The website's code before the rule moved here (this test runs with the computer in the company's zone).
+test('P691 materialCatalogueCounts: the website’s figures on a computer in the company’s own time zone, a brand once whatever its capitals', () => {
+  // The website's code before the rule moved here (this test runs with the computer in the company's zone), but for the
+  // brands: "Hager" and "hager" are one (owner, 26 Dec).
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
   const now = Date.UTC(2026, 6, 15, 12)
   const brands = ['Hager', 'hager', ' Wago ', 'WAGO', 'custom', 'Custom', '', null]
@@ -153,7 +154,7 @@ test('P691 materialCatalogueCounts: the website’s figures on a computer in the
     const rows = items.slice(0, size)
     const at = new Date(now)
     assert.deepEqual(materialCatalogueCounts(rows, { nowMs: now, timeZone: zone }), {
-      brands: new Set(rows.map((item) => materialBrandStored(item.brand)).filter(Boolean)).size,
+      brands: new Set(rows.map((item) => materialBrandStored(item.brand).toLowerCase()).filter(Boolean)).size,
       categories: new Set(rows.map((item) => item.category || 'Other')).size,
       addedToday: rows.filter((item) => {
         const d = new Date(item.createdAtMs)
@@ -168,13 +169,21 @@ test('P691 "Added today" is the company’s day, not the device’s', () => {
   const added = (timeZone: string) => materialCatalogueCounts(items, { nowMs: Date.UTC(2026, 6, 15, 8), timeZone }).addedToday
   assert.equal(added('Europe/London'), 1, '00:30 on 15 July in London')
   assert.equal(added('America/New_York'), 0, '19:30 on 14 July in New York')
+  assert.equal(materialCatalogueCounts(['Hager', 'hager', ' WAGO', 'Wago'].map((brand) => ({ brand })), { nowMs: 0, timeZone: 'Europe/London' }).brands, 2)
   assert.deepEqual(materialCatalogueCounts(null, { nowMs: 0, timeZone: 'Europe/London' }), { brands: 0, categories: 0, addedToday: 0 })
 })
 
-test('P692 materialDraftSend: shown while any day has a draft, and opens the day on screen whole, as the website and the iPhone do', () => {
+test('P692 materialDraftSend: shown while any day has a draft, and opens the nearest day with one, only its drafts ticked', () => {
   const lines = [{ id: 'A', dayKey: '2026-12-14', status: 'ordered' }, { id: 'B', dayKey: '2026-12-14', status: 'draft' }, { id: 'C', dayKey: '2026-12-16', status: 'draft' }]
-  assert.deepEqual(materialDraftSend({ lines, selectedDayKey: '2026-12-14' }), { show: true, dayKey: '2026-12-14', lineIds: ['A', 'B'] })
-  assert.deepEqual(materialDraftSend({ lines, selectedDayKey: '2026-12-15' }), { show: true, dayKey: '2026-12-15', lineIds: [] })
+  const opens = (selectedDayKey: string | null, rows: typeof lines = lines) => materialDraftSend({ lines: rows, selectedDayKey })
+  assert.deepEqual(opens('2026-12-14'), { show: true, dayKey: '2026-12-14', lineIds: ['B'] })
+  assert.deepEqual(opens('2026-12-15'), { show: true, dayKey: '2026-12-14', lineIds: ['B'] }, 'the earlier of two as near')
+  assert.deepEqual(opens('2027-01-20'), { show: true, dayKey: '2026-12-16', lineIds: ['C'] })
+  for (const none of [null, '', 'soon']) assert.deepEqual(opens(none), { show: true, dayKey: '2026-12-14', lineIds: ['B'] }, 'no day chosen: the first')
+  // An ordered line on the day on screen does not hold it there.
+  assert.deepEqual(opens('2026-12-14', [lines[0], lines[2]]), { show: true, dayKey: '2026-12-16', lineIds: ['C'] })
+  assert.deepEqual(opens('2026-12-14', [lines[0]]), { show: false, dayKey: '2026-12-14', lineIds: [] })
+  assert.deepEqual(materialDraftSend({ lines: [{ id: 'D', status: 'draft' }], selectedDayKey: '2026-12-14' }), { show: true, dayKey: '2026-12-14', lineIds: [] })
   for (const status of ['draft', 'sentForQuote', 'ordered']) {
     // The website's code before the rule moved here.
     assert.equal(materialDraftSend({ lines: [{ id: 'A', status }], selectedDayKey: '' }).show, status.toLowerCase().includes('draft'), status)

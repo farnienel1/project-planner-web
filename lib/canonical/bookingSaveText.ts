@@ -186,6 +186,32 @@ export const BOOKING_REPLACE_NOT_SAVED_MESSAGE = 'This booking could not replace
 export const BOOKING_REPLACE_NOT_CONFIRMED_MESSAGE =
   'Not saved — check connection. If the connection comes back, the schedule shows whether the change went through.'
 export const BOOKING_REPLACE_NOT_SHOWN_MESSAGE = 'The existing booking is no longer on this phone — refresh and try again. Nothing was saved.'
+/** The person may not change a booking on this job (`canWriteBooking`), said to an admin or a manager. */
+export const BOOKING_JOB_NOT_MANAGED_MESSAGE = 'You can only change bookings on jobs you manage.'
+/** The same, said to anybody else. */
+export const BOOKING_ADMINS_AND_MANAGERS_ONLY_MESSAGE = "Only admins and the job's managers can change bookings."
+
+/**
+ * What an online Replace that saved nothing says when the server refused it or no answer came (the owner's list, 152; the
+ * iPhone's words). `code`: the Firestore code, with or without "firestore/". `mayWrite`: `canWriteBooking` for the booking
+ * being saved, asked again after the refusal, because the person can lose a job while its booking is open; missing is read
+ * as allowed. `changesBookings`: an admin or a manager who is not in operative mode. Every other code (the signal dropped,
+ * the server is busy) is `BOOKING_REPLACE_NOT_CONFIRMED_MESSAGE`: nobody knows yet whether it was saved.
+ */
+export function onlineReplaceFailureMessage(input: {
+  code?: string | null
+  mayWrite?: boolean | null
+  changesBookings?: boolean | null
+}): string {
+  const code = text(input?.code).toLowerCase().replace(/^firestore\//, '')
+  if (code === 'permission-denied') {
+    if (input?.mayWrite !== false) return BOOKING_REPLACE_REFUSED_MESSAGE
+    return input?.changesBookings === false ? BOOKING_ADMINS_AND_MANAGERS_ONLY_MESSAGE : BOOKING_JOB_NOT_MANAGED_MESSAGE
+  }
+  if (code === 'not-found') return BOOKING_REPLACE_ALREADY_GONE_MESSAGE
+  return BOOKING_REPLACE_NOT_CONFIRMED_MESSAGE
+}
+
 /** The open organisation changed between pressing Save and the write: nothing is written. */
 export const BOOKING_ORGANIZATION_CHANGED_MESSAGE = 'You switched company while saving. Nothing was saved — open the booking again.'
 /** The app cannot tell which person the booking is for: nothing is written. */

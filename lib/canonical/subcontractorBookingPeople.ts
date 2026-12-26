@@ -5,7 +5,7 @@
  * names, written together (`subcontractorBookingWriteFields`, `subcontractorBookingCreateFields`). Before 1.144.0 each
  * form on each app worked the names out itself. `resolveSubcontractorBookingPeople` is the same people for display.
  */
-import { idsMatch, type SubcontractorFirmContacts } from './dailyOverviewPeople'
+import { idsMatch, normalizeRecordId, resolveSubcontractorBookingPeople, type SubcontractorFirmContacts } from './dailyOverviewPeople'
 
 const samePeople = (picked: ReadonlyArray<string>, stored: ReadonlyArray<string | null | undefined>): boolean => {
   const known = stored.filter((id): id is string => typeof id === 'string' && id.trim() !== '')
@@ -75,4 +75,26 @@ export function subcontractorBookingPeopleWriteFields(
   const names = contacts.filter((contact) => contact && bookedContactIds.some((id) => idsMatch(id, contact.id))).map(contactName)
   const bookedOperativeNames = [...names, ...namesOfRemovedContacts(bookedContactIds, contacts, stored)].filter((name) => name.trim() !== '')
   return { bookedContactIds, bookedOperativeNames }
+}
+
+/**
+ * Rulebook 1.187.0 §21: the row a firm's booking stands on in a job's week. A firm has one row (`personKey`) whoever it
+ * sends (owner, 26 Dec; as on the phones), headed with its name; `people` are those named on the booking.
+ */
+export function subcontractorWeekRow(
+  booking: SubcontractorBookingStoredPeople & { subcontractorId: string },
+  firm: SubcontractorFirmContacts | null | undefined
+): { personKey: string; name: string; people: string[] } {
+  return {
+    personKey: `sub:${normalizeRecordId(booking.subcontractorId)}`,
+    name: firm?.name?.trim() || 'Sub contractor',
+    people: resolveSubcontractorBookingPeople(booking as Parameters<typeof resolveSubcontractorBookingPeople>[0], firm),
+  }
+}
+
+/** The people a firm sends on one day, each once, from its rows of that day: "Dave, Steve"; the firm's name when nobody is named. */
+export function subcontractorDayPeopleText(rows: ReadonlyArray<{ name: string; people?: ReadonlyArray<string> | null }>): string {
+  const named = new Map<string, string>()
+  for (const row of rows) for (const person of row.people ?? []) if (!named.has(nameKey(person))) named.set(nameKey(person), person)
+  return [...named.values()].join(', ') || rows[0]?.name || ''
 }

@@ -202,6 +202,7 @@ test('1.120.1 (review of #551, item 4): the packed script reproduces every direc
     'leaveCoverageRows',
     'dailyOverviewRowSubtitle',
     'formatOverviewHours',
+    'bookingShiftLabel',
     'homeHeaderDayLabel',
     'dailyOverviewDay',
     'bookingCreateDocument',
@@ -393,6 +394,9 @@ test('1.120.1 (review of #551, item 4): the packed script reproduces every direc
     'deadlineCreatedHistory',
     'deadlineEditedHistory',
     'deadlineFormSave',
+    'deadlineFormTrades',
+    'subcontractorWeekRow',
+    'subcontractorDayPeopleText',
     'deadlineNotAppliedMessage',
     'deadlineListSavePlan',
     'healthSafetyFileStoragePath',
@@ -574,6 +578,14 @@ test('1.120.1 (review of #551, item 4): the packed script reproduces every direc
     'ramsSignatureRequest',
     'ramsSignatureRows',
     'ramsSignatureWrite',
+    'onlineReplaceFailureMessage',
+    'qualificationShownCode',
+    'sensitiveProfileBoxesShown',
+    'superAdminChangedText',
+    'orgComplianceShareLinksHeading',
+    'variationLabourTwinWarning',
+    'siteAuditPhotoAnswer',
+    'siteAuditPdfPhotosNotice',
   ])
     assert.ok(functions.has(name), name)
   for (const entry of onDisk.ruleCalls) {

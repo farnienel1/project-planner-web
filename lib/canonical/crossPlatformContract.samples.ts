@@ -35,7 +35,7 @@ import { employmentEffectiveLabel } from './userProfile'
 import { staffTradeComplete, staffTradeLabel } from './staffTrade'
 import { leavePicksSummary } from './leaveRequestCheck'
 import { timesheetRowFigures } from './timesheetTotals'
-import { bookingPayrollHours, formatOverviewHours } from './bookingTimes'
+import { bookingPayrollHours, bookingShiftLabel, formatOverviewHours } from './bookingTimes'
 import { unbookedScanDays } from './engine'
 import { homeHeaderDayLabel } from './englishText'
 import { leaveCoverageRows } from './leaveCoverage'
@@ -80,6 +80,7 @@ import { androidSignOffAndDeleteCases } from './androidSignOffAndDelete.samples'
 import { ownReminderAndFilterCases } from './ownRemindersAndFilters.samples'
 import { ownCompanyCases } from './ownCompany.samples'
 import { siteAuditEditCases } from './siteAuditEdit.samples'
+import { peopleFilesAuditsCases } from './peopleFilesAudits.samples'
 
 export const CONTRACT_TIME_ZONE = 'Europe/London'
 
@@ -852,6 +853,9 @@ export function ruleCallCases(): RuleCallCase[] {
   for (const hours of [0, 8, 7.5, 7.266666666666667, 66.25, 0.004, 0.005, 12.999, 1 / 3, 2.1, 59.5]) {
     out.push({ function: 'formatOverviewHours', name: `${hours}`, input: hours, expected: formatOverviewHours(hours) })
   }
+  for (const slot of ['FULL DAY', 'Full Day', 'full_day', 'AM', 'PM', 'Morning', 'CUSTOM HOURS', 'EVENING', 'Night_shift', '', null]) {
+    out.push({ function: 'bookingShiftLabel', name: `${slot}`, input: slot, expected: bookingShiftLabel(slot) })
+  }
   // 1.121.3 §6 (A3): Home's header date in the organisation's zone, `(epoch ms, zone)`. Late evening and just after
   // midnight UTC, a clock change, September ("Sept"), and zones either side of UTC.
   for (const [iso, timeZone] of [
@@ -1344,6 +1348,7 @@ export function ruleCallCases(): RuleCallCase[] {
   call1125('claimEvidencePhotoEncodeAttempts', '4032 x 3024 phone photo', [4032, 3024], rule1124.claimEvidencePhotoEncodeAttempts)
   call1125('claimEvidencePhotoStampText', 'London, winter', [Date.UTC(2026, 11, 21, 14, 5), 'Europe/London'], rule1124.claimEvidencePhotoStampText)
   call1125('claimEvidencePhotoStampText', 'New Zealand: next day', [Date.UTC(2026, 11, 21, 14, 5), 'Pacific/Auckland'], rule1124.claimEvidencePhotoStampText)
+  call1125('claimEvidencePhotoStampText', 'the website, a proof photo of a task: when it was added', [Date.UTC(2026, 11, 21, 14, 5), 'Europe/London', { added: true }], rule1124.claimEvidencePhotoStampText)
   call1125('claimEvidencePhotoStampScale', '2560 px photo', [2560], rule1124.claimEvidencePhotoStampScale)
   call1123('noticePersonName', 'no name: the email', { firstName: '', surname: '', email: 'jo@x.com' }, rule1124.noticePersonName)
   // 1.135.0, Release 1: material order emails (P400, P401, P440).
@@ -2240,6 +2245,13 @@ export function ruleCallCases(): RuleCallCase[] {
   call1125('resolveSubcontractorBookingPeople', 'stored names win, each once', [{ bookedContactIds: ['c2'], bookedOperativeNames: [' Sam Steele ', 'Sam Steele', ' '] }, firm144], rule1124.resolveSubcontractorBookingPeople)
   call1125('resolveSubcontractorBookingPeople', 'no stored names: the contacts, ids without case', [{ bookedContactIds: ['C2', 'c1', 'gone'], bookedOperativeNames: [] }, firm144], rule1124.resolveSubcontractorBookingPeople)
   call1125('resolveSubcontractorBookingPeople', 'no stored names and no firm', [{ bookedContactIds: ['c1'] }, null], rule1124.resolveSubcontractorBookingPeople)
+  // Owner, 26 Dec: a firm has one row of a job's week whoever it sends.
+  const firm187 = { id: 'S1', name: ' Acme Electrical ', ...firm144 }
+  call1125('subcontractorWeekRow', 'the people stored on the booking', [{ subcontractorId: 'S1', bookedOperativeNames: ['Dave'] }, firm187], rule1124.subcontractorWeekRow)
+  call1125('subcontractorWeekRow', 'the firm id in another letter case, the people from its contacts', [{ subcontractorId: 's1', bookedContactIds: ['c2'] }, firm187], rule1124.subcontractorWeekRow)
+  call1125('subcontractorWeekRow', 'the firm is not known', [{ subcontractorId: 'S9' }, null], rule1124.subcontractorWeekRow)
+  call1123('subcontractorDayPeopleText', 'two bookings, each person once', [{ name: 'Acme', people: ['Dave', 'Steve'] }, { name: 'Acme', people: ['dave'] }], rule1124.subcontractorDayPeopleText)
+  call1123('subcontractorDayPeopleText', 'nobody named: the firm', [{ name: 'Acme', people: [] }], rule1124.subcontractorDayPeopleText)
   // 1.146.0, Android launch P214–P216, P72, P132, P133, P247, P248, P303 and P116.
   const people146 = [
     { id: 'BOSS', firstName: 'Pat', surname: 'Hall', email: 'pat@site.test', isActive: true, passwordSet: true, role: 'manager', permissions: { manager: true } },
@@ -2785,6 +2797,8 @@ export function ruleCallCases(): RuleCallCase[] {
   for (const sample of ownCompanyCases()) out.push(sample as RuleCallCase)
   // Android P701, P702.
   for (const sample of siteAuditEditCases()) out.push(sample as RuleCallCase)
+  // The owner's list of 26 December: people, files and site audits.
+  for (const sample of peopleFilesAuditsCases()) out.push(sample as RuleCallCase)
 
   // P573 §25: the reopen notice's row id, one per change and person.
   call1123('overtimeReopenedNotifications', 'with a change id: each row carries its id', { ...reopen146, changeId: 'QUEUE-1' }, rule1124.overtimeReopenedNotifications as never)

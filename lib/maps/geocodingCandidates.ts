@@ -1,5 +1,6 @@
 import { extractUkPostcode } from '@/lib/maps/ukPostcode'
 
+/** The texts a job's address is looked up by, best first. Abroad (`country`) without the UK postcode and the UK's name. */
 export function buildGeocodeCandidates(input: {
   addressLine1?: string
   addressLine2?: string
@@ -7,7 +8,7 @@ export function buildGeocodeCandidates(input: {
   postcode?: string
   siteName?: string
   siteAddress?: string
-}): string[] {
+}, country = 'GB'): string[] {
   const line1 = (input.addressLine1 || '').trim()
   const line2 = (input.addressLine2 || '').trim()
   const town = (input.townCity || '').trim()
@@ -16,11 +17,14 @@ export function buildGeocodeCandidates(input: {
   const storedSiteAddress = (input.siteAddress || '').trim()
 
   const structured = [line1, line2, town, postcodeField].filter(Boolean).join(', ')
-  const postcode =
-    extractUkPostcode(postcodeField) ||
-    extractUkPostcode(storedSiteAddress) ||
-    extractUkPostcode(structured) ||
-    extractUkPostcode(line1)
+  const uk = country === 'GB'
+  const postcode = uk
+    ? extractUkPostcode(postcodeField) ||
+      extractUkPostcode(storedSiteAddress) ||
+      extractUkPostcode(structured) ||
+      extractUkPostcode(line1)
+    : null
+  const inCountry = uk ? ', United Kingdom' : ''
 
   const seen = new Set<string>()
   const output: string[] = []
@@ -52,8 +56,8 @@ export function buildGeocodeCandidates(input: {
     if (siteName) add(`${siteName}, ${postcode}, United Kingdom`)
   }
 
-  if (siteName && town) add(`${siteName}, ${town}, United Kingdom`)
-  if (line1 && town) add(`${line1}, ${town}, United Kingdom`)
+  if (siteName && town) add(`${siteName}, ${town}${inCountry}`)
+  if (line1 && town) add(`${line1}, ${town}${inCountry}`)
 
   return output
 }

@@ -24,7 +24,7 @@ import { managerSiteBookingDisplayTitle } from './dailyOverviewPeople'
 import { zoneOrLondon } from './dayKeys'
 import { slotInterval } from './engine'
 import { DEFAULT_PAYROLL_POLICY, type OrgPayrollTimePolicy } from './organizationSettings'
-import { standardDayOn, type PayrollTimePolicyState } from './payrollPolicySchedule'
+import { bookingStandardDayOn, standardDayOn, type PayrollTimePolicyState } from './payrollPolicySchedule'
 import { jobKind, jobsByIdAnyCase } from './staffAccess'
 import { warningCard, warningDismissRequest, warningHoursText, type WarningCard, type WarningDismissRequest } from './warningCards'
 
@@ -78,7 +78,8 @@ export function clashCardEntry(
         workStartTime: clashClockText(booking.workStartTime),
         workEndTime: clashClockText(booking.workEndTime),
       },
-      policy
+      // The day the clash scan measures with: a Saturday's or Sunday's own window for a Full day without times.
+      bookingStandardDayOn(options.day, dayKey) ?? policy
     ) ?? NO_TIMES
   const paid = bookingPayrollHours({
     timeSlot: String(booking.timeSlot ?? ''),
