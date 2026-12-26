@@ -4,7 +4,6 @@
  * Firestore calls. Online only (web has no offline mode).
  */
 import {
-  addDoc,
   collection,
   deleteField,
   doc,
@@ -55,6 +54,7 @@ import {
   type OvertimeReviewRecord,
 } from '@/lib/canonical'
 import { auth, db } from '@/lib/firebase/config'
+import { saveOwnReport } from '@/lib/firebase/newRecordWrite'
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
 import { notifyBookingDocumentCancelled } from '@/lib/notifications/bookingCancelledNotices'
 import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
@@ -503,7 +503,7 @@ export async function applyDirectOvertime(input: {
   return true
 }
 
-/** Generate overtime report: saves the snapshot (written once) and returns it with its id. */
+/** Generate overtime report: saves the snapshot (written once, `saveOwnReport`) and returns it with its id. */
 export async function saveOvertimeReport(input: {
   organizationId: string
   person: User
@@ -521,12 +521,13 @@ export async function saveOvertimeReport(input: {
     lines: input.lines,
     generatedBy: input.person.id,
   })
-  const ref = await addDoc(collection(db, 'organizations', input.organizationId, 'overtimeReports'), {
-    ...snapshot,
-    generatedAt: serverTimestamp(),
-    ...metadata(),
+  const id = await saveOwnReport({
+    organizationId: input.organizationId,
+    collectionName: 'overtimeReports',
+    snapshot,
+    extra: { generatedAt: serverTimestamp(), ...metadata() },
   })
-  return { ...snapshot, id: ref.id }
+  return { ...snapshot, id }
 }
 
 /**

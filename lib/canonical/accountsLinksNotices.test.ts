@@ -5,6 +5,12 @@ import {
   EMAIL_CLAIMS,
   IDENTITY_EDITS,
   IDENTITY_OTHER_ANSWERS,
+  OFFICE_ACCOUNTS,
+  OFFICE_DELETE,
+  OFFICE_DELETES,
+  OFFICE_JOBS,
+  OFFICE_ROWS,
+  ONE_EMAIL,
   PEER_NOTICES,
   SHARED_EMAIL_DELETE,
   SHARE_ANSWERS,
@@ -18,13 +24,18 @@ import {
   MEMBER_NAME_REFUSED_MESSAGE,
   complianceShareLinkStatusText,
   emailClaimGoesWithPerson,
+  jobManagerRemovalWrites,
   leaveDecisionPeerNotices,
   notificationDestination,
   orgComplianceShareOutcome,
   orgComplianceShareRequest,
+  otherAccountsOnEmail,
   personIdentityWrites,
+  personRosterRowBelongs,
   timesheetSignedNotices,
   userDeleteWrites,
+  usersOnOneEmail,
+  usersOnOneEmailPersonText,
   type PersonIdentityRule,
   type PersonIdentityWrite,
 } from './index'
@@ -118,9 +129,19 @@ test('P776: a new mobile goes to the person only, and is refused outside their o
   assert.deepEqual([refused.refusal, refused.writes], ["Change this in Sam's own company.", []])
 })
 
-test('P776: what refuses a name today, and that no email is refused', () => {
+test('P776, 1.186.0: what refuses a name or a new email', () => {
   const refused = Object.keys(IDENTITY_EDITS).map((name) => [name, edit(name).refusal]).filter(([, words]) => words)
+  const taken = 'A user with email kim@site.example already exists in this organisation.'
   assert.deepEqual(Object.fromEntries(refused), {
+    'no email': 'Email cannot be empty.',
+    'an email that is not an address': 'Enter a valid email address.',
+    "somebody else's email": taken,
+    'an email for a person with no login': 'A ghost has no email. Use “Give app access” to invite them.',
+    "somebody else's email, as the company's accounts give it": taken,
+    'the email of an invitation nobody has accepted': taken,
+    'the email of an account with the same name that has signed in': taken,
+    'the email of an account with the same name, whether it signed in not given': taken,
+    'a new email that could not be checked': 'Nothing was saved: the new email could not be checked. Check your connection and try again.',
     'a new mobile in a company that is not their own': "Change this in Sam's own company.",
     'no first name': 'Enter a first name.',
     'a new name with no company open': 'Open the company first, then change the name there.',
@@ -150,6 +171,43 @@ test("P776, the other answers: the old claim, the Managers row, the other accoun
   assert.equal(edit('nothing changed', IDENTITY_OTHER_ANSWERS).refusal, null)
 })
 
+test('1.186.0: a refused email writes nothing at all, whatever else was changed with it', () => {
+  const plan = personIdentityWrites({ ...IDENTITY_EDITS["somebody else's email, as the company's accounts give it"], next: { firstName: 'Samuel', surname: 'Lee', email: 'kim@site.example', mobileNumber: '1' } })
+  assert.deepEqual([Boolean(plan.refusal), plan.account, plan.writes], [true, { set: {}, remove: [] }, []])
+})
+
+test('1.186.0: an account linked by an old id, an invitation in their own name, or one that was taken back refuses nothing', () => {
+  for (const name of ['the email of an invitation in their own name', 'the email of an account that names this one as its old one', 'the email of an invitation that was taken back']) {
+    const plan = edit(name)
+    assert.equal(plan.refusal, null, name)
+    assert.ok(brief(plan.writes).includes('set userEmails/kim@site.example userId'), name)
+  }
+  assert.ok(!brief(edit('the email of an invitation that was taken back').writes).some((line) => line.includes('u-kim')), 'and it is not renamed')
+})
+
+test('1.186.0: who already shares an email stays editable, and takes neither the claim nor the name of the other', () => {
+  const named = brief(edit("a new name on an email that is also a colleague's, who the claim names").writes)
+  assert.deepEqual(named, [
+    NAME_COPIES[0],
+    NAME_COPIES[1],
+    `update operatives/row-6 ${NAMES}`,
+    `update operatives/row-8 ${NAMES}`,
+    'set memberNames/u-sam firstName surname updatedBy updatedFrom',
+  ])
+  const own = brief(edit("a new name on an email that is also a colleague's, the claim their own").writes)
+  assert.deepEqual(own, [
+    'set userEmails/sam@site.example userId',
+    ...NAME_COPIES,
+    `update operatives/row-6 ${NAMES}`,
+    `update operatives/row-8 ${NAMES}`,
+    'set memberNames/u-sam firstName surname updatedBy updatedFrom',
+  ])
+  const tookOver = brief(edit('a new name, the claim an old id a colleague on the email took over').writes)
+  assert.ok(!tookOver.some((line) => line.includes('userEmails')), "an old id the colleague took over: the claim is the colleague's")
+  const unread = brief(edit('a new name, the email not checked').writes)
+  assert.ok(unread.length > 1 && !unread.some((line) => line.includes('userEmails')), 'a claim that could not be read is left alone')
+})
+
 // MARK: - P812
 
 test('P812: the claim on a shared address goes only with the person it names, or when it names nobody', () => {
@@ -165,6 +223,106 @@ test('P812: the delete plan keeps the claim of the other person, and does as bef
   for (const gone of ['u-sam', null, undefined]) assert.deepEqual(claims(gone), [claim])
   const others = (emailClaimUserId?: string) => userDeleteWrites({ ...SHARED_EMAIL_DELETE, emailClaimUserId }).flatMap((step) => step.writes).filter((write) => write.path !== claim)
   assert.deepEqual(others('u-kim'), others(), 'nothing else of the delete changes')
+})
+
+test('1.186.0, P812: which rows go with Sam, by an id on the row, then its name, and else by the claim', () => {
+  const goes = (emailClaimUserId: string | null | undefined, accounts?: typeof OFFICE_ACCOUNTS) =>
+    Object.entries(OFFICE_ROWS)
+      .filter(([, row]) => personRosterRowBelongs({ id: row.id, data: row }, { ids: ['u-sam', 'old-sam'], email: 'office@site.example', accounts, emailClaimUserId }))
+      .map(([name]) => name)
+  const sams = ["with Sam's id", 'linked to Sam', 'named Sam Lee']
+  const undecided = ['with only the address', 'with a name nobody here has']
+  const names = Object.keys(OFFICE_ROWS)
+  const inOrder = (...list: string[]) => names.filter((name) => list.includes(name))
+  assert.deepEqual(goes('u-kim', OFFICE_ACCOUNTS), sams)
+  assert.deepEqual(goes(null, OFFICE_ACCOUNTS), sams, 'nobody has the claim: the row stays')
+  assert.deepEqual(goes('u-sam', OFFICE_ACCOUNTS), inOrder(...sams, ...undecided))
+  assert.deepEqual(goes('OLD-SAM', OFFICE_ACCOUNTS), inOrder(...sams, ...undecided))
+  const sameName = [OFFICE_ACCOUNTS[0], { ...OFFICE_ACCOUNTS[1], firstName: ' SAM ' }]
+  assert.deepEqual(goes('u-kim', sameName), ["with Sam's id", 'linked to Sam'], 'both have the name on the row: the claim')
+  assert.deepEqual(goes('u-sam', sameName), names.filter((name) => !['linked to Kim', 'with an old id of Kim'].includes(name)))
+  assert.deepEqual(goes('u-kim', [OFFICE_ACCOUNTS[1]]), ["with Sam's id", 'linked to Sam'], "Sam's own name not given: the claim, and never a row with Kim's name")
+  assert.deepEqual(goes('u-kim', [OFFICE_ACCOUNTS[0], OFFICE_ACCOUNTS[2]]), Object.keys(OFFICE_ROWS), 'nobody else has the address')
+  assert.deepEqual(goes(undefined), Object.keys(OFFICE_ROWS), 'an app that does not pass the accounts: as before')
+  const onKims = { id: 'row-sam', data: { email: 'kim@site.example', linkedUserId: 'u-sam' } }
+  assert.equal(personRosterRowBelongs(onKims, { ids: ['u-sam'], email: 'office@site.example', accounts: OFFICE_ACCOUNTS }), false)
+  const sharedId = [{ ...OFFICE_ACCOUNTS[1], formerUserIds: ['old-sam'] }]
+  assert.equal(personRosterRowBelongs({ id: 'r', data: { userId: 'old-sam' } }, { ids: ['u-sam', 'old-sam'], email: 'office@site.example', accounts: sharedId }), false, 'an id Kim took over')
+})
+
+const removed = (input: Parameters<typeof userDeleteWrites>[0]) =>
+  userDeleteWrites(input)
+    .flatMap((step) => step.writes)
+    .filter((write) => write.op === 'delete')
+    .map((write) => write.path.replace('organizations/org-1/', ''))
+    .filter((path) => !/^(users|memberNames|memberLineManagers)\//.test(path))
+const SAMS = ['bookings/b-u-sam', 'bookings/b-row-sam', 'bookings/b-row-sam-2', 'managerSiteBookings/m-u-sam', 'operatives/u-sam', 'operatives/row-sam', 'operatives/row-sam-2']
+const BARE = ['userEmails/office@site.example', 'bookings/b-row-bare', 'operatives/row-bare', 'operatives/row-jo']
+const KIMS = ['operatives/row-kim', 'operatives/old-kim', 'operatives/row-kim-2', 'bookings/b-row-kim', 'bookings/b-row-kim-2']
+
+test('1.186.0, P812: deleting Sam leaves everything of Kim, who has the same address', () => {
+  const plans = Object.fromEntries(Object.entries(OFFICE_DELETES).map(([name, input]) => [name, removed(input).sort()]))
+  const invitation = 'invitations/invite-1'
+  assert.deepEqual(plans, {
+    'the claim names the other': [...SAMS, invitation].sort(),
+    'the claim names the deleted person': [...SAMS, ...BARE, invitation].sort(),
+    'nobody has the claim': [...SAMS, BARE[0], invitation].sort(),
+    'the other has not accepted their invitation': [...SAMS].sort(),
+    'neither has accepted, and the claim names the deleted person': [...SAMS, ...BARE, invitation].sort(),
+    'a roster that holds both': [...SAMS, invitation].sort(),
+    'nobody else has the address': [...SAMS, ...BARE, ...KIMS, invitation].sort(),
+    'an old invitation of the deleted person': [...SAMS, ...BARE, ...KIMS, invitation].sort(),
+    'an old invitation of the deleted person, and the other': [...SAMS, invitation].sort(),
+    'an invitation in the same name that the claim names': SAMS.filter((path) => !path.includes('row-sam-2')).sort(),
+    'both have the same name, and the claim names the other': [...SAMS.filter((path) => !path.includes('row-sam-2')), invitation].sort(),
+    'the claim names an old id the other took over': [...SAMS.filter((path) => !path.endsWith('row-sam')), invitation].sort(),
+  })
+})
+
+test('1.186.0: an app that does not pass the accounts deletes what it did before', () => {
+  const { accounts: _accounts, ...before } = OFFICE_DELETE
+  void _accounts
+  const everything = [...SAMS, ...BARE, ...KIMS, 'invitations/invite-1']
+  assert.deepEqual(removed(before).sort(), everything.sort())
+  const withRoster = removed({ ...before, roster: OFFICE_ACCOUNTS })
+  assert.ok(withRoster.includes('bookings/b-u-kim') && withRoster.includes('managerSiteBookings/m-u-kim'), 'with a roster, the bookings of everybody on the address')
+})
+
+test('1.186.0, P812: Kim keeps the jobs Sam managed with her', () => {
+  for (const emailClaimUserId of ['u-kim', 'u-sam']) {
+    const kept = jobManagerRemovalWrites({ ...OFFICE_JOBS, accounts: OFFICE_ACCOUNTS, emailClaimUserId }).map(({ set, remove }) => ({ set, remove }))
+    assert.deepEqual(kept, [
+      { set: { managerIds: ['row-kim'], managerUserIds: ['u-kim'] }, remove: [] },
+      { set: { managerIds: ['row-kim-2'] }, remove: [] },
+    ], emailClaimUserId)
+  }
+  const before = jobManagerRemovalWrites(OFFICE_JOBS).map(({ set, remove }) => ({ set, remove }))
+  assert.deepEqual(before, [{ set: {}, remove: ['managerIds', 'managerUserIds', 'managerId'] }, { set: {}, remove: ['managerIds'] }], 'not passed: as before')
+})
+
+test('1.186.0: who else has an email: never the person, an old id of theirs, or somebody with no email', () => {
+  const others = (id: string, email: string) => otherAccountsOnEmail({ person: { id }, email, accounts: ONE_EMAIL.accounts }).map((account) => account.id)
+  assert.deepEqual(others('U-SAM', 'Office@site.example'), ['u-kim', 'u-old'])
+  assert.deepEqual([others('u-gone', ''), others('u-sam', 'nobody@site.example')], [[], []])
+  assert.deepEqual(otherAccountsOnEmail({ person: { id: 'u-new', formerUserIds: ['U-Kim'] }, email: 'office@site.example', accounts: OFFICE_ACCOUNTS }).map((account) => account.id), ['u-sam'])
+})
+
+test('1.186.0: the Data health list of users on one email', () => {
+  const [group, ...more] = usersOnOneEmail(ONE_EMAIL)
+  assert.deepEqual([group.email, more.length], ['office@site.example', 0])
+  assert.deepEqual(group.people.map((person) => [person.name, usersOnOneEmailPersonText(person)]), [
+    ['Kim Lee', 'has signed in · 2 bookings in the last 60 days · 1 to come'],
+    ['Sam Lee', 'has signed in · 1 booking in the last 60 days · 2 to come'],
+    ['Old Lee', 'has not signed in · 0 bookings in the last 60 days · 0 to come'],
+  ])
+  const ids = Object.fromEntries(group.people.map((person) => [person.id, person.bookingIds]))
+  assert.deepEqual(ids, {
+    'u-kim': ['u-kim', 'old-kim', 'row-kim', 'row-kim-2'],
+    'u-sam': ['u-sam', 'old-sam', 'row-sam', 'row-bare', 'row-sam-2', 'row-jo'],
+    'u-old': ['u-old'],
+  }, "their rows' ids, as a delete takes them")
+  assert.equal(usersOnOneEmailPersonText(usersOnOneEmail({ ...ONE_EMAIL, bookings: null })[0].people[0]), 'has signed in')
+  assert.deepEqual(usersOnOneEmail({ accounts: [OFFICE_ACCOUNTS[0], OFFICE_ACCOUNTS[0], OFFICE_ACCOUNTS[2]], todayKey: ONE_EMAIL.todayKey }), [], 'one account listed twice is one user')
 })
 
 // MARK: - P830

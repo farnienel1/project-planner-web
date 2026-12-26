@@ -1,6 +1,7 @@
 /**
  * Contract fixtures for the requests of the insurance share links (P110), a changed name, email or mobile (P776), the
  * email claim of a deleted person (P812) and where a notice to the other line managers opens (P830). One block each.
+ * 1.186.0: two people of one company on one email (P812): a new email, a delete, their jobs, and the Data health list.
  * Plain JSON in; the expected answers are the rulebook's.
  */
 import { notificationDestination } from './notificationPreferences'
@@ -12,8 +13,11 @@ import {
   type OrgComplianceShareRequest,
   type OrgComplianceShareRoute,
 } from './orgComplianceShareLinks'
-import { PERSON_IDENTITY_RULE, personIdentityWrites, type PersonIdentityInput, type PersonIdentityRule } from './personIdentity'
-import { emailClaimGoesWithPerson, userDeleteWrites } from './userDelete'
+import { jobManagerRemovalWrites } from './peopleAccess'
+import { newEmailRefusal, PERSON_IDENTITY_RULE, personIdentityWrites, type PersonIdentityInput, type PersonIdentityRule } from './personIdentity'
+import { otherAccountsOnEmail, otherPeopleOnEmail, type CompanyAccount } from './sameEmailAccounts'
+import { emailClaimGoesWithPerson, personRosterRowBelongs, userDeleteWrites } from './userDelete'
+import { usersOnOneEmail, usersOnOneEmailPersonText } from './usersOnOneEmail'
 
 const NOW = Date.UTC(2026, 11, 21, 14, 5)
 
@@ -64,6 +68,22 @@ const identity: PersonIdentityInput = {
 }
 const manager = { userId: 'u-boss', isAdmin: false, managesOperative: true, platform: 'web' } as const
 const kim = { id: 'u-kim', email: 'kim@site.example', passwordSet: true }
+/** 1.186.0: Kim as the company's accounts give her, and Sam's edits that ask for her address. */
+const kimNamed = { ...kim, firstName: 'Kim', surname: 'Roe' }
+const toKims = { ...identity, next: { ...SAM, email: 'Kim@site.example' }, sameEmailAccounts: [kimNamed], emailClaimUserId: 'u-kim' }
+/** Kim is on Sam's address too. */
+const onSams = {
+  ...identity,
+  sameEmailAccounts: [...identity.sameEmailAccounts, { ...kimNamed, email: 'sam@site.example' }],
+  staffRows: [
+    ...identity.staffRows,
+    { collection: 'operatives' as const, id: 'row-5', email: 'sam@site.example', linkedUserId: 'u-kim' },
+    { collection: 'operatives' as const, id: 'row-6', email: 'sam@site.example', linkedUserId: 'u-sam' },
+    // As web writes them: a name and no link.
+    { collection: 'operatives' as const, id: 'row-7', email: 'sam@site.example', firstName: 'Kim', lastName: 'Roe' },
+    { collection: 'operatives' as const, id: 'row-8', email: 'sam@site.example', firstName: 'Sam', lastName: 'Lee' },
+  ],
+}
 export const IDENTITY_EDITS: Record<string, PersonIdentityInput> = {
   'nothing changed': identity,
   'a new name': { ...identity, next: { ...SAM, firstName: ' Samuel ' } },
@@ -81,6 +101,20 @@ export const IDENTITY_EDITS: Record<string, PersonIdentityInput> = {
   'no first name': { ...identity, next: { ...SAM, firstName: '' } },
   'a new name with no company open': { ...identity, organizationId: '', next: { ...SAM, firstName: 'Samuel' } },
   'a new name by somebody who may not': { ...identity, writer: { ...manager, managesOperative: false }, next: { ...SAM, firstName: 'Samuel' } },
+  "somebody else's email, as the company's accounts give it": toKims,
+  'the email of an invitation nobody has accepted': { ...toKims, sameEmailAccounts: [{ ...kimNamed, passwordSet: false }] },
+  'the email of an invitation that was taken back': { ...toKims, sameEmailAccounts: [{ ...kimNamed, passwordSet: false }], emailClaimUserId: null },
+  'the email of an invitation in their own name': { ...toKims, sameEmailAccounts: [{ ...kimNamed, firstName: 'sam', surname: 'LEE', passwordSet: false }] },
+  'the email of an account with the same name that has signed in': { ...toKims, sameEmailAccounts: [{ ...kimNamed, firstName: 'sam', surname: 'LEE' }] },
+  'the email of an account with the same name, whether it signed in not given': { ...toKims, sameEmailAccounts: [{ ...kimNamed, firstName: 'sam', surname: 'LEE', passwordSet: undefined }] },
+  'the email of an account that names this one as its old one': { ...toKims, sameEmailAccounts: [{ ...kimNamed, formerUserIds: ['U-SAM'] }] },
+  'a new email that could not be checked': { ...toKims, sameEmailAccounts: [], emailClaimUserId: undefined, emailUnread: true },
+  'a new name, the email not checked': { ...identity, next: { ...SAM, firstName: 'Samuel' }, sameEmailAccounts: [], emailUnread: true },
+  'a new name on an email that is also a colleague\'s, who the claim names': { ...onSams, next: { ...SAM, firstName: 'Samuel' }, emailClaimUserId: 'u-kim' },
+  'a new name on an email that is also a colleague\'s, the claim their own': { ...onSams, next: { ...SAM, firstName: 'Samuel' }, emailClaimUserId: 'u-sam' },
+  'a new name, the claim an old id a colleague on the email took over': {
+    ...onSams, sameEmailAccounts: [{ ...kimNamed, email: 'sam@site.example', formerUserIds: ['old-sam'] }], next: { ...SAM, firstName: 'Samuel' }, emailClaimUserId: 'old-sam',
+  },
 }
 /** The other answer to every question of P776. */
 export const IDENTITY_OTHER_ANSWERS: PersonIdentityRule = { oldEmailClaim: 'deleted', managersRow: 'nameEmailMobile', sameEmailAccounts: 'nameEmailMobile', emailChecks: true }
@@ -99,6 +133,70 @@ export const EMAIL_CLAIMS = {
 export const SHARED_EMAIL_DELETE = {
   orgId: 'org-1', user: { id: 'u-sam', email: 'Office@site.example', role: 'operative' }, actorUserId: 'u-admin', platform: 'ios' as const,
   nowIso: '2026-12-21T14:05:00.000Z', accountIds: ['u-sam', 'u-kim'],
+}
+/** 1.186.0: everything on that address, and who has it. Ann has an email of her own. */
+const onOffice = (id: string, firstName: string, over: object = {}): CompanyAccount => ({ id, email: 'office@site.example', firstName, surname: 'Lee', passwordSet: true, ...over })
+export const OFFICE_ACCOUNTS = [onOffice('u-sam', 'Sam', { formerUserIds: ['old-sam'] }), onOffice('u-kim', 'Kim', { formerUserIds: ['old-kim'] }), onOffice('u-ann', 'Ann', { email: 'ann@site.example' })]
+export const OFFICE_ROWS = {
+  "with Sam's id": { id: 'u-sam', email: 'office@site.example' },
+  'linked to Sam': { id: 'row-sam', email: 'Office@site.example', userId: 'OLD-SAM' },
+  'linked to Kim': { id: 'row-kim', email: 'office@site.example', userId: 'u-kim' },
+  'with an old id of Kim': { id: 'old-kim', email: 'office@site.example' },
+  'with only the address': { id: 'row-bare', email: 'office@site.example' },
+  // As web writes them: a name and no link.
+  'named Sam Lee': { id: 'row-sam-2', email: 'office@site.example', firstName: 'Sam', lastName: 'Lee' },
+  'named Kim Lee': { id: 'row-kim-2', email: 'office@site.example', name: ' kim  LEE' },
+  'with a name nobody here has': { id: 'row-jo', email: 'office@site.example', firstName: 'Jo', lastName: 'Lee' },
+}
+const future = Date.UTC(2026, 11, 28, 8)
+export const OFFICE_DELETE = {
+  ...SHARED_EMAIL_DELETE,
+  user: { ...SHARED_EMAIL_DELETE.user, formerUserIds: ['old-sam'], passwordSet: true },
+  accountIds: undefined,
+  accounts: OFFICE_ACCOUNTS,
+  operativeRows: Object.values(OFFICE_ROWS),
+  bookings: ['u-sam', 'row-sam', 'u-kim', 'row-kim', 'row-bare', 'row-sam-2', 'row-kim-2'].map((operativeId) => ({ id: `b-${operativeId}`, operativeId, dateMs: future })),
+  managerSiteBookings: ['u-sam', 'u-kim'].map((userId) => ({ id: `m-${userId}`, userId, dateMs: future })),
+  invitations: [{ id: 'invite-1', email: 'office@site.example' }],
+}
+/** The invitation Sam accepted on the account he had: the apps keep its users document. */
+const oldInvitation = onOffice('invite-sam', 'Sam', { passwordSet: false })
+const pendingKim = OFFICE_ACCOUNTS.map((account) => (account.id === 'u-kim' ? { ...account, passwordSet: false } : account))
+export const OFFICE_DELETES = {
+  'the claim names the other': { ...OFFICE_DELETE, emailClaimUserId: 'u-kim' },
+  'the claim names the deleted person': { ...OFFICE_DELETE, emailClaimUserId: 'u-sam' },
+  'nobody has the claim': { ...OFFICE_DELETE, emailClaimUserId: null },
+  'the other has not accepted their invitation': { ...OFFICE_DELETE, accounts: pendingKim, emailClaimUserId: 'u-kim' },
+  'neither has accepted, and the claim names the deleted person': { ...OFFICE_DELETE, user: { ...OFFICE_DELETE.user, passwordSet: false }, accounts: pendingKim, emailClaimUserId: 'u-sam' },
+  'a roster that holds both': { ...OFFICE_DELETE, roster: OFFICE_ACCOUNTS, emailClaimUserId: 'u-kim' },
+  'nobody else has the address': { ...OFFICE_DELETE, accounts: OFFICE_ACCOUNTS.filter((account) => account.id !== 'u-kim'), emailClaimUserId: 'u-sam' },
+  'an old invitation of the deleted person': { ...OFFICE_DELETE, accounts: [OFFICE_ACCOUNTS[0], oldInvitation], emailClaimUserId: 'u-sam' },
+  'an old invitation of the deleted person, and the other': { ...OFFICE_DELETE, accounts: [...OFFICE_ACCOUNTS, oldInvitation], emailClaimUserId: 'u-kim' },
+  'an invitation in the same name that the claim names': { ...OFFICE_DELETE, accounts: [OFFICE_ACCOUNTS[0], oldInvitation], emailClaimUserId: 'invite-sam' },
+  'both have the same name, and the claim names the other': { ...OFFICE_DELETE, accounts: [OFFICE_ACCOUNTS[0], { ...OFFICE_ACCOUNTS[1], firstName: 'sam' }], emailClaimUserId: 'u-kim' },
+  'the claim names an old id the other took over': { ...OFFICE_DELETE, accounts: [OFFICE_ACCOUNTS[0], { ...OFFICE_ACCOUNTS[1], formerUserIds: ['old-sam'] }], emailClaimUserId: 'old-sam' },
+}
+export const OFFICE_JOBS = {
+  organizationId: 'org-1',
+  person: OFFICE_ACCOUNTS[0] as { id: string } & Record<string, unknown>,
+  change: { kind: 'delete' as const },
+  jobs: [
+    { id: 'job-1', collection: 'projects' as const, managerId: 'row-kim', managerIds: ['row-kim', 'row-sam'], managerUserIds: ['u-kim', 'u-sam'] },
+    { id: 'job-2', collection: 'projects' as const, managerIds: ['row-kim-2', 'row-sam-2'] },
+  ],
+  roster: OFFICE_ACCOUNTS,
+  managers: Object.values(OFFICE_ROWS),
+}
+export const ONE_EMAIL = {
+  accounts: [...OFFICE_ACCOUNTS, onOffice('u-old', 'Old', { email: ' OFFICE@site.example ', passwordSet: false }), onOffice('u-gone', '', { email: '' }), onOffice('u-gone-2', '', { email: '' })],
+  bookings: [
+    { personId: 'U-KIM', dayKey: '2026-12-21' }, { personId: 'u-kim', dayKey: '2026-10-23' }, { personId: 'u-kim', dayKey: '2026-10-22' },
+    { personId: 'u-kim', dayKey: '2026-12-22' }, { personId: 'u-ann', dayKey: '2026-12-21' },
+    { personId: 'row-sam-2', dayKey: '2026-12-01' }, { personId: 'old-sam', dayKey: '2027-01-04' }, { personId: 'row-bare', dayKey: '2027-01-05' },
+  ],
+  rows: Object.values(OFFICE_ROWS).map((row) => ({ id: row.id, data: row })),
+  emailClaims: { 'office@site.example': 'u-sam' },
+  todayKey: '2026-12-21',
 }
 
 /** P830: a notice to the other line managers, about leave (it has the holiday booking's id) or about a signed timesheet. */
@@ -128,6 +226,30 @@ export function accountsLinksNoticesCases(): Sample[] {
   for (const [name, input] of Object.entries(EMAIL_CLAIMS)) push('emailClaimGoesWithPerson', name, [input], emailClaimGoesWithPerson as never)
   for (const emailClaimUserId of ['u-kim', 'u-sam']) push('userDeleteWrites', `P812: the claim names ${emailClaimUserId}`, [{ ...SHARED_EMAIL_DELETE, emailClaimUserId }], userDeleteWrites as never)
   push('userDeleteWrites', 'P812: whose the claim is was not asked', [SHARED_EMAIL_DELETE], userDeleteWrites as never)
+  // 1.186.0.
+  for (const [name, input] of Object.entries(IDENTITY_EDITS)) push('newEmailRefusal', name, [{ ...input, before: input.opened }], newEmailRefusal as never)
+  for (const id of ['u-sam', 'old-kim', 'u-ann']) {
+    push('otherAccountsOnEmail', `besides ${id}`, [{ person: { id, formerUserIds: ['old-sam'] }, email: ' Office@site.example', accounts: OFFICE_ACCOUNTS }], otherAccountsOnEmail as never)
+  }
+  for (const [name, input] of Object.entries(OFFICE_DELETES)) {
+    push('otherPeopleOnEmail', name, [{ person: input.user, email: input.user.email, accounts: input.accounts, emailClaimUserId: input.emailClaimUserId }], otherPeopleOnEmail as never)
+  }
+  for (const emailClaimUserId of ['u-kim', 'u-sam', null]) {
+    for (const [name, row] of Object.entries(OFFICE_ROWS)) {
+      const owner = { ids: ['u-sam', 'old-sam'], email: 'office@site.example', accounts: OFFICE_ACCOUNTS, emailClaimUserId }
+      push('personRosterRowBelongs', `P812: a row ${name}, the claim names ${emailClaimUserId}`, [{ id: row.id, data: row }, owner], personRosterRowBelongs as never)
+    }
+  }
+  for (const [name, input] of Object.entries(OFFICE_DELETES)) push('userDeleteWrites', `P812: two people on one email, ${name}`, [input], userDeleteWrites as never)
+  for (const [name, extra] of Object.entries({ 'the other stays': { accounts: OFFICE_ACCOUNTS, emailClaimUserId: 'u-kim' }, 'the accounts not given': {} })) {
+    push('jobManagerRemovalWrites', `P812: a deleted person on a shared email, ${name}`, [{ ...OFFICE_JOBS, ...extra }], jobManagerRemovalWrites as never)
+  }
+  push('usersOnOneEmail', 'two people and an invitation', [ONE_EMAIL], usersOnOneEmail as never)
+  push('usersOnOneEmail', 'the bookings not known', [{ ...ONE_EMAIL, bookings: null }], usersOnOneEmail as never)
+  push('usersOnOneEmail', 'nobody shares an email', [{ ...ONE_EMAIL, accounts: OFFICE_ACCOUNTS.slice(1) }], usersOnOneEmail as never)
+  push('usersOnOneEmail', 'the rows and the claims not known', [{ ...ONE_EMAIL, rows: null, emailClaims: null }], usersOnOneEmail as never)
+  const counts = [{ signedIn: true, recentBookings: 1, comingBookings: 0 }, { signedIn: false, recentBookings: 12, comingBookings: 2 }, { signedIn: false, recentBookings: null, comingBookings: null }]
+  for (const person of counts) push('usersOnOneEmailPersonText', JSON.stringify(person), [person], usersOnOneEmailPersonText as never)
   // P830.
   for (const [name, row] of Object.entries(PEER_NOTICES)) push('notificationDestination', `P830: ${name}`, [{ type: 'line_manager_peer_update', role: 'manager', ...row }], notificationDestination as never)
   return out

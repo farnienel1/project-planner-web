@@ -9,6 +9,7 @@ type Data = Record<string, unknown>
 type Ref = { path: string; id: string }
 type Filter = [field: string, op: string, value: unknown]
 type Query = { path: string; filters: Filter[] }
+const ID_FIELD = '__name__'
 
 export class FakeTimestamp {
   constructor(readonly ms: number) {}
@@ -29,8 +30,10 @@ export const writes: Array<{ op: 'set' | 'merge' | 'update'; path: string; data:
 export const listened: Query[] = []
 /** Paths whose next writes are refused (a failed settings copy). */
 export const refused = new Set<string>()
-/** Paths whose document cannot be read (no connection). */
+/** Paths whose document, or whose whole collection from the server, cannot be read (no connection). */
 export const unreadable = new Set<string>()
+/** Paths whose document the rules let nobody read. */
+export const hidden = new Set<string>()
 /** Paths whose document is at Firestore's size limit: a write that makes it longer is refused. */
 export const atSizeLimit = new Set<string>()
 /**
@@ -39,13 +42,41 @@ export const atSizeLimit = new Set<string>()
  * its answer is lost, so the body runs again after its own save.
  */
 export const trouble = { meanwhile: [] as Array<() => void>, lostAnswers: 0 }
+/**
+ * A weak signal around single writes and batches. `lostAnswers`: the next ones are saved, but the answer is lost, so the
+ * SDK sends them again and the rules refuse the second one. `held`: they wait for this before they are sent.
+ */
+export const weakSignal = { lostAnswers: 0, held: null as Promise<void> | null }
+/** What a read from the SERVER of a document or a collection says instead of its answer, by path. */
+export const serverSays = new Map<string, 'permission-denied' | 'unavailable'>()
 let ids = 0
+
+const fails = (code: string) => Object.assign(new Error(code), { code })
+const answered = <T>(path: string, answer: () => T): T => {
+  const code = serverSays.get(path)
+  if (code) throw fails(code)
+  return answer()
+}
+/** Saves through `save`, and loses the answer when the signal is weak. */
+const sent = async (save: () => void) => {
+  if (weakSignal.held) await weakSignal.held
+  save()
+  if (weakSignal.lostAnswers > 0) {
+    weakSignal.lostAnswers -= 1
+    throw fails('permission-denied')
+  }
+}
 
 const plain = (value: unknown): unknown => JSON.parse(JSON.stringify(value))
 const refOf = (path: string): Ref => ({ path, id: path.split('/').pop() as string })
 const snap = (path: string) => {
   const data = store.get(path)
   return { id: refOf(path).id, ref: refOf(path), exists: () => data !== undefined, data: () => (data ? { ...data } : undefined) }
+}
+function readDocument(ref: Ref) {
+  if (unreadable.has(ref.path)) throw new Error(`no connection ${ref.path}`)
+  if (hidden.has(ref.path)) throw Object.assign(new Error(`hidden ${ref.path}`), { code: 'permission-denied' })
+  return snap(ref.path)
 }
 const isDelete = (value: unknown) => (value as { _methodName?: string } | null)?._methodName === 'deleteField'
 const outgrows = (path: string, data: Data) =>
@@ -58,8 +89,10 @@ function write(op: 'set' | 'merge' | 'update', path: string, data: Data) {
   writes.push({ op, path, data: plain(data) })
   const next: Data = op === 'set' ? {} : { ...(store.get(path) ?? {}) }
   for (const [key, value] of Object.entries(data)) {
-    if (isDelete(value)) delete next[key]
-    else next[key] = value
+    const [map, field] = key.split('.')
+    if (!isDelete(value)) next[key] = value
+    else if (op === 'update' && field && next[map]) next[map] = Object.fromEntries(Object.entries(next[map] as Data).filter(([name]) => name !== field))
+    else delete next[key]
   }
   store.set(path, next)
 }
@@ -73,12 +106,11 @@ const firestore = {
   where: (field: string, op: string, value: unknown): Filter => [field, op, value],
   // As Firestore: a query built on a query keeps the first one's filters.
   query: (base: Query, ...filters: Filter[]): Query => ({ ...base, filters: [...(base.filters ?? []), ...filters] }),
-  getDoc: async (ref: Ref) => {
-    if (unreadable.has(ref.path)) throw new Error(`no connection ${ref.path}`)
-    return snap(ref.path)
-  },
-  getDocFromServer: async (ref: Ref) => snap(ref.path),
-  documentId: () => '__name__',
+  getDoc: async (ref: Ref) => readDocument(ref),
+  getDocFromServer: async (ref: Ref) => answered(ref.path, () => readDocument(ref)),
+  getDocsFromServer: async (query: Query): Promise<unknown> =>
+    unreadable.has(query.path) ? Promise.reject(new Error(`no connection ${query.path}`)) : answered(query.path, () => firestore.getDocs(query)),
+  documentId: () => ID_FIELD,
   orderBy: (): Filter => ['', 'orderBy', null],
   startAfter: (): Filter => ['', 'startAfter', null],
   limit: (): Filter => ['', 'limit', null],
@@ -86,10 +118,14 @@ const firestore = {
   getDocs: async (query: Query) => (refused.has(query.path) && !query.filters.some(([field]) => field) ? Promise.reject(Object.assign(new Error('refused'), { code: 'permission-denied' })) : {
     docs: [...store.keys()]
       .filter((path) => path.startsWith(`${query.path}/`) && !path.slice(query.path.length + 1).includes('/'))
-      .filter((path) => query.filters.every(([field, op, value]) => !field || (op === 'in' ? (value as unknown[]).includes(store.get(path)?.[field]) : store.get(path)?.[field] === value)))
+      .filter((path) => query.filters.every(([field, op, value]) => {
+        const stored = field === ID_FIELD ? refOf(path).id : store.get(path)?.[field]
+        if (op === '>=') return Number(stored) >= Number(value)
+        return !field || (op === 'in' ? (value as unknown[]).includes(stored) : stored === value)
+      }))
       .map(snap),
   }),
-  setDoc: async (ref: Ref, data: Data, options?: { merge?: boolean }) => write(options?.merge ? 'merge' : 'set', ref.path, data),
+  setDoc: (ref: Ref, data: Data, options?: { merge?: boolean }) => sent(() => write(options?.merge ? 'merge' : 'set', ref.path, data)),
   updateDoc: async (ref: Ref, data: Data) => write('update', ref.path, data),
   deleteDoc: async (ref: Ref) => void store.delete(ref.path),
   // All or nothing: the writes are kept until the body ends, and none is made when one of them is refused.
@@ -127,14 +163,14 @@ const firestore = {
       set: (ref: Ref, data: Data, options?: { merge?: boolean }) => staged.push([options?.merge ? 'merge' : 'set', ref.path, data]),
       update: (ref: Ref, data: Data) => staged.push(['update', ref.path, data]),
       delete: (ref: Ref) => staged.push(['delete', ref.path, {}]),
-      commit: async () => {
+      commit: () => sent(() => {
         const blocked = staged.find(([, path]) => refused.has(path))
-        if (blocked) throw new Error(`refused ${blocked[1]}`)
+        if (blocked) throw Object.assign(new Error(`refused ${blocked[1]}`), { code: 'permission-denied' })
         for (const [op, path, data] of staged) {
           if (op === 'delete') store.delete(path)
           else write(op, path, data)
         }
-      },
+      }),
     }
   },
   // Nothing arrives; the test reads what was asked for.
@@ -169,9 +205,13 @@ export function resetFirestore(docs: Record<string, Data> = {}) {
   listened.length = 0
   refused.clear()
   unreadable.clear()
+  hidden.clear()
   atSizeLimit.clear()
   trouble.meanwhile.length = 0
   trouble.lostAnswers = 0
+  weakSignal.lostAnswers = 0
+  weakSignal.held = null
+  serverSays.clear()
   ids = 0
   for (const [path, data] of Object.entries(docs)) store.set(path, data)
   globalThis.crypto.randomUUID = (() => {

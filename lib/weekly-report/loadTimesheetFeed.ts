@@ -118,7 +118,7 @@ export function weeklyReportTimesheetLoad(
 
 /** The reads behind Generate Report. Each rejects when it could not be made; an empty answer means there is nothing. */
 export type WeeklyReportReaders = {
-  /** The bookings, jobs and annual leave as they now stand, and which of them did not load (`readReportLists`). */
+  /** The bookings, jobs, operatives, sub contractors and leave as they now stand, and which did not load (`readReportLists`). */
   lists: () => Promise<WeeklyReportLists>
   /** The roster with this company's pay, and who of the company could not be read (`readReportPeople`). */
   people: () => Promise<ReportPeople>
@@ -140,12 +140,12 @@ export type WeeklyReportInputs =
   | { message: string }
 
 /**
- * Everything Generate Report reads, or why the report cannot be built (`reportReadsCheck`: the bookings, jobs or annual
- * leave, the bank holidays, anyone's record or timesheets, the pay-rate history or the approved clashes could not be
- * read). Never a report from part of the reads without saying so: somebody the server refuses is named in it.
+ * Everything Generate Report reads, or why the report cannot be built (`reportReadsCheck`: the bookings, jobs, operatives,
+ * sub contractors or annual leave, the bank holidays, anyone's record or timesheets, the pay-rate history or the approved
+ * clashes could not be read; the page asks for no report before the company's settings are in). Never a report from part of the reads without saying so: somebody the server refuses is named in it.
  */
 export async function loadWeeklyReportInputs(
-  input: Omit<WeeklyReportTimesheetLoadInput, 'history' | 'users' | 'bookings' | 'managerSiteBookings' | 'projects' | 'smallWorks' | 'bookingsCoverFromDayKey'> & {
+  input: Omit<WeeklyReportTimesheetLoadInput, 'history' | 'users' | 'operatives' | 'bookings' | 'managerSiteBookings' | 'projects' | 'smallWorks' | 'bookingsCoverFromDayKey'> & {
     /** Who an unread person is: the company's own names, and the people it deleted. */
     memberNames?: MemberNames | null
     formerPeople?: ReadonlyArray<FormerPersonInput> | null
@@ -176,11 +176,11 @@ export async function loadWeeklyReportInputs(
     readOrNull(readers.payRateHistory),
     readOrNull(readers.clashApprovals),
   ])
-  const { bookings, managerSiteBookings, projects, smallWorks, bookingsCoverFromDayKey } = lists
+  const { bookings, managerSiteBookings, projects, smallWorks, operatives, bookingsCoverFromDayKey } = lists
   const unreadPeople = {
     unread,
     users,
-    operatives: input.operatives,
+    operatives,
     formerPeople: input.formerPeople,
     memberNames: input.memberNames,
     bookings,
@@ -191,6 +191,8 @@ export async function loadWeeklyReportInputs(
   }
   const check = reportReadsCheck({
     bookingsFailed: lists.bookingsFailed,
+    operativesFailed: lists.operativesFailed,
+    subcontractorsFailed: lists.subcontractorsFailed,
     leaveFailed: lists.leaveFailed,
     bankHolidaysFailed: !bankHolidaysKnown,
     payFailedNames: weeklyReportUnreadNames(unreadPeople),
@@ -204,6 +206,6 @@ export async function loadWeeklyReportInputs(
     unreadNotice: weeklyReportUnreadNotice(unreadPeople),
     history,
     warningDecisions,
-    ...weeklyReportTimesheetLoad({ ...input, users, bookings, managerSiteBookings, projects, smallWorks, bookingsCoverFromDayKey, history, storedSheets: timesheets.documents }),
+    ...weeklyReportTimesheetLoad({ ...input, users, operatives, bookings, managerSiteBookings, projects, smallWorks, bookingsCoverFromDayKey, history, storedSheets: timesheets.documents }),
   }
 }

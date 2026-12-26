@@ -144,6 +144,19 @@ test('annual leave, the bank holidays and a person who could not be read stop th
   assert.deepEqual(reportReadsCheck({ leaveFailed: false, bankHolidaysFailed: null, payFailedNames: [] }), { ready: true, failedNames: [], message: null })
 })
 
+test('company settings, the operatives list and the sub contractor names stop the report too, after the bookings', () => {
+  const says = (input: Parameters<typeof reportReadsCheck>[0]) => reportReadsCheck(input).message
+  assert.equal(says({ settingsFailed: true }), 'Could not load company settings, so this report cannot be built yet. Try again.')
+  assert.equal(says({ operativesFailed: true }), 'Could not load the operatives list, so this report cannot be built yet. Try again.')
+  assert.equal(says({ subcontractorsFailed: true }), 'Could not load sub contractor names, so this report cannot be built yet. Try again.')
+  assert.equal(
+    says({ leaveFailed: true, subcontractorsFailed: true, operativesFailed: true, settingsFailed: true, bookingsFailed: true }),
+    'Could not load bookings and jobs, company settings, the operatives list, sub contractor names and annual leave, so this report cannot be built yet. Try again.'
+  )
+  // A list that loaded and is empty is not missing.
+  assert.equal(reportReadsCheck({ settingsFailed: false, operativesFailed: false, subcontractorsFailed: null }).ready, true)
+})
+
 test('P542: a stored date reads the same as a Timestamp, a { seconds, nanoseconds } map, a Date or ISO text', () => {
   const ms = Date.UTC(2026, 10, 22, 18, 4, 5, 678)
   const map = { seconds: Math.floor(ms / 1000), nanoseconds: 678_000_000 }

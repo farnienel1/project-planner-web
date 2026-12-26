@@ -66,6 +66,15 @@ function startListening(organizationId: string) {
   )
 }
 
+/** Listens again when the server refused the listener before the document ever came (Retry on a page that needs it). */
+export function retryOrganizationDocument(): void {
+  const { data, error } = useOrganizationDocumentStore.getState()
+  if (!listeningTo || data || !error) return
+  unsubscribe?.()
+  unsubscribe = null
+  startListening(listeningTo)
+}
+
 function stopListening() {
   unsubscribe?.()
   unsubscribe = null

@@ -39,12 +39,12 @@ const run = {
 const joSheet: StoredDocument = { id: 'timesheet_jo_1', data: { userId: 'jo', ...run } }
 
 const reportInput = {
-  operatives: [],
   rangeStart: new Date('2026-11-16T00:00:00Z'), rangeEnd: new Date('2026-11-22T00:00:00Z'), timeZone: 'Europe/London',
   invoicing: { ...DEFAULT_INVOICING, paymentRunMode: 'recurring_timeframe' as const, recurringRunStartDay: 'monday', recurringRunEndDay: 'sunday' },
 } as unknown as Parameters<typeof loadWeeklyReportInputs>[0]
 const lists: WeeklyReportLists = {
-  bookingsFailed: false, leaveFailed: false, bookings: [], managerSiteBookings: [], projects: [], smallWorks: [], holidays: [], bookingsCoverFromDayKey: '',
+  bookingsFailed: false, leaveFailed: false, operativesFailed: false, subcontractorsFailed: false,
+  bookings: [], managerSiteBookings: [], projects: [], smallWorks: [], holidays: [], operatives: [], subcontractors: [], bookingsCoverFromDayKey: '',
 }
 const noDecisions = { resolvedKeys: [], approvedKeys: [], acceptedClashes: [] }
 const working: WeeklyReportReaders = {
@@ -89,6 +89,8 @@ test('Weekly report: bookings, jobs, leave or bank holidays that did not load st
   const message = async (readers: Partial<WeeklyReportReaders>) => (await loadWeeklyReportInputs(reportInput, { ...working, ...readers })).message
   assert.equal(await message({ lists: async () => ({ ...lists, bookingsFailed: true }) }), 'Could not load bookings and jobs, so this report cannot be built yet. Try again.')
   assert.equal(await message({ lists: async () => ({ ...lists, leaveFailed: true }) }), 'Could not load annual leave, so this report cannot be built yet. Try again.')
+  assert.equal(await message({ lists: async () => ({ ...lists, operativesFailed: true }) }), 'Could not load the operatives list, so this report cannot be built yet. Try again.')
+  assert.equal(await message({ lists: async () => ({ ...lists, subcontractorsFailed: true }) }), 'Could not load sub contractor names, so this report cannot be built yet. Try again.')
   assert.equal(await message({ bankHolidays: async () => false }), 'Could not load bank holidays, so this report cannot be built yet. Try again.')
   assert.equal(
     await message({ lists: async () => ({ ...lists, bookingsFailed: true, leaveFailed: true }), bankHolidays: async () => false, timesheets: refused }),
@@ -97,10 +99,14 @@ test('Weekly report: bookings, jobs, leave or bank holidays that did not load st
 })
 
 test('Weekly report: a list that did not load is read again once; when all are loaded nothing is read', async () => {
-  const keys = ['bookings', 'managerSiteBookings', 'weeklyReport:subcontractorBookings', 'projectStore:projects', 'projectStore:smallWorks', 'holidayStore:holidayBookings']
+  const keys = [
+    'bookings', 'managerSiteBookings', 'weeklyReport:subcontractorBookings', 'projectStore:projects', 'projectStore:smallWorks',
+    'operativeStore:operatives', 'subcontractorStore:subcontractors', 'holidayStore:holidayBookings',
+  ]
+  const FAILED: Record<string, string> = { holidayStore: 'leaveFailed', operativeStore: 'operativesFailed', subcontractorStore: 'subcontractorsFailed' }
   const archive = { organizationId: 'org', fullHistory: true, fromDayKey: null }
   const asked: string[] = []
-  const read = async (notLoaded: string[], refuses: string[] = []) => {
+  const read = async (notLoaded: string[], refuses: string[] = [], report?: 'snapshot') => {
     asked.length = 0
     const reads: ReportListReads = {
       started: async () => undefined,
@@ -110,22 +116,23 @@ test('Weekly report: a list that did not load is read again once; when all are l
         return !refuses.includes(key)
       },
     }
-    const { bookingsFailed, leaveFailed } = await readReportLists('org', reads)
-    return { bookingsFailed, leaveFailed }
+    return Object.entries(await readReportLists('org', reads, report)).flatMap(([name, value]) => (value === true ? [name] : []))
   }
   const before = [useBookingStore.getState().coverage, useManagerScheduleStore.getState().coverage] as const
   try {
     useBookingStore.setState({ coverage: archive })
     useManagerScheduleStore.setState({ coverage: archive })
-    assert.deepEqual([await read([]), [...asked]], [{ bookingsFailed: false, leaveFailed: false }, []])
-    assert.deepEqual([await read(keys), [...asked]], [{ bookingsFailed: false, leaveFailed: false }, keys])
+    assert.deepEqual([await read([]), [...asked]], [[], []], 'loaded, and every one of them empty: nothing is missing')
+    assert.deepEqual([await read(keys), [...asked]], [[], keys])
     for (const key of keys) {
-      const leave = key.startsWith('holidayStore')
-      assert.deepEqual([await read([key], [key]), [...asked]], [{ bookingsFailed: !leave, leaveFailed: leave }, [key]], key)
+      assert.deepEqual([await read([key], [key]), [...asked]], [[FAILED[key.split(':')[0]] ?? 'bookingsFailed'], [key]], key)
     }
+    // The Payrun Snapshot shows no leave and no sub contractors.
+    const shown = keys.filter((key) => !/holiday|ubcontractor/.test(key))
+    assert.deepEqual([await read(keys, keys, 'snapshot'), [...asked]], [['bookingsFailed', 'operativesFailed'], shown])
     // Bookings held only from a later day on are not the whole list.
     useBookingStore.setState({ coverage: { organizationId: 'org', fullHistory: false, fromDayKey: '2026-12-01' } })
-    assert.deepEqual([await read([]), [...asked]], [{ bookingsFailed: true, leaveFailed: false }, ['bookings']])
+    assert.deepEqual([await read([]), [...asked]], [['bookingsFailed'], ['bookings']])
   } finally {
     useBookingStore.setState({ coverage: before[0] })
     useManagerScheduleStore.setState({ coverage: before[1] })
@@ -225,7 +232,7 @@ test("Weekly report: without the company's own document it is read first, and wi
 })
 
 const emptyRecords = { overtimeRequests: [], overtimeReviews: [], overtimeReports: [], payeClaimReports: [], priceWork: [], expenses: [] }
-const snapshotWorking: PayrunSnapshotReaders = { timesheets: working.timesheets, records: async () => emptyRecords }
+const snapshotWorking: PayrunSnapshotReaders = { lists: async () => ({ bookingsFailed: false, operativesFailed: false }), timesheets: working.timesheets, records: async () => emptyRecords }
 
 test('Payrun Snapshot: a failed read stops it and names the people; Retry then loads it', async () => {
   const input = { organizationId: 'org', users, timeZone: 'Europe/London' }
@@ -238,6 +245,13 @@ test('Payrun Snapshot: a failed read stops it and names the people; Retry then l
   })
   assert.deepEqual(await load({ records: refused }), {
     message: 'Could not load overtime, price work and expense records, so this report cannot be built yet. Try again.',
+  })
+  // It works out booking changes and overtime from the bookings, so without them it would be wrong, not empty.
+  assert.deepEqual(await load({ lists: async () => ({ bookingsFailed: true, operativesFailed: false }) }), {
+    message: 'Could not load bookings and jobs, so this report cannot be built yet. Try again.',
+  })
+  assert.deepEqual(await load({ lists: async () => ({ bookingsFailed: true, operativesFailed: true }), records: refused }), {
+    message: 'Could not load bookings and jobs, the operatives list and overtime, price work and expense records, so this report cannot be built yet. Try again.',
   })
   assert.deepEqual(await load({}), loaded)
 })

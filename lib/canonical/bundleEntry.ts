@@ -2225,6 +2225,8 @@ export {
 } from './memberNames'
 export type { MemberName, MemberNames, NameInOrganization, NamedPerson } from './memberNames'
 export * from './personIdentity'
+export * from './sameEmailAccounts'
+export * from './usersOnOneEmail'
 
 // 1.83.0: organisation insurance & accreditations (§31).
 export * from './orgCompliance'
@@ -2997,6 +2999,9 @@ export * from './deadlineReminderRows'
 export * from './healthSafetyDocumentSearch'
 export * from './healthSafetyUploads'
 export * from './storedFileTarget'
+
+// 1.186.0: a save whose answer was lost: a new document, and the steps of deleting a person.
+export * from './lostAnswer'
 
 // Two people editing one task (§1, §34).
 export { taskEditFields } from './taskEdit'

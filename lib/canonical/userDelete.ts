@@ -17,6 +17,7 @@ import { companyActivityRecipients, type NotificationPerson } from './notificati
 import { ownCompanyIsAnother } from './orgLineManagers'
 import { personIdSet, type PersonRosterRow } from './personIds'
 import { notificationRelatedId } from './recordsDocuments'
+import { accountIdKeys, fullNameKey, otherPeopleOnEmail, type CompanyAccount, type StoredPersonName } from './sameEmailAccounts'
 import { FIRESTORE_IN_QUERY_LIMIT, type StaffAccountRole } from './staffAccess'
 import { personSignatureName } from './timesheetNotices'
 import type { WritePlatform } from './writeMetadata'
@@ -31,6 +32,8 @@ export type UserDeletePerson = {
   ghost?: boolean | null
   /** 1.179.0: the company the person's account names (id, path or reference), for `other_company`. */
   homeOrganizationId?: unknown
+  /** 1.186.0: false while their invitation is not accepted; for whose a pending invitation on a shared email is. */
+  passwordSet?: boolean | null
 }
 
 export type UserDeleteRefusal = 'not_admin' | 'self' | 'super_admin' | 'creator' | 'other_company' | 'admin_needs_super_admin' | 'operatives_only'
@@ -156,21 +159,49 @@ export function deleteUserQuestion(
 /** An `operatives` / `managers` document as stored. */
 export type PersonRosterRowCandidate = { id: string; data: Record<string, unknown> }
 
+/** What tells the rows of two people on one email apart. */
+export type PersonRosterRowOwner = {
+  /** Their users id first, then the stored `formerUserIds`. */
+  ids: ReadonlyArray<string>
+  email: string
+  /**
+   * 1.186.0: every account of the company (`CompanyAccount`), read now, with their names, this person's too. Left out:
+   * nobody else has the email, as before.
+   */
+  accounts?: ReadonlyArray<CompanyAccount> | null
+  /** 1.186.0: whose the company's claim on the email is (`parseUserEmailClaim`). */
+  emailClaimUserId?: string | null
+}
+
 /**
  * Whether an `operatives` / `managers` row goes with the person being deleted: its email is the person's (without case),
  * or its id or one of its account links (`linkedUserId`, `userId`, `uid`) is one of the person's ids and its email is blank
  * or theirs. A linked row on someone else's email stays: the link may be old.
+ *
+ * 1.186.0 (P812): when `accounts` holds somebody else on that email (`otherPeopleOnEmail`), an id on the row decides, then
+ * its full name, then the company's claim. A row with an id of theirs stays and one with an id of this person goes; an id
+ * that is both this person's and an old id of the other is the other's: they took it over. A row with no such id, as web's
+ * own Operatives rows are, stays with the full name it has. Only when that says nothing (no name, a name of nobody, or both
+ * have it) it goes with the person the claim names; when it names neither, it stays.
  */
-export function personRosterRowBelongs(
-  row: PersonRosterRowCandidate,
-  person: { ids: ReadonlyArray<string>; email: string }
-): boolean {
+export function personRosterRowBelongs(row: PersonRosterRowCandidate, person: PersonRosterRowOwner): boolean {
   const email = key(person.email)
   const rowEmail = key(row.data.email)
-  if (email && rowEmail === email) return true
   if (rowEmail && rowEmail !== email) return false
-  const ids = new Set(person.ids.map(key).filter(Boolean))
-  return [row.id, row.data.linkedUserId, row.data.userId, row.data.uid].some((value) => ids.has(key(value)))
+  const [id = '', ...formerUserIds] = person.ids
+  const others = otherPeopleOnEmail({ person: { id, formerUserIds }, email, accounts: person.accounts, emailClaimUserId: person.emailClaimUserId })
+  const theirs = accountIdKeys(others)
+  const own = new Set(person.ids.map(key).filter((value) => value && !theirs.has(value)))
+  const named = [row.id, row.data.linkedUserId, row.data.userId, row.data.uid].map(key)
+  if (named.some((value) => theirs.has(value))) return false
+  if (named.some((value) => own.has(value))) return true
+  if (!email || rowEmail !== email) return false
+  if (others.length === 0) return true
+  const name = fullNameKey(row.data)
+  const hasName = (account: CompanyAccount) => name !== '' && fullNameKey(account) === name
+  const theirName = others.some(hasName)
+  const ownName = (person.accounts ?? []).some((account) => own.has(key(account?.id)) && hasName(account))
+  return ownName === theirName ? own.has(key(person.emailClaimUserId)) : ownName
 }
 
 /** The account link a row carries (`UserDeleteRow.userId`), '' without one. */
@@ -306,7 +337,8 @@ export type UserDeleteStep = {
   writes: UserDeleteWrite[]
 }
 
-export type UserDeleteRow = { id: string; email?: string | null; userId?: string | null }
+/** `userId`: `personRosterRowLink`. 1.186.0: with the name, for `personRosterRowBelongs`. */
+export type UserDeleteRow = StoredPersonName & { id: string; email?: string | null; userId?: string | null }
 
 export type UserDeleteInput = {
   orgId: string
@@ -329,8 +361,15 @@ export type UserDeleteInput = {
    * out: the claim is deleted without asking whose it is, as before.
    */
   emailClaimUserId?: string | null
-  /** With `emailClaimUserId`: the id of every account of the company, the person's too. */
+  /** With `emailClaimUserId`: the id of every account of the company, the person's too. Not needed with `accounts`. */
   accountIds?: ReadonlyArray<string> | null
+  /**
+   * 1.186.0 (P812): every account of the company, the person's too, read before the delete and never from a list that is
+   * still loading. With it, what belongs to somebody else on the person's email stays: their Operatives and Managers rows
+   * (`personRosterRowBelongs`) with the bookings under them, the bookings under their ids and their pending invitation.
+   * Left out: everything on the email goes with the person, as before.
+   */
+  accounts?: ReadonlyArray<CompanyAccount> | null
   /** True when the person's `organizations/{orgId}.members` map has an entry for them. Default true. */
   listedInMembers?: boolean | null
   /** 1.31.0: the actor is a manager with the Operatives permission (the account step runs one write at a time). */
@@ -363,14 +402,19 @@ export type UserDeleteInput = {
  *     (`bookingTombstoneWriteFields`; the app adds `deletedAt` as the server time). Past bookings stay.
  *  3. `rosterRows`: their `operatives` and `managers` rows (by id or email, without case).
  *  4. `invitations`: their pending invitations in this organisation (by email, without case).
+ * 1.186.0: with `accounts`, nothing of somebody else on the same email is in the plan (`otherPeopleOnEmail`).
  */
 export function userDeleteWrites(input: UserDeleteInput): UserDeleteStep[] {
   const org = text(input?.orgId)
   const uid = text(input?.user?.id)
   if (!org || !uid || org.includes('/') || uid.includes('/')) return []
-  const ids = personIdSet(input.user, input.roster ?? null)
-  const idKeys = new Set(ids.map(key))
   const email = key(input.user.email)
+  const onEmail = { accounts: input.accounts, emailClaimUserId: input.emailClaimUserId }
+  const others = otherPeopleOnEmail({ person: input.user, email, ...onEmail })
+  const theirs = accountIdKeys(others)
+  // `personIdSet` folds a roster by email, so the ids of somebody else on this email are taken out again.
+  const ids = personIdSet(input.user, input.roster ?? null).filter((id) => !theirs.has(key(id)))
+  const idKeys = new Set(ids.map(key))
 
   // 1.34.0 review fix (B1): the plan never trusts `ghost` to skip a document. Anyone can be marked a ghost by a stale
   // or hostile write, so the tax ids and the membership are always deleted (a delete of a missing document is a no-op
@@ -381,9 +425,13 @@ export function userDeleteWrites(input: UserDeleteInput): UserDeleteStep[] {
     { op: 'delete', path: `users/${uid}/private/taxIds` },
     { op: 'delete', path: `users/${uid}/orgMemberships/${org}` },
   ]
+  const accountIds = input.accounts?.map((account) => account.id) ?? input.accountIds
   const claimGoes =
-    input.emailClaimUserId === undefined ||
-    emailClaimGoesWithPerson({ person: input.user, claimUserId: input.emailClaimUserId, accountIds: input.accountIds })
+    input.emailClaimUserId === undefined
+      ? others.length === 0
+      : // As the rows do: an old id of theirs that a colleague took over is the colleague's.
+        !theirs.has(key(input.emailClaimUserId)) &&
+        emailClaimGoesWithPerson({ person: input.user, claimUserId: input.emailClaimUserId, accountIds })
   if (email && !email.includes('/') && claimGoes) account.push({ op: 'delete', path: `organizations/${org}/userEmails/${email}` })
   // 1.82.0 §11 (review of #442): the person's own name in this organisation goes with them (a delete of a missing
   // entry is a no-op). Their past bookings keep a name through the former-person record (1.59.0), not this entry.
@@ -421,8 +469,11 @@ export function userDeleteWrites(input: UserDeleteInput): UserDeleteStep[] {
         }))
       : [{ step: 'account', writes: formerWrite ? [...account, formerWrite] : account }]
 
+  const owner: PersonRosterRowOwner = { ids: [uid, ...(input.user.formerUserIds ?? [])], email, ...onEmail }
   const rowMatches = (row: UserDeleteRow) =>
-    idKeys.has(key(row?.id)) || idKeys.has(key(row?.userId)) || (email !== '' && key(row?.email) === email)
+    others.length > 0
+      ? personRosterRowBelongs({ id: text(row?.id), data: { ...row } }, owner)
+      : idKeys.has(key(row?.id)) || idKeys.has(key(row?.userId)) || (email !== '' && key(row?.email) === email)
   const rosterRows = [
     ...(input.operativeRows || []).filter(rowMatches).map((row) => ({ collection: 'operatives', id: text(row.id) })),
     ...(input.managerRows || []).filter(rowMatches).map((row) => ({ collection: 'managers', id: text(row.id) })),
@@ -496,7 +547,12 @@ export function userDeleteWrites(input: UserDeleteInput): UserDeleteStep[] {
       })
     }
   }
-  const invitations = (input.invitations || [])
+  // An invitation holds only the email. While somebody else on it has not accepted theirs it stays, unless this person has
+  // not either and the claim is theirs.
+  const invitationIsTheirs =
+    others.some((account) => account.passwordSet !== true) &&
+    !(input.user.passwordSet === false && idKeys.has(key(input.emailClaimUserId)))
+  const invitations = (invitationIsTheirs ? [] : input.invitations || [])
     .filter((row) => email !== '' && key(row?.email) === email && text(row.id) && !text(row.id).includes('/'))
     .map((row) => ({ op: 'delete' as const, path: `invitations/${text(row.id)}` }))
   if (invitations.length > 0) steps.push({ step: 'invitations', writes: invitations })

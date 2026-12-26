@@ -24,7 +24,7 @@ import {
 } from '@/lib/annualLeave/notifyHolidayRequestDecision'
 import { leaveBalanceShowsEmploymentType, userLeaveBalance, userLeaveBankHolidayRange, userLeaveReportYearMonths } from '@/lib/annualLeave/leaveBalance'
 import { useLeaveEmployment } from '@/lib/annualLeave/useLeaveEmployment'
-import { addAnnualLeaveAdjustment, useAnnualLeaveAdjustments } from '@/lib/annualLeave/leaveAdjustments'
+import { addAnnualLeaveAdjustment, useAnnualLeaveAdjustments, type AnnualLeaveAdjustmentSave } from '@/lib/annualLeave/leaveAdjustments'
 import { annualLeaveBalanceNotes, canAdjustAnnualLeave, canViewAnnualLeaveAdjustments, normalizeDocumentId } from '@/lib/canonical'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
@@ -501,10 +501,19 @@ export function OperativeAnnualLeaveCalendar({
           />
           {viewerMayAdjust && balance.hasAllowance && subject && organization?.id && user ? (
             <LeaveAdjustmentForm
+              // Another person or leave year is another form: a late answer never shows in it.
+              key={`${subject.id}|${balance.yearKey}`}
               personName={person.displayName}
               remaining={balance.remaining}
-              onSave={async (days, reason) => {
-                const id = await addAnnualLeaveAdjustment({
+              onSave={async (days, reason, onLater) => {
+                const told = (save: AnnualLeaveAdjustmentSave) => {
+                  if (save.outcome === 'saved') {
+                    setMessage(`Annual leave adjusted for ${person.displayName}.`)
+                    setTimeout(() => setMessage(null), 3000)
+                  }
+                  return save
+                }
+                return told(await addAnnualLeaveAdjustment({
                   organizationId: organization.id,
                   subject,
                   actor: user,
@@ -512,10 +521,12 @@ export function OperativeAnnualLeaveCalendar({
                   days,
                   reason,
                   yearKey: balance.yearKey,
-                })
-                if (!id) throw new Error('That adjustment could not be saved.')
-                setMessage(`Annual leave adjusted for ${person.displayName}.`)
-                setTimeout(() => setMessage(null), 3000)
+                  onLater: (save) => {
+                    const shown = onLater(save)
+                    if (shown) told(save)
+                    return shown
+                  },
+                }))
               }}
             />
           ) : null}

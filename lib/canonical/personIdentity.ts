@@ -15,20 +15,23 @@ import {
 } from './memberNames'
 import { homeCompanyEditRefusal } from './orgSession'
 import { userProfileWriteFields, type DocumentWriteFields } from './peopleDocuments'
-import { normalizeDocumentId } from './scheduleSources'
+import { idKey } from './personIds'
+import { accountIdKeys, fullNameKey, type CompanyAccount, type StoredPersonName } from './sameEmailAccounts'
+import { personRosterRowBelongs } from './userDelete'
 import type { WritePlatform } from './writeMetadata'
 
 /**
  * Question P776: where the website and the iPhone differ; each line is one answer, today the website's.
  * `oldEmailClaim`: whether the company's claim on the person's old address goes when they get a new one.
  * `managersRow`, `sameEmailAccounts`: what a Managers row, and another account, on the person's address take from them.
- * `emailChecks`: whether a new address is refused when it is empty, not an address, or somebody else's.
+ * `emailChecks`: whether a new address is refused when it is empty, not an address, or somebody else's. On for every app
+ * since 1.186.0 (owner 26 Dec: within one company an email belongs to one user).
  */
 export const PERSON_IDENTITY_RULE: PersonIdentityRule = {
   oldEmailClaim: 'kept',
   managersRow: 'name',
   sameEmailAccounts: 'name',
-  emailChecks: false,
+  emailChecks: true,
 }
 
 export type PersonIdentityRule = {
@@ -46,6 +49,8 @@ export const PERSON_IDENTITY_MESSAGES = {
   ghost: 'A ghost has no email. Use “Give app access” to invite them.',
   /** As Add user says it. */
   emailTaken: (email: string) => `A user with email ${email} already exists in this organisation.`,
+  /** 1.186.0: who has the new address could not be read (`emailUnread`). */
+  emailUnread: 'Nothing was saved: the new email could not be checked. Check your connection and try again.',
 } as const
 
 export type PersonIdentity = { firstName: string; surname: string; email: string; mobileNumber?: string | null }
@@ -87,10 +92,37 @@ export type PersonIdentityInput = {
   stored?: PersonIdentity | null
   next: PersonIdentity
   writer: { userId: string; isAdmin: boolean; managesOperative?: boolean; platform: WritePlatform }
-  /** The company's other accounts on the new address (the one the person has after this save), never those left on the old one. */
-  sameEmailAccounts: ReadonlyArray<{ id: string; email?: string | null; passwordSet?: boolean | null }>
-  /** The company's Operatives and Managers rows; those on the new address take the change. One on the old address can be a colleague's. */
-  staffRows: ReadonlyArray<{ collection: 'operatives' | 'managers'; id: string; email?: string | null }>
+  /**
+   * The company's other accounts on the new address (the one the person has after this save), never those left on the old
+   * one. For a new address every account of the company counts (`CompanyAccount`), also the one the claim on it names when
+   * that one has it. 1.186.0: with their names and `passwordSet`, for `newEmailRefusal` and `somebodyElse`.
+   */
+  sameEmailAccounts: ReadonlyArray<CompanyAccount>
+  /**
+   * The company's Operatives and Managers rows; those on the new address take the change. One on the old address can be a
+   * colleague's. 1.186.0: with their names and links, one of somebody else on the same address is left alone.
+   */
+  staffRows: ReadonlyArray<
+    StoredPersonName & {
+      collection: 'operatives' | 'managers'
+      id: string
+      email?: string | null
+      linkedUserId?: string | null
+      userId?: string | null
+      uid?: string | null
+    }
+  >
+  /**
+   * 1.186.0 (P812): whose the claim on the address after this save is, read now (`parseUserEmailClaim`; null when there is
+   * none or it names nobody). While it names somebody else on that address it is not written. Left out: it is written
+   * without asking whose it is, as before.
+   */
+  emailClaimUserId?: string | null
+  /**
+   * 1.186.0: true when `sameEmailAccounts` or that claim could not be read. A new address is refused then; with the address
+   * as it was the save goes on and leaves the claim as it is.
+   */
+  emailUnread?: boolean | null
   /** Whose the claim on the old address is (`parseUserEmailClaim`), for `oldEmailClaim` 'deleted'. */
   oldEmailClaimUserId?: string | null
   nowMs: number
@@ -110,7 +142,7 @@ export function personIdentityWrites(input: PersonIdentityInput, rule: PersonIde
 
   const refusal =
     (nameChanged ? nameRefusal(input, plan.writeEntry) : null) ??
-    (rule.emailChecks ? emailRefusal(input, before?.email ?? '') : null) ??
+    (rule.emailChecks ? newEmailRefusal({ ...input, before }) : null) ??
     homeCompanyEditRefusal({
       organizationId,
       homeOrganizationId: input.homeOrganizationId ?? input.openedHomeOrganizationId,
@@ -129,8 +161,12 @@ export function personIdentityWrites(input: PersonIdentityInput, rule: PersonIde
   const taken = (what: 'name' | 'nameEmailMobile') =>
     what === 'name' ? nameFields(next) : { ...nameFields(next), email: next.email, mobileNumber: next.mobileNumber ?? '' }
 
+  const names = [next, before]
+  const others = input.sameEmailAccounts.filter((row) => fullNameKey(row) !== '' && somebodyElse(person, names, row))
   const claim = userEmailClaimPath(organizationId, next.email)
-  if (claim) set(claim, { userId: person.id }, [])
+  const claimed = idKey(input.emailClaimUserId)
+  const claimIsAnothers = input.sameEmailAccounts.some((row) => accountIdKeys([row]).has(claimed) && somebodyElse(person, names, row))
+  if (claim && input.emailUnread !== true && !claimIsAnothers) set(claim, { userId: person.id }, [])
   const oldClaim = before && before.email !== next.email ? userEmailClaimPath(organizationId, before.email) : null
   if (oldClaim && rule.oldEmailClaim === 'deleted' && isPerson(person, input.oldEmailClaimUserId)) writes.push({ op: 'delete', path: oldClaim })
 
@@ -138,11 +174,19 @@ export function personIdentityWrites(input: PersonIdentityInput, rule: PersonIde
     // An invitation nobody has accepted yet takes an admin's change only: the rules refuse anybody else's.
     if (row.id === person.id || (!writer.isAdmin && row.passwordSet !== true)) continue
     // Without an address nobody shares one: people with no email are not each other's copies.
-    if (!next.email || (row.email != null && normalizeEmailText(row.email) !== next.email)) continue
+    if (!next.email || (row.email != null && normalizeEmailText(row.email) !== next.email) || others.includes(row)) continue
     update(`users/${row.id}`, taken(rule.sameEmailAccounts))
+  }
+  const owner = {
+    ids: [person.id, ...(person.formerUserIds ?? [])],
+    email: next.email,
+    // This person under both names: until this save their rows have the one before it.
+    accounts: [...names.flatMap((own) => (own ? [{ ...own, id: person.id }] : [])), ...others.map((row) => ({ ...row, email: next.email }))],
+    emailClaimUserId: input.emailClaimUserId,
   }
   for (const row of input.staffRows) {
     if (!next.email || normalizeEmailText(row.email) !== next.email) continue
+    if (others.length > 0 && !personRosterRowBelongs({ id: row.id, data: row }, owner)) continue
     update(`organizations/${organizationId}/${row.collection}/${row.id}`, taken(row.collection === 'managers' ? rule.managersRow : 'name'))
   }
   if (nameChanged) {
@@ -165,14 +209,46 @@ function nameRefusal(input: PersonIdentityInput, hasCompany: boolean): string | 
   return allowed ? null : MEMBER_NAME_REFUSED_MESSAGE
 }
 
-function emailRefusal(input: PersonIdentityInput, before: string): string | null {
+/**
+ * Why the address in `next` may not become this person's, null when it may or when it is the one they have (`before`):
+ * whoever already shares one stays editable. In one company an email belongs to one user; the same email may be used in
+ * other companies. So any other account that has signed in refuses it, one with the same full name too; an account given
+ * without `passwordSet` counts as signed in. What does not refuse it: an account linked as the same person by an old id, an
+ * invitation not accepted yet with the person's full name, and one that was taken back (with no claim on the address it is
+ * on no list, and Add user gives the address out too, `resolveInviteEmailClaim`). An anonymised deleted profile has no
+ * email. 1.186.0: also asked before a person's own new sign-in address is sent its confirmation.
+ */
+export function newEmailRefusal(
+  input: Pick<PersonIdentityInput, 'person' | 'next' | 'sameEmailAccounts' | 'emailClaimUserId' | 'emailUnread'> & { before: PersonIdentity | null }
+): string | null {
   const email = normalizeEmailText(input.next.email)
-  if (email === before) return null
+  if (email === normalizeEmailText(input.before?.email)) return null
   if (input.person.ghost) return PERSON_IDENTITY_MESSAGES.ghost
   if (!email) return PERSON_IDENTITY_MESSAGES.emailEmpty
   if (!EMAIL_SHAPE.test(email)) return PERSON_IDENTITY_MESSAGES.emailInvalid
-  const taken = input.sameEmailAccounts.some((row) => normalizeEmailText(row.email) === email && !isPerson(input.person, row.id))
-  return taken ? PERSON_IDENTITY_MESSAGES.emailTaken(email) : null
+  const names = [input.next, input.before]
+  const noClaim = input.emailClaimUserId === null && input.emailUnread !== true
+  const invitationGivesWay = (row: CompanyAccount) => row.passwordSet === false && (noClaim || !somebodyElse(input.person, names, row))
+  const taken = input.sameEmailAccounts.some(
+    (row) => normalizeEmailText(row.email) === email && !sameByOldId(input.person, row) && !invitationGivesWay(row)
+  )
+  if (taken) return PERSON_IDENTITY_MESSAGES.emailTaken(email)
+  return input.emailUnread === true ? PERSON_IDENTITY_MESSAGES.emailUnread : null
+}
+
+/** Two accounts of one person: either names the other as an old id. */
+function sameByOldId(person: PersonIdentityInput['person'], row: CompanyAccount): boolean {
+  return accountIdKeys([person]).has(idKey(row.id)) || accountIdKeys([row]).has(idKey(person.id))
+}
+
+/**
+ * Whether an account that already is on the person's address is somebody else's, so a new name leaves it as it is: not the
+ * same person by an old id (`sameByOldId`), and with another full name. An account given without a name counts as somebody
+ * else's.
+ */
+function somebodyElse(person: PersonIdentityInput['person'], names: Array<PersonIdentity | null>, row: CompanyAccount): boolean {
+  const name = fullNameKey(row)
+  return !sameByOldId(person, row) && (!name || !names.some((own) => own && fullNameKey(own) === name))
 }
 
 function trimmed(person: PersonIdentity): PersonIdentity {
@@ -191,5 +267,4 @@ function nameFields({ firstName, surname }: PersonIdentity) {
 
 const accountFields = (person: PersonIdentity) => ({ ...nameFields(person), email: person.email, mobileNumber: person.mobileNumber })
 
-const isPerson = (person: PersonIdentityInput['person'], id: unknown) =>
-  [person.id, ...(person.formerUserIds ?? [])].some((own) => normalizeDocumentId(own) === normalizeDocumentId(id))
+const isPerson = (person: PersonIdentityInput['person'], id: unknown) => accountIdKeys([person]).has(idKey(id))

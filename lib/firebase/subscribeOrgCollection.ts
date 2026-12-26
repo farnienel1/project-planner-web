@@ -376,6 +376,11 @@ export function orgCollectionLoaded(key: string, organizationId: string): boolea
   return serverDelivered.get(key) === `${organizationId}|${queryIds.get(key) ?? ''}`
 }
 
+/** True once this key's listener, as it is asked for now, has the server's answer or has been refused. */
+export function orgCollectionAnswered(key: string, organizationId: string): boolean {
+  return Boolean(organizationId) && orgs.get(key) === organizationId && (failedKeys.has(key) || orgCollectionLoaded(key, organizationId))
+}
+
 /** The server's `count()` of exactly the listener's query (server source); null when it cannot be read. */
 export async function countOrgCollectionFromServer(key: string, organizationId: string): Promise<number | null> {
   const source = orgCollectionParitySource(key, organizationId)

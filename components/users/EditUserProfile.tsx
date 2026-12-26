@@ -14,7 +14,7 @@ import { useAuthStore } from '@/lib/stores/authStore'
 import { resendInvitationEmail } from '@/lib/orgSetup/resendInvitation'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useOrgUserStore, useRosterDocuments } from '@/lib/stores/siteAuditStore'
-import { useUserStore } from '@/lib/stores/userStore'
+import { ownNewEmailRefusal, useUserStore } from '@/lib/stores/userStore'
 import { loadSentInvitation, type SentInvitation } from '@/lib/orgSetup/openInvitation'
 import { findOperativeForUser, operativeRecordForUser, qualificationRowPlanForUser } from '@/lib/operatives/operativeRosterUtils'
 import { personRateHistoryIds } from '@/lib/pay/personRateHistoryIds'
@@ -118,6 +118,7 @@ import {
   type PersonAccessChange,
   type ProfileSaveStep,
   superAdminSuccessors,
+  userDeleteLeftMessage,
 } from '@/lib/canonical'
 import { PermissionRowsList } from '@/components/users/ProfileExpandablePermissionToggle'
 import { userIsOrganizationSuperAdmin } from '@/lib/staff/rulebookPeople'
@@ -1063,6 +1064,9 @@ export function EditUserProfile({
           ])
           const signedIn = getFirebaseAuth().currentUser
           if (!signedIn) throw new Error('Sign in again to change your email.')
+          // 1.186.0: refused as an admin's change is, before the new address is asked to confirm it.
+          const refusal = await ownNewEmailRefusal(target, organization.id, savedUser.current)
+          if (refusal) throw new Error(refusal)
           // The branded confirm-new-email (owner request 17 Nov); Firebase's own email only when the server cannot send.
           await requestEmailChange(signedIn, target.email.trim().toLowerCase())
           emailChangeNote = selfEmailChangeSentMessage(target.email)
@@ -1433,6 +1437,7 @@ export function EditUserProfile({
     if (serverWaitRef.current != null) return
     setConfirmDelete(false)
     if (lineManagerBlocks(target, { kind: 'delete' })) return
+    setError(null)
     setBusyAction('delete')
     const deleted = target
     const deletedName = personSignatureName(deleted)
@@ -1455,9 +1460,22 @@ export function EditUserProfile({
       // Off the roster on this device as soon as the server confirms the delete (a late confirmation too), so lists
       // such as Settings → Warnings → Excluded users never keep showing them.
       void write.then(
-        () => removeListedUser(deleted.id),
+        ({ gone }) => {
+          if (gone) removeListedUser(deleted.id)
+        },
         () => undefined
       )
+      // What is not finished, or not known yet, is said, never that the delete failed (`userDeleteLeftMessage`): here,
+      // where Delete can be pressed again, or on the page the person has gone to since. True when something was said.
+      const saysWhatIsLeft = async () => {
+        const { gone, left } = await write
+        if (!left) return false
+        const here = stillOnPerson(deleted.id)
+        const message = userDeleteLeftMessage({ name: deletedName, gone, left: left.steps, outcome: left.outcome, reason: left.reason, canPressAgain: here })
+        if (here) setError(message)
+        else if (message) useProfileSaveNotice.getState().failed({ ...noticeTarget, saveId: Date.now() }, message)
+        return true
+      }
       // Rulebook 1.59.0 (review of #370, L1): say so when the former-person record was refused (the delete went ahead).
       void write.then(
         (outcome) => {
@@ -1465,13 +1483,15 @@ export function EditUserProfile({
         },
         () => undefined
       )
-      // Off their jobs (secondary) once the delete is confirmed. A refusal is reported, never swallowed.
+      // Off their jobs (secondary) once the delete is confirmed, not again when Delete is pressed to finish the rest. A
+      // refusal is reported, never swallowed.
       let jobs: Promise<unknown> = Promise.resolve()
       if (organization?.id) {
         const orgId = organization.id
         jobs = write.then(
-          () =>
-            removeFromManagedJobs(deleted, { kind: 'delete' }, orgId, rosterDocs).catch((error: unknown) => {
+          ({ goneNow, onEmail }) => {
+            if (!goneNow) return undefined
+            return removeFromManagedJobs(deleted, { kind: 'delete' }, orgId, rosterDocs, onEmail).catch((error: unknown) => {
               const reason = error instanceof Error && error.message ? error.message : 'the server refused it.'
               useProfileSaveNotice
                 .getState()
@@ -1480,7 +1500,8 @@ export function EditUserProfile({
                   `${deletedName} was deleted, but removing them from their jobs failed: ${reason} Check their jobs' managers.`
                 )
               throw error
-            }),
+            })
+          },
           () => undefined
         )
         afterPrimaryWrite('removeFromManagedJobs', jobs)
@@ -1488,10 +1509,16 @@ export function EditUserProfile({
       const confirmed = await confirmPersonWrite(noticeTarget, write, {
         pendingMessage: `${deletedName}: delete sent from this device. Waiting for the server to confirm it — keep Project Planner open.`,
         refusedNotice: (message) => `${deletedName} was not deleted: ${message}`,
-        saved: backToList,
         refused: (message) => setError(message),
       })
-      if (confirmed === 'saved') {
+      if (confirmed === 'pending') {
+        void saysWhatIsLeft().then(
+          (said) => {
+            if (!said) backToList()
+          },
+          () => undefined
+        )
+      } else if (!(await saysWhatIsLeft())) {
         // Waits a bounded time for the job clean-up, then returns to the list while it finishes (owner bug 17 Nov).
         await confirmWriteWithin(jobs, () => undefined).catch(() => undefined)
         backToList()
