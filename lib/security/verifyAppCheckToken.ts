@@ -1,4 +1,5 @@
 import { createPublicKey, verify, type JsonWebKey as CryptoJwk } from 'node:crypto'
+import { APP_CHECK_HEADER } from '@/lib/canonical/appCheck'
 import { jsonError } from '@/lib/security/apiGuard'
 import type { NextRequest, NextResponse } from 'next/server'
 
@@ -10,7 +11,7 @@ type Jwk = JsonWebKey & { kid?: string }
 let cachedJwks: { keys: Jwk[]; fetchedAt: number } | null = null
 
 export function appCheckTokenFromRequest(request: Request): string {
-  return (request.headers.get('X-Firebase-AppCheck') || '').trim()
+  return (request.headers.get(APP_CHECK_HEADER) || '').trim()
 }
 
 export function shouldRequireAppCheck(nodeEnv = process.env.NODE_ENV): boolean {

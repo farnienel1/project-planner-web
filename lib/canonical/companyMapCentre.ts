@@ -25,6 +25,34 @@ export const COUNTRY_CAPITAL_POINTS: Readonly<Record<string, SiteMapPoint>> = {
   AE: { latitude: 24.4539, longitude: 54.3773 },
 }
 
+/** The capital and the country of each of them, as "Map default: …" names them. */
+const COUNTRY_CAPITAL_NAMES: Readonly<Record<string, string>> = {
+  GB: 'London, UK',
+  IE: 'Dublin, Ireland',
+  US: 'Washington, DC, United States',
+  CA: 'Ottawa, Canada',
+  AU: 'Canberra, Australia',
+  NZ: 'Wellington, New Zealand',
+  FR: 'Paris, France',
+  DE: 'Berlin, Germany',
+  ES: 'Madrid, Spain',
+  IT: 'Rome, Italy',
+  NL: 'Amsterdam, Netherlands',
+  SE: 'Stockholm, Sweden',
+  NO: 'Oslo, Norway',
+  DK: 'Copenhagen, Denmark',
+  PL: 'Warsaw, Poland',
+  AE: 'Abu Dhabi, United Arab Emirates',
+}
+
+/**
+ * The line under Country on Company details that says where the map opens without an office address (Android P837), as the
+ * iPhone writes it: "Map default: Dublin, Ireland"; "Map default: country capital" for a country that is not listed.
+ */
+export function companyMapDefaultText(countryCode: unknown): string {
+  return `Map default: ${COUNTRY_CAPITAL_NAMES[normalizeCompanyCountryCode(countryCode)] ?? 'country capital'}`
+}
+
 const ADDRESS_LINES = ['officeAddressLine1', 'officeAddressLine2', 'officeCity', 'officeCounty', 'officePostcode'] as const
 
 type CompanyAddress = Pick<CompanyDetailsInput, 'hasOfficeAddress' | (typeof ADDRESS_LINES)[number]>

@@ -2629,7 +2629,7 @@ The owner was out; every question is logged and each app is left as it is today.
 | 23 Dec | **J-Q4. Map coordinates typed as an address without a comma** ("51.5 -0.12"): web places the job, the iPhone does not. Recommend: web's way. | question |
 | 23 Dec | **J-Q5. Variations saved by an old iPhone under a re-formatted job id:** the phones read them, web does not (only jobs whose id is not in capitals or not a UUID). Recommend: web reads both. | question |
 | 23 Dec | **J-Q6. Sign-in messages:** the phones list every problem at once and check the email's shape; web checks only for blanks, one at a time. Recommend: web follows the phones. | question |
-| 23 Dec | **P5. Android's app-icon number on a background push** needs a Cloud Function change and an owner deploy. | open (owner steps in the release report) |
+| 23 Dec | **P5. Android's app-icon number on a background push** needs a Cloud Function change and an owner deploy. | not built: the row of 26 Dec (1.185.0) says why |
 
 ### 1.157.0 judgement calls (owner to confirm)
 
@@ -3005,3 +3005,14 @@ The owner, 25 Dec: "Yes to all five, for the website, iPhone and Android. RAMS a
 | 25 Dec | **To ask, three more new texts.** An entry of a colleague on a shared email: "The entry on the Operatives list with this email belongs to somebody else. Give each person their own email, then try again." On "Send for signatures": "Nobody who can sign is booked on this job. Choose the people under "All"." and "Everybody booked on this job who can sign has been asked already." | with the owner |
 | 25 Dec | **To ask, people asked to sign a RAMS:** they get no notice, on the iPhone and now on the website too; a toolbox talk does send one. Recommended: a notice, as for a talk. | with the owner |
 | 25 Dec | **To ask, the heading above the share links:** website "Active links", iPhone "Active share links · 2". Recommended: the iPhone's. | with the owner |
+
+## 26 Dec: small shared parts for Android (1.185.0)
+
+| Date | Decision / choice | Status |
+|---|---|---|
+| 26 Dec | **P5. The unread number on Android's icon when a push arrives:** built and taken out again. Android's own launcher adds up the numbers of the notifications that wait (Samsung's was not checked), so three unread notices would read 6; without a number it counts each notification once, as today. A right number needs one notification that replaces the one before it, so only the newest would show. Recommended: leave it. | not built; as today |
+| 26 Dec | **Moved into the rulebook as they are, nothing to decide:** when unbooked people may be named (P817 b), the iPhone's line "Map default: …" (P837), the update screen's words (P148), the App Check header (P149). | built (1.185.0); Android follows, iPhone after launch |
+| 26 Dec | **After launch:** one shared viewer for the read plans (P15), which of two accounts on one email is kept (P817 a, with a question), all job cards in one call (P29, speed), one list of the data the apps collect (P146). | after launch |
+| 26 Dec | **To ask, the website's menu for a company's founder who has no Super Admin mark stored** (P29): the iPhone and Android show every page, the website fewer. Recommended: every page. | with the owner, after launch |
+| 26 Dec | **To ask, a Super Admin's badge in lists of people** (P21): "Super Admin" on the website, "Administrator" on the iPhone and Android. Recommended: "Super Admin" everywhere. | with the owner, after launch |
+| 26 Dec | **The iPhone launch set (iOS #387) joins the main iPhone app** without the two size checks that never got a Mac. The owner: "Yes join iphone set". | done 26 Dec, 08:38; the checks run again on main |
