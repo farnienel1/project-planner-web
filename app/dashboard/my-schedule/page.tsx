@@ -11,7 +11,7 @@ import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { ownManagerSiteBookings } from '@/lib/schedule/ownManagerBookings'
 import { rosterDisplayName, samePersonIds } from '@/lib/staff/userRosterUtils'
 import { useProjectStore } from '@/lib/stores/projectStore'
-import { bookingIdsForAccount, bookingOccupiesDay, jobsByIdAnyCase, personSignatureName } from '@/lib/canonical'
+import { bookingIdsForAccount, bookingOccupiesDay, jobsByIdAnyCase, MEMBER_DETAILS_NOT_LOADED_MESSAGE, personSignatureName } from '@/lib/canonical'
 import {
   findOperativeForUser,
   getActiveOperativesForScheduling,
@@ -305,6 +305,15 @@ function MySchedulePageContent() {
           failedMessage={OWN_PAY_FAILED_MESSAGE}
           onRetry={retryOwnPayRead}
         />
+      </div>
+    )
+  }
+
+  // Likewise somebody whose own company is another one: their Timesheets switch here is on this company's record of them.
+  if (!isOperativeMode(user) && !hasAdminAccess(user) && user.detailsHere != null && user.detailsHere !== 'loaded') {
+    return (
+      <div className="card pad px-6 py-8" role="status">
+        <p className="text-sm">{user.detailsHere === 'loading' ? 'Loading…' : MEMBER_DETAILS_NOT_LOADED_MESSAGE}</p>
       </div>
     )
   }

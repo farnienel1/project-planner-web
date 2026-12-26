@@ -7,16 +7,8 @@ function organizationIdsMatch(lhs?: string | null, rhs?: string | null): boolean
   return left.length > 0 && left === right
 }
 
-/** Who this person is: shown the same in every company they belong to. */
-const PERSONAL_FIELDS = [
-  'firstName',
-  'surname',
-  'mobileNumber',
-  'profilePhotoURL',
-  'profilePhotoUpdatedAt',
-  'tradeTypePreset',
-  'tradeTypeCustom',
-] as const
+/** The name on the account, under the one the open company has for them (`memberNamesLive`). */
+const PERSONAL_FIELDS = ['firstName', 'surname'] as const
 
 /** Session-only fields the listener never takes from the document. */
 const SESSION_FIELDS = new Set<string>([
@@ -63,8 +55,9 @@ function signature(user: User): string {
  *
  * - An older write than the profile already in memory is ignored (stale-snapshot guard).
  * - While this browser has a different company open than the document's `organizationId`
- *   (the last iOS switch), only personal fields apply; company-scoped access, rates and line
- *   managers wait until the document names this company.
+ *   (the last iOS switch), only the name applies; company-scoped access, rates and line
+ *   managers wait until the document names this company, and the mobile number, photo, trade and
+ *   leave settings are the open company's (`memberDetailsLive`).
  * - Session fixes made at sign-in stay: the open company, an email when the document has none,
  *   `passwordSet` / `policyAccepted` / `accountConfirmed` once true, `createdAt`, and the private
  *   VAT / UTR values.

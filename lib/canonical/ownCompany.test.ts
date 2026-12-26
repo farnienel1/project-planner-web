@@ -185,7 +185,10 @@ test('P796 5: any account over any entry: the same as before in the own company,
     }
     const kept = { ...before.set }
     for (const key of base.actor === 'staff' ? ['isActive', ...pay] : []) delete kept[key]
-    assert.deepEqual(now, { set: kept, remove: before.remove.filter((key) => base.actor === 'self' || !pay.includes(key)) }, JSON.stringify(base))
+    // 26 Dec: with no mobile number in this company its own entry keeps its phone.
+    const phone = user.mobileNumber ? [] : ['phone', 'mobileNumber']
+    for (const key of phone) delete kept[key]
+    assert.deepEqual(now, { set: kept, remove: before.remove.filter((key) => !phone.includes(key) && (base.actor === 'self' || !pay.includes(key))) }, JSON.stringify(base))
     left += Object.keys(before.set).length - Object.keys(kept).length
   }
   assert.ok(left > 1000)

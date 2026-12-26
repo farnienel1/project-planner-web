@@ -40,3 +40,12 @@ test('1.82.0: the sender\'s name is their name in this organisation when it has 
   assert.equal(materialRequestSender({ tokenEmail: 'a@x.com', callerDoc, orgDoc: { name: 'Acme' }, memberNameDoc: null, userId: 'u1' }).name, 'Farnie Nel')
   assert.equal(materialRequestSender({ tokenEmail: 'a@x.com', callerDoc, orgDoc: { name: 'Acme' }, memberNameDoc: { firstName: '  ' } }).name, 'Farnie Nel')
 })
+
+test('somebody of another company is reached on the number this organisation has for them, never the account\'s', () => {
+  const callerDoc = { firstName: 'Sam', surname: 'Lee', organizationId: 'A', mobileNumber: '07700 900001', phone: '07700 900001' }
+  const phoneOf = (organizationId: string, memberDetails?: { read: 'loaded' | 'failed'; record: Record<string, unknown> | null }) =>
+    materialRequestSender({ tokenEmail: 'sam@x.test', callerDoc, orgDoc: { name: 'B' }, organizationId, memberDetails }).phone
+  assert.equal(phoneOf('B', { read: 'loaded', record: { mobileNumber: '07700 900002' } }), '07700 900002')
+  assert.deepEqual([phoneOf('B', { read: 'loaded', record: null }), phoneOf('B', { read: 'failed', record: null }), phoneOf('B')], ['', '', ''])
+  assert.equal(phoneOf('A'), '07700 900001')
+})

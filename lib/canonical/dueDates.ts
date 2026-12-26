@@ -9,6 +9,7 @@
  * Pure, JSON in / JSON out.
  */
 
+import { calendarDayOfDayKey } from './englishText'
 import { holidayDocumentDayKey } from './holidayDocument'
 import { normalizeProjectTaskStatus } from './operationsDocuments'
 
@@ -30,6 +31,32 @@ export function calendarDaysBetween(fromKey: string, toKey: string): number {
 export function addCalendarDayKeys(dayKey: string, days: number): string {
   const [y, m, d] = dayKey.split('-').map(Number)
   return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10)
+}
+
+/**
+ * 1.196.0 (Android P175): a `YYYY-MM-DD` key plus whole calendar years, the same day of the month. 29 February in a
+ * year without one is 28 February, as the iPhone's calendar gives it. '' for a key that is no day or a `years` that is
+ * no whole number.
+ */
+export function addCalendarYearsToDayKey(dayKey: string, years: number): string {
+  const day = calendarDayOfDayKey(dayKey)
+  if (!day || !Number.isInteger(years)) return ''
+  // A day the calendar has not (30 February) is no day: it is refused, never moved to another one.
+  if (new Date(Date.UTC(day.y, day.m - 1, day.d)).toISOString().slice(0, 10) !== String(dayKey).trim()) return ''
+  const lastOfMonth = new Date(Date.UTC(day.y + years, day.m, 0)).getUTCDate()
+  const moved = new Date(Date.UTC(day.y + years, day.m - 1, Math.min(day.d, lastOfMonth)))
+  return Number.isNaN(moved.getTime()) ? '' : moved.toISOString().slice(0, 10)
+}
+
+/**
+ * 1.196.0 (Android P175): the first and last day the phones' Date Overview calendar offers, one calendar year either
+ * side of the organisation's today, both included. The iPhone's days; the website's date box has no first or last day.
+ * Null when `todayKey` is no day.
+ */
+export function dateOverviewPickerRange(todayKey: string): { first: string; last: string } | null {
+  const first = addCalendarYearsToDayKey(todayKey, -1)
+  const last = addCalendarYearsToDayKey(todayKey, 1)
+  return first && last ? { first, last } : null
 }
 
 function todayKey(nowMs: number, timeZone?: string | null): string {

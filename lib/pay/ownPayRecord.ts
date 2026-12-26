@@ -25,6 +25,7 @@ import {
   employmentTypeChangeUnread,
 } from '@/lib/canonical'
 import { isOfAnotherCompany, organizationPayUser } from '@/lib/pay/organizationPayUser'
+import { withDetailsHere } from '@/lib/staff/memberDetailsHere'
 import type { User } from '@/types'
 
 /** The user fields the pay profile decides (the pay fields, and `timesheetsEnabled` when it is not stored). */
@@ -76,16 +77,13 @@ export function userWithPayProfile(
   return out as unknown as User
 }
 
-/** `userWithPayProfile` for a person of another company; a `timesheetsEnabled` not stored follows the type they have here. */
+/** `userWithPayProfile` for a person of another company; Timesheets not set here follows the type they have here. */
 function ownPayWhileVisiting(
   organizationId: string | null | undefined,
   user: User,
-  profile: PayProfileDocument | null,
-  rawDocument: Record<string, unknown> | null
+  profile: PayProfileDocument | null
 ): User {
-  const here = organizationPayUser(organizationId, user, profile)
-  const parsed = rawDocument && parseUserDocument(user.id, { ...rawDocument, employmentType: here.employmentType })
-  return parsed && parsed.timesheetsEnabledStored == null ? { ...here, timesheetsEnabled: parsed.timesheetsEnabled } : here
+  return withDetailsHere(organizationPayUser(organizationId, user, profile), organizationId)
 }
 
 /**
@@ -119,7 +117,7 @@ function readOwnPayState(input: OwnPayInput): OwnPayState {
   if (!input.read) return { user, status: 'loading', overlaid: false }
   // Never decide from the stripped users document: a read that did not answer is `failed`.
   if (input.read.status === 'failed' || input.read.status === 'refused') return { user, status: 'failed', overlaid: false }
-  if (visiting) return { user: ownPayWhileVisiting(input.organizationId, user, input.read.profile, input.rawDocument), status: 'ready', overlaid: true }
+  if (visiting) return { user: ownPayWhileVisiting(input.organizationId, user, input.read.profile), status: 'ready', overlaid: true }
   if (input.read.status === 'missing' || !input.read.profile) return { user, status: 'ready', overlaid: false }
   return {
     user: userWithPayProfile(user, input.read.profile, { privatePay: true, rawDocument: input.rawDocument }),
@@ -168,6 +166,5 @@ export function withOwnPay(row: User, own: OwnPayState): User {
   const out = { ...row } as unknown as Record<string, unknown>
   const source = own.user as unknown as Record<string, unknown>
   for (const key of OWN_PAY_USER_FIELDS) out[key] = source[key]
-  if (own.user.accountEmployment) out.accountEmployment = own.user.accountEmployment
   return out as unknown as User
 }

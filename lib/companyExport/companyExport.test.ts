@@ -358,13 +358,14 @@ test('the zip file name uses the organisation slug and the organisation-zone day
 
 // ─── 1.71.0: data minimisation and own files ─────────────────────────────────
 
-test('1.71.0: an anchored member from another company is exported with name and contact only', () => {
+test('an anchored member from another company is exported with name and email, and with this company\'s own details of them', () => {
   const entries = companyExportEntries({
     organizationId: 'o1',
     organization: { name: 'Acme', countryCode: 'GB', members: { u1: 'admin', u2: 'manager' } },
     documents: [
-      { collectionPath: 'users', collection: 'users', id: 'u1', data: { firstName: 'Ann', organizationId: 'o1', dayRate: 200 } },
-      { collectionPath: 'users', collection: 'users', id: 'u2', data: { firstName: 'Bob', email: 'b@x.com', organizationId: 'organizations/o2', dayRate: 300, adminAccess: true } },
+      { collectionPath: 'users', collection: 'users', id: 'u1', data: { firstName: 'Ann', organizationId: 'o1', dayRate: 200, mobileNumber: '0111' } },
+      { collectionPath: 'users', collection: 'users', id: 'u2', data: { firstName: 'Bob', email: 'b@x.com', organizationId: 'organizations/o2', dayRate: 300, mobileNumber: '0222', adminAccess: true } },
+      { collectionPath: 'organizations/o1/memberDetails', collection: 'memberDetails', id: 'u2', data: { mobileNumber: '0333', annualLeaveDaysPerYear: 20 } },
     ],
     problems: [],
     includeNotifications: false,
@@ -372,9 +373,11 @@ test('1.71.0: an anchored member from another company is exported with name and 
     rulebookVersion: '1.71.0',
   })
   const json = JSON.parse(entries['export.json'])
-  assert.equal(json.collections.users.u1.dayRate, 200)
+  assert.deepEqual([json.collections.users.u1.dayRate, json.collections.users.u1.mobileNumber], [200, '0111'])
   assert.deepEqual(json.collections.users.u2, { firstName: 'Bob', email: 'b@x.com', homeOrganisationElsewhere: true })
-  assert.ok(!entries['people.csv'].includes('300'))
+  assert.ok(!entries['people.csv'].includes('300') && !JSON.stringify(entries).includes('0222'))
+  assert.match(entries['member-details.csv'], /0333/)
+  assert.ok(organizationCollectionReads({ includeNotifications: false }).some((read) => read.collection === 'memberDetails' && read.file === 'memberDetails'))
 })
 
 test('1.71.0: former people, report checks and material contacts have their own files', () => {

@@ -19,7 +19,7 @@ import { loadSentInvitation, type SentInvitation } from '@/lib/orgSetup/openInvi
 import { findOperativeForUser, operativeRecordForUser, qualificationRowPlanForUser } from '@/lib/operatives/operativeRosterUtils'
 import { isOfAnotherCompany, typeNotChosen } from '@/lib/pay/organizationPayUser'
 import { personRateHistoryIds } from '@/lib/pay/personRateHistoryIds'
-import { displayTradeType, STAFF_TRADE_TYPES } from '@/lib/staff/staffTradeTypes'
+import { tradeTextOf, STAFF_TRADE_TYPES } from '@/lib/staff/staffTradeTypes'
 import {
   canEditIdentityDetails,
   canEditPermissionsMatrix,
@@ -50,7 +50,7 @@ import {
   employmentEffectiveLabel,
   normalizeEmploymentType,
 } from '@/lib/canonical/userProfile'
-import { EMPLOYMENT_TYPE_NOT_SET_LABEL, EMPLOYMENT_TYPE_REQUIRED_MESSAGE, PAY_NOT_READ_MESSAGE } from '@/lib/canonical'
+import { EMPLOYMENT_TYPE_NOT_SET_LABEL, EMPLOYMENT_TYPE_REQUIRED_MESSAGE, MEMBER_DETAILS_FROM_INVITATION_MESSAGE, MEMBER_DETAILS_NOT_LOADED_MESSAGE, PAY_NOT_READ_MESSAGE, memberDetailText, memberLeaveCarriesOver } from '@/lib/canonical'
 import {
   ANNUAL_LEAVE_ALLOWANCE_COPY,
   SENSITIVE_HELD_BY_ADMIN_COPY,
@@ -156,6 +156,8 @@ import { withTimeout, withTimeoutFallback } from '@/lib/client/withTimeout'
 import { afterPrimaryWrite } from '@/lib/client/afterPrimaryWrite'
 import { PROFILE_SAVE_READ_TIMEOUT_MS, PROFILE_SAVE_READ_TIMEOUT_MESSAGE } from '@/lib/users/profileSaveReads'
 import { ProfileSaveStageError, sequenceProfileSave } from '@/lib/users/profileSaveSequence'
+import { onBothCopies, untouchedFromInvitation } from '@/lib/staff/editUserCopies'
+import { invitationDetailsHere, setHereSinceOpened } from '@/lib/staff/invitationDetailsHere'
 import { ActionPanel, ActionRow, Field, FieldGrid, FormSection, SectionBlock, Switch, ToggleRow, ProfileBack, ProfileBand, ProfileBanner, SaveState, ProfileIcon, type ProfileIconName } from '@/components/users/profile-ui'
 import {
   Input,
@@ -308,7 +310,8 @@ function profileSnapshot(
     annualLeaveDaysPerYear: user.annualLeaveDaysPerYear ?? null,
     annualLeaveYearStartMonth: user.annualLeaveYearStartMonth ?? null,
     annualLeaveYearEndMonth: user.annualLeaveYearEndMonth ?? null,
-    annualLeaveCarriesOver: user.annualLeaveCarriesOver === true,
+    // Not set by this company is no "off": its own default counts then (`memberLeaveCarriesOver`).
+    annualLeaveCarriesOver: user.detailsHere ? user.annualLeaveCarriesOver ?? null : user.annualLeaveCarriesOver === true,
     annualLeaveYearAllowance: user.annualLeaveYearAllowance ?? null,
     annualLeaveYearAllowanceKey: user.annualLeaveYearAllowanceKey || '',
     timesheetsEnabled: user.timesheetsEnabled === true,
@@ -405,6 +408,8 @@ export function EditUserProfile({
   const [transferChoiceId, setTransferChoiceId] = useState<string | null>(null)
   const [lockedNotice, setLockedNotice] = useState<string | null>(null)
   const [baseline, setBaseline] = useState<string | null>(null)
+  /** Details typed when they were invited, filled in on the form (`invitationDetailsHere`) and not saved: Save alone does that. */
+  const [filledIn, setFilledIn] = useState<Partial<User> | null>(null)
   // Tax ids live at users/{uid}/private/taxIds. Draft null = unchanged, '' = remove.
   const [taxIdsRead, setTaxIdsRead] = useState<TaxIdsRead>(TAX_IDS_LOADING)
   const taxIds = taxIdsRead.saved
@@ -443,8 +448,9 @@ export function EditUserProfile({
       ? (liveOrganization.data.members as Record<string, unknown>)
       : undefined
   // Rulebook 1.12.2 `accountTypeSyncState`: the type differs between this profile and `members.{uid}`.
+  // 1.196.0: never for a ghost, whose type nobody may change (`accountTypeChangeWrites` would refuse the whole save).
   const accountTypeRepair =
-    target && liveMembers
+    target && liveMembers && !isGhostUser(target)
       ? accountTypeSyncState({
           person: accountTypeSubject(target, Array.from(samePersonIds(target.id, users, userIdAliases))),
           organizationId: organization?.id || '',
@@ -497,6 +503,15 @@ export function EditUserProfile({
         setOriginalPayBasis(row?.payBasis)
         setOriginalEmploymentType(row?.employmentType)
         if (row) setBaseline(profileSnapshot(row, null, null))
+        setFilledIn(null)
+        // Only an admin may save these. Compared with what is stored, they are edits not saved yet.
+        const viewer = useAuthStore.getState().user
+        if (!row || !orgId || !(viewer?.isSuperAdmin || viewer?.permissions.adminAccess)) return
+        return invitationDetailsHere(orgId, row).then((details) => {
+          if (!details || generation !== profileLoadGen.current) return
+          setTarget((current) => (current ? { ...current, ...details } : current))
+          setFilledIn(details)
+        })
       })
       .catch((err: unknown) => {
         if (!(err instanceof Error) || err.message !== PAY_NOT_READ_MESSAGE) throw err
@@ -686,6 +701,11 @@ export function EditUserProfile({
     dirtyRef.current = unsavedEdits
   }, [target?.id, unsavedEdits])
   const canEditIdentity = target ? canEditIdentityDetails(currentUser, target) : false
+  // Somebody whose own company is another one: this company's record of them (`detailsHere`) was not read. What it holds
+  // is not shown as empty then, and cannot be changed.
+  const detailsMissing = target?.detailsHere != null && target.detailsHere !== 'loaded'
+  // The leave year their balance counts while this company has not set one for them: its own.
+  const leaveYearNotSet = target?.detailsHere ? { start: orgLeaveDefaults.startMonth, end: orgLeaveDefaults.endMonth } : { start: 1, end: 12 }
   // Rulebook 1.82.0 §11 "Names per organisation" (`memberNameEditPlan`): the name edited here is always this company's
   // own name for them (its `memberNames` entry); only an admin, the person, or an Operatives manager for an operative
   // may set it (the security rules hold the same).
@@ -1158,6 +1178,7 @@ export function EditUserProfile({
         setListedUserActive(storedBefore.id, storedBefore.isActive)
       }
       setTarget(previous)
+      setFilledIn(filledIn)
       setDraftAccountType(draftTypeBefore)
       setDraftTypePermissions(draftPermissionsBefore)
       setBaseline(previousBaseline)
@@ -1218,6 +1239,10 @@ export function EditUserProfile({
       // Review of #371: the reads come first, bounded, and nothing is written if they fail or time out.
       const prepared = await withTimeout(
         (async () => {
+          // What somebody else saved here since the page was opened stays, over what the invitation filled in.
+          const since = await setHereSinceOpened(organization.id, filledIn, { form: toSave, stored: storedBefore ?? previous })
+          toSave = { ...toSave, ...since.form }
+          if (profileBaseline) profileBaseline = { ...profileBaseline, ...since.stored }
           const typePlan =
             typeChange && draftAccountType && draftTypePermissions
               ? // Rulebook 1.11.0 `accountTypeChangeWrites`: the new type on every document that decides it here, in
@@ -1284,6 +1309,7 @@ export function EditUserProfile({
       patchListedUser(toSave)
       setListedUserActive(toSave.id, toSave.isActive)
       setTarget(toSave)
+      setFilledIn(null)
       setDraftAccountType(null)
       setDraftTypePermissions(null)
       setShowChangeType(false)
@@ -1323,7 +1349,7 @@ export function EditUserProfile({
         )
       }
       afterProfile('syncLinkedOperative', 'operativesRecord', () =>
-        syncLinkedOperative(organization.id, toSave, operatives, { actor: 'staff', roster: rosterDocs, previousEmail: previous.email, activeHere: activeChanged ? toSave.isActive !== false : undefined })
+        syncLinkedOperative(organization.id, toSave, operatives, { actor: 'staff', roster: rosterDocs, previousEmail: previous.email, previousMobile: storedBefore?.mobileNumber, activeHere: activeChanged ? toSave.isActive !== false : undefined })
       )
       // Off their jobs once the save is through (it runs on if this screen stops waiting — never blocks Save).
       const jobsChange: PersonAccessChange | null =
@@ -1400,9 +1426,11 @@ export function EditUserProfile({
     if (!target || !(canAdminTools || mayManageAsOperativesManager) || activeSaving || targetIsSuperAdmin) return
     if (serverWaitRef.current != null) return
     const previous = target
+    const storedBefore = savedUser.current ?? target
     const next = !target.isActive
     if (!next && lineManagerBlocks(target, { kind: 'deactivate' })) return
-    const nextUser = { ...target, isActive: next, updatedAt: new Date() }
+    const updatedAt = new Date()
+    const { form: nextUser, stored: nextStored } = onBothCopies({ form: target, stored: storedBefore }, (user) => ({ ...user, isActive: next, updatedAt }))
     // Reactivating is a save too: `lineManagerRequiredError` refuses an active operative or manager with no active
     // line manager (an inactive person is not checked).
     if (next) {
@@ -1418,13 +1446,13 @@ export function EditUserProfile({
     setError(null)
     setTarget(nextUser)
     setListedUserActive(target.id, next)
-    setBaseline(profileSnapshot(nextUser, null, null))
+    setBaseline(profileSnapshot(nextStored, null, null))
     setSuccess(next ? 'User reactivated.' : 'User deactivated.')
     const revert = () => {
       if (savedUser.current) savedUser.current = { ...savedUser.current, isActive: previous.isActive }
       setTarget(previous)
       setListedUserActive(previous.id, previous.isActive)
-      setBaseline(profileSnapshot(previous, null, null))
+      setBaseline(profileSnapshot(storedBefore, null, null))
       setSuccess(null)
     }
     const noticeTarget: ProfileSaveTarget = {
@@ -1460,7 +1488,7 @@ export function EditUserProfile({
             )
           )
         }
-        afterPrimaryWrite('syncLinkedOperative', write.then(() => syncLinkedOperative(orgId, nextUser, operatives, { actor: 'staff', roster: rosterDocs, previousEmail: previous.email, activeHere: next }), () => undefined))
+        afterPrimaryWrite('syncLinkedOperative', write.then(() => syncLinkedOperative(orgId, nextStored, operatives, { actor: 'staff', roster: rosterDocs, previousEmail: storedBefore.email, activeHere: next }), () => undefined))
       }
       const confirmed = await confirmPersonWrite(noticeTarget, write, {
         refused: (message) => {
@@ -1622,12 +1650,12 @@ export function EditUserProfile({
   const persistAccountType = async (accountType: 'operative' | 'manager' | 'admin') => {
     if (!target || !organization?.id || typeSaving || payReloadingRef.current || serverWaitRef.current != null) return
     const previous = target
-    const storedBefore = savedUser.current
+    const storedBefore = savedUser.current ?? target
     const draftTypeBefore = draftAccountType
     const draftPermissionsBefore = draftTypePermissions
     const showChangeTypeBefore = showChangeType
     const orgId = organization.id
-    const next = applyAccountType(cloneUser(target), accountType)
+    const { form: next, stored: nextStored } = onBothCopies({ form: target, stored: storedBefore }, (user) => applyAccountType(cloneUser(user), accountType))
     if (accountType !== currentAccountType(target) && lineManagerBlocks(target, { kind: 'level', to: accountType })) return
     // `lineManagerRequiredError` on the person as this change would save them.
     const lineManagerMessage = userLineManagerRequiredError(next, users)
@@ -1650,7 +1678,7 @@ export function EditUserProfile({
       // save only after the type is confirmed, as before. Bounded like every save (second review of #371).
       // Review of #371: the reads run first (bounded); the wait starts only once the type batch is queued.
       const typePlan = await withTimeout(
-        prepareChangeAccountType(previous, accountType, orgId, rosterDocs, next.permissions),
+        prepareChangeAccountType(storedBefore, accountType, orgId, rosterDocs, nextStored.permissions),
         PROFILE_SAVE_READ_TIMEOUT_MS,
         PROFILE_SAVE_READ_TIMEOUT_MESSAGE
       )
@@ -1658,7 +1686,7 @@ export function EditUserProfile({
       const write = (async () => {
         await typePlan.commit()
         // Rulebook 1.11.0: a profile of another company is not rewritten; only this organisation's entry changed.
-        if (!typeNote) await saveUser(next, orgId, previous.email, { baseline: next })
+        if (!typeNote) await saveUser(nextStored, orgId, storedBefore.email, { baseline: nextStored })
       })()
       if (accountType === 'operative' && currentAccountType(previous) !== 'operative') {
         afterPrimaryWrite(
@@ -1676,24 +1704,24 @@ export function EditUserProfile({
       const confirmed = await confirmPersonWrite(noticeTarget, write, {
         refused: (message) => {
           savedUser.current = storedBefore
-          if (storedBefore) patchListedUser(storedBefore)
+          patchListedUser(storedBefore)
           setTarget(previous)
           // As `restoreBeforeSave`: the chooser comes back as it was, so the same change can be sent again.
           setDraftAccountType(draftTypeBefore)
           setDraftTypePermissions(draftPermissionsBefore)
           setShowChangeType(showChangeTypeBefore)
-          setBaseline(profileSnapshot(previous, null, null))
+          setBaseline(profileSnapshot(storedBefore, null, null))
           setSuccess(null)
           setError(message)
         },
       })
-      savedUser.current = next
-      patchListedUser(next)
+      savedUser.current = nextStored
+      patchListedUser(nextStored)
       setTarget(next)
       setDraftAccountType(null)
       setDraftTypePermissions(null)
       setShowChangeType(false)
-      setBaseline(profileSnapshot(next, null, null))
+      setBaseline(profileSnapshot(nextStored, null, null))
       if (confirmed === 'saved') {
         setSuccess(typeNote ?? (accountType === 'admin' ? 'This user is now an administrator.' : `Account type set to ${accountType}.`))
       }
@@ -1742,6 +1770,7 @@ export function EditUserProfile({
       accountTypeRepair != null ||
       typedPayMessage != null ||
       profileSnapshot(target, draftAccountType, draftTypePermissions) !== baseline)
+  const fromInvitation = Object.keys(untouchedFromInvitation(filledIn, target)).length > 0
   const pageTitle = currentAccountType(target) === 'operative' ? 'Edit operative' : 'Edit user'
   const status = rosterStatusLabel(target)
   const deleteQuestion = deleteUserQuestion(target, { actorManagesOperatives: canManageOperativesOnly(currentUser) })
@@ -1792,6 +1821,8 @@ export function EditUserProfile({
       />
 
       {error && <ProfileBanner tone="red">{error}</ProfileBanner>}
+      {detailsMissing ? <ProfileBanner tone="red">{MEMBER_DETAILS_NOT_LOADED_MESSAGE}</ProfileBanner> : null}
+      {fromInvitation && canEdit && dirty ? <ProfileBanner tone="amber">{MEMBER_DETAILS_FROM_INVITATION_MESSAGE}</ProfileBanner> : null}
       {pageSaveNotice ? (
         <ProfileBanner tone={pageSaveNotice.status === 'pending' ? 'amber' : 'red'}>{pageSaveNotice.message}</ProfileBanner>
       ) : null}
@@ -1855,7 +1886,8 @@ export function EditUserProfile({
           <Field label="Mobile number">
             <Input
               value={target.mobileNumber || ''}
-              disabled={!canEditIdentity}
+              placeholder={target.detailsHere && memberDetailText('', target.detailsHere)}
+              disabled={!canEditIdentity || detailsMissing}
               onChange={(e) => setTarget({ ...target, mobileNumber: e.target.value })}
             />
           </Field>
@@ -1870,7 +1902,7 @@ export function EditUserProfile({
           )}
           {!canEdit && (
             <Field label="Trade type">
-              <Input value={displayTradeType(target.tradeTypePreset, target.tradeTypeCustom)} disabled />
+              <Input value={tradeTextOf(target)} disabled />
             </Field>
           )}
           {showEmploymentType && (
@@ -1989,7 +2021,7 @@ export function EditUserProfile({
               <Field label="Trade type">
                   <Select
                     value={target.tradeTypePreset || ''}
-                    disabled={!canEdit}
+                    disabled={!canEdit || detailsMissing}
                     onChange={(e) => setTarget({ ...target, tradeTypePreset: e.target.value })}
                   >
                     <option value="">Select trade</option>
@@ -2012,7 +2044,7 @@ export function EditUserProfile({
 
               <p className="up-f-hint" style={{ gridColumn: '1 / -1' }}>
                 Current trade:{' '}
-                <b>{displayTradeType(target.tradeTypePreset, target.tradeTypeCustom)}</b>
+                <b>{tradeTextOf(target)}</b>
               </p>
           </FieldGrid>
         </FormSection>
@@ -2065,6 +2097,8 @@ export function EditUserProfile({
       {showAnnualLeave && (
         <FormSection title="Annual leave" icon="sun" tone="amber">
           {annualLeaveSection.note ? <p className="up-f-hint">{annualLeaveSection.note}</p> : null}
+          {detailsMissing ? <p className="up-f-hint">{memberDetailText('', target.detailsHere!)}</p> : (
+          <>
           <ToggleRow
             title={ANNUAL_LEAVE_ALLOWANCE_COPY.toggleTitle}
             descriptions={[ANNUAL_LEAVE_ALLOWANCE_COPY.toggleDescription, ANNUAL_LEAVE_ALLOWANCE_COPY.toggleNote]}
@@ -2106,7 +2140,7 @@ export function EditUserProfile({
               >
                 <div className="up-months">
                   <Select
-                    value={String(target.annualLeaveYearStartMonth ?? 1)}
+                    value={String(target.annualLeaveYearStartMonth ?? leaveYearNotSet.start)}
                     disabled={!canEdit}
                     onChange={(e) => {
                       // 1.12.0 §4.4: a leave year is 12 months — the end follows the start (`leaveYearEndMonth`).
@@ -2122,7 +2156,7 @@ export function EditUserProfile({
                   </Select>
                   <em aria-hidden="true">→</em>
                   <Select
-                    value={String(target.annualLeaveYearEndMonth ?? 12)}
+                    value={String(target.annualLeaveYearEndMonth ?? leaveYearNotSet.end)}
                     disabled={!canEdit}
                     onChange={(e) => {
                       const end = Number(e.target.value)
@@ -2156,7 +2190,7 @@ export function EditUserProfile({
                 control={
                   <Switch
                     label="Carry unused days into next leave year"
-                    checked={target.annualLeaveCarriesOver === true}
+                    checked={memberLeaveCarriesOver({ keptHere: Boolean(target.detailsHere), stored: target.annualLeaveCarriesOver, companyDefault: orgLeaveDefaults.carriesOver })}
                     disabled={!canEdit}
                     onChange={(checked) => setTarget({ ...target, annualLeaveCarriesOver: checked })}
                   />
@@ -2198,6 +2232,8 @@ export function EditUserProfile({
               </div>
         </>
       )}
+          </>
+          )}
         </FormSection>
       )}
 
@@ -2207,12 +2243,12 @@ export function EditUserProfile({
               {showPayrollFields ? (
               <ToggleRow
                 title="Timesheets enabled"
-                descriptions={['Allow this person to log and submit timesheets.']}
+                descriptions={[detailsMissing ? memberDetailText('', target.detailsHere!) : 'Allow this person to log and submit timesheets.']}
                 control={
                   <Switch
                     label="Timesheets enabled"
                     checked={target.timesheetsEnabled === true}
-                    disabled={!canEdit}
+                    disabled={!canEdit || detailsMissing}
                     onChange={(checked) => setTarget({ ...target, timesheetsEnabled: checked })}
                   />
                 }

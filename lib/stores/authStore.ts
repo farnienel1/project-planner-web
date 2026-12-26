@@ -197,6 +197,23 @@ function stopCurrentUserWatch() {
   currentUserWatch = null
 }
 
+/**
+ * The signed-in person after their own document was heard; null when nothing changed. It keeps the company this browser
+ * already opened: users/{uid}.organizationId is the last iOS switch, not this session. Another tab may have opened
+ * another one meanwhile: they are then worked out again there, so nothing of the company this tab had open stays on them.
+ */
+export function sessionUserAfterDocument(current: User, currentUserDocument: Record<string, unknown>): User | null {
+  const next = sessionUserFromCurrentDocument(current, currentUserDocument)
+  const base = next ?? current
+  const openOrganizationId = current.organizationId
+  const pinned = organizationIdsMatch(base.organizationId, openOrganizationId)
+    ? base
+    : { ...base, organizationId: openOrganizationId }
+  const fixed = withWebOrganization(pinned)
+  if (fixed === pinned) return next ? pinned : null
+  return sessionUserFromCurrentDocument({ ...fixed, updatedAt: new Date(0) }, currentUserDocument) ?? fixed
+}
+
 /** iOS observeCurrentUserDocument — permission edits apply without a full reload. */
 function watchCurrentUserDocument(uid: string) {
   stopCurrentUserWatch()
@@ -217,16 +234,8 @@ function watchCurrentUserDocument(uid: string) {
       if (!state.user || state.user.id !== uid || state.mfaPending) return
       const currentUserDocument = snap.data() as Record<string, unknown>
       if (state.currentUserDocument !== currentUserDocument) useAuthStore.setState({ currentUserDocument })
-      const next = sessionUserFromCurrentDocument(state.user, currentUserDocument)
-      const base = next ?? state.user
-      // Keep the company this browser already opened. The snapshot's
-      // users/{uid}.organizationId is the last iOS switch, not this session.
-      const openOrganizationId = state.user.organizationId
-      const pinned = organizationIdsMatch(base.organizationId, openOrganizationId)
-        ? base
-        : { ...base, organizationId: openOrganizationId }
-      const fixed = withWebOrganization(pinned)
-      if (!next && fixed === pinned) return
+      const fixed = sessionUserAfterDocument(state.user, currentUserDocument)
+      if (!fixed) return
       const organization =
         state.organization && organizationIdsMatch(state.organization.id, fixed.organizationId)
           ? state.organization

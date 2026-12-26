@@ -217,15 +217,16 @@ export interface User {
   employmentTypeTransitionFrom?: string;
   employmentTypeEffectiveAt?: Date;
   /**
-   * Only on somebody whose own company is another one, whose pay fields here are this company's: the employment type on
-   * their account. Their leave balance reads it (`useLeaveEmployment`), nothing about pay does. Never saved.
-   */
-  accountEmployment?: { employmentType?: string; employmentTypeTransitionFrom?: string; employmentTypeEffectiveAt?: Date };
-  /**
-   * Only on such a person as a pay editor opened them: the signed-in person may not see what this company pays them, so
+   * Only on somebody whose own company is another one, as a pay editor opened them: the signed-in person may not see what this company pays them, so
    * the missing pay is no "Not set". Their pay is not shown and nothing of it is saved. Never saved itself.
    */
   payRefused?: true;
+  /**
+   * Only on somebody whose own company is another one: whether this company's record of their mobile number, photo,
+   * trade, employment start, annual leave and Timesheets was read (`withDetailsHere`). Those fields here are this
+   * company's, never the account's; `loading` and `failed`: they are missing, not "Not set". Never saved.
+   */
+  detailsHere?: 'loading' | 'loaded' | 'failed';
   lastSeenAt?: Date;
   profilePhotoURL?: string;
   /** users/{uid}.profilePhotoUpdatedAt: set on every upload, refreshes cached avatars (RULEBOOK §12). */

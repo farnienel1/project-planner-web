@@ -670,3 +670,22 @@ export function leaveDecisionQueue<T extends LeaveQueueRequest>(
     return canDecideLeave(viewer, requester, members)
   })
 }
+
+export type LeaveDecisionListRequest = LeaveQueueRequest & {
+  /** The first day of the leave, as `parseHolidayDocument` gives it. */
+  startDayKey?: string | null
+}
+
+/**
+ * 1.196.0: `leaveDecisionQueue` in the order the approver's list shows it: the latest first day of leave on top,
+ * requests with the same first day in the order given, a request without one last. Both lists of the website (Tasks →
+ * Approvals and Annual leave → Team) were in this order already.
+ */
+export function leaveDecisionList<T extends LeaveDecisionListRequest>(
+  viewer: LeaveDecisionViewer | null | undefined,
+  requests: ReadonlyArray<T> | null | undefined,
+  roster: ReadonlyArray<LeaveRosterMember> | null | undefined
+): T[] {
+  const first = (request: T) => text(request.startDayKey)
+  return leaveDecisionQueue(viewer, requests, roster).sort((a, b) => (first(a) < first(b) ? 1 : first(a) > first(b) ? -1 : 0))
+}

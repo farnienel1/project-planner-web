@@ -1120,6 +1120,7 @@ export type { LineManagerCandidate, LineManagerPicks, LineManagerRosterPerson, L
 export { PAY_BASIS_DAY_HELP, PAY_BASIS_HOURLY_HELP, PAY_BASIS_SAVE_NOTE } from './payRate'
 export { EMPLOYMENT_TYPE_NOT_SET_LABEL, EMPLOYMENT_TYPE_REQUIRED_MESSAGE, PAY_NOT_READ_MESSAGE, PAY_RATE_REQUIRED_MESSAGE, employmentTypeNotChosen, payRateRequiredError, usersMissingPayRate } from './payRate'
 export {
+  ACCOUNT_TYPE_GHOST_MESSAGE,
   ACCOUNT_TYPE_OTHER_COMPANY_NOTE,
   ACCOUNT_TYPE_OUT_OF_SYNC_MESSAGE,
   ACCOUNT_TYPE_SUPER_ADMIN_MESSAGE,
@@ -1412,7 +1413,9 @@ export { USER_MISSING_LEVEL_MESSAGE, clashManagerIds, rosterListFor, rosterListK
 export type { RosterListKind, RosterListRow } from './rosterLists'
 export {
   addCalendarDayKeys,
+  addCalendarYearsToDayKey,
   calendarDaysBetween,
+  dateOverviewPickerRange,
   deadlineDaysRemaining,
   deadlineUrgency,
   dueDayKey,
@@ -1653,7 +1656,8 @@ export {
   type AnnualLeaveBalanceNotes,
 } from './annualLeaveBalance'
 export { employmentTypeTransition } from './userProfile'
-export { leaveDecisionRequester } from './leaveRequests'
+export { leaveDecisionList, leaveDecisionRequester } from './leaveRequests'
+export type { LeaveDecisionListRequest } from './leaveRequests'
 export { USER_MISSING_EMPLOYMENT_TYPE_MESSAGE, usersMissingEmploymentType } from './payRate'
 export {
   ANNUAL_LEAVE_TEAM_EMPTY_ADMIN,
@@ -2308,6 +2312,23 @@ export {
   withOrganizationLineManager,
 } from './orgLineManagers'
 export type { OrgLineManagerEditTarget, OrgLineManagerFields, OrgLineManagerSource } from './orgLineManagers'
+// §11, §14 (owner, 26 Dec): what a company keeps of a person whose own company is another one.
+export {
+  MEMBER_DETAILS_COLLECTION,
+  MEMBER_DETAILS_FROM_INVITATION_MESSAGE,
+  MEMBER_DETAILS_NOT_LOADED_MESSAGE,
+  MEMBER_DETAIL_FIELDS,
+  MEMBER_DETAIL_OWN_FIELDS,
+  detailsKeptHere,
+  memberDetailText,
+  memberDetailsPath,
+  memberDetailsWrites,
+  memberDetailsFromInvitation,
+  memberLeaveCarriesOver,
+  organizationDetailsPerson,
+  parseMemberDetails,
+} from './memberDetails'
+export type { MemberDetailField, MemberDetailsRead, MemberDetailsWrites } from './memberDetails'
 
 // Rulebook 1.91.0 §34: who sees which task, the Tasks page filters and sorts, and the task assignee candidates.
 export {
@@ -2947,7 +2968,10 @@ export { changedFirestoreFields } from './changedFields'
 // 1.140.0 (P233): a reviewer's new amount on a price work, expense or late-extra line
 export * from './timesheetAmountEdit'
 // 1.141.0 (Android P111b, P36, P301): the company logo's path and field, who opens Clients and Job types, Home's device keys
-export { companyLogoStoragePath, companyLogoWriteFields } from './companyLogo'
+export { COMPANY_LOGO_BOX_COPY, COMPANY_LOGO_COPY, companyLogoBox, companyLogoStoragePath, companyLogoWriteFields } from './companyLogo'
+export type { CompanyLogoBox } from './companyLogo'
+// Rulebook 1.196.0 §5 (Android P465): the words and the wait of the Warnings page while it scans.
+export * from './warningsWait'
 export { canDeleteClient, canOpenClients, canOpenJobTypes } from './navigationPages'
 export { homeQuickActionHintStorageKey, homeQuickActionOrderStorageKey } from './homeQuickActions'
 // 1.142.0 (P235): exporting signed timesheets by email, and the timesheet PDF as rows and words

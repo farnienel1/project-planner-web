@@ -1,6 +1,6 @@
 'use client'
 
-import { SUPER_ADMIN_SUCCESSOR_EMPTY, ownCompanyIsAnother, personSignatureName, superAdminChangeQuestion, superAdminSuccessors } from '@/lib/canonical'
+import { SUPER_ADMIN_SUCCESSOR_EMPTY, personSignatureName, superAdminChangeQuestion, superAdminPromotable, superAdminSuccessors } from '@/lib/canonical'
 import { useEffect, useRef, useState } from 'react'
 import { EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth'
 import { useRouter } from 'next/navigation'
@@ -11,8 +11,6 @@ import { ACCOUNT_DELETE_CONFIRMATION, ACCOUNT_DELETE_COPY } from '@/lib/account/
 import { ACCOUNT_DELETE_ROW_ID } from '@/lib/auth/mfa/mfaConstants'
 import { requestAccountDelete, type AccountDeleteOrg } from '@/lib/account/requestAccountDelete'
 import { ACCOUNT_HANDOVER_REQUIRED_MESSAGE, organizationDeleteConfirmationError } from '@/lib/canonical/organizationDeletion'
-import { compareNameThenId } from '@/lib/canonical/nameOrder'
-import { rosterSegment } from '@/lib/canonical/userRosterSegment'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useUserStore } from '@/lib/stores/userStore'
 import type { User } from '@/types'
@@ -204,7 +202,8 @@ function DeleteAccountConfirmDialog({
 
 /**
  * Rulebook 1.15.0 (`accountDeletionPath` handover_required): the super admin picks another active admin
- * (`superAdminSuccessors`), or makes an active member an admin first (`accountTypeChangeWrites`), and hands super
+ * (`superAdminSuccessors`), or makes an active member (`superAdminPromotable`, never a ghost) an admin first
+ * (`accountTypeChangeWrites`), and hands super
  * admin over with the existing ownership transfer (`creatorUserId`, `transferSuperAdmin`).
  */
 function HandoverSuperAdminDialog({ org, onClose }: { org: AccountDeleteOrg | null; onClose: () => void }) {
@@ -226,11 +225,7 @@ function HandoverSuperAdminDialog({ org, onClose }: { org: AccountDeleteOrg | nu
   // 1.179.0: nobody whose own company is another one, in either list.
   const openCompany = { organizationId: organization?.id }
   const admins = user ? superAdminSuccessors(users, user.id, openCompany) : []
-  const adminIds = new Set(admins.map((row) => row.id))
-  const members = users
-    .filter((row) => row.id !== user?.id && !adminIds.has(row.id) && rosterSegment(row) === 'active')
-    .filter((row) => !ownCompanyIsAnother({ ...openCompany, homeOrganizationId: row.homeOrganizationId || row.organizationId }))
-    .sort((a, b) => compareNameThenId({ name: personSignatureName(a), id: a.id }, { name: personSignatureName(b), id: b.id }))
+  const members = user ? superAdminPromotable(users, user.id, openCompany) : []
 
   const handOver = async (target: User, promote: boolean) => {
     if (!user || !organization) return

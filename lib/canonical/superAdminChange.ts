@@ -5,6 +5,7 @@
 import { compareNameThenId } from './nameOrder'
 import { ownCompanyIsAnother } from './orgLineManagers'
 import { editUserAccess } from './userForms'
+import { isGhostUser, rosterSegment, type RosterSegmentProfile } from './userRosterSegment'
 
 /** In place of the list when nobody can be chosen. */
 export const SUPER_ADMIN_SUCCESSOR_EMPTY = 'You need another administrator first.'
@@ -31,6 +32,8 @@ export type SuperAdminSuccessorRow = {
   /** The company the person's account names, unless `homeOrganizationId` says it. */
   organizationId?: unknown
   homeOrganizationId?: unknown
+  /** 1.196.0: a ghost operative has no app login (`isGhostUser`). */
+  ghost?: RosterSegmentProfile['ghost']
 }
 
 type NamedPerson = { firstName?: string | null; surname?: string | null; email?: string | null }
@@ -41,12 +44,19 @@ const shownName = (person: NamedPerson | null | undefined): string => {
   return spaced(`${person?.firstName ?? ''} ${person?.surname ?? ''}`) || spaced(person?.email ?? '')
 }
 
+/** One person by their email, or by their id without one. */
+const personKeyOf = (row: SuperAdminSuccessorRow): string => (row.email ?? '').trim().toLowerCase() || `id:${row.id}`
+
+const byShownName = (a: SuperAdminSuccessorRow, b: SuperAdminSuccessorRow): number =>
+  compareNameThenId({ name: shownName(a), id: a.id }, { name: shownName(b), id: b.id })
+
 /**
  * The people who may become Super Admin, in the order shown (1.188.0: by name, the email for somebody without one;
  * capitals do not count, then by id): another administrator who has signed up, is
  * active and is not in operative mode, each email once. `roster` is the folded roster (`rosterPeople`), its rows as
  * `parseUserDocument` reads them, so a stray operative-mode flag on an administrator is already ignored. 1.179.0: with
  * `organizationId` (the open company), never somebody whose own company is another one: it would mark them there.
+ * 1.196.0: never a ghost, whatever its flags say: nobody can sign in as one.
  */
 export function superAdminSuccessors<T extends SuperAdminSuccessorRow>(
   roster: ReadonlyArray<T> | null | undefined,
@@ -57,9 +67,9 @@ export function superAdminSuccessors<T extends SuperAdminSuccessorRow>(
   const rows: T[] = []
   for (const row of roster ?? []) {
     if (!row?.id || row.id === currentUserId) continue
-    const key = (row.email ?? '').trim().toLowerCase() || `id:${row.id}`
+    const key = personKeyOf(row)
     if (seen.has(key) || seen.has(row.id)) continue
-    if (row.permissions?.operativeMode) continue
+    if (isGhostUser(row) || row.permissions?.operativeMode) continue
     if (!row.permissions?.adminAccess && row.role !== 'admin') continue
     if (row.passwordSet === false || row.isActive === false) continue
     if (ownCompanyIsAnother({ organizationId: options?.organizationId, homeOrganizationId: row.homeOrganizationId || row.organizationId })) continue
@@ -67,7 +77,35 @@ export function superAdminSuccessors<T extends SuperAdminSuccessorRow>(
     seen.add(row.id)
     rows.push(row)
   }
-  return rows.sort((a, b) => compareNameThenId({ name: shownName(a), id: a.id }, { name: shownName(b), id: b.id }))
+  return rows.sort(byShownName)
+}
+
+/**
+ * 1.196.0: the people who can be made an administrator and the Super Admin in one step ("Or make a member an admin and
+ * the super admin" in Delete my account), in the order of `superAdminSuccessors`: active and signed up
+ * (`rosterSegment`), each email once. Never a ghost (no app login, so nobody could sign in as the Super Admin), nobody
+ * `superAdminSuccessors` already lists, not the signed-in person, and with `organizationId` nobody whose own company is
+ * another one. The same `roster` as there.
+ */
+export function superAdminPromotable<T extends SuperAdminSuccessorRow & RosterSegmentProfile>(
+  roster: ReadonlyArray<T> | null | undefined,
+  currentUserId: string,
+  options?: { organizationId?: unknown } | null
+): T[] {
+  const people = (roster ?? []).filter((row) => Boolean(row?.id))
+  const listed = [...people.filter((row) => row.id === currentUserId), ...superAdminSuccessors(people, currentUserId, options)]
+  const seen = new Set(listed.flatMap((row) => [row.id, personKeyOf(row)]))
+  const rows: T[] = []
+  for (const row of people) {
+    const key = personKeyOf(row)
+    if (row.id === currentUserId || seen.has(key) || seen.has(row.id)) continue
+    if (isGhostUser(row) || rosterSegment(row) !== 'active') continue
+    if (ownCompanyIsAnother({ organizationId: options?.organizationId, homeOrganizationId: row.homeOrganizationId || row.organizationId })) continue
+    seen.add(key)
+    seen.add(row.id)
+    rows.push(row)
+  }
+  return rows.sort(byShownName)
 }
 
 /**

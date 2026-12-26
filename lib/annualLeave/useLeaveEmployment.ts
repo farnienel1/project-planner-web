@@ -7,19 +7,25 @@
  * `formerUserIds`) is read and laid over (`annualLeaveEmploymentInput`), because the employment type is pay data and a
  * stripped users document no longer holds it. A refused read gives `employment: null` (the balance counts the whole
  * year, as before 1.40.0). `ready` is false until the switch and the read have answered: screens show no figure before.
+ *
+ * Of somebody whose own company is another one the type is the one this company has for them, and `ready` waits for their
+ * leave settings here too (`User.detailsHere`); `error` says those could not be read.
  */
 import { useEffect, useState } from 'react'
 import { doc, getDoc } from 'firebase/firestore'
 import {
   PAY_PROFILES_COLLECTION,
+  MEMBER_DETAILS_NOT_LOADED_MESSAGE,
   annualLeaveEmploymentInput,
   parsePayProfileDocument,
+  payKeptInCompanyProfile,
   personPayProfileIds,
   type EmploymentTypeUser,
   type PayProfileDocument,
 } from '@/lib/canonical'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import { privatePayFor, securitySwitchesReady } from '@/lib/access/securitySwitches'
+import type { User } from '@/types'
 
 type LeaveEmploymentPerson = {
   id: string
@@ -27,11 +33,15 @@ type LeaveEmploymentPerson = {
   employmentType?: unknown
   employmentTypeTransitionFrom?: unknown
   employmentTypeEffectiveAt?: unknown
-  /** Somebody whose own company is another one: the type on their account, which their leave still follows. */
-  accountEmployment?: Record<string, unknown>
+  organizationId?: string
+  homeOrganizationId?: string
+  detailsHere?: User['detailsHere']
 }
 
-export type LeaveEmploymentState = { employment: EmploymentTypeUser | null; ready: boolean }
+export type LeaveEmploymentState = { employment: EmploymentTypeUser | null; ready: boolean; error: string | null }
+
+/** Whether the leave settings on this person are theirs here. Only of somebody of another company can they be missing. */
+export const leaveSettingsRead = (person: Pick<User, 'detailsHere'> | null | undefined): boolean => !person?.detailsHere || person.detailsHere === 'loaded'
 
 /** Reads one pay profile: `{ read: false }` when the read was refused or failed, `{ read: true, profile }` otherwise. */
 async function readPayProfile(
@@ -51,25 +61,26 @@ export async function loadLeaveEmployment(
   organizationId: string | null | undefined,
   person: LeaveEmploymentPerson
 ): Promise<EmploymentTypeUser | null> {
-  const record = { ...person, ...person.accountEmployment } as Record<string, unknown>
-  if (!organizationId) return annualLeaveEmploymentInput({ person: record, privatePay: false, payProfileRead: true })
+  const companies = { organizationId, homeOrganizationId: person.homeOrganizationId || person.organizationId }
+  const record = { ...companies, person: { ...person } as Record<string, unknown> }
+  if (!organizationId) return annualLeaveEmploymentInput({ ...record, privatePay: false, payProfileRead: true })
   await securitySwitchesReady()
-  const privatePay = privatePayFor(organizationId)
-  if (!privatePay) return annualLeaveEmploymentInput({ person: record, privatePay, payProfileRead: true })
+  const privatePay = payKeptInCompanyProfile({ ...companies, privatePay: privatePayFor(organizationId) })
+  if (!privatePay) return annualLeaveEmploymentInput({ ...record, privatePay, payProfileRead: true })
   let readAny = false
-  for (const id of personPayProfileIds(record)) {
+  for (const id of personPayProfileIds(record.person)) {
     const result = await readPayProfile(organizationId, id)
     if (result.read) readAny = true
-    if (result.profile) return annualLeaveEmploymentInput({ person: record, payProfile: result.profile, privatePay, payProfileRead: true })
+    if (result.profile) return annualLeaveEmploymentInput({ ...record, payProfile: result.profile, privatePay, payProfileRead: true })
   }
-  return annualLeaveEmploymentInput({ person: record, payProfile: null, privatePay, payProfileRead: readAny })
+  return annualLeaveEmploymentInput({ ...record, payProfile: null, privatePay, payProfileRead: readAny })
 }
 
 export function useLeaveEmployment(
   organizationId: string | null | undefined,
   person: LeaveEmploymentPerson | null | undefined
 ): LeaveEmploymentState {
-  const [state, setState] = useState<LeaveEmploymentState & { key: string }>({ employment: null, ready: false, key: '' })
+  const [state, setState] = useState<{ employment: EmploymentTypeUser | null; ready: boolean; key: string }>({ employment: null, ready: false, key: '' })
   const key = person
     ? JSON.stringify([
         organizationId ?? '',
@@ -78,7 +89,7 @@ export function useLeaveEmployment(
         person.employmentType ?? null,
         person.employmentTypeTransitionFrom ?? null,
         String(person.employmentTypeEffectiveAt ?? ''),
-        person.accountEmployment ?? null,
+        person.homeOrganizationId || person.organizationId || '',
       ])
     : ''
   useEffect(() => {
@@ -93,6 +104,7 @@ export function useLeaveEmployment(
     // `key` covers every field of `person` this reads.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key])
-  if (!person) return { employment: null, ready: false }
-  return state.key === key ? { employment: state.employment, ready: state.ready } : { employment: null, ready: false }
+  const error = person?.detailsHere === 'failed' ? MEMBER_DETAILS_NOT_LOADED_MESSAGE : null
+  if (!person || state.key !== key) return { employment: null, ready: false, error }
+  return { employment: state.employment, ready: state.ready && leaveSettingsRead(person), error }
 }

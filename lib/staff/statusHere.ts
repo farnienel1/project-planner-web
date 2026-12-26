@@ -50,6 +50,12 @@ export function holdStaffHere(next: StaffHere): void {
   staff = next
 }
 
+/** The emails that are the person's by this company's own claims (`userEmails`), as the people list last read them. */
+export function emailsGivenHere(organizationId: string, userId: string): string[] {
+  if (staff.organizationId !== organizationId) return []
+  return Object.entries(staff.emailClaims ?? {}).filter(([, id]) => id.toLowerCase() === userId.toLowerCase()).map(([email]) => email)
+}
+
 /** A Deactivate or Reactivate here that went through. */
 export function holdStatusHere(organizationId: string, userId: string, isActive: boolean): void {
   const key = keyOf(organizationId, userId)

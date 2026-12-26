@@ -24,6 +24,7 @@ import { BookingsNotLinkedToPerson } from '@/components/dataHealth/BookingsNotLi
 import { UsersMissingLevel } from '@/components/dataHealth/UsersMissingLevel'
 import { UsersOnOneEmail } from '@/components/dataHealth/UsersOnOneEmail'
 import { UsersMissingEmploymentType } from '@/components/dataHealth/UsersMissingEmploymentType'
+import { PeopleOfAnotherCompany } from '@/components/dataHealth/PeopleOfAnotherCompany'
 import { UsersMissingLineManager } from '@/components/dataHealth/UsersMissingLineManager'
 import { TimesheetsHalfSigned } from '@/components/dataHealth/TimesheetsHalfSigned'
 import { ReportChecks } from '@/components/dataHealth/ReportChecks'
@@ -145,6 +146,8 @@ export default function DataHealthPage() {
         <UsersMissingEmploymentType organizationId={organization.id} />
         {/* Rulebook 1.28.0 §8, §11: people who need a line manager (`usersMissingLineManager`). */}
         <UsersMissingLineManager organizationId={organization.id} />
+        {/* Rulebook §11: whoever this company keeps its own details of (`detailsKeptHere`). */}
+        <PeopleOfAnotherCompany organizationId={organization.id} />
         {/* Rulebook 1.34.0 §11: ghost operatives to check (`ghostsToCheck`). */}
         <GhostsToCheck organizationId={organization.id} />
         <CatalogueRowsWithoutPerson organizationId={organization.id} />

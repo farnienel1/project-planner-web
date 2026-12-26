@@ -142,14 +142,14 @@ test('a photo, mobile, line manager and rate saved on iOS show live in this sess
   assert.equal(next?.organizationId, 'ORG')
 })
 
-test('another company open in this browser still takes the personal fields, not access', () => {
+test('another company open in this browser takes the name, not access and not the details of the own company', () => {
   const next = sessionUserFromCurrentDocument(
     person(),
-    doc({ organizationId: 'OTHER', siteAudit: false, profilePhotoURL: 'https://example.com/p.jpg', firstName: 'New' })
+    doc({ organizationId: 'OTHER', siteAudit: false, profilePhotoURL: 'https://example.com/p.jpg', mobileNumber: '07700 900123', firstName: 'New' })
   )
   assert.ok(next)
   assert.equal(next?.firstName, 'New')
-  assert.equal(next?.profilePhotoURL, 'https://example.com/p.jpg')
+  assert.deepEqual([next?.profilePhotoURL, next?.mobileNumber], [undefined, undefined])
   assert.equal(next?.permissions.siteAudit, true)
   assert.equal(next?.organizationId, 'ORG')
 })
@@ -169,7 +169,7 @@ test('a document for another company does not change access in this session', ()
   assert.equal(next, null)
 })
 
-test('a re-upload republishes the session with the new profilePhotoUpdatedAt, in any company (RULEBOOK §12)', () => {
+test('a re-upload republishes the session with the new profilePhotoUpdatedAt, in the own company alone (RULEBOOK §11, §12)', () => {
   const stamp = new Date('2026-11-04T08:00:00Z')
   const same = sessionUserFromCurrentDocument(
     person({ profilePhotoURL: 'https://example.com/p.jpg' }),
@@ -180,5 +180,5 @@ test('a re-upload republishes the session with the new profilePhotoUpdatedAt, in
     person({ profilePhotoURL: 'https://example.com/p.jpg' }),
     doc({ organizationId: 'OTHER', profilePhotoURL: 'https://example.com/p.jpg', profilePhotoUpdatedAt: stamp })
   )
-  assert.equal(other?.profilePhotoUpdatedAt?.getTime(), stamp.getTime())
+  assert.equal(other, null, 'the photo in another company is on its own record')
 })

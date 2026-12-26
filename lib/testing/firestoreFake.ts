@@ -33,6 +33,8 @@ export const listened: Query[] = []
 export const listening: Array<Query & { next: (answer: unknown) => void; error?: (error: unknown) => void }> = []
 /** What the last live query of a path hands its answers to. */
 export const listeners = new Map<string, (answer: unknown) => void>()
+/** How the last listener on a path is told the server refused it. */
+export const listenerRefusals = new Map<string, (error: Error) => void>()
 /** Paths whose next writes are refused (a failed settings copy). */
 export const refused = new Set<string>()
 /** Paths whose document, or whose whole collection from the server, cannot be read (no connection). */
@@ -95,7 +97,9 @@ function write(op: 'set' | 'merge' | 'update', path: string, data: Data) {
   const next: Data = op === 'set' ? {} : { ...(store.get(path) ?? {}) }
   for (const [key, value] of Object.entries(data)) {
     const [map, field] = key.split('.')
-    if (!isDelete(value)) next[key] = value
+    // As Firestore: a dotted name in an update is one field of a map.
+    if (!isDelete(value) && op === 'update' && field && key.split('.').length === 2) next[map] = { ...(next[map] as Data | undefined), [field]: value }
+    else if (!isDelete(value)) next[key] = value
     else if (op === 'update' && field && next[map]) next[map] = Object.fromEntries(Object.entries(next[map] as Data).filter(([name]) => name !== field))
     else delete next[key]
   }
@@ -191,6 +195,7 @@ const firestore = {
     const [next, error] = rest.filter((entry) => typeof entry === 'function') as Array<(answer: unknown) => void>
     listening.push({ path: query.path, filters: query.filters, next, error })
     listeners.set(query.path, next)
+    if (error) listenerRefusals.set(query.path, error as (error: Error) => void)
     return () => undefined
   },
 }
@@ -234,6 +239,7 @@ export function resetFirestore(docs: Record<string, Data> = {}) {
   listened.length = 0
   listening.length = 0
   listeners.clear()
+  listenerRefusals.clear()
   refused.clear()
   unreadable.clear()
   hidden.clear()

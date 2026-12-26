@@ -8,6 +8,7 @@
 
 import { useEffect, useMemo } from 'react'
 import {
+  memberLeaveCarriesOver,
   myProfileBankHolidayRange,
   myProfileSummary,
   parseAnnualLeaveDefaults,
@@ -102,6 +103,7 @@ export function useMyProfileSummary(): MyProfileSummary | null {
         email: user.email,
         formerUserIds: user.formerUserIds ?? [],
         employmentStartDate: user.employmentStartDate ?? null,
+        annualLeaveCarriesOver: memberLeaveCarriesOver({ keptHere: Boolean(user.detailsHere), stored: user.annualLeaveCarriesOver, companyDefault: orgLeaveDefaults.carriesOver }),
       } as never,
       roster: roster.map((row) => ({
         id: row.id,

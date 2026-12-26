@@ -1,6 +1,7 @@
 import { restFieldsToPlain } from '@/lib/owner/firestoreRest'
 import { DELETED_PEOPLE_COLLECTION, formerPersonRecordFields } from '@/lib/canonical/formerPeople'
 import { parseUserEmailClaim } from '@/lib/canonical/inviteEmailClaim'
+import { MEMBER_DETAILS_COLLECTION } from '@/lib/canonical/memberDetails'
 import { memberNameFor, memberNamePath, parseMemberNameDocuments } from '@/lib/canonical/memberNames'
 import { idKey } from '@/lib/canonical/personIds'
 import { accountIdKeys, type CompanyAccount } from '@/lib/canonical/sameEmailAccounts'
@@ -487,6 +488,8 @@ async function leaveOrganisation(
   await adminDelete(session, `organizations/${orgId}/dashboardLayouts/${uid}`)
   // Rulebook 1.82.0 §11: the person's own name in this organisation goes with them; self-delete keeps no name (1.59.0).
   await adminDelete(session, `organizations/${orgId}/memberNames/${uid}`)
+  // And this company's record of them (`memberDetails`): mobile number, photo, trade and leave settings.
+  await adminDelete(session, `organizations/${orgId}/${MEMBER_DETAILS_COLLECTION}/${uid}`)
   await deleteStorageObject(`organizations/${orgId}/userProfiles/${uid}/profile.jpg`)
   if (snapshot.members[uid] != null) {
     await adminPatch(session, `organizations/${orgId}`, {}, [`members.${uid}`])
@@ -661,6 +664,7 @@ async function unlinkScrubbedOrg(session: AdminSession, uid: string, email: stri
   const tasks: Promise<unknown>[] = [
     adminDelete(session, `organizations/${orgId}/operativeProfiles/${uid}`),
     adminDelete(session, `organizations/${orgId}/dashboardLayouts/${uid}`),
+    adminDelete(session, `organizations/${orgId}/${MEMBER_DETAILS_COLLECTION}/${uid}`),
     adminDelete(session, `users/${uid}/orgMemberships/${orgId}`),
     anonymiseRosterDocById(session, orgId, 'operatives', uid),
     anonymiseRosterDocById(session, orgId, 'managers', uid),

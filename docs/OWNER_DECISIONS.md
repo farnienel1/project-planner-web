@@ -3235,3 +3235,26 @@ The owner, 25 Dec: "Yes to all five, for the website, iPhone and Android. RAMS a
 | 26 Dec | **Bookings of one person with two records on one email (fault 122) are not counted together:** an email belongs to one user in a company, and Data health lists the doubles there are. Answers the row of 25 Dec. | closed, not built |
 | 26 Dec | **Two accounts on one email: the shared order on every app** (`rosterPeople`: admin, signed in, newest change, active, rank, lower id). | website as it is; phones follow |
 | 26 Dec | **Timesheets signed before mid-November with an empty saved copy stay as they are.** | closed |
+
+## 26 Dec: everything but the email is per company
+
+| Date | Decision | Status |
+|---|---|---|
+| 26 Dec | **One record for each person in each company.** Owner: "Other than their email every single item for that user is specific to the organisation." The mobile number, photo, trade, start date, annual leave settings and Timesheets switch of somebody whose own company is another one are now the open company's own, on `memberDetails`; their role and toggles there are saved on their membership. Empty is "Not set", never the other company's value. Yes to the separate record and its security rule, on the website and Android now, the iPhone after launch. | built web + rulebook 1.195.0; its security rule is published before it, with 1.194.0; Android and iPhone follow (hand-off v1.195.0) |
+| 26 Dec | Replaces fault **109** and P796 4 on the website: Edit user no longer says "Change this in Sam's own company." for these fields. It still does for the email. | built web 1.195.0 |
+| 26 Dec | **A. Annual leave of somebody of another company while this company has chosen no employment type for them.** Built so: the whole leave year counts, with this company's days, leave year and carry-over. The other way: no allowance until a type is chosen. | to confirm by the owner; built web 1.195.0 |
+| 26 Dec | **B. Details typed when such a person was invited** (mobile number, trade, leave, Timesheets). Built so: Edit user opens with them filled in, under a yellow note, and an admin's Save stores them; until then this company has none of them. The other way: they count by themselves once the person accepts. | to confirm by the owner; built web 1.195.0 |
+| 26 Dec | **To know:** the VAT number, the UTR number and the notification settings stay one per person. The first two are their own invoice details; the last are read by the phones and by functions the owner deploys by hand. | as it was |
+
+## 26 Dec: Super Admin never to a ghost, and answers for Android (1.196.0)
+
+| Date | Decision | Status |
+|---|---|---|
+| 26 Dec | Found: Delete my account offered ghosts (no app login) as the next Super Admin, so a company could end up with one nobody can sign in as. They are no longer offered, and the change itself refuses them. | ✓ built, rulebook + website 1.196.0; iPhone with the update after launch, Android follows |
+| 26 Dec | **To ask:** a Super Admin whose company has nobody left but ghosts cannot delete their own account: "Hand over super admin first" opens and lists nobody. Today they have to invite somebody, or delete the company on Billing first. Should Delete my account then delete the company with it, as it does for the last person in a company? Recommended: yes, it already asks for the company's name and DELETE. | with the owner |
+| 26 Dec | **To ask (Android P175):** the phones' Date Overview calendar goes one year back and one year on; the website's date box has no end. The same on the website? Recommended: leave the website as it is. | with the owner; built for the phones as the iPhone is |
+| 26 Dec | **To ask (Android P465):** the iPhone shows the last warnings it saved while it reads the new ones; the website shows "Scanning for warnings…". The same on the website? Recommended: leave it, a browser is seldom without a connection. | with the owner; built for the phones as the iPhone is |
+| 26 Dec | **To ask (Android P530 a):** a logo that is a PDF: the iPhone writes "PDF logo" in the box, the website shows a broken picture. "PDF logo" on the website too? Recommended: yes. | with the owner; website as it was |
+| 26 Dec | **To ask (Android P530 a):** the iPhone's own words around the logo ("Upload logo (JPEG)", "Image or PDF, up to 5 MB. …", and nothing at all when a photo cannot be read). May it take the website's words? Recommended: yes, after launch. | with the owner; iPhone as it is |
+| 26 Dec | **To ask:** leave requests on Tasks: the iPhone puts the request asked last on top, the website the latest first day of leave. On Annual leave → Team both go by the first day. Which one everywhere? Recommended: the first day of leave. | with the owner; the shared answer is the website's |
+| 26 Dec | **To ask (Android P79):** the lines of a material order (WhatsApp, email and the list on the website) stand in no chosen order on any app: they come as the database gives them, and over 30 the WhatsApp message leaves the last ones out. Recommended: in the order they were added, the first one on top. | with the owner; not built |

@@ -24,7 +24,7 @@ import { idKey, idText, personIdSet, rosterMemberActive } from './personIds'
 import { jobManagerIds, stableManagerId, type JobManagerRosterRow } from './staffAccess'
 import { accountIdKeys, otherPeopleOnEmail, type CompanyAccount, type StoredPersonName } from './sameEmailAccounts'
 import { personRosterRowBelongs } from './userDelete'
-import { isAnonymisedDeletedProfile } from './userRosterSegment'
+import { isAnonymisedDeletedProfile, isGhostUser } from './userRosterSegment'
 import { hasActiveLineManager } from './leaveRequests'
 import { ownCompanyIsAnother } from './orgLineManagers'
 
@@ -304,7 +304,8 @@ export type SuperAdminTransferWrite =
  *      active line manager (`hasActiveLineManager`), both self-manage toggles are written on so they keep the
  *      self-approval they had and are never left without an approver; with a line manager their stored toggles are
  *      kept (normal approval).
- * Same-email users documents of this organisation get the same flags. Refused (null) when `to` is `from` or missing.
+ * Same-email users documents of this organisation get the same flags. Refused (null) when `to` is `from` or missing, and
+ * (1.196.0) when the row of `to` is a ghost: it has no app login, so nobody could sign in as the Super Admin.
  *
  * The owner's list, 89: only this company changes. The account (`users/{uid}`) of anybody whose own company is another one
  * (`ownCompanyIsAnother`: `homeOrganizationId`, else the row's stored `organizationId`) is never written, because its
@@ -318,7 +319,7 @@ export function superAdminTransferWrites(input: {
   toUserId: string
   previousCreatorUserId?: string | null
   /** Every users document of the organisation (unfolded), with the line-manager fields. */
-  roster: ReadonlyArray<LineManagerRosterPerson & { organizationId?: unknown; homeOrganizationId?: unknown; isSuperAdmin?: boolean | null }>
+  roster: ReadonlyArray<LineManagerRosterPerson & { organizationId?: unknown; homeOrganizationId?: unknown; isSuperAdmin?: boolean | null; ghost?: unknown }>
 }): SuperAdminTransferWrite[] | null {
   const org = text(input?.organizationId)
   const from = text(input?.fromUserId)
@@ -326,6 +327,7 @@ export function superAdminTransferWrites(input: {
   if (!org || !to || idKey(to) === idKey(from) || org.includes('/') || to.includes('/')) return null
   const rows = (input.roster || []).filter((row) => row && text(row.id))
   const toRow = rows.find((row) => idKey(row.id) === idKey(to))
+  if (isGhostUser(toRow)) return null
   const toKeys = new Set(personIdSet(toRow ?? { id: to }, rows).map(idKey))
   const writes: SuperAdminTransferWrite[] = [
     { path: `organizations/${org}`, kind: 'organization', fields: { creatorUserId: to, [`members.${to}`]: 'admin' } },

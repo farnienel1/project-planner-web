@@ -129,8 +129,9 @@ export function buildSaveUserPayload(user: User): Record<string, unknown> {
     smallWorks: user.permissions.smallWorks,
     operativeMode,
     hasNoLineManager: user.hasNoLineManager === true,
-    annualLeaveEnabled: user.annualLeaveEnabled !== false,
-    annualLeaveCarriesOver: user.annualLeaveCarriesOver === true,
+    // Of somebody whose details are kept by the open company (`detailsHere`) one that is not set there stays out.
+    ...(user.detailsHere && user.annualLeaveEnabled == null ? {} : { annualLeaveEnabled: user.annualLeaveEnabled !== false }),
+    ...(user.detailsHere && user.annualLeaveCarriesOver == null ? {} : { annualLeaveCarriesOver: user.annualLeaveCarriesOver === true }),
   }
 
   if (user.createdAt) payload.createdAt = Timestamp.fromDate(user.createdAt)
@@ -176,7 +177,7 @@ export function buildSaveUserPayload(user: User): Record<string, unknown> {
     payload.annualLeaveYearAllowanceKey = user.annualLeaveYearAllowanceKey
   }
 
-  if (operativeMode || user.permissions.manager || user.permissions.adminAccess) {
+  if ((operativeMode || user.permissions.manager || user.permissions.adminAccess) && !(user.detailsHere && user.timesheetsEnabled == null)) {
     payload.timesheetsEnabled = user.timesheetsEnabled === true
     // UTR and VAT number are saved to users/{uid}/private/taxIds (saveTaxIds), never here.
   }

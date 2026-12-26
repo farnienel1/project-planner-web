@@ -47,7 +47,8 @@ function eitherFlag(user: Record<string, unknown> | null, key: string): boolean 
   return flagValue(user[key]) || flagValue(permissions[key])
 }
 
-function levelFromRole(role: unknown): PermissionLevel | null {
+/** The level a stored role names; null when it names none ("member", or no role). */
+export function levelFromRole(role: unknown): PermissionLevel | null {
   const value = text(role).toLowerCase().replace(/[\s-]/g, '_')
   if (value === 'admin' || value === 'super_admin' || value === 'superadmin') return 'admin'
   if (value === 'manager') return 'manager'

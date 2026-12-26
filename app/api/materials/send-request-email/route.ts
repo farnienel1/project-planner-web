@@ -8,7 +8,9 @@ import {
   materialRecipientEmailKey,
   defaultMaterialDeliveryRequiredAt,
   formatMaterialDeliveryRequired,
+  detailsKeptHere,
   materialOrderIncludesDeliveryRequired,
+  memberDetailsPath,
   organizationLevelFor,
   parseWholesalerDocument,
 } from '@/lib/canonical'
@@ -226,7 +228,16 @@ export async function POST(request: NextRequest) {
     plainDoc(bearerToken(request), `organizations/${access.organizationId}`).catch(() => null),
     plainDoc(bearerToken(request), `organizations/${access.organizationId}/memberNames/${access.user.uid}`).catch(() => null),
   ])
-  const sender = materialRequestSender({ tokenEmail: access.user.email, callerDoc, orgDoc, memberNameDoc, userId: access.user.uid })
+  // Somebody whose own company is another one: their phone is the one this organisation has for them (`memberDetails`).
+  const { organizationId } = access
+  const detailsPath = detailsKeptHere({ organizationId, homeOrganizationId: callerDoc?.organizationId }) ? memberDetailsPath(organizationId, access.user.uid) : null
+  const memberDetails = detailsPath
+    ? await plainDoc(bearerToken(request), detailsPath).then(
+        (record) => ({ read: 'loaded' as const, record }),
+        () => ({ read: 'failed' as const, record: null })
+      )
+    : null
+  const sender = materialRequestSender({ tokenEmail: access.user.email, callerDoc, orgDoc, memberNameDoc, userId: access.user.uid, organizationId, memberDetails })
   const { name: senderName, email: senderEmail, phone: senderPhone, company: senderCompany, logoURL: companyLogoURL } =
     sender
   if (!jobNumber) return jsonError('jobNumber is required', 400)

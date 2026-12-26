@@ -1,8 +1,6 @@
 import { employmentTypeNotChosen, organizationPayPerson, ownCompanyIsAnother, parseUserDocument, type PayProfileDocument } from '@/lib/canonical'
 import type { User } from '@/types'
 
-type Employment = NonNullable<User['accountEmployment']>
-
 /** The company a person's account names. The signed-in person's `organizationId` is the open one while they visit. */
 export const homeOf = (user: Pick<User, 'organizationId' | 'homeOrganizationId'>): string => user.homeOrganizationId || user.organizationId
 
@@ -23,15 +21,6 @@ export function withTypeAsStored(organizationId: string | null | undefined, user
   return typeNotChosen(organizationId, { ...user, employmentType: record.employmentType as string | undefined }) ? { ...user, employmentType: undefined } : user
 }
 
-/** The employment type on somebody's account, for the leave balance of a person of another company (`accountEmployment`). */
-export function employmentOf(user: Pick<User, keyof Employment> | null | undefined): Employment {
-  return {
-    employmentType: user?.employmentType,
-    employmentTypeTransitionFrom: user?.employmentTypeTransitionFrom,
-    employmentTypeEffectiveAt: user?.employmentTypeEffectiveAt,
-  }
-}
-
 /**
  * A web person with the pay the open company gives them (rulebook §7, §8 `organizationPayPerson`): the pay on the account
  * of somebody whose own company is another one is left out and this company's pay profile laid over. Anybody else is
@@ -49,7 +38,8 @@ export function organizationPayUser(organizationId: string | null | undefined, u
     employmentType: pay?.employmentType,
     employmentTypeTransitionFrom: pay?.employmentTypeTransitionFrom ?? undefined,
     employmentTypeEffectiveAt: pay?.employmentTypeEffectiveAtMs != null ? new Date(pay.employmentTypeEffectiveAtMs) : undefined,
-    accountEmployment: user.accountEmployment ?? employmentOf(user),
+    // The pay sums tell somebody of another company by this mark, so it goes on with the pay (`withDetailsHere` fills it in).
+    detailsHere: user.detailsHere ?? 'loading',
   }
   return withTypeAsStored(organizationId, here, record)
 }

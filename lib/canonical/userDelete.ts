@@ -399,11 +399,11 @@ export type UserDeleteInput = {
 
 /**
  * The ordered plan for deleting `user` from `orgId` (1.10.0). Nothing is written unless `canDeleteUser` passed.
- *  1. `account` (one batch, first): delete `users/{uid}`, `users/{uid}/private/taxIds`,
+ *  0. `account` (admins only, a step of its own): delete the company's record of their details, `memberDetails/{uid}`.
+ *  1. `account` (one batch): delete `users/{uid}`, `users/{uid}/private/taxIds`,
  *     `users/{uid}/orgMemberships/{orgId}`, `organizations/{orgId}/userEmails/{email}` (1.182.0: not when it is
  *     somebody else's, `emailClaimUserId`), (1.82.0) the person's `organizations/{orgId}/memberNames/{uid}` entry,
- *     (1.88.0) its `memberLineManagers/{uid}` record, and remove `members.{uid}` from the organisation. A refusal here
- *     stops the delete with nothing changed.
+ *     (1.88.0) its `memberLineManagers/{uid}` record, and remove `members.{uid}` from the organisation. A refusal here stops the delete with nothing changed.
  *  2. `bookings` (batches of `BOOKING_TOMBSTONE_BATCH_DELETE_LIMIT`): their labour bookings (every id,
  *     `bookingsToRemoveOnOperativeDelete`) and manager site bookings from today on, each with its tombstone
  *     (`bookingTombstoneWriteFields`; the app adds `deletedAt` as the server time). Past bookings stay.
@@ -475,6 +475,13 @@ export function userDeleteWrites(input: UserDeleteInput): UserDeleteStep[] {
           writes: write.path === `users/${uid}` && formerWrite ? [write, formerWrite] : [write],
         }))
       : [{ step: 'account', writes: formerWrite ? [...account, formerWrite] : account }]
+  // §11: what this company keeps of them on `memberDetails` (admins only) goes first and by itself. An app whose step is
+  // refused sends it again without EVERY optional write, so in the account's batch a server that does not know the record
+  // yet would cost the former-person record and leave the company's name for them. Nobody who may be deleted here is read
+  // from it, so nothing is lost when the account step is refused after it.
+  if (input.actorManagesOperatives !== true) {
+    steps.unshift({ step: 'account', writes: [{ op: 'delete', path: `organizations/${org}/memberDetails/${uid}`, optional: true }] })
+  }
 
   const owner: PersonRosterRowOwner = { ids: [uid, ...(input.user.formerUserIds ?? [])], email, ...onEmail }
   const rowMatches = (row: UserDeleteRow) =>

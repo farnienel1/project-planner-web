@@ -174,7 +174,7 @@ export function rulebookPayrollLinesInput({
   }
   return {
     person: user as unknown as TimesheetPayrollPerson,
-    ...(user.accountEmployment ? { otherCompanyPerson: true } : {}),
+    ...(user.detailsHere ? { otherCompanyPerson: true } : {}),
     aliasUserIds,
     bookings: bookings as unknown as TimesheetPayrollBooking[],
     managerSiteBookings: managerSiteBookings as unknown as TimesheetPayrollManagerBooking[],

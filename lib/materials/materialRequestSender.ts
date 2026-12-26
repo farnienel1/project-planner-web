@@ -1,4 +1,4 @@
-import { materialRecipientEmailKey, parseMemberNameDocument, parseOrganizationName, personSignatureName, safeExternalUrl } from '@/lib/canonical'
+import { materialRecipientEmailKey, organizationDetailsPerson, parseMemberNameDocument, parseOrganizationName, personSignatureName, safeExternalUrl, type MemberDetailsRead } from '@/lib/canonical'
 import { clampString } from '@/lib/security/validation'
 
 /**
@@ -21,6 +21,9 @@ export function materialRequestSender(input: {
   /** Rulebook 1.82.0 §11: the caller's `memberNames/{uid}` entry in this organisation — their name here wins. */
   memberNameDoc?: Record<string, unknown> | null
   userId?: string | null
+  /** The organisation the request is for, and its `memberDetails/{uid}` record of the caller: their phone there. */
+  organizationId?: string | null
+  memberDetails?: { read: MemberDetailsRead; record: Record<string, unknown> | null } | null
 }): MaterialRequestSender {
   const email = materialRecipientEmailKey(input.tokenEmail)
   const caller = input.callerDoc ?? {}
@@ -28,7 +31,9 @@ export function materialRequestSender(input: {
   const surname = clampString(caller.surname, 100) ?? ''
   const here = input.memberNameDoc ? parseMemberNameDocument(input.userId || 'me', input.memberNameDoc) : null
   const name = clampString(here?.displayName ?? '', 120) || clampString(personSignatureName({ firstName: first, surname }), 120) || email
-  const phone = clampString(caller.mobileNumber, 40) || clampString(caller.phone, 40) || ''
+  // Of a caller whose own company is another one: this organisation's number for them, never the account's.
+  const reached = organizationDetailsPerson({ organizationId: input.organizationId, person: caller, read: 'loading', ...input.memberDetails })
+  const phone = clampString(reached.mobileNumber, 40) || clampString(reached.phone, 40) || ''
   const company = (parseOrganizationName(input.orgDoc ?? undefined) || '').slice(0, 200)
   // https only (review of #391): a stored `javascript:`, `data:` or plain `http:` logo is never put in the email.
   const logoURL = safeExternalUrl(clampString(input.orgDoc?.companyLogoURL, 500) || '') || ''

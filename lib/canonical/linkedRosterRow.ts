@@ -267,15 +267,17 @@ function rowFieldsFromProfile(
   kind: LinkedRosterRowKind,
   actor: LinkedRosterRowActor,
   privatePay: boolean,
-  /** The person's own company is another one: `activeHere` is their status in this company, when it was just set. */
-  elsewhere: { activeHere: unknown } | null
+  /**
+   * The person's own company is another one: `activeHere` is their status in this company, when it was just set;
+   * `keepsPhone`: with no mobile number here, the row's own phone stays; `keepsEmail`: so does an email the row has.
+   */
+  elsewhere: { activeHere: unknown; keepsPhone: boolean; keepsEmail: boolean } | null
 ): Record<string, unknown> {
   const firstName = firstText(user, USER_DOCUMENT_KEYS.firstName)
   const lastName = firstText(user, USER_DOCUMENT_KEYS.surname)
   const phone = profilePhone(user)
-  const next: Record<string, unknown> = {
-    [kind === 'managers' ? 'mobileNumber' : 'phone']: phone || null,
-  }
+  const next: Record<string, unknown> = {}
+  if (phone || !elsewhere?.keepsPhone) next[kind === 'managers' ? 'mobileNumber' : 'phone'] = phone || null
   // A profile with no name never blanks the row's name.
   if (firstName || lastName) Object.assign(next, { firstName, lastName, name: `${firstName} ${lastName}`.trim() })
   // A trade is copied when the profile has one; an empty profile trade never clears the row's (as before 1.113.0).
@@ -285,7 +287,7 @@ function rowFieldsFromProfile(
   if (custom) next.tradeTypeCustom = custom
   if (actor !== 'staff') return next
   if (!isGhostUser(user)) {
-    const email = text(user.email)
+    const email = elsewhere?.keepsEmail ? '' : text(user.email)
     if (email) next.email = email
     const active = elsewhere ? elsewhere.activeHere : user.isActive
     if (typeof active === 'boolean') next.isActive = active
@@ -313,7 +315,9 @@ function rowFieldsFromProfile(
  * organisation's name for the person), `row` the row as stored, `actor` who saves: the person (`self`) or staff.
  * 1.179.0: `organizationId` is the open company and `homeOrganizationId` the one the person's account names. When they
  * are not the same, a staff save leaves the row's pay and active flag as stored, but for `activeHere`: the status this
- * save gave the person in the open company. Without the two companies the answer is as before.
+ * save gave the person in the open company. Without the two companies the answer is as before. Owner decision 26 Dec: their
+ * mobile number there is this company's (`memberDetails`); while none is set the row keeps its phone, unless that is the
+ * number this save took off (`previousMobile`). An email the row has stays too: this company may have given them that one.
  */
 export function linkedRosterRowProfileFields(input: {
   user: unknown
@@ -324,13 +328,15 @@ export function linkedRosterRowProfileFields(input: {
   organizationId?: unknown
   homeOrganizationId?: unknown
   activeHere?: boolean | null
+  previousMobile?: unknown
 }): DocumentWriteFields {
   const user = record(input?.user)
   const kind: LinkedRosterRowKind = input?.kind === 'managers' ? 'managers' : 'operatives'
   const actor: LinkedRosterRowActor = input?.actor === 'staff' ? 'staff' : 'self'
   const elsewhere = ownCompanyIsAnother({ organizationId: input?.organizationId, homeOrganizationId: input?.homeOrganizationId })
-  const next = rowFieldsFromProfile(user, kind, actor, input?.privatePay === true, elsewhere ? { activeHere: input.activeHere } : null)
   const stored = input?.row && typeof input.row === 'object' ? record(input.row) : null
+  const takenOff = text(input?.previousMobile) !== '' && text(stored?.[kind === 'managers' ? 'mobileNumber' : 'phone']) === text(input?.previousMobile)
+  const next = rowFieldsFromProfile(user, kind, actor, input?.privatePay === true, elsewhere ? { activeHere: input.activeHere, keepsPhone: !takenOff, keepsEmail: text(stored?.email) !== '' } : null)
   if (!stored) return documentWriteFields({}, {})
   const write = (kind === 'managers' ? managerRowWriteFields : operativeRowWriteFields)(stored, next)
   if (actor === 'self' && kind === 'operatives') {

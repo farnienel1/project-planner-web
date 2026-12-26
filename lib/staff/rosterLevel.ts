@@ -1,4 +1,5 @@
-import { organizationLevelFor } from '@/lib/canonical/orgRoster'
+import { ORG_MEMBERSHIP_PERMISSION_KEYS, type OrgMembershipPermissionKey } from '@/lib/canonical/orgMembership'
+import { levelFromRole, organizationLevelFor, type OrgRosterLevel } from '@/lib/canonical/orgRoster'
 import { effectivePermissions } from '@/lib/canonical/permissionLevels'
 import { UserRole, type User } from '@/types'
 
@@ -32,4 +33,63 @@ export function withCompanyLevel(user: User, stored: Record<string, unknown>, li
   const permissions = effectivePermissions({ role: level.level, isSuperAdmin: level.isSuperAdmin }, level.level)
   const role = level.level === 'admin' ? UserRole.ADMIN : level.level === 'operative' ? UserRole.OPERATIVE : UserRole.MANAGER
   return { ...user, role, isSuperAdmin: level.isSuperAdmin, permissions: { ...user.permissions, ...permissions } }
+}
+
+/** The toggles a membership holds, in its map or beside it. */
+export function membershipTogglesHeld(membership: Record<string, unknown>): Partial<Record<OrgMembershipPermissionKey, boolean>> {
+  const nested = (membership.permissions && typeof membership.permissions === 'object' ? membership.permissions : {}) as Record<string, unknown>
+  const held: Partial<Record<OrgMembershipPermissionKey, boolean>> = {}
+  for (const key of ORG_MEMBERSHIP_PERMISSION_KEYS) {
+    const value = typeof nested[key] === 'boolean' ? nested[key] : membership[key]
+    if (typeof value === 'boolean') held[key] = value
+  }
+  return held
+}
+
+/**
+ * The level of somebody whose own company is another one, by their membership here (`organizationLevelFor`). A membership
+ * whose role names no level, and with no toggle that says one, reads as this company's own list has them, as their session
+ * does (`applyDeviceOrgMembership`): an admin on the list is one on Edit user too.
+ */
+export function membershipLevel(
+  userId: string,
+  stored: Record<string, unknown>,
+  organizationId: string,
+  list: CompanyMemberList | null | undefined,
+  membership: Record<string, unknown>
+): OrgRosterLevel {
+  const listed = list?.members[userId]
+  const held = membershipTogglesHeld(membership)
+  // As in the session: with no role at all, an admin on the list is an admin whatever the toggles say.
+  const says = held.adminAccess || membership.isSuperAdmin === true || ((membership.role || levelFromRole(listed) !== 'admin') && (held.operativeMode || held.manager))
+  return organizationLevelFor({
+    organizationId,
+    userId,
+    user: stored,
+    membership: levelFromRole(membership.role) || says || !levelFromRole(listed) ? membership : { ...membership, role: listed },
+    membersRole: listed,
+    creatorUserId: list?.creatorUserId,
+  })
+}
+
+/**
+ * `withCompanyLevel` for one person whose membership here (`users/{id}/orgMemberships/{organizationId}`) was read: the level
+ * and the toggles are the ones it holds (rulebook §14 `organizationLevelFor`), as the session of that person has them. A
+ * toggle it does not hold reads by level (`effectivePermissions`). Without a membership, the company's own list decides.
+ */
+export function withMembershipLevel(
+  user: User,
+  stored: Record<string, unknown>,
+  organizationId: string,
+  list: CompanyMemberList | null | undefined,
+  membership: Record<string, unknown> | null
+): User {
+  if (!membership) return withCompanyLevel(user, stored, list)
+  const level = membershipLevel(user.id, stored, organizationId, list, membership)
+  if (level.source === 'users') return user
+  const toggles: Record<string, boolean> = membershipTogglesHeld(membership)
+  const role = level.level === 'admin' ? UserRole.ADMIN : level.level === 'operative' ? UserRole.OPERATIVE : UserRole.MANAGER
+  const permissions = effectivePermissions({ role: level.level, isSuperAdmin: level.isSuperAdmin, permissions: toggles }, level.level)
+  // `storedPermissions` is what a change of user type keeps (`accountTypePermissions`): this company's toggles too.
+  return { ...user, role, isSuperAdmin: level.isSuperAdmin, permissions: { ...user.permissions, ...permissions }, storedPermissions: toggles }
 }

@@ -93,14 +93,14 @@ const before = (write: UserDeleteWrite): ServerCopy => (write.op === 'set' ? mis
 
 test('deleting a person: every step is told done or refused from the server, and an account that is gone may show nothing', () => {
   const steps = plan()
-  assert.deepEqual(steps.map((step) => step.step), ['account', 'bookings', 'rosterRows', 'invitations'])
+  assert.deepEqual(steps.map((step) => step.step), ['account', 'account', 'bookings', 'rosterRows', 'invitations'])
   for (const { step, writes } of steps) {
     assert.equal(looks(writes, after), 'done', step)
     assert.equal(looks(writes, before), 'notDone', step)
     assert.equal(looks(writes, () => unreached), 'unknown', step)
     assert.equal(looks(writes, () => refused), 'unknown', step)
   }
-  const account = steps[0].writes
+  const account = steps[1].writes
   const gone = (write: UserDeleteWrite) => (write.path.startsWith('users/') ? refused : after(write))
   assert.equal(looks(account, gone), 'done', 'the rules show nothing of the account; the company no longer lists them')
   assert.equal(looks(account, (write) => (write.path.startsWith('users/') ? refused : before(write))), 'notDone')
@@ -110,12 +110,12 @@ test('deleting a person: every step is told done or refused from the server, and
 })
 
 test('what is looked at: what must be there, the first twenty of a long step', () => {
-  const account = plan()[0].writes
+  const account = plan()[1].writes
   assert.ok(account.some((write) => write.path.includes('/memberNames/')))
   assert.ok(!userDeleteLookBack(account).some((write) => write.path.includes('/memberNames/')), 'an optional write says nothing')
   const optional: UserDeleteWrite[] = [{ op: 'delete', path: 'a/b', optional: true }]
   assert.deepEqual(userDeleteLookBack(optional), optional, 'a step of optional writes alone')
-  const many = plan({ bookings: Array.from({ length: 60 }, (_, at) => ({ id: `B-${at}`, operativeId: 'U-9', dateMs: Date.UTC(2027, 0, 5) })) })[1].writes
+  const many = plan({ bookings: Array.from({ length: 60 }, (_, at) => ({ id: `B-${at}`, operativeId: 'U-9', dateMs: Date.UTC(2027, 0, 5) })) })[2].writes
   assert.equal(many.length, 120)
   assert.equal(userDeleteLookBack(many).length, USER_DELETE_LOOK_BACK_LIMIT)
 })

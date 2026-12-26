@@ -2,6 +2,9 @@
 
 const test = require('node:test')
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
 const { nextRateLimitState, USER_LIMITS } = require('./rateLimit')
 const { parseAttachments, MAX_TOTAL_BYTES } = require('./attachments')
 const { resolveRecipients } = require('./recipients')
@@ -42,6 +45,7 @@ function fixture(overrides = {}) {
     getOrganization: async (id) => (id === ORG ? org : null),
     getUser: async (uid) => users[uid] || null,
     getMembership: async () => null,
+    getMemberDetails: async () => null,
     getInvitation: async (id) => invitations[id] || null,
     usersByEmail: async (email) =>
       Object.entries(users)
@@ -560,6 +564,43 @@ test('app caller envelope: From "<users doc name> via Project Planner", Reply-To
   assert.deepEqual(res.payload.results, [{ to: 'wendy@pipes.example', id: 'msg-1', cc: ['manager@example.com'] }])
   // Existing per-user limits, one count per wholesaler message.
   assert.deepEqual(rateCalls, [{ key: 'M', count: 1, limits: USER_LIMITS }])
+})
+
+test('a caller whose own company is another one is reached on the number this organisation has for them, never the account\'s', async () => {
+  const visitor = { email: 'vic@example.com', firstName: 'Vic', surname: 'Visitor', organizationId: 'other-org', role: 'admin', adminAccess: true, mobileNumber: '07700 900001', phone: '07700 900001' }
+  const textFor = async (record, over = {}, body = {}) => {
+    const { handler, sent } = makeHandler({
+      fixture: { users: { A: { ...visitor, ...over } } },
+      reader: (base) => ({ ...base, getMemberDetails: async (orgId, uid) => (record instanceof Error ? Promise.reject(record) : orgId === ORG && uid === 'A' ? record : null) }),
+    })
+    const res = await call(handler, { headers: { ...auth('A'), 'X-Firebase-AppCheck': 'good-app-check' }, body: iosMaterialBody(body) })
+    assert.equal(res.code, 200, JSON.stringify(res.payload))
+    return JSON.stringify(sent[0])
+  }
+  const here = await textFor({ mobileNumber: '07700 900002' })
+  assert.deepEqual([here.includes('07700 900002'), here.includes('07700 900001')], [true, false])
+  for (const none of [null, new Error('read failed')]) assert.equal((await textFor(none)).includes('07700 900001'), false)
+  assert.equal((await textFor(null, { organizationId: ORG })).includes('07700 900001'), true, 'their own company: as before')
+  // An app sends the number it holds, which is the account's.
+  const sentByApp = { senderPhone: '07700 900001' }
+  for (const none of [null, new Error('read failed')]) assert.equal((await textFor(none, {}, sentByApp)).includes('07700 900001'), false)
+  assert.equal((await textFor(null, { organizationId: ORG, mobileNumber: '', phone: '' }, sentByApp)).includes('07700 900001'), true, 'their own company: as before')
+})
+
+test('a packed rulebook without the rule for people of another company stops the functions from loading', () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'packed-'))
+  try {
+    fs.copyFileSync(path.join(__dirname, '../loadCanonical.js'), path.join(folder, 'loadCanonical.js'))
+    const packed = fs.readFileSync(path.join(__dirname, '../canonical-business.js'), 'utf8')
+    for (const name of ['detailsKeptHere', 'organizationDetailsPerson']) {
+      const file = path.join(folder, 'loadCanonical.js')
+      fs.writeFileSync(path.join(folder, 'canonical-business.js'), `${packed}\n;ProjectPlannerCanonical = { ...ProjectPlannerCanonical, ${name}: undefined };`)
+      delete require.cache[require.resolve(file)]
+      assert.throws(() => require(file), /missing member details helpers/)
+    }
+  } finally {
+    fs.rmSync(folder, { recursive: true, force: true })
+  }
 })
 
 test('app caller envelope: a spoofed fromName, cc, replyTo or sender in the body is ignored', async () => {

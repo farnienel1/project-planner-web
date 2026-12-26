@@ -2,7 +2,7 @@
 
 import { create } from 'zustand'
 import { addPayProfileWrite } from '@/lib/pay/payProfileService'
-import { employmentOf, isOfAnotherCompany, withTypeAsStored } from '@/lib/pay/organizationPayUser'
+import { isOfAnotherCompany, withTypeAsStored } from '@/lib/pay/organizationPayUser'
 import { payEditorRead, startPayEditorProfileRead } from '@/lib/pay/payProfileOverlay'
 import { collection, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, limit, query, serverTimestamp, setDoc, updateDoc, Timestamp, where, writeBatch, type WriteBatch } from 'firebase/firestore'
 import { jsonAuthHeaders } from '@/lib/security/clientAuthHeaders'
@@ -13,11 +13,13 @@ import { resumeUserDelete, runUserDelete, type UserDeleteResult } from '@/lib/st
 import { formerPersonRecordFields } from '@/lib/canonical/formerPeople'
 import { applyExclusiveRateFields, buildSaveUserPayload, changedUserPayload } from '@/lib/firebase/userPayload'
 import {
+  MEMBER_DETAILS_NOT_LOADED_MESSAGE,
   ORG_MEMBERSHIP_PERMISSION_KEYS,
   JOB_MANAGER_REMOVED_NOTICE_TYPE,
   canManageOperatives,
   jobManagerRemovalWrites,
   jobManagerRemovedNoticeText,
+  memberDetailsWrites,
   superAdminTransferWrites,
   userActiveWrites,
   type PersonAccessChange,
@@ -48,13 +50,15 @@ import {
   SUPER_ADMIN_NOT_DEACTIVATED_MESSAGE,
 } from '@/lib/canonical'
 import { staffAccountRole } from '@/lib/permissions'
-import { companyMemberList, withCompanyLevel, type CompanyMemberList } from '@/lib/staff/rosterLevel'
-import { holdStatusHere, readMembershipHere, withStatusHere } from '@/lib/staff/statusHere'
+import { companyMemberList, membershipLevel, membershipTogglesHeld, withCompanyLevel, withMembershipLevel, type CompanyMemberList } from '@/lib/staff/rosterLevel'
+import { readDetailsHere, withDetailsHere } from '@/lib/staff/memberDetailsHere'
+import { emailsGivenHere, holdStatusHere, readMembershipHere, withStatusHere } from '@/lib/staff/statusHere'
 import { useOrganizationDocumentStore } from '@/lib/stores/organizationDocumentStore'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { parseOrgUser } from '@/lib/firebase/parseUser'
 import { applyAccountTypeChange } from '@/lib/staff/accountTypeChange'
-import { accountTypeChangeWrites } from '@/lib/canonical/permissionLevels'
+import { levelFromRole } from '@/lib/canonical/orgRoster'
+import { accountTypeChangeWrites, permissionLevelOf, type PermissionLevel } from '@/lib/canonical/permissionLevels'
 import { homeCompanyEditRefusal, invitationListConstraints, invitationReadErrorIsSkippable, parseUserEmailClaim, parseFormerUserIds, PAY_RATE_HISTORY_COLLECTION, payKeptInCompanyProfile, sharedDocumentPayWrite } from '@/lib/canonical'
 import { privatePayFor, securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { addPartialDocumentToBatch, firestoreUpdateFields } from '@/lib/firebase/partialWrite'
@@ -174,7 +178,7 @@ interface UserStoreState {
     organizationId: string,
     user: User,
     operatives: Operative[],
-    options?: { actor?: LinkedRosterRowActor; roster?: ReadonlyArray<User>; previousEmail?: string; activeHere?: boolean }
+    options?: { actor?: LinkedRosterRowActor; roster?: ReadonlyArray<User>; previousEmail?: string; previousMobile?: string; activeHere?: boolean }
   ) => Promise<void>
   /** Rulebook 1.34.0 §11 `ghostCreateWrites`: add a ghost operative (bookable, no app login). Returns its users id. */
   createGhost: (input: { organizationId: string; actor: User; draft: GhostDraft; roster: ReadonlyArray<User> }) => Promise<string>
@@ -400,6 +404,59 @@ const isListedHere = (userId: string, organizationId: string): boolean => {
 /** Somebody whose account names no company, at the level on this company's own list (`organizationLevelFor`). */
 const atListedLevel = (user: User, stored: Record<string, unknown>, organizationId: string): User => withCompanyLevel(user, stored, listOf(organizationId))
 
+/**
+ * Somebody whose own company is another one as the open company has them, read now: whether they are active (1.191.0
+ * `isActiveHere`), their level and toggles (`withMembershipLevel`) and their details (`withDetailsHere`). Never the
+ * account's; `detailsHere` says `failed` when the details could not be read.
+ */
+async function asKeptHere(read: User, stored: Record<string, unknown>, organizationId: string): Promise<User> {
+  const [membership, details, list] = await Promise.all([
+    readMembershipHere(organizationId, read.id),
+    readDetailsHere(organizationId, read.id),
+    companyListNow(organizationId).catch(() => null),
+  ])
+  const user = withMembershipLevel(withStatusHere(read, organizationId), stored, organizationId, list, membership)
+  return withDetailsHere(user, organizationId, details)
+}
+
+type UserTogglesHere = Record<(typeof ORG_MEMBERSHIP_PERMISSION_KEYS)[number], boolean>
+
+/**
+ * The toggles an admin changed on somebody whose own company is another one: on their membership of this company
+ * (`orgMembershipWriteFields`), read now, never on their account. One that is not there is made whole. One with no toggle at
+ * all gives the ones of their level only while it has none: it gets every one as the screen shows them. One whose role names
+ * no level has the level of this company's list (`membershipLevel`) and gets that role with it.
+ */
+async function membershipToggles(user: User, organizationId: string, next: UserTogglesHere, before: UserTogglesHere | null): Promise<((batch: WriteBatch) => void) | null> {
+  const changed = ORG_MEMBERSHIP_PERMISSION_KEYS.filter((key) => next[key] !== before?.[key])
+  if (changed.length === 0) return null
+  const ref = doc(db, 'users', user.id, 'orgMemberships', organizationId)
+  const snap = await getDoc(ref)
+  const stored = snap.exists() ? (snap.data() as Record<string, unknown>) : null
+  let role: PermissionLevel | null = null
+  let whole = stored != null && Object.keys(membershipTogglesHeld(stored)).length === 0
+  if (stored && !levelFromRole(stored.role)) {
+    const list = await companyListNow(organizationId)
+    // Nobody says their level: the change alone is written, and nothing a level would bring with it.
+    if (!levelFromRole(list.members[user.id])) whole = false
+    else role = membershipLevel(user.id, {}, organizationId, list, stored).level
+    // Shown at another level than the one they have here: the page is older than that, or the list was not read for it.
+    if (role && role !== permissionLevelOf(user)) throw new Error(COMPANY_DETAILS_UNREAD_MESSAGE)
+  }
+  const write = orgMembershipWriteFields({
+    organizationId,
+    stored,
+    next: stored
+      ? { role, permissions: Object.fromEntries((whole ? ORG_MEMBERSHIP_PERMISSION_KEYS : changed).map((key) => [key, next[key] === true])) }
+      : { permissions: next, role: permissionLevelOf(user), accountActive: user.isActive !== false },
+    writer: 'admin',
+    now: serverTimestamp(),
+  })
+  if (!write) return null
+  if (write.mode === 'create') return (batch) => batch.set(ref, { organizationId, ...write.fields })
+  return (batch) => batch.update(ref, firestoreUpdateFields({ set: write.fields, remove: write.remove }))
+}
+
 const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, organizationId, _previousEmail, options) => {
   const full = buildSaveUserPayload(user)
   delete full.organizationId
@@ -425,8 +482,11 @@ const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, orga
         email: (typeof data.email === 'string' && data.email.trim()) || user.email,
       })
       if (baseline) baseline = withTypeAsStored(organizationId, payRefused ? { ...baseline, payRefused } : baseline, data)
+      const storedHome = documentOrganizationId(data.organizationId)
+      const openId = organizationId?.trim() || user.organizationId
+      if (baseline && ownCompanyIsAnother({ organizationId: openId, homeOrganizationId: storedHome })) baseline = await asKeptHere(baseline, data, openId)
       // 1.191.0 (97): an account that names no company is compared at the level on this company's own list, as it is shown.
-      if (baseline && !documentOrganizationId(data.organizationId)) baseline = atListedLevel(baseline, data, organizationId?.trim() || user.organizationId)
+      if (baseline && !storedHome) baseline = atListedLevel(baseline, data, openId)
     }
   }
   let payload = full
@@ -466,7 +526,12 @@ const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, orga
   } catch {
     homeOrganizationId = null
   }
+  // When the read above failed, the company on the copy the editor loaded decides.
+  const home = homeOrganizationId ?? (baseline?.homeOrganizationId || baseline?.organizationId)
+  const otherCompanyPerson = ownCompanyIsAnother({ organizationId: orgId, homeOrganizationId: home })
   // Who the name, the email and the mobile go to besides this document, and what refuses them (`personIdentityWrites`).
+  // Outside their own company the mobile is none of it: it is one of the details this company keeps (`memberDetailsWrites`).
+  const mobileAsOpened = otherCompanyPerson ? { mobileNumber: (editorBaseline ?? baseline)?.mobileNumber } : null
   const [onEmail, rows] = await Promise.all([
     accountsOnNewEmail(user, orgId, (editorBaseline ?? baseline)?.email),
     orgId ? staffRows(orgId) : [],
@@ -478,7 +543,7 @@ const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, orga
     openedHomeOrganizationId: baseline?.homeOrganizationId || baseline?.organizationId,
     opened: editorBaseline && identityOf(editorBaseline),
     stored: baseline && identityOf(baseline),
-    next: identityOf(user),
+    next: { ...identityOf(user), ...mobileAsOpened },
     writer: {
       userId: saverId,
       isAdmin: saverIsAdmin,
@@ -492,7 +557,7 @@ const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, orga
   })
   if (identity.refusal) throw new Error(identity.refusal)
   // These fields of the document are the plan's, in place of the ones worked out from the whole form above.
-  for (const field of ['firstName', 'surname', 'lastName', 'name', 'displayName', 'email', 'mobileNumber']) delete payload[field]
+  for (const field of ['firstName', 'surname', 'lastName', 'name', 'displayName', 'email', ...(otherCompanyPerson ? [] : ['mobileNumber'])]) delete payload[field]
   Object.assign(payload, firestoreUpdateFields(identity.account))
   // Rulebook 1.88.0 §8, §11 `orgLineManagerEditTarget`: a line-manager change made in the person's home company is
   // saved on their users document (as before); in any other company it is that company's own line manager for them —
@@ -513,17 +578,15 @@ const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, orga
       platform: 'web',
     })
   }
-  // The toggles, trade and annual leave settings are still one per person (`homeCompanyEditRefusal`): outside their home
-  // company the whole save is refused. When the read above failed, the company on the copy the editor loaded decides.
-  // 1.179.0: so is the mobile number unless it is the person's own save. Their pay here is this company's own, on its pay
-  // profile with `privatePay` on or off (`payKeptInCompanyProfile`), and never goes onto their account.
+  // Owner decision 26 Dec (§11, §14): outside the person's own company what an admin changes of their details and toggles
+  // goes on this company's record of them (`memberDetailsWrites`) and on their membership here, and leaves the account's
+  // part of the save. Whatever is then still in it refuses the whole save (`homeCompanyEditRefusal`: the email). Their pay
+  // here is this company's own, on its pay profile with `privatePay` on or off (`payKeptInCompanyProfile`).
   await securitySwitchesReady()
-  const home = homeOrganizationId ?? (baseline?.homeOrganizationId || baseline?.organizationId)
   const privatePay = orgId ? payKeptInCompanyProfile({ organizationId: orgId, homeOrganizationId: home, privatePay: privatePayFor(orgId) }) : false
   // Rulebook 1.13.0 (Q1): someone who may change this person's pay also writes the changed pay fields to their
   // private pay profile (organizations/{orgId}/payProfiles/{uid}), in the same batch. 1.189.0: of somebody of another
   // company only an admin may, and only when their pay here was read: any other save leaves all of it as it is.
-  const otherCompanyPerson = ownCompanyIsAnother({ organizationId: orgId, homeOrganizationId: home })
   const payWriter =
     baseline?.payRefused !== true &&
     canChangePersonPay(
@@ -539,10 +602,23 @@ const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, orga
   const historyRows = otherCompanyPerson && !payWriter ? [] : options?.payHistoryRows ?? []
   // 1.191.0 (90): whether they are active here is on their membership here (`setUserActive`), never on their account.
   if (otherCompanyPerson) delete payload.isActive
+  const details = otherCompanyPerson
+    ? memberDetailsWrites({ organizationId: orgId, homeOrganizationId: home, userId: user.id, set: payload, writer: { userId: saverId, isAdmin: saverIsAdmin, platform: 'web' } })
+    : null
+  let writeToggles: ((batch: WriteBatch) => void) | null = null
+  if (details) {
+    // Never saved against details that were not read: what is not there could not be told from what is empty.
+    if (details.record && baseline?.detailsHere && baseline.detailsHere !== 'loaded') throw new Error(MEMBER_DETAILS_NOT_LOADED_MESSAGE)
+    payload = details.account.set
+    if (saverIsAdmin && orgId) {
+      writeToggles = await membershipToggles(user, orgId, full.permissions as UserTogglesHere, baseline && (buildSaveUserPayload(baseline).permissions as UserTogglesHere))
+      for (const key of [...ORG_MEMBERSHIP_PERMISSION_KEYS, 'permissions']) delete payload[key]
+    }
+  }
   const homeRefusal = homeCompanyEditRefusal({
     organizationId: orgId,
     homeOrganizationId: home,
-    changedFields: Object.keys(payload),
+    changedFields: [...Object.keys(payload), ...(details?.refused ?? [])],
     firstName: user.firstName,
     privatePay,
     isSelf: saverId === user.id,
@@ -554,10 +630,16 @@ const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, orga
   // Outside the person's home company the users document is not this company's to write: with nothing left for it
   // (only write metadata, so also a change of private pay alone), it is not updated at all.
   const accountUpdateNeeded =
-    (lineManagerTarget !== 'record' && !listedOnly) || Object.keys(accountPayload).some((key) => !['updatedAt', 'updatedBy', 'updatedFrom'].includes(key))
+    (lineManagerTarget !== 'record' && !listedOnly && !otherCompanyPerson) || Object.keys(accountPayload).some((key) => !['updatedAt', 'updatedBy', 'updatedFrom'].includes(key))
   const batch = writeBatch(db)
   options?.alongside?.(batch)
   if (accountUpdateNeeded) batch.update(doc(db, 'users', user.id), accountPayload)
+  if (details?.record) {
+    const { path, set, remove, serverTimeFields } = details.record
+    const times = Object.fromEntries(serverTimeFields.map((field) => [field, serverTimestamp()]))
+    batch.set(doc(db, path), { ...firestoreUpdateFields({ set, remove }), ...times }, { merge: true })
+  }
+  writeToggles?.(batch)
   if (lineManagerRecord && orgId) {
     batch.set(doc(db, 'organizations', orgId, MEMBER_LINE_MANAGERS_COLLECTION, user.id), { ...lineManagerRecord, updatedAt: serverTimestamp() })
   }
@@ -675,7 +757,9 @@ const levelOnList = (organizationId: string, userId: string) => {
   return organizationLevelFor({ organizationId, userId, membersRole: members?.[userId] }).level
 }
 
-const copyProfileOntoOperativeRow: UserStoreState['syncLinkedOperative'] = async (organizationId, user, operatives, options) => {
+const copyProfileOntoOperativeRow: UserStoreState['syncLinkedOperative'] = async (organizationId, given, operatives, options) => {
+  // 26 Dec: of somebody whose own company is another one only this company's details go on its entry, never the account's.
+  const user = given.detailsHere ? given : withDetailsHere(given, organizationId)
   // 1.179.0: the level on the account of somebody whose own company is another one is their level there; here they
   // may be an operative all the same (`organizationLevelFor`), and then their entry here follows this save too.
   const homeOrganizationId = user.homeOrganizationId || user.organizationId
@@ -683,10 +767,16 @@ const copyProfileOntoOperativeRow: UserStoreState['syncLinkedOperative'] = async
   const actor: LinkedRosterRowActor = options?.actor === 'self' ? 'self' : 'staff'
   const roster = options?.roster && options.roster.length > 0 ? options.roster : [user]
   const signedInEmail = actor === 'self' ? (auth?.currentUser?.email ?? '').trim().toLowerCase() : null
-  const emailClaims = await linkedRowEmailClaims(organizationId, [signedInEmail, user.email, options?.previousEmail])
+  // A staff save here asks about them as somebody of this company, though their account names another one: an entry linked
+  // to them, or on an email this company gave them, is theirs too. Their own save stays as it was: the rules decide it.
+  const visitor = actor === 'staff' && ownCompanyIsAnother({ organizationId, homeOrganizationId })
+  const onEntries = visitor
+    ? [...emailsGivenHere(organizationId, user.id), ...operatives.filter((row) => row.linkedUserId?.toLowerCase() === user.id.toLowerCase()).map((row) => row.email)]
+    : []
+  const emailClaims = await linkedRowEmailClaims(organizationId, [signedInEmail, user.email, options?.previousEmail, ...onEntries])
   const linked = linkedRosterRowFor({
     organizationId,
-    user: { id: user.id, data: user as unknown as Record<string, unknown> },
+    user: { id: user.id, data: (visitor ? { ...user, organizationId } : user) as unknown as Record<string, unknown> },
     rows: operatives.map((row) => ({
       id: row.id,
       data: {
@@ -722,6 +812,7 @@ const copyProfileOntoOperativeRow: UserStoreState['syncLinkedOperative'] = async
     privatePay: privatePayFor(organizationId),
     organizationId,
     homeOrganizationId,
+    previousMobile: options?.previousMobile,
   })
   if (Object.keys(write.set).length === 0 && write.remove.length === 0) return
   await updateDoc(ref, {
@@ -758,16 +849,7 @@ export const useUserStore = create<UserStoreState>(() => ({
     if (orgOnDoc) {
       const read = named(parseOrgUser(snap.id, { ...data, organizationId: orgOnDoc }))
       if (!read || !isOfAnotherCompany(openOrgId, read)) return read
-      // 1.191.0 `isActiveHere`: active here, never whether they are in their own company.
-      await readMembershipHere(openOrgId, snap.id)
-      const user = withStatusHere(read, openOrgId)
-      if (!options?.payEditor) return user
-      // Their pay fields are this company's; the leave balance still reads the type on the account.
-      return {
-        ...withTypeAsStored(openOrgId, user, data),
-        accountEmployment: employmentOf(parseOrgUser(snap.id, stored)),
-        ...(payRefused ? { payRefused } : {}),
-      }
+      return asKeptHere(options?.payEditor ? { ...withTypeAsStored(openOrgId, read, data), ...(payRefused ? { payRefused } : {}) } : read, stored, openOrgId)
     }
     const fallback = openOrgId || useAuthStore.getState().user?.organizationId || ''
     if (!fallback) return named(parseOrgUser(snap.id, data))
@@ -806,6 +888,7 @@ export const useUserStore = create<UserStoreState>(() => ({
         isActive: row.isActive,
         role: row.role,
         isSuperAdmin: row.isSuperAdmin,
+        ghost: row.ghost,
         formerUserIds: row.formerUserIds ?? [],
         assignedManagerUserIds: row.assignedManagerUserIds ?? null,
         assignedManagerUserId: row.assignedManagerUserId ?? null,
@@ -813,7 +896,8 @@ export const useUserStore = create<UserStoreState>(() => ({
         permissions: row.permissions as unknown as Record<string, unknown>,
       })),
     })
-    if (!writes) return
+    // Refused (1.196.0: a ghost has no login): never shown as passed on.
+    if (!writes) throw new Error('Could not change super admin.')
     const batch = writeBatch(db)
     const metadata = writeMetadataFields(auth?.currentUser?.uid, 'web') ?? {}
     for (const write of writes) {
