@@ -56,6 +56,7 @@ import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { employmentOf, homeOf, isOfAnotherCompany, withTypeAsStored } from '@/lib/pay/organizationPayUser'
 import { rerunWhenViewerArrives } from '@/lib/pay/rosterViewerWait'
 import { companyMemberList, withCompanyLevel, type CompanyMemberList } from '@/lib/staff/rosterLevel'
+import { holdStaffHere, readMembershipHere, watchMembershipHere, withStatusHere } from '@/lib/staff/statusHere'
 import { useOrganizationDocumentStore } from '@/lib/stores/organizationDocumentStore'
 import {
   notePayRosterLoadFailed,
@@ -263,8 +264,11 @@ function userForThisOrganisation(id: string, data: Record<string, unknown>, orga
   const prepared = rosterParseRecord(overlayRosterPay(organizationId, id, data), organizationId, { allowNamedOrg })
   if (!prepared) return null
   const user = mapOrgUser(id, prepared)
+  if (!user || !isOfAnotherCompany(organizationId, user)) return user
   // Their pay fields are this company's; the leave balance still reads the type on the account (`accountEmployment`).
-  return user && isOfAnotherCompany(organizationId, user) ? { ...withTypeAsStored(organizationId, user, prepared), accountEmployment: employmentOf(mapOrgUser(id, data)) } : user
+  const here = { ...withTypeAsStored(organizationId, user, prepared), accountEmployment: employmentOf(mapOrgUser(id, data)) }
+  // 1.191.0: active here, never whether they are in their own company.
+  return withStatusHere(here, organizationId)
 }
 
 async function fetchOrganisationRoster(
@@ -312,11 +316,11 @@ async function fetchOrganisationRoster(
     try {
       const [snap, membership] = await Promise.all([
         getDoc(doc(db, 'users', id)),
-        getDoc(doc(db, 'users', id, 'orgMemberships', organizationId)).catch(() => null),
+        readMembershipHere(organizationId, id),
       ])
       if (!snap.exists()) return null
       const data = snap.data() as Record<string, unknown>
-      const membershipStatus = membership?.exists() ? membership.data()?.status : undefined
+      const membershipStatus = membership?.status
       const status =
         membershipStatus === 'pending'
           ? 'pending'
@@ -468,12 +472,14 @@ async function fetchOrganisationRoster(
 
   const emailUserIds: string[] = []
   let claimedEmails: string[] | null = null
+  const claims: Record<string, string> = {}
   if (emailsResult.status === 'fulfilled') {
     claimedEmails = []
     for (const entry of emailsResult.value.docs) {
       const claim = entry.id.trim().toLowerCase()
       if (claim) claimedEmails.push(claim)
       const userId = parseUserEmailClaim(entry.data())
+      if (claim && userId) claims[claim] = userId
       if (userId && !presentIds.has(userId) && !memberIds.includes(userId) && !emailUserIds.includes(userId)) {
         emailUserIds.push(userId)
       }
@@ -497,6 +503,10 @@ async function fetchOrganisationRoster(
   } else {
     noteFailure(managersResult.reason)
   }
+  if (operativesResult.status === 'fulfilled' || managersResult.status === 'fulfilled') {
+    const users = usersResult.status === 'fulfilled' ? usersResult.value.docs.map((entry) => ({ id: entry.id, data: entry.data() as Record<string, unknown> })) : []
+    holdStaffHere({ organizationId, rows: catalogue, users, emailClaims: claimedEmails && claims })
+  }
 
   // Wave 2: only the people wave 1 did not already return.
   const memberRows: Array<User | null | 'failed'> = new Array(memberIds.length)
@@ -505,7 +515,7 @@ async function fetchOrganisationRoster(
   await Promise.all([
     readTogether(memberIds, async (id, index) => {
       try {
-        const snap = await getDoc(doc(db, 'users', id))
+        const [snap] = await Promise.all([getDoc(doc(db, 'users', id)), readMembershipHere(organizationId, id)])
         if (!snap.exists()) {
           memberRows[index] = null
           return
@@ -806,6 +816,13 @@ function startLiveRoster(organizationId: string, fallbackIds: string[]): void {
 
   for (const id of fallback) {
     liveRosterUnsubs.push(
+      watchMembershipHere(organizationId, id, () => {
+        if (!stillLive()) return
+        const { rosterDocuments, users } = useOrgUserStore.getState()
+        const row = rosterDocuments.find((user) => user.id === id) ?? users.find((user) => user.id === id)
+        const here = row && withStatusHere(row, organizationId)
+        if (here && here !== row) applyLiveRosterRows(organizationId, [here])
+      }),
       onSnapshot(
         doc(db, 'users', id),
         (snap) => {

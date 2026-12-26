@@ -63,7 +63,10 @@ export type WeeklyReportTimesheetLoadInput = {
 }
 
 function reportUsers(users: User[]): WeeklyReportTimesheetUser[] {
-  return users.map((user) => ({ ...user, timesheetSelfSigned: userTimesheetSelfSigned(user, users) }) as unknown as WeeklyReportTimesheetUser)
+  // `accountEmployment`: this company's pay on somebody whose own company is another one, as the timesheet pages tell it.
+  return users.map(
+    (user) => ({ ...user, timesheetSelfSigned: userTimesheetSelfSigned(user, users), ...(user.accountEmployment ? { otherCompanyPerson: true } : {}) }) as unknown as WeeklyReportTimesheetUser
+  )
 }
 
 function dated<R extends { date: string }>(row: R) {

@@ -4,7 +4,7 @@ import { create } from 'zustand'
 import { addPayProfileWrite } from '@/lib/pay/payProfileService'
 import { employmentOf, isOfAnotherCompany, withTypeAsStored } from '@/lib/pay/organizationPayUser'
 import { payEditorRead, startPayEditorProfileRead } from '@/lib/pay/payProfileOverlay'
-import { collection, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, limit, query, serverTimestamp, setDoc, updateDoc, Timestamp, where, writeBatch } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocFromServer, getDocs, getDocsFromServer, limit, query, serverTimestamp, setDoc, updateDoc, Timestamp, where, writeBatch, type WriteBatch } from 'firebase/firestore'
 import { jsonAuthHeaders } from '@/lib/security/clientAuthHeaders'
 import type { Operative, User } from '@/types'
 import { auth, db } from '@/lib/firebase/config'
@@ -33,7 +33,9 @@ import {
   USER_DELETE_EMAIL_UNREAD_MESSAGE,
   USER_DELETE_ROWS_UNREAD_MESSAGE,
   writeMetadataFields,
+  isSuperAdminHere,
   linkedRosterRowFor,
+  staffRowsActiveWrites,
   organizationLevelFor,
   ownCompanyIsAnother,
   linkedRosterRowProfileFields,
@@ -44,7 +46,8 @@ import {
   personSignatureName,
 } from '@/lib/canonical'
 import { staffAccountRole } from '@/lib/permissions'
-import { companyMemberList, withCompanyLevel } from '@/lib/staff/rosterLevel'
+import { companyMemberList, withCompanyLevel, type CompanyMemberList } from '@/lib/staff/rosterLevel'
+import { holdStatusHere, readMembershipHere, withStatusHere } from '@/lib/staff/statusHere'
 import { useOrganizationDocumentStore } from '@/lib/stores/organizationDocumentStore'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { parseOrgUser } from '@/lib/firebase/parseUser'
@@ -109,6 +112,8 @@ interface UserStoreState {
     options?: {
       baseline?: User | null
       payHistoryRows?: ReadonlyArray<{ id: string; fields: Record<string, unknown> }>
+      /** 1.191.0: writes that belong in the same batch (`prepareChangeAccountType` gives them). */
+      alongside?: (batch: WriteBatch) => void
     }
   ) => Promise<{ commit: () => Promise<void> }>
   transferSuperAdmin: (organizationId: string, fromUserId: string, toUserId: string, roster: User[]) => Promise<void>
@@ -153,13 +158,15 @@ interface UserStoreState {
     organizationId: string,
     roster: ReadonlyArray<User>,
     permissions?: object | null
-  ) => Promise<{ commit: () => Promise<void>; note: string | null }>
+    /** `alongside`: of an account that names no company; give it to `prepareSaveUser` in place of `commit`. */
+  ) => Promise<{ commit: () => Promise<void>; note: string | null; alongside?: (batch: WriteBatch) => void }>
   /**
    * Rulebook 1.113.0 §11, §16: copy the saved profile (names, phone, trade; staff also email, active flag and pay) onto
    * the person's own `operatives` row (`linkedRosterRowFor`, `linkedRosterRowProfileFields`). `actor` is who saved:
    * the person (`self`, My Profile) or staff (Edit User, the default). `roster` is the organisation's users documents.
    * 1.179.0: `activeHere` is the status this save gave the person here; of somebody whose own company is another one
-   * the active flag is copied only then, and their account's pay never.
+   * the active flag is copied only then, and their account's pay never. 1.191.0: that status goes on every entry of theirs
+   * here, the Managers entry too, through `staffRowsActiveWrites` alone; it is what a manager sees.
    */
   syncLinkedOperative: (
     organizationId: string,
@@ -304,12 +311,94 @@ async function writeMembershipFlags(
   }
 }
 
+/**
+ * 1.191.0 `staffRowsActiveWrites`: the status just given here on this company's own entries, and on the membership here
+ * which entries those were. All read now, and written together.
+ */
+async function writeStaffRowsActive(organizationId: string, user: User, isActive: boolean, level: string, roster: ReadonlyArray<User>): Promise<void> {
+  const read = async <T extends string>(name: T) => {
+    const snapshot = await getDocs(collection(db, 'organizations', organizationId, name))
+    return snapshot.docs.map((entry) => ({ collection: name, id: entry.id, data: entry.data() as Record<string, unknown> }))
+  }
+  const membershipRef = doc(db, 'users', user.id, 'orgMemberships', organizationId)
+  const [operatives, managers, claims, membership] = await Promise.all([
+    read('operatives'),
+    read('managers'),
+    read('userEmails'),
+    // A manager may not read it: then nothing is noted, and the entries are written all the same.
+    getDoc(membershipRef).then(
+      (snap) => (snap.exists() ? (snap.data() as Record<string, unknown>) : null),
+      (error: { code?: string }) => {
+        if (error?.code === 'permission-denied') return null
+        throw error
+      }
+    ),
+  ])
+  const writes = staffRowsActiveWrites({
+    organizationId,
+    homeOrganizationId: user.homeOrganizationId || user.organizationId,
+    user: { id: user.id, data: { ...user } },
+    // The same three the people list asks (`statusHere.ts`), so both choose the same entries.
+    rows: [...operatives, ...managers],
+    users: roster.filter((row) => !isOfAnotherCompany(organizationId, row)).map((row) => ({ id: row.id, data: { ...row } })),
+    emailClaims: Object.fromEntries(claims.map((claim) => [claim.id.trim().toLowerCase(), parseUserEmailClaim(claim.data) ?? ''])),
+    membership,
+    isActive,
+    level,
+  })
+  const note = firestoreUpdateFields(writes.membership)
+  if (writes.entries.length === 0 && Object.keys(note).length === 0) return
+  const batch = writeBatch(db)
+  for (const write of writes.entries) {
+    batch.update(doc(db, 'organizations', organizationId, write.collection, write.id), {
+      isActive: write.isActive,
+      updatedAt: serverTimestamp(),
+      ...(writeMetadataFields(auth?.currentUser?.uid, 'web') ?? {}),
+    })
+  }
+  if (Object.keys(note).length > 0) batch.update(membershipRef, { ...note, updatedAt: serverTimestamp() })
+  await batch.commit()
+}
+/** One after the other: Reactivate pressed straight after Deactivate reads what Deactivate wrote. */
+let staffRowsQueue: Promise<unknown> = Promise.resolve()
+
 const roleFields = {
   isSuperAdmin: false,
   adminAccess: true,
   role: 'admin',
   'permissions.adminAccess': true,
 } as const
+
+/** The open company's own list, when its document is at hand. */
+const listOf = (organizationId: string) => {
+  const open = useOrganizationDocumentStore.getState()
+  return organizationId && open.organizationId === organizationId && open.data ? companyMemberList(organizationId, open.data) : null
+}
+
+const COMPANY_UNREAD_MESSAGE = "This company's details could not be read, so nothing was changed. Try again."
+
+/**
+ * 1.191.0: who made this company and who is on its list, asked before somebody whose account is not this company's is
+ * turned off or given another level: as the open document has it, else read now. Not read: refused, nothing is changed.
+ */
+async function companyListNow(organizationId: string): Promise<CompanyMemberList> {
+  const open = listOf(organizationId)
+  if (open) return open
+  const snap = await getDoc(doc(db, 'organizations', organizationId)).catch((error: unknown) => {
+    console.warn('[userStore] company document not read', error)
+    throw new Error(COMPANY_UNREAD_MESSAGE)
+  })
+  if (!snap.exists()) throw new Error(COMPANY_UNREAD_MESSAGE)
+  return companyMemberList(organizationId, snap.data())
+}
+
+const isListedHere = (userId: string, organizationId: string): boolean => {
+  const list = listOf(organizationId)
+  return list != null && (list.creatorUserId === userId || Object.prototype.hasOwnProperty.call(list.members, userId))
+}
+
+/** Somebody whose account names no company, at the level on this company's own list (`organizationLevelFor`). */
+const atListedLevel = (user: User, stored: Record<string, unknown>, organizationId: string): User => withCompanyLevel(user, stored, listOf(organizationId))
 
 const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, organizationId, _previousEmail, options) => {
   const full = buildSaveUserPayload(user)
@@ -336,6 +425,8 @@ const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, orga
         email: (typeof data.email === 'string' && data.email.trim()) || user.email,
       })
       if (baseline) baseline = withTypeAsStored(organizationId, payRefused ? { ...baseline, payRefused } : baseline, data)
+      // 1.191.0 (97): an account that names no company is compared at the level on this company's own list, as it is shown.
+      if (baseline && !documentOrganizationId(data.organizationId)) baseline = atListedLevel(baseline, data, organizationId?.trim() || user.organizationId)
     }
   }
   let payload = full
@@ -365,9 +456,13 @@ const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, orga
   // Review of #442 (fail closed): the home organisation is the stored users document's, read now; a read that fails
   // or a document naming none is "unknown", and then only this organisation's entry is written.
   let homeOrganizationId: unknown = null
+  // 1.191.0 (97): the account names no company and this company's own list has them. Only what is this company's is
+  // written (its name for them, their level, their pay profile): no admin may write such an account.
+  let listedOnly = false
   try {
     const stored = await getDoc(doc(db, 'users', user.id))
     homeOrganizationId = stored.exists() ? (stored.data() as Record<string, unknown>).organizationId ?? null : null
+    listedOnly = saverId !== user.id && stored.exists() && !documentOrganizationId(homeOrganizationId) && isListedHere(user.id, orgId)
   } catch {
     homeOrganizationId = null
   }
@@ -442,6 +537,8 @@ const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, orga
       { userId: user.id, isOperative: Boolean(user.permissions.operativeMode || user.role === 'operative'), otherCompanyPerson }
     )
   const historyRows = otherCompanyPerson && !payWriter ? [] : options?.payHistoryRows ?? []
+  // 1.191.0 (90): whether they are active here is on their membership here (`setUserActive`), never on their account.
+  if (otherCompanyPerson) delete payload.isActive
   const homeRefusal = homeCompanyEditRefusal({
     organizationId: orgId,
     homeOrganizationId: home,
@@ -457,8 +554,9 @@ const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, orga
   // Outside the person's home company the users document is not this company's to write: with nothing left for it
   // (only write metadata, so also a change of private pay alone), it is not updated at all.
   const accountUpdateNeeded =
-    lineManagerTarget !== 'record' || Object.keys(accountPayload).some((key) => !['updatedAt', 'updatedBy', 'updatedFrom'].includes(key))
+    (lineManagerTarget !== 'record' && !listedOnly) || Object.keys(accountPayload).some((key) => !['updatedAt', 'updatedBy', 'updatedFrom'].includes(key))
   const batch = writeBatch(db)
+  options?.alongside?.(batch)
   if (accountUpdateNeeded) batch.update(doc(db, 'users', user.id), accountPayload)
   if (lineManagerRecord && orgId) {
     batch.set(doc(db, 'organizations', orgId, MEMBER_LINE_MANAGERS_COLLECTION, user.id), { ...lineManagerRecord, updatedAt: serverTimestamp() })
@@ -501,7 +599,8 @@ const prepareSaveUserImpl: UserStoreState['prepareSaveUser'] = async (user, orga
 
 const prepareChangeAccountTypeImpl: UserStoreState['prepareChangeAccountType'] = async (user, accountType, organizationId, roster, permissions) => {
   const stored = await getDoc(doc(db, 'users', user.id))
-  const person = { ...(stored.exists() ? (stored.data() as Record<string, unknown>) : {}), id: user.id, email: user.email }
+  // An account that is not there is no account that names no company: it is refused as before.
+  const person = { ...(stored.exists() ? (stored.data() as Record<string, unknown>) : { organizationId }), id: user.id, email: user.email }
   // Rulebook 1.30.3: the roster screens hold one document per email (the fold), so a same-email duplicate was never
   // in `roster` and kept the old level — after admin → manager → admin the two documents disagreed and the fold could
   // show the stale one. Read this organisation's documents on the email so `accountTypeChangeWrites` updates them all.
@@ -521,8 +620,11 @@ const prepareChangeAccountTypeImpl: UserStoreState['prepareChangeAccountType'] =
   }
   // Rulebook 1.31.0 (audit finding 3): same-email documents already listed in `members` get the new role too.
   const orgData = useOrganizationDocumentStore.getState().data
+  // 1.191.0: for somebody whose account names another company, or none, this company's own document decides.
+  const home = documentOrganizationId(stored.exists() ? stored.data().organizationId : organizationId)
+  const list = !home || ownCompanyIsAnother({ organizationId, homeOrganizationId: home }) ? await companyListNow(organizationId) : null
   const members =
-    orgData && typeof orgData.members === 'object' && orgData.members ? (orgData.members as Record<string, unknown>) : null
+    list?.members ?? (orgData && typeof orgData.members === 'object' && orgData.members ? (orgData.members as Record<string, unknown>) : null)
   const buildPlan = (rosterRows: Array<{ id: string; email: string; organizationId?: string }>) =>
     accountTypeChangeWrites({
       person,
@@ -531,6 +633,7 @@ const prepareChangeAccountTypeImpl: UserStoreState['prepareChangeAccountType'] =
       roster: rosterRows,
       permissions: (permissions as Record<string, unknown> | null | undefined) ?? null,
       members,
+      creatorUserId: list?.creatorUserId ?? null,
     })
   const plan = buildPlan([...rows.values()])
   if (!plan.ok) throw new Error(plan.message)
@@ -539,22 +642,93 @@ const prepareChangeAccountTypeImpl: UserStoreState['prepareChangeAccountType'] =
   // could stop half way (the rules read `members.{uid}` and the membership, the screens read the users document).
   // The membership is a merge-set of its role and nested `permissions` (admins may not read another person's
   // membership on older rules, so it cannot be read first); a missing one is created, status and dates are kept.
-  const batch = writeBatch(db)
-  const metadata = writeMetadataFields(auth?.currentUser?.uid, 'web') ?? {}
-  for (const write of plan.writes) {
-    const ref = doc(db, ...(write.path.split('/') as [string, ...string[]]))
-    if (write.kind === 'membership') {
-      const permissions: Record<string, boolean> = {}
-      for (const key of ORG_MEMBERSHIP_PERMISSION_KEYS) {
-        const value = (write.permissions as Record<string, unknown>)[key]
-        if (typeof value === 'boolean') permissions[key] = value
+  const addTo = (batch: WriteBatch) => {
+    const metadata = writeMetadataFields(auth?.currentUser?.uid, 'web') ?? {}
+    for (const write of plan.writes) {
+      const ref = doc(db, ...(write.path.split('/') as [string, ...string[]]))
+      if (write.kind === 'membership') {
+        const permissions: Record<string, boolean> = {}
+        for (const key of ORG_MEMBERSHIP_PERMISSION_KEYS) {
+          const value = (write.permissions as Record<string, unknown>)[key]
+          if (typeof value === 'boolean') permissions[key] = value
+        }
+        batch.set(ref, { organizationId, role: write.role, permissions, updatedAt: serverTimestamp() }, { merge: true })
+        continue
       }
-      batch.set(ref, { organizationId, role: write.role, permissions, updatedAt: serverTimestamp() }, { merge: true })
-      continue
+      batch.update(ref, write.kind === 'userProfile' ? { ...write.fields, ...metadata, updatedAt: serverTimestamp() } : write.fields)
     }
-    batch.update(ref, write.kind === 'userProfile' ? { ...write.fields, ...metadata, updatedAt: serverTimestamp() } : write.fields)
   }
-  return { commit: () => batch.commit(), note: plan.note }
+  const commit = () => {
+    const batch = writeBatch(db)
+    addTo(batch)
+    return batch.commit()
+  }
+  // 1.191.0 (97): the level of an account that names no company goes on this company's list, the rest of the save may be
+  // refused on the account: one batch, so both are stored or neither.
+  return { commit, note: plan.note, ...(home ? {} : { alongside: addTo }) }
+}
+
+/** The level this company's own list gives somebody whose own company is another one (`organizationLevelFor`). */
+const levelOnList = (organizationId: string, userId: string) => {
+  const open = useOrganizationDocumentStore.getState()
+  const members = open.organizationId === organizationId ? (open.data?.members as Record<string, unknown> | undefined) : undefined
+  return organizationLevelFor({ organizationId, userId, membersRole: members?.[userId] }).level
+}
+
+const copyProfileOntoOperativeRow: UserStoreState['syncLinkedOperative'] = async (organizationId, user, operatives, options) => {
+  // 1.179.0: the level on the account of somebody whose own company is another one is their level there; here they
+  // may be an operative all the same (`organizationLevelFor`), and then their entry here follows this save too.
+  const homeOrganizationId = user.homeOrganizationId || user.organizationId
+  if (!user.permissions.operativeMode && !(ownCompanyIsAnother({ organizationId, homeOrganizationId }) && levelOnList(organizationId, user.id) === 'operative')) return
+  const actor: LinkedRosterRowActor = options?.actor === 'self' ? 'self' : 'staff'
+  const roster = options?.roster && options.roster.length > 0 ? options.roster : [user]
+  const signedInEmail = actor === 'self' ? (auth?.currentUser?.email ?? '').trim().toLowerCase() : null
+  const emailClaims = await linkedRowEmailClaims(organizationId, [signedInEmail, user.email, options?.previousEmail])
+  const linked = linkedRosterRowFor({
+    organizationId,
+    user: { id: user.id, data: user as unknown as Record<string, unknown> },
+    rows: operatives.map((row) => ({
+      id: row.id,
+      data: {
+        email: row.email,
+        linkedUserId: row.linkedUserId,
+        isActive: row.isActive,
+        // Which of several rows is the person's (`preferredOperativeRow`).
+        qualifications: row.qualifications,
+        qualificationCertificateURLs: row.qualificationCertificateURLs,
+        qualificationExpiryDates: row.qualificationExpiryDates,
+        updatedAt: row.updatedAt,
+      },
+    })),
+    users: roster.map((row) => ({ id: row.id, data: row as unknown as Record<string, unknown> })),
+    // The organisation's email claims (`userEmails/{email}`), so a row on a shared email goes to the claimed account.
+    emailClaims,
+    actor,
+    // A person's own write is allowed only on the row on their signed-in email (firestore.rules), so that is the match.
+    signedInEmail,
+    previousEmail: options?.previousEmail ?? null,
+  })
+  if (!linked) return
+
+  await securitySwitchesReady()
+  const ref = doc(db, 'organizations', organizationId, 'operatives', linked.id)
+  const stored = await getDoc(ref)
+  // A profile save edits the person's row; a row that is gone is never created again (rulebook §1).
+  if (!stored.exists()) return
+  const write = linkedRosterRowProfileFields({
+    user,
+    row: stored.data(),
+    actor,
+    privatePay: privatePayFor(organizationId),
+    organizationId,
+    homeOrganizationId,
+  })
+  if (Object.keys(write.set).length === 0 && write.remove.length === 0) return
+  await updateDoc(ref, {
+    ...firestoreUpdateFields(write),
+    updatedAt: serverTimestamp(),
+    ...(writeMetadataFields(auth?.currentUser?.uid, 'web') ?? {}),
+  })
 }
 
 export const useUserStore = create<UserStoreState>(() => ({
@@ -582,9 +756,13 @@ export const useUserStore = create<UserStoreState>(() => ({
     // Rulebook 1.81.0 §11: the person's name in the open organisation (`memberNameFor`); none → the users document's.
     const named = (user: User | null) => overlayMemberName(user, currentMemberNames(openOrgId))
     if (orgOnDoc) {
-      const user = named(parseOrgUser(snap.id, { ...data, organizationId: orgOnDoc }))
+      const read = named(parseOrgUser(snap.id, { ...data, organizationId: orgOnDoc }))
+      if (!read || !isOfAnotherCompany(openOrgId, read)) return read
+      // 1.191.0 `isActiveHere`: active here, never whether they are in their own company.
+      await readMembershipHere(openOrgId, snap.id)
+      const user = withStatusHere(read, openOrgId)
+      if (!options?.payEditor) return user
       // Their pay fields are this company's; the leave balance still reads the type on the account.
-      if (!options?.payEditor || !user || !isOfAnotherCompany(openOrgId, user)) return user
       return {
         ...withTypeAsStored(openOrgId, user, data),
         accountEmployment: employmentOf(parseOrgUser(snap.id, stored)),
@@ -595,8 +773,7 @@ export const useUserStore = create<UserStoreState>(() => ({
     if (!fallback) return named(parseOrgUser(snap.id, data))
     const user = named(parseOrgUser(snap.id, { ...data, organizationId: fallback }))
     // An account that names no company: their level is the one on this company's own list, as on the people list.
-    const open = useOrganizationDocumentStore.getState()
-    return user && open.organizationId === fallback && open.data ? withCompanyLevel(user, stored, companyMemberList(fallback, open.data)) : user
+    return user && atListedLevel(user, stored, fallback)
   },
 
   saveUser: async (user, organizationId, previousEmail, options) => {
@@ -612,15 +789,20 @@ export const useUserStore = create<UserStoreState>(() => ({
     // Rulebook 1.31.0 `superAdminTransferWrites`: one batch — the organisation's creator and members entry, the new
     // Super Admin (both self-manage toggles on), and every outgoing Super Admin (kept self-approved when they have no
     // line manager). Before 1.31.0 these were separate writes and the outgoing Super Admin lost self-approval.
+    // 1.191.0: the account of somebody whose own company is another one is left alone, the signed-in person's too when
+    // the list does not hold them.
+    const self = useAuthStore.getState().user
+    const people = self && !roster.some((row) => row.id.toLowerCase() === self.id.toLowerCase()) ? [...roster, self] : roster
     const writes = superAdminTransferWrites({
       organizationId,
       fromUserId,
       toUserId,
       previousCreatorUserId: previousCreator || null,
-      roster: roster.map((row) => ({
+      roster: people.map((row) => ({
         id: row.id,
         email: row.email,
         organizationId: row.organizationId,
+        homeOrganizationId: row.homeOrganizationId,
         isActive: row.isActive,
         role: row.role,
         isSuperAdmin: row.isSuperAdmin,
@@ -657,7 +839,12 @@ export const useUserStore = create<UserStoreState>(() => ({
   setUserActive: async (userId, isActive, organizationId, roster, opts) => {
     if (!isActive) {
       const existing = await getDoc(doc(db, 'users', userId))
-      if (existing.exists() && existing.data().isSuperAdmin === true) {
+      // 1.191.0 `isSuperAdminHere`: the mark on the account of somebody of another company is not this company's.
+      const stored = existing.exists() ? existing.data() : {}
+      const openId = organizationId?.trim() ?? ''
+      const elsewhere = ownCompanyIsAnother({ organizationId: openId, homeOrganizationId: stored.organizationId })
+      const creatorUserId = (elsewhere ? await companyListNow(openId) : listOf(openId))?.creatorUserId
+      if (isSuperAdminHere({ organizationId, creatorUserId, person: { id: userId, organizationId: stored.organizationId, isSuperAdmin: stored.isSuperAdmin === true } })) {
         throw new Error('The super admin cannot be deactivated.')
       }
     }
@@ -703,6 +890,7 @@ export const useUserStore = create<UserStoreState>(() => ({
     for (const membership of memberships) {
       try {
         await updateDoc(doc(db, ...(membership.path.split('/') as [string, ...string[]])), { ...membership.fields, updatedAt })
+        holdStatusHere(orgId, userId, isActive)
       } catch (error) {
         if (profileWrites === 0) throw error
       }
@@ -1042,64 +1230,15 @@ export const useUserStore = create<UserStoreState>(() => ({
   createGhost: async (input) => createGhostOperative(input),
 
   syncLinkedOperative: async (organizationId, user, operatives, options) => {
-    // 1.179.0: the level on the account of somebody whose own company is another one is their level there; here they
-    // may be an operative all the same (`organizationLevelFor`), and then their entry here follows this save too.
-    const homeOrganizationId = user.homeOrganizationId || user.organizationId
-    const operativeHere = () => {
-      const open = useOrganizationDocumentStore.getState()
-      const members = open.organizationId === organizationId ? (open.data?.members as Record<string, unknown> | undefined) : undefined
-      return organizationLevelFor({ organizationId, userId: user.id, membersRole: members?.[user.id] }).level === 'operative'
+    await copyProfileOntoOperativeRow(organizationId, user, operatives, options)
+    const elsewhere = ownCompanyIsAnother({ organizationId, homeOrganizationId: user.homeOrganizationId || user.organizationId })
+    if (elsewhere && options?.actor !== 'self' && typeof options?.activeHere === 'boolean') {
+      const { activeHere, roster = [] } = options
+      const write = () => writeStaffRowsActive(organizationId, user, activeHere, levelOnList(organizationId, user.id), roster)
+      const written = staffRowsQueue.then(write, write)
+      staffRowsQueue = written.catch(() => undefined)
+      await written
     }
-    if (!user.permissions.operativeMode && !(ownCompanyIsAnother({ organizationId, homeOrganizationId }) && operativeHere())) return
-    const actor: LinkedRosterRowActor = options?.actor === 'self' ? 'self' : 'staff'
-    const roster = options?.roster && options.roster.length > 0 ? options.roster : [user]
-    const signedInEmail = actor === 'self' ? (auth?.currentUser?.email ?? '').trim().toLowerCase() : null
-    const emailClaims = await linkedRowEmailClaims(organizationId, [signedInEmail, user.email, options?.previousEmail])
-    const linked = linkedRosterRowFor({
-      organizationId,
-      user: { id: user.id, data: user as unknown as Record<string, unknown> },
-      rows: operatives.map((row) => ({
-        id: row.id,
-        data: {
-          email: row.email,
-          linkedUserId: row.linkedUserId,
-          isActive: row.isActive,
-          // Which of several rows is the person's (`preferredOperativeRow`).
-          qualifications: row.qualifications,
-          qualificationCertificateURLs: row.qualificationCertificateURLs,
-          qualificationExpiryDates: row.qualificationExpiryDates,
-          updatedAt: row.updatedAt,
-        },
-      })),
-      users: roster.map((row) => ({ id: row.id, data: row as unknown as Record<string, unknown> })),
-      // The organisation's email claims (`userEmails/{email}`), so a row on a shared email goes to the claimed account.
-      emailClaims,
-      actor,
-      // A person's own write is allowed only on the row on their signed-in email (firestore.rules), so that is the match.
-      signedInEmail,
-      previousEmail: options?.previousEmail ?? null,
-    })
-    if (!linked) return
-
-    await securitySwitchesReady()
-    const ref = doc(db, 'organizations', organizationId, 'operatives', linked.id)
-    const stored = await getDoc(ref)
-    // A profile save edits the person's row; a row that is gone is never created again (rulebook §1).
-    if (!stored.exists()) return
-    const write = linkedRosterRowProfileFields({
-      user,
-      row: stored.data(),
-      actor,
-      privatePay: privatePayFor(organizationId),
-      organizationId,
-      homeOrganizationId,
-      activeHere: options?.activeHere,
-    })
-    if (Object.keys(write.set).length === 0 && write.remove.length === 0) return
-    await updateDoc(ref, {
-      ...firestoreUpdateFields(write),
-      updatedAt: serverTimestamp(),
-      ...(writeMetadataFields(auth?.currentUser?.uid, 'web') ?? {}),
-    })
   },
+
 }))

@@ -6,7 +6,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { weeklyReportTimesheetSample } from './crossPlatformContract.samples.ts'
 import { DEFAULT_INVOICING } from './organizationSettings.ts'
+import { counterSignedAtB, PAID_AT_A, reportAtB, sheetAtB, signedAtB } from './ownCompany.samples.ts'
+import { timesheetLinesAsSigned } from './timesheetBookingChanges.ts'
 import { timesheetLoadedSheet } from './timesheetLoadedSheet.ts'
+import { signedTimesheetChangeForPeriod, timesheetPayrollLines } from './timesheetPayrollLines.ts'
 import { reportReadsCheck } from './weeklyReportSections.ts'
 import { payRunsOverlapping, weeklyReportTimesheetInputs, weeklyReportTimesheetReads, type WeeklyReportTimesheetInputsInput } from './weeklyReportTimesheets.ts'
 
@@ -211,4 +214,31 @@ test('P542: the report is the same whether the stored dates arrive as text or as
   const text = inputs((sample) => ({ storedSheets: signedThen(sample) }))
   assert.equal(sheetOf(text, 'sam').change?.reopened, true)
   assert.deepEqual(inputs((sample) => ({ storedSheets: asMaps(signedThen(sample)) as Sample['storedSheets'] })), text)
+})
+
+test('1.191.0: a sheet of somebody of another company, signed at another rate: the report says what the timesheet page says', () => {
+  const live = sheetAtB()
+  const counterSigned = counterSignedAtB(PAID_AT_A)
+  const report = (signed: object, user: object = {}) => weeklyReportTimesheetInputs(reportAtB(signed, user))
+  /** The timesheet page: the lines, whether they changed since they were signed, then the lines as signed. */
+  const page = (signed: object, otherCompanyPerson: boolean) => {
+    const change = signedTimesheetChangeForPeriod({ ...live, otherCompanyPerson, sheet: signed as never, liveLoaded: true, payLoaded: true, selfSigned: false })
+    const lines = timesheetLinesAsSigned({ lines: timesheetPayrollLines({ ...live, otherCompanyPerson }).lines, sheet: signed as never, change })
+    return { changed: change?.changed ?? false, amounts: lines.map((line) => line.amount) }
+  }
+  const said = (result: ReturnType<typeof report>) => ({ changed: result.sheets[0].change?.changed ?? false, amounts: result.sheets[0].payrollLines!.map((line) => line.amount) })
+  const weekOf = (result: ReturnType<typeof report>) => result.weeks.flatMap((week) => week.override.lines.map((line) => (line as { amount: number }).amount))
+  const theirs = { otherCompanyPerson: true }
+  // Signed by them, signed off, and signed off by an app that stored no signed copy: £250 a day, as they signed it.
+  for (const signed of [signedAtB(PAID_AT_A), counterSigned, { ...counterSigned, weeklyReportOverride: null }]) {
+    assert.deepEqual(said(report(signed, theirs)), { changed: false, amounts: [250, 250] })
+    assert.deepEqual(said(report(signed, theirs)), page(signed, true))
+  }
+  assert.deepEqual(weekOf(report(counterSigned, theirs)), [250, 250])
+  assert.deepEqual(weekOf(report({ ...counterSigned, weeklyReportOverride: null }, theirs)), [250, 250])
+  // Somebody of this company, and an app that does not give it: today's lines, as before.
+  for (const user of [{}, { otherCompanyPerson: false }, { otherCompanyPerson: null }]) {
+    assert.deepEqual(said(report(counterSigned, user)).amounts, timesheetPayrollLines({ ...live, otherCompanyPerson: null }).lines.map((line) => line.amount))
+    assert.equal(report(counterSigned, user).sheets[0].payrollLines!.some((line) => 'payNotCompared' in line || 'rateMissing' in line), false)
+  }
 })

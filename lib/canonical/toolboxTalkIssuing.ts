@@ -67,12 +67,14 @@ export const TOOLBOX_ISSUE_COPY = {
 } as const
 
 /**
- * The talk is saved, but the notice of `count` people could not be written ('' for none). PROPOSED WORDS, waiting for the
+ * The talk is saved, but the notice of `count` people could not be written ('' for none); `rams`: a RAMS sent for
+ * signatures or to more people (1.191.0). PROPOSED WORDS, waiting for the
  * owner, as the ones in `TOOLBOX_ISSUE_COPY`.
  */
-export function toolboxTalkNotNotifiedText(count: number, options?: { scheduled?: boolean } | null): string {
+export function toolboxTalkNotNotifiedText(count: number, options?: { scheduled?: boolean; rams?: boolean } | null): string {
   if (!(count > 0)) return ''
   const people = `${count} ${count === 1 ? 'person' : 'people'}`
+  if (options?.rams) return `The RAMS is saved, but ${people} could not be notified. They will still see it to sign in the app.`
   return options?.scheduled
     ? `The talk is scheduled, but ${people} could not be notified. They will see it to sign in the app once it goes out.`
     : `The talk is saved, but ${people} could not be notified. They will still see it to sign in the app.`

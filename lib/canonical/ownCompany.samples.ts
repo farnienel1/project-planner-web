@@ -2,21 +2,26 @@
  * Contract fixtures for a person whose own company is another one (1.179.0, Android P796): their pay, mobile number and
  * photo, Delete user, what a save copies onto their Operatives entry or starts it with, and who may be chosen as Super
  * Admin; (Android P811) the rate a pay page of this company starts from, and who has none here; and (owner, 26 Dec) their
- * timesheet here, before and after it is signed.
+ * timesheet here, before and after it is signed. 1.191.0: who is Super Admin and who is active in the open company, and
+ * what a change of level writes.
  * Plain JSON in; the expected answers are the rulebook's.
  */
-import { linkedRosterRowProfileFields } from './linkedRosterRow'
+import { linkedRosterRowProfileFields, ownStaffRows, staffRowsActiveWrites } from './linkedRosterRow'
 import { ownCompanyIsAnother } from './orgLineManagers'
-import { DEFAULT_PAYROLL_POLICY } from './organizationSettings'
+import { DEFAULT_INVOICING, DEFAULT_PAYROLL_POLICY } from './organizationSettings'
 import { homeCompanyEditRefusal } from './orgSession'
 import { organizationPayPerson, organizationUsersMissingPayRate, parsePayProfileDocument, payEditorStartingValues, payKeptInCompanyProfile } from './payProfile'
 import { employmentTypeNotChosen, payRateChangeWrites, payRateRequiredError } from './payRate'
+import { isActiveHere, isSuperAdminHere } from './orgRoster'
+import { accountTypeChangeWrites } from './permissionLevels'
 import { qualificationRowCreateDocument } from './qualificationLibrary'
-import { superAdminSuccessors } from './superAdminChange'
+import { canChangeSuperAdmin, superAdminSuccessors } from './superAdminChange'
 import { signedTimesheetBookingRecord, timesheetLinesAsSigned } from './timesheetBookingChanges'
 import { timesheetRateMissingNote } from './timesheetLines'
 import { signedTimesheetChangeForPeriod, timesheetBookingDocuments, timesheetPayrollLines, timesheetSignedLiveLines, timesheetSignedSnapshot, type TimesheetPayrollLinesInput } from './timesheetPayrollLines'
 import { userDeleteRefusal, userDeleteRefusalText } from './userDelete'
+import { editUserAccess } from './userForms'
+import { weeklyReportTimesheetInputs } from './weeklyReportTimesheets'
 
 /** Sam's own company is A; B is open. */
 const HERE = { organizationId: 'B', homeOrganizationId: 'A' }
@@ -198,6 +203,16 @@ export const SIGNED_AT_B: Record<string, ChangeInput> = {
   "signed at A's £250, then B sets £200 dated after the days: not sent back": change(signedAtB(PAID_AT_A), ratedLater()),
   "signed off at A's £250, then B sets £200 dated after the days: not sent back": change(counterSignedAtB(PAID_AT_A), ratedLater()),
 }
+/** The Weekly report of the run with that sheet. */
+export const reportAtB = (sheet: object, user: object = { otherCompanyPerson: true }) => {
+  const { person, policyState, bookings, managerSiteBookings, operatives, jobs, payRateHistory, period, timeZone } = sheetAtB()
+  const run = { weekStart: '2026-12-01T00:00:00.000Z', weekEnd: '2026-12-15T00:00:00.000Z', weekStartKey: '2026-12-01', weekEndKey: '2026-12-15' }
+  return {
+    users: [{ role: 'operative', operativeMode: true, passwordSet: true, isActive: true, firstName: 'Sam', surname: 'Lee', ...person, ...user }],
+    storedSheets: [{ id: `timesheet_SAM_${Date.UTC(2026, 11, 1) / 1000}`, data: { userId: 'SAM', ...run, ...sheet } }],
+    operatives, bookings, managerSiteBookings, jobs, payRateHistory, policyState, invoicing: DEFAULT_INVOICING, range: period, timeZone, bookingsCoverFromDayKey: '', nowMs: Date.UTC(2026, 11, 14),
+  } as unknown as Parameters<typeof weeklyReportTimesheetInputs>[0]
+}
 type AsSignedInput = Parameters<typeof timesheetLinesAsSigned>[0]
 const asSigned = (sheet: object, live: TimesheetPayrollLinesInput, waitingFor: 'person' | null = null): AsSignedInput => ({ sheet: sheet as never, lines: timesheetPayrollLines(live).lines, change: { waitingFor } })
 export const LINES_AS_SIGNED: Record<string, AsSignedInput> = {
@@ -244,6 +259,67 @@ export const RATE_WITH_TYPE: Record<string, Parameters<typeof payRateRequiredErr
   'their own company, a rate and no type': [DAY_RATE, { ...AT_HOME, opened: {} }],
 }
 
+/** 1.191.0. SAM is Super Admin of company A and an admin of B, which ANN made. */
+const standing = (id: string, organizationId: unknown, over: object = {}) => ({ id, email: `${id.toLowerCase()}@x.test`, organizationId, role: 'admin', adminAccess: true, permissions: { adminAccess: true }, isActive: true, ...over })
+const SAM = standing('SAM', 'A', { isSuperAdmin: true })
+const AT_B = { organizationId: 'B', creatorUserId: 'ANN' }
+export const SUPER_ADMINS: Record<string, Parameters<typeof isSuperAdminHere>[0]> = {
+  'the mark is their own company’s': { ...AT_B, person: SAM },
+  'the row names the open company, homeOrganizationId theirs': { ...AT_B, person: { ...SAM, organizationId: 'B', homeOrganizationId: 'A' } },
+  'the creator, whose own company is another one': { ...AT_B, creatorUserId: 'SAM', person: { ...SAM, isSuperAdmin: false } },
+  'in their own company': { organizationId: 'A', creatorUserId: 'X', person: SAM },
+  'an account that names no company': { ...AT_B, person: { ...SAM, organizationId: null } },
+  'who made the company is not known yet: the mark counts': { organizationId: 'B', creatorUserId: null, person: SAM },
+  'no company given': { creatorUserId: 'ANN', person: SAM },
+}
+export const ACTIVE_HERE: Record<string, Parameters<typeof isActiveHere>[0]> = {
+  'turned off here': { organizationId: 'B', person: SAM, membership: { role: 'admin', accountActive: false } },
+  'turned off in their own company only': { organizationId: 'B', person: { ...SAM, isActive: false }, membership: { role: 'admin', accountActive: true } },
+  'a membership that says nothing': { organizationId: 'B', person: { ...SAM, isActive: false }, membership: { role: 'admin' } },
+  'the membership may not be read, turned off on the entry here': { organizationId: 'B', person: SAM, membership: null, staffRows: [{ isActive: false }] },
+  'the membership may not be read, an old entry off and one on': { organizationId: 'B', person: SAM, membership: null, staffRows: [{ isActive: false }, { isActive: true }] },
+  'neither': { organizationId: 'B', person: { ...SAM, isActive: false } },
+  'their own company: the account': { organizationId: 'A', person: { ...SAM, isActive: false }, membership: { accountActive: true } },
+  'an account that names no company: the account': { organizationId: 'B', person: { ...SAM, organizationId: null }, membership: { accountActive: false } },
+}
+const ENTRIES = [
+  { collection: 'operatives', id: 'old', data: { email: 'sam@x.test', isActive: false } },
+  { collection: 'managers', id: 'SAM', data: { email: 'sam@x.test', userId: 'SAM', isActive: true } },
+  { collection: 'operatives', id: 'eve', data: { email: 'sam@x.test', linkedUserId: 'EVE', isActive: true } },
+]
+const entries = (over: object = {}) =>
+  ({ organizationId: 'B', homeOrganizationId: 'A', user: { id: 'SAM', data: { ...SAM, organizationId: 'B', homeOrganizationId: 'A' } }, rows: ENTRIES, users: [], emailClaims: { 'sam@x.test': 'SAM' }, isActive: false, level: 'manager', ...over }) as unknown as Parameters<typeof staffRowsActiveWrites>[0]
+const offNow = (rows: ReadonlyArray<{ data: object }>) => rows.map((row) => ({ ...row, data: { ...row.data, isActive: false } }))
+/** In both lists, the Operatives entry holding a card; and one that "Keep one row" retired. */
+const BOTH = [
+  ENTRIES[1],
+  { collection: 'operatives', id: 'kept', data: { email: 'sam@x.test', isActive: true, qualifications: [{ id: 'cscs', name: 'CSCS' }], updatedAt: '2026-12-20T09:00:00Z' } },
+  { collection: 'operatives', id: 'a-retired', data: { email: 'sam@x.test', isActive: false, qualifications: [{ id: 'cscs', name: 'CSCS' }], updatedAt: '2026-12-01T09:00:00Z' } },
+]
+export const STAFF_ENTRIES: Record<string, Parameters<typeof staffRowsActiveWrites>[0]> = {
+  'turned off here': entries(),
+  'turned off here, noted on their membership': entries({ rows: BOTH, membership: { role: 'manager', accountActive: false } }),
+  'turned off once more': entries({ rows: offNow(BOTH), membership: { role: 'manager', entriesTurnedOff: ['managers/SAM', 'operatives/kept'] } }),
+  'turned off again, one of those noted turned on by a phone': entries({ rows: [offNow(BOTH)[0], ...BOTH.slice(1)], level: 'operative', membership: { role: 'operative', entriesTurnedOff: ['managers/SAM', 'operatives/kept'] } }),
+  'turned on again, as noted': entries({ isActive: true, rows: offNow(BOTH), membership: { role: 'manager', entriesTurnedOff: ['managers/SAM', 'operatives/kept'] } }),
+  'turned on again, an old entry that was off': entries({ isActive: true, rows: offNow(ENTRIES), membership: { role: 'manager', entriesTurnedOff: ['managers/SAM'] } }),
+  'turned on again, none of those noted is theirs any more': entries({ isActive: true, rows: offNow(BOTH), membership: { entriesTurnedOff: ['operatives/eve'] } }),
+  'turned on again, nothing noted': entries({ isActive: true, rows: offNow(BOTH), membership: { role: 'manager' } }),
+  'turned on again after a phone turned them off': entries({ isActive: true, membership: { role: 'manager' } }),
+  'turned on again, an operative whose Operatives entry alone was turned off': entries({ isActive: true, level: 'operative', membership: { role: 'operative' } }),
+  'the email is given to another account': entries({ rows: [ENTRIES[0]], emailClaims: { 'sam@x.test': 'EVE' } }),
+  'their own company': entries({ homeOrganizationId: 'B', membership: { role: 'manager' } }),
+}
+const level = (person: object, over: object = {}) => ({ person, kind: 'manager', ...AT_B, members: { ANN: 'admin', SAM: 'admin', NIA: 'operative' }, ...over }) as unknown as Parameters<typeof accountTypeChangeWrites>[0]
+const NIA = standing('NIA', null, { isSuperAdmin: true })
+export const LEVELS: Record<string, Parameters<typeof accountTypeChangeWrites>[0]> = {
+  'a Super Admin of another company, an admin here': level(SAM),
+  'the creator, whose own company is another one': level(SAM, { creatorUserId: 'SAM' }),
+  'a Super Admin of another company, the creator here not known': level(SAM, { creatorUserId: null }),
+  'an account that names no company, on the list here': level(NIA),
+  'an account that names no company, not on the list': level({ ...NIA, isSuperAdmin: false }, { members: { ANN: 'admin' } }),
+}
+
 export function ownCompanyCases() {
   const out: Array<{ function: string; name: string; input: unknown; args?: unknown[]; expected: unknown }> = []
   const json = (value: unknown) => JSON.parse(JSON.stringify(value))
@@ -251,6 +327,16 @@ export function ownCompanyCases() {
     out.push(json({ function: fn, name, ...(args.length === 1 ? { input: args[0] } : { input: null, args }), expected: run(...(args as never[])) ?? null }))
 
   for (const [name, input] of Object.entries(COMPANIES)) push('ownCompanyIsAnother', name, [input], ownCompanyIsAnother as never)
+  for (const [name, input] of Object.entries(SUPER_ADMINS)) push('isSuperAdminHere', name, [input], isSuperAdminHere as never)
+  for (const [name, input] of Object.entries(ACTIVE_HERE)) push('isActiveHere', name, [input], isActiveHere as never)
+  for (const [name, input] of Object.entries(STAFF_ENTRIES)) {
+    push('staffRowsActiveWrites', name, [input], staffRowsActiveWrites as never)
+    push('ownStaffRows', name, [input], ownStaffRows as never)
+  }
+  for (const [name, input] of Object.entries(LEVELS)) push('accountTypeChangeWrites', `1.191.0: ${name}`, [input], accountTypeChangeWrites as never)
+  const ann = standing('ANN', 'B', { isSuperAdmin: true })
+  push('editUserAccess', 'an admin, a Super Admin of another company', [ann, SAM, AT_B], editUserAccess as never)
+  push('canChangeSuperAdmin', 'a Super Admin of another company', [SAM, SAM, AT_B], canChangeSuperAdmin as never)
   for (const [name, input] of Object.entries(OWN_COMPANY_EDITS)) push('homeCompanyEditRefusal', `1.179.0: ${name}`, [input], homeCompanyEditRefusal as never)
   for (const [name, args] of Object.entries(OWN_COMPANY_DELETES)) push('userDeleteRefusal', name, args, userDeleteRefusal as never)
   for (const args of [['other_company', ' Sam '], ['other_company', ''], ['creator', 'Sam']]) push('userDeleteRefusalText', args.join(', '), args, userDeleteRefusalText as never)
@@ -263,6 +349,8 @@ export function ownCompanyCases() {
   push('timesheetPayrollLines', 'another company, a rate this company set', [sheetAtB({ history: [RATE_OF_B] })], timesheetPayrollLines as never)
   for (const [name, input] of Object.entries(SIGNED_AT_B)) push('signedTimesheetChangeForPeriod', name, [input], signedTimesheetChangeForPeriod as never)
   for (const [name, input] of Object.entries(LINES_AS_SIGNED)) push('timesheetLinesAsSigned', name, [input], timesheetLinesAsSigned as never)
+  push('weeklyReportTimesheetInputs', '1.191.0: another company, signed at another rate, not signed off yet', [reportAtB(signedAtB(PAID_AT_A))], weeklyReportTimesheetInputs as never)
+  push('weeklyReportTimesheetInputs', '1.191.0: the same sheet, the app does not say it is another company', [reportAtB(signedAtB(PAID_AT_A), {})], weeklyReportTimesheetInputs as never)
   for (const [name, input] of Object.entries(TYPES_HERE)) push('employmentTypeNotChosen', name, [input], employmentTypeNotChosen as never)
   for (const [name, args] of Object.entries(RATE_WITH_TYPE)) push('payRateRequiredError', name, args, payRateRequiredError as never)
   for (const [name, input] of Object.entries(RATE_NOTES)) push('timesheetRateMissingNote', name, [input], timesheetRateMissingNote as never)

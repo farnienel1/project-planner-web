@@ -398,6 +398,9 @@ test('1.166.0 P610: the notices that could not be written', () => {
   assert.equal(toolboxTalkNotNotifiedText(0), '')
   assert.equal(toolboxTalkNotNotifiedText(1), 'The talk is saved, but 1 person could not be notified. They will still see it to sign in the app.')
   assert.equal(toolboxTalkNotNotifiedText(2, { scheduled: true }), 'The talk is scheduled, but 2 people could not be notified. They will see it to sign in the app once it goes out.')
+  // 1.191.0: a RAMS is called one.
+  assert.equal(toolboxTalkNotNotifiedText(1, { rams: true }), 'The RAMS is saved, but 1 person could not be notified. They will still see it to sign in the app.')
+  assert.equal(toolboxTalkNotNotifiedText(0, { rams: true }), '')
   assert.ok(TOOLBOX_ISSUE_COPY.alreadySent && TOOLBOX_ISSUE_COPY.alreadySentAdded && TOOLBOX_ISSUE_COPY.alreadyScheduled && TOOLBOX_ISSUE_COPY.alreadyScheduledAdded)
   assert.ok(TOOLBOX_ISSUE_COPY.nobodyNew && TOOLBOX_ISSUE_COPY.otherTalkSent && TOOLBOX_ISSUE_COPY.notConfirmed)
 })

@@ -1,7 +1,7 @@
 import type { User } from '@/types'
 import { canViewPersonPay } from '@/lib/canonical/payProfile'
 import { isGhostUser } from '@/lib/canonical/userRosterSegment'
-import { canEditTargetUser, canUseAdminAccountTools } from '@/lib/staff/userEditPermissions'
+import { canEditTargetUser, canUseAdminAccountTools, markedSuperAdminHere } from '@/lib/staff/userEditPermissions'
 
 /**
  * Which Edit user sections show, and whether they can be changed (17 Nov, owner bug: the Super Admin could never be
@@ -33,7 +33,7 @@ export const SUPER_ADMIN_PROFILE_READ_ONLY_NOTE =
 const HIDDEN: EditUserSection = { shown: false, editable: false, note: null }
 
 function lockedNote(current: User | null, target: User): string | null {
-  return target.isSuperAdmin && !current?.isSuperAdmin ? SUPER_ADMIN_PROFILE_READ_ONLY_NOTE : null
+  return markedSuperAdminHere(target) && !current?.isSuperAdmin ? SUPER_ADMIN_PROFILE_READ_ONLY_NOTE : null
 }
 
 function hasStaffLevel(target: User): boolean {

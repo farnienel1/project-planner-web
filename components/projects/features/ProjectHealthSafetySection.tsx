@@ -39,6 +39,7 @@ import { useJobBookings } from '@/lib/healthSafety/useJobBookings'
 import { STAFF_TRADE_PRESETS } from '@/lib/staff/staffTradeTypes'
 import { SignaturePad } from '@/components/signature/SignaturePad'
 import { EmptyState, ErrorBanner, LoadingSpinner } from '@/components/dashboard/PageShell'
+import { Banner } from '@/components/ui/surfaces'
 import { FormInput } from '@/components/forms/FormShell'
 import type { HSRamsDocument, HSToolboxIssue, HSToolboxTalk, Project } from '@/types'
 import { StoredFileLink } from '@/components/projects/features/StoredFileLink'
@@ -144,7 +145,7 @@ export function ProjectHealthSafetySection({
   isSmallWorks: boolean
 }) {
   const { organization, user } = useAuthStore()
-  const { data, loading, error, load, save, issueToolboxTalk, signToolboxTalk, addToolboxTalk, remindPending, addRecipients, sendRamsForSignatures } =
+  const { data, loading, error, notNotified, load, save, issueToolboxTalk, signToolboxTalk, addToolboxTalk, remindPending, addRecipients, sendRamsForSignatures } =
     useHealthSafetyStore()
   const { users, loadUsers } = useOrgUserStore()
 
@@ -373,6 +374,7 @@ export function ProjectHealthSafetySection({
     setIssuing(true)
     setIssueError(null)
     setUploadError(null)
+    useHealthSafetyStore.setState({ notNotified: '' })
     try {
       const refusal = await save()
       if (refusal) notSaved(refusal)
@@ -691,6 +693,11 @@ export function ProjectHealthSafetySection({
       {(error || uploadError) && (
         <div className="mb-4">
           <ErrorBanner message={error || uploadError || ''} />
+        </div>
+      )}
+      {notNotified && (
+        <div className="mb-4" role="status">
+          <Banner title={notNotified} />
         </div>
       )}
 

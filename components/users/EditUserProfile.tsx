@@ -705,13 +705,14 @@ export function EditUserProfile({
   const canEditMatrix = target ? canEditPermissionsMatrix(currentUser, target) : false
   // Rulebook 1.132.0 (row 2 / P282, owner 20 Dec, the iPhone way; `editUserAccess(...)` from 1.147.0): the company's
   // creator is its Super Admin even with no `isSuperAdmin` stored, so the founder gets the Super Admin card and is
-  // never demoted here by accident. Passing it on stays Change Super Admin.
+  // never demoted here by accident. Passing it on stays Change Super Admin. 1.191.0: somebody whose own company is another
+  // one is Super Admin here only as this company's creator.
   const subjectIsSuperAdmin = (person: User | null | undefined) =>
-    editUserAccess(currentUser && { ...currentUser }, person && { ...person }, { creatorUserId: organization?.creatorUserId }).targetIsSuperAdmin
+    editUserAccess(currentUser && { ...currentUser }, person && { ...person }, { creatorUserId: organization?.creatorUserId, organizationId: organization?.id }).targetIsSuperAdmin
   const targetIsSuperAdmin = subjectIsSuperAdmin(target)
   // The viewer passes Super Admin on (Change Super Admin) by the same answer, so a creator with no flag stored can.
   const viewerIsSuperAdmin = subjectIsSuperAdmin(currentUser)
-  const mayChangeSuperAdmin = canChangeSuperAdmin(currentUser && { ...currentUser }, target && { ...target }, { creatorUserId: organization?.creatorUserId })
+  const mayChangeSuperAdmin = canChangeSuperAdmin(currentUser && { ...currentUser }, target && { ...target }, { creatorUserId: organization?.creatorUserId, organizationId: organization?.id })
   // 1.179.0: nobody whose own company is another one is offered.
   const superAdminChoices = mayChangeSuperAdmin && currentUser ? superAdminSuccessors(users, currentUser.id, { organizationId: organization?.id }) : []
   const transferChoice = superAdminChoices.find((person) => person.id === transferChoiceId) ?? null
@@ -1230,6 +1231,7 @@ export function EditUserProfile({
           const profilePlan = await prepareSaveUser(toSave, organization.id, previous.email, {
             baseline: profileBaseline,
             payHistoryRows,
+            alongside: typePlan?.alongside,
           })
           return { typePlan, profilePlan }
         })(),
@@ -1242,7 +1244,8 @@ export function EditUserProfile({
       const typePlan = prepared.typePlan
       let taxSaved: SensitiveProfile | null = null
       const sequence = sequenceProfileSave({
-        type: typePlan ? () => typePlan.commit() : null,
+        // With `alongside` the level is already in the profile's batch (1.191.0: both or neither).
+        type: typePlan && !typePlan.alongside ? () => typePlan.commit() : null,
         profile: () => prepared.profilePlan.commit(),
         tax: taxNext ? async () => { taxSaved = await saveTaxIds(toSave.id, taxNext, writerId) } : null,
       })

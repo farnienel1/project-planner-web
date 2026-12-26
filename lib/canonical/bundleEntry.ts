@@ -1128,7 +1128,7 @@ export {
   accountTypeSyncState,
 } from './permissionLevels'
 export type { AccountTypeChangeWrite } from './permissionLevels'
-export { organizationLevelFor, organizationSelfManageFlags, rosterMembersForOrganization } from './orgRoster'
+export { isActiveHere, isSuperAdminHere, organizationLevelFor, organizationSelfManageFlags, rosterMembersForOrganization } from './orgRoster'
 export type { OrgRosterLevel } from './orgRoster'
 // Rulebook 1.12.0: security hardening helpers, forced app update, leave year, pay guards.
 export { isVerifiedPlatformOwner } from './passwordPolicy'
@@ -2450,6 +2450,8 @@ export {
   LINKED_ROW_SELF_FIELDS,
   linkedRosterRowFor,
   linkedRosterRowProfileFields,
+  ownStaffRows,
+  staffRowsActiveWrites,
   personPhone,
   profileSaveStepFailedText,
 } from './linkedRosterRow'

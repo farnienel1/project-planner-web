@@ -398,7 +398,7 @@ test('P796 5: a manager in his own company and an operative here: Deactivate her
   }
   assert.deepEqual(await turnOff('COMPANY-B', 'operative'), [false, 150])
   assert.deepEqual(await turnOff('COMPANY-B'), [false, 150], 'the members list not read yet')
-  assert.deepEqual(await turnOff('COMPANY-B', 'manager'), [true, 150], 'a manager here too: as before')
+  assert.deepEqual(await turnOff('COMPANY-B', 'manager'), [false, 150], '1.191.0: a manager here too, or managers here would still read Active')
   assert.deepEqual(await turnOff('COMPANY-A', 'operative'), [true, 150], 'his own company: as before')
   useOrganizationDocumentStore.setState({ organizationId: '', data: null })
 })

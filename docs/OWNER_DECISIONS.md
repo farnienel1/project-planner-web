@@ -2844,7 +2844,7 @@ The full wording of each question, with an example, was sent to the owner on 24 
 | 24 Dec | **Question: what "Draft ready to send" opens.** The day on screen today, on the website and the iPhone, even with no draft on it. Recommended: the nearest day with a draft, only the drafts ticked. | answered 26 Dec: as recommended; done web + rulebook (1.187.0); iPhone, Android open |
 | 24 Dec | **Question: the iPhone says old material items are deleted after about a year.** Nothing deletes them. Recommended: keep them, remove the notice. | question |
 | 24 Dec | **Question (access): somebody who works for two companies.** An admin of both who changes a toggle, the trade or the leave setting in one changes it in the person's home company, on the website and the iPhone. Recommended: it counts for that company only; until built, refuse with words. | question |
-| 24 Dec | **Question: an account with no company stored.** Which level it has in the company it is listed in, and whether an admin may save it. | question |
+| 24 Dec | **Question: an account with no company stored.** Which level it has in the company it is listed in, and whether an admin may save it. | **answered** 26 Dec: the level is the one on this company's own list. Reading done in 1.189.0, a change of level in 1.191.0 (web + rulebook); what is kept on the account itself still cannot be saved by this company |
 | 24 Dec | **Question: two overtime rates on one day in My Schedule.** The website's "incl." line multiplies all of it by the higher rate. Recommended: hours only, as decided for Daily Overview on 11 and 16 Nov. The pay is right. | answered 26 Dec: hours only; done web (1.190.0, `dayOvertimeIncludedText`) |
 | 24 Dec | **Question: a second leave decision is not told to the other line managers** when it is by the same person for the same dates (another person, or a later cancellation). Website and iPhone. Recommended: both are told, all three apps in one release. | question |
 | 24 Dec | **Questions: words.** The weekly lines of "At a glance", "Moved" or "Pushed" in a deadline's history. Recommended: the website's. | questions |
@@ -2941,9 +2941,9 @@ The owner cut the list of open questions down ("131 questions? Are you joking me
 | 25 Dec | **To ask, My Timesheets, two timesheets of one pay run, rare cases:** (1) both have the same first day but were stored at two different times of the day (two devices in different time zones): the website lists the one with the earlier time, even when it is the old login's; the iPhone always lists the present login's. (2) An old timesheet under an unusual document name, which the iPhone's page could not open: the iPhone leaves it out, the website lists it. (3) A login stored in other capitals counts as the present one on the website, not on the iPhone. Recommended: always the present login's, capitals ignored, and an old one only when its page can be opened. Nothing about pay depends on it. | with the owner, after launch |
 | 25 Dec | **After launch, jobs whose id is not in the usual form** (made by hand or by an import): an old iPhone stored their material lines under another id it worked out itself. The iPhone still reads those, the website and Android do not. The variations of such a job are read by all three (§1). | done web + rulebook (1.188.0); Android to do |
 | 25 Dec | **Somebody who works for two companies, the rest of fault 109** ("a change made in B counts for B only"). In company B an admin can no longer: delete Sam, whose own company is A ("Sam's account belongs to another company, so it can only be deleted there."; Deactivate stays); change his pay while private pay is off for B; change his mobile number or photo ("Change this in Sam's own company."; he can himself). Saving Sam in B, or his first qualification there, no longer copies his status and pay from A onto his Operatives entry in B; Deactivate in B reaches that entry, also when he is a manager in A. Nobody of another company is offered under Change Super Admin. Removing somebody from one company only is a feature for later. | done (1.179.0) on the website; the phones follow. The pay part is **replaced** 26 Dec (1.189.0): B gives Sam its own rate with private pay on or off |
-| 25 Dec | **To ask, Change Super Admin by somebody whose own company is another one:** Sam's own company is A and he made company B. Passing B on also writes his one account: he becomes an admin there, so if he is A's Super Admin he loses that in A; if he is no admin in A the server refuses the whole change. The same when Ann, now B's Super Admin, passes on a B that Sam made. Not refused with words, because then Sam could never pass B on or delete his account. Recommended: passing on then writes only company B and leaves the account of somebody of another company alone (website, phones and the security rules together). | with the owner, after launch |
+| 25 Dec | **To ask, Change Super Admin by somebody whose own company is another one:** Sam's own company is A and he made company B. Passing B on also writes his one account: he becomes an admin there, so if he is A's Super Admin he loses that in A; if he is no admin in A the server refuses the whole change. The same when Ann, now B's Super Admin, passes on a B that Sam made. Not refused with words, because then Sam could never pass B on or delete his account. Recommended: passing on then writes only company B and leaves the account of somebody of another company alone (website, phones and the security rules together). | **answered** 26 Dec (point 89): only company B changes; done web + rulebook (1.191.0); phones follow |
 | 25 Dec | **To ask, VAT and UTR numbers of somebody who works for two companies:** a person has one of each. The server shows them only to the person and to admins of the person's own company, but the pages offer them to every admin, so an admin of company B is refused when reading or saving Sam's. Recommended: in company B do not show the two boxes for Sam. | **answered** 26 Dec: the two boxes are not shown there; done web + rulebook (1.187.0); phones follow. Timesheets, invoices and exports: with the owner, below |
-| 25 Dec | **To ask, "Active" of somebody who works for two companies:** Deactivate in company B counts for B, but Edit user and the people lists show the status of the person's own company. So Sam still reads Active in B after Deactivate, and somebody turned off in A reads Inactive in B. The right answer is stored per person, where managers cannot read it and no list can ask for it. Recommended: keep the status beside the company's list of members and show that. | after launch |
+| 25 Dec | **To ask, "Active" of somebody who works for two companies:** Deactivate in company B counts for B, but Edit user and the people lists show the status of the person's own company. So Sam still reads Active in B after Deactivate, and somebody turned off in A reads Inactive in B. The right answer is stored per person, where managers cannot read it and no list can ask for it. Recommended: keep the status beside the company's list of members and show that. | **answered** 26 Dec (point 90): the status is kept per company; done web + rulebook (1.191.0) with what is already stored; phones follow |
 | 25 Dec | **After launch, an email changed in company B** still changes the person in company A (a person has one). The mobile number is settled (1.179.0). | after launch |
 
 ## 25 Dec: answers to the differences between the website, the iPhone and Android
@@ -3069,7 +3069,7 @@ The owner, 25 Dec: "Yes to all five, for the website, iPhone and Android. RAMS a
 | 26 Dec | **125**: task filters clear only what can no longer match and are remembered per company. | done web; iPhone, Android open |
 | 26 Dec | **126**: a firm has one row on a job's week. | done web; phones already so |
 | 26 Dec | **133**: "Draft ready to send" opens the nearest day with a draft, only its drafts ticked. | done web + rulebook; iPhone, Android open |
-| 26 Dec | **97**: an account with no company stored. | open: not built (see Left out) |
+| 26 Dec | **97**: an account with no company stored. | done web: reading in 1.189.0, the change of level in 1.191.0 |
 | 26 Dec | **Linking a former person's old records to a new user never brings in a colleague's records** (found by the Android review): an old login that a colleague has been given since is left out, as Data health already refuses it. | done on the website; the phones follow |
 
 ## 26 Dec: notices, who sees what, lists and search (1.188.0)
@@ -3100,7 +3100,7 @@ The owner, 25 Dec: "Yes to all five, for the website, iPhone and Android. RAMS a
 | 26 Dec | **Pay in a second company is that company's own** (replaces the 24 Dec "To ask", the pay part of the 25 Dec fault 109 row, and the two P811 rows of 25 Dec): Sam earns £250 a day at A and has no rate at B, so B says "Rate not set" everywhere, with a warning before anybody signs. Never another company's rate. Owner: "Other than their email every single item for that user is specific to the organisation." | built web + rulebook (1.189.0); iPhone and Android follow |
 | 26 Dec | **B can give Sam its own rate and employment type** in Edit user with private pay on or off. No security rule change. | built web + rulebook (1.189.0); phones follow |
 | 26 Dec | **An employment type nobody chose is not called self-employed.** Somebody of another company with none stored here shows "Not set"; pay is worked out as before. Edit user asks for PAYE or self-employed with the first rate; a type can be saved without a rate. | built web + rulebook (1.189.0); phones follow |
-| 26 Dec | **Fault:** on the website's people list a live change showed somebody with the level they have in their own company. Fixed. Point 97 of the list: an account with no company takes the level from the company's own list, reading only; the save needs a security rule. | done web (1.189.0); save half open |
+| 26 Dec | **Fault:** on the website's people list a live change showed somebody with the level they have in their own company. Fixed. Point 97 of the list: an account with no company takes the level from the company's own list, reading only; the save needs a security rule. | done web (1.189.0); the save half in 1.191.0, without a security rule |
 
 ## 26 Dec: timesheets, lost work, site audits and dates (1.190.0)
 
@@ -3148,3 +3148,31 @@ The owner, 25 Dec: "Yes to all five, for the website, iPhone and Android. RAMS a
 | 26 Dec | 187: an audit still uploading stays out of the other company's list and keeps its own company's day | ✓ built, web 1.190.0 |
 | 26 Dec | 188: a rate typed as private pay is switched on keeps its history | ✓ built, web 1.190.0 |
 | 26 Dec | 189: two decision records with one id, a skipped clock time, a missing notice id | ✓ built, web 1.190.0 |
+
+## 26 Dec: one company never changes another (1.191.0)
+
+| Date | Decision | Status |
+|---|---|---|
+| 26 Dec | **89**: passing a company on changes only that company. Sam's account, and what he is in his own company, stay as they were. | done web + rulebook (1.191.0); iPhone and Android follow |
+| 26 Dec | **90**: Active or Inactive is kept per company. Deactivate in company B shows in B on the people list, the profile and Edit user, and nowhere else. | done web + rulebook (1.191.0); iPhone and Android follow |
+| 26 Dec | **97, the save half**: an account that names no company is saved with the level on the company's own list; the account itself is not touched. | done web + rulebook (1.191.0); iPhone and Android follow |
+| 26 Dec | **To know, 90:** the security rules let only admins read a membership. A manager sees the status on the company's own Operatives and Managers entries, which Deactivate here writes too, and Active for somebody without one (an admin of B who belongs to A, for example). | limit, no rule changed |
+| 26 Dec | **To know, 97:** the mobile number, the toggles, the trade and Deactivate of an account that names no company are kept on the account, which no company's admin may write. Such a save is refused as before, and nothing of it is stored. | open: needs a security rule, or the account given a company |
+
+## 26 Dec, 13:37: yes to all twelve ("Polish it all!")
+
+| Date | Decision | Status |
+|---|---|---|
+| 26 Dec | Every item about a person except the email belongs to the company: a separate record for each person in each company, with its security rule. Website and Android now, iPhone after launch. | in work for a version after 1.191.0 |
+| 26 Dec | **23, 93**: their security rule change is published together with the rule of that record, once a second independent check has passed. | in work |
+| 26 Dec | **37**: one stored copy of a job's Health & safety, the one the phones use. | in work, 1.192.0 |
+| 26 Dec | **65**: the exact repeat of a sub contractor booking is refused. | in work, 1.192.0 |
+| 26 Dec | **167**: the three sentences stay as they are. | no change needed |
+| 26 Dec | **179**: after launch. | after launch |
+| 26 Dec | **186**: the list of personal data the apps collect is approved, for the Privacy Policy, the App Store and Google Play. | approved; used in the items below |
+| 26 Dec | The supplier page is brought up to date. | in work, 1.192.0 |
+| 26 Dec | The iPhone's privacy file names everything the app collects. | draft iOS #389 |
+| 26 Dec | Photos of every format are stored without the place they were taken, on every app. | website in work, 1.192.0; Android in work |
+| 26 Dec | Usage data is kept 13 months, the record of a deleted account 12 months. | in work; the owner deploys the clean-up and switches it on |
+| 26 Dec | No app asks for health data; the leave notes carry a short hint not to write medical details there. | in work, 1.192.0 |
+| 26 Dec | The Privacy Policy names the private items and an age of 16 or over. It goes live only after the owner's legal adviser has read it. | words in work |

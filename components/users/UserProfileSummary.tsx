@@ -12,7 +12,7 @@ import { lastActiveText, personLastSeenAt } from '@/lib/users/lastActive'
 import { useUserStore } from '@/lib/stores/userStore'
 import { findOperativeForUser } from '@/lib/operatives/operativeRosterUtils'
 import { displayTradeType } from '@/lib/staff/staffTradeTypes'
-import { canOpenEditProfile, roleLabel } from '@/lib/staff/userEditPermissions'
+import { canOpenEditProfile, markedSuperAdminHere, roleLabel } from '@/lib/staff/userEditPermissions'
 import { rosterStatusLabel } from '@/lib/staff/userRosterUtils'
 import { UserAvatar } from '@/components/users/UserAvatar'
 import { Chip, IconTile } from '@/components/ui/page'
@@ -192,7 +192,7 @@ export function UserProfileSummary({
         eyebrow="User profile"
         name={name}
         chips={[
-          { label: roleLabel(target), tone: target.isSuperAdmin ? 'super' : undefined },
+          { label: roleLabel(target), tone: markedSuperAdminHere(target) ? 'super' : undefined },
           // Rulebook 1.34.0: a ghost shows its "No app login" badge in place of Verified / Pending.
           isGhostUser(target)
             ? { label: ghostBadgeLabel(target), dot: 'slate' }

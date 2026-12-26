@@ -607,8 +607,9 @@ function sameOrg(value: unknown, organizationId: string): boolean {
  *      write, created when missing) — always.
  * When the person's `users/{uid}.organizationId` is another company, steps 1–2 for that document are left out (it is
  * not this organisation's to rewrite; their level here is read from the membership and members entry,
- * `organizationLevelFor`) and `note` is `ACCOUNT_TYPE_OTHER_COMPANY_NOTE`. Refused (`super_admin`) when a super admin
- * would stop being an admin. Only admins and super admins of the organisation may run it (security rules).
+ * `organizationLevelFor`) and `note` is `ACCOUNT_TYPE_OTHER_COMPANY_NOTE`. 1.191.0: the same, without the note, for an
+ * account that names no company and is in `members`. Refused (`super_admin`) when a super admin would stop being an admin;
+ * of those two kinds of account only this company's creator (`creatorUserId`) is one here. Only admins and super admins of the organisation may run it (security rules).
  */
 export function accountTypeChangeWrites(input: {
   person: Record<string, unknown> & { id: string }
@@ -622,6 +623,8 @@ export function accountTypeChangeWrites(input: {
   permissions?: Record<string, unknown> | null
   /** 1.31.0: `organizations/{orgId}.members` as loaded — same-email documents listed there get the new role too. */
   members?: Record<string, unknown> | null
+  /** 1.191.0: this company's creator, who stays an admin here also when their account is another company's; not known: the mark on the account counts. */
+  creatorUserId?: string | null
 }):
   | { ok: true; role: PermissionLevel; permissions: Record<UserPermissionField, boolean>; writes: AccountTypeChangeWrite[]; note: string | null }
   | { ok: false; reason: 'super_admin' | 'invalid'; message: string } {
@@ -634,7 +637,18 @@ export function accountTypeChangeWrites(input: {
   }
   const otherCompany =
     person.organizationId != null && String(person.organizationId).trim() !== '' && !sameOrg(person.organizationId, org)
-  if (storedPermissionFlag(person, 'isSuperAdmin') === true && kind !== 'admin') {
+  // 1.191.0 (the owner's list, 97): an account that names no company, on this company's own list. That list is its level
+  // here (`organizationLevelFor`), so the change goes there and the account, which no admin may write, is left alone.
+  const givenMembers = input.members && typeof input.members === 'object' ? input.members : {}
+  const listedOnly =
+    (person.organizationId == null || String(person.organizationId).trim() === '') &&
+    Object.keys(givenMembers).some((key) => key.trim().toLowerCase() === uid.toLowerCase())
+  // 1.191.0 (89): the mark on such accounts is not this company's (`isSuperAdminHere`): only its creator stays an admin.
+  // While it is not known who made this company the mark counts, as it does there.
+  const creator = typeof input.creatorUserId === 'string' ? input.creatorUserId.trim().toLowerCase() : ''
+  const superAdmin =
+    creator !== '' && (otherCompany || listedOnly) ? creator === uid.toLowerCase() : storedPermissionFlag(person, 'isSuperAdmin') === true
+  if (superAdmin && kind !== 'admin') {
     return { ok: false, reason: 'super_admin', message: ACCOUNT_TYPE_SUPER_ADMIN_MESSAGE }
   }
   const permissions = accountTypeWritePermissions(kind, person, input.permissions ?? null)
@@ -651,7 +665,7 @@ export function accountTypeChangeWrites(input: {
   fields.isSuperAdmin = kind === 'admin' && storedPermissionFlag(person, 'isSuperAdmin') === true
   // 1.31.0: "No line manager" is for admins only — leaving admin clears it (the person then needs a line manager).
   if (kind !== 'admin' && person.hasNoLineManager === true) fields.hasNoLineManager = false
-  const writes: AccountTypeChangeWrite[] = otherCompany ? [] : [{ path: `users/${uid}`, kind: 'userProfile', fields }]
+  const writes: AccountTypeChangeWrite[] = otherCompany || listedOnly ? [] : [{ path: `users/${uid}`, kind: 'userProfile', fields }]
   // Same-email documents: the level only (their stored toggles are their own and are not loaded here).
   const levelOnly: Record<string, unknown> = { role: kind, isSuperAdmin: false }
   for (const key of levelFlags) {
