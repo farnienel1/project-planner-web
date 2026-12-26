@@ -89,8 +89,9 @@ export function qualificationLibraryCases(): SampleCase[] {
   }
 
   const lines = [{ id: 'M1', dayKey: '2026-12-14', status: 'ordered' }, { id: 'M2', dayKey: '2026-12-14', status: 'draft' }, { id: 'M3', dayKey: '2026-12-16', status: 'draft' }]
-  add('materialDraftSend', 'every line of the day on screen, ordered ones too', { lines, selectedDayKey: '2026-12-14' }, materialDraftSend)
-  add('materialDraftSend', 'a day with nothing still shows it', { lines, selectedDayKey: '2026-12-15' }, materialDraftSend)
+  add('materialDraftSend', 'the day on screen, only its drafts', { lines, selectedDayKey: '2026-12-14' }, materialDraftSend)
+  add('materialDraftSend', 'the nearest day with a draft, the earlier of two', { lines, selectedDayKey: '2026-12-15' }, materialDraftSend)
+  add('materialDraftSend', 'no day chosen: the first with a draft', { lines, selectedDayKey: null }, materialDraftSend)
   add('materialDraftSend', 'no drafts', { lines: [lines[0]], selectedDayKey: '2026-12-14' }, materialDraftSend)
   return out
 }

@@ -16,6 +16,7 @@ import {
   locationDisplayText,
   mapCoordinateForProject,
 } from '@/lib/maps/siteLocation'
+import { useAuthStore } from '@/lib/stores/authStore'
 import type { Project } from '@/types'
 
 export function ProjectLocationPage({
@@ -27,6 +28,8 @@ export function ProjectLocationPage({
   collection?: 'projects' | 'smallWorks'
 }) {
   const pinned = mapCoordinateForProject(project)
+  // The address is looked up in the company's own country.
+  const countryCode = useAuthStore((state) => state.organization?.countryCode)
   const hasPin = pinned != null
   // A pinned job shows its pin; otherwise the address is looked up, and the map stays empty until it resolves.
   const [geocoded, setGeocoded] = useState<{ latitude: number; longitude: number } | null>(null)
@@ -40,6 +43,7 @@ export function ProjectLocationPage({
         project.siteAddress,
         project.siteName,
         project.usesMapPinForLocation,
+        countryCode,
       ])
   const [geocodedFor, setGeocodedFor] = useState(geocodeKey)
   if (geocodedFor !== geocodeKey) {
@@ -64,7 +68,8 @@ export function ProjectLocationPage({
         siteName: project.siteName,
         siteAddress: project.siteAddress,
       },
-      null
+      null,
+      countryCode
     ).then((point) => {
       if (!cancelled) setGeocoded(point)
     })
@@ -79,6 +84,7 @@ export function ProjectLocationPage({
     project.siteAddress,
     project.siteName,
     project.usesMapPinForLocation,
+    countryCode,
     hasPin,
   ])
 

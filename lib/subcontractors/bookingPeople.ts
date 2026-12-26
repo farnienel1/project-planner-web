@@ -12,5 +12,7 @@ export {
   parseBookedPeopleFields,
   resolveSubcontractorBookingPeople,
   subcontractorBookingPeopleWriteFields,
+  subcontractorDayPeopleText,
+  subcontractorWeekRow,
 } from '@/lib/canonical'
 export type { SubcontractorFirmContacts } from '@/lib/canonical'

@@ -14,6 +14,7 @@ import {
   deadlineResponsibleOptions,
   deadlineShortDayText,
   deadlineTimeline,
+  deadlineFormTrades,
   deadlineTradeOptions,
   filterDeadlines,
   groupDeadlines,
@@ -278,7 +279,8 @@ export function deadlineListCases() {
   for (const row of some.items) push('deadlineCard', row.title, [row, nowMs, zone], deadlineCard as never)
   for (const row of some.items.slice(0, 3)) push('deadlineItemDisplay', row.title, [row, nowMs, zone], deadlineItemDisplay as never)
   push('deadlineCard', 'moved, with no first due date to count from', [{ ...a, history: [{ type: 'rescheduled', atMs: nowMs }] }, nowMs, zone], deadlineCard as never)
-  push('deadlineTradeOptions', 'once each, by name', [[a, f, null, a]], deadlineTradeOptions as never)
+  push('deadlineTradeOptions', 'once each ignoring case, by name', [[a, o, f, null, a]], deadlineTradeOptions as never)
+  for (const [name, trade] of [['a new deadline', null], ['a staff trade', 'Electrician'], ['a trade that is not on the list', 'Electrical']]) push('deadlineFormTrades', String(name), [trade], deadlineFormTrades as never)
   push('deadlineLocationOptions', 'once each ignoring case', [[a, o, f, null]], deadlineLocationOptions as never)
   for (const filters of [{}, { search: '   ', trade: 'All trades', responsible: 'Everyone' }, { trade: 'Electrical' }, { criticalOnly: true }]) push('deadlineFiltersActive', JSON.stringify(filters), [filters], deadlineFiltersActive as never)
   for (const row of some.items.slice(0, 3)) push('deadlineFloors', row.title, [row], deadlineFloors as never)

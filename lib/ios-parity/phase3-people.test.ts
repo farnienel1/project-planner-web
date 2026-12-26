@@ -3,11 +3,10 @@ import assert from 'node:assert/strict'
 import { UserRole } from '../../types/index.ts'
 import type { User } from '../../types/index.ts'
 import {
-  filterRosterByNameQuery,
   getManagerUsers,
   getManagersRosterUsers,
+  searchRoster,
 } from '../staff/userRosterUtils.ts'
-import { peopleSearch } from '../canonical/peopleSearch.ts'
 import { lineManagerCandidates } from '../canonical/lineManagers.ts'
 import { coversCalendarDay, dateFromDayKey, dayKey } from './londonTime.ts'
 import { normalizeTimeSlot } from './enums.ts'
@@ -79,30 +78,22 @@ test('line manager choices omit pending invites', () => {
   )
 })
 
-test('filterRosterByNameQuery token-matches name email and phone', () => {
+test('searchRoster: a phone number or "smith ann" finds the person, best match first, and nothing typed is everybody by name', () => {
   const rows = [
-    user({ id: '1', email: 'ada@x.com', firstName: 'Ada', surname: 'Booked', mobileNumber: '07700' }),
-    user({ id: '2', email: 'bob@x.com', firstName: 'Bob', surname: 'Free' }),
+    user({ id: '1', email: 'smithy@x.com', firstName: 'Ada', surname: 'Booked', mobileNumber: '07700 900' }),
+    user({ id: '2', email: 'z@x.com', firstName: 'Bob', surname: 'Smith' }),
+    user({ id: '3', email: 'ann@x.com', firstName: 'Ann', surname: 'Smith' }),
+    user({ id: '4', email: 's@x.com', firstName: 'Smith', surname: 'Zed' }),
   ]
-  assert.equal(filterRosterByNameQuery(rows, 'ada booked').length, 1)
-  assert.equal(filterRosterByNameQuery(rows, '077').length, 1)
-  assert.equal(filterRosterByNameQuery(rows, 'zzz').length, 0)
-})
-
-test('P350: with the same phone numbers the website finds the people the phones find; it also looks at the staff record\'s phone', () => {
-  let seed = 7
-  const next = (n: number) => (seed = (seed * 1103515245 + 12345) % 2147483648) % n
-  const words = ['Ann', 'Smith', 'JO', 'O’Neil', 'Élan', 'Weiß', '07700', '900']
-  const some = () => Array.from({ length: next(3) }, () => words[next(words.length)]).join(' ')
-  const ids = (rows: User[]) => rows.map((row) => row.id).sort()
-  for (let i = 0; i < 5_000; i++) {
-    const rows = Array.from({ length: next(6) }, (_, id) => user({ id: String(id), email: `${words[next(6)]}@x.com`, firstName: some(), surname: some(), mobileNumber: some() }))
-    const query = [some(), some().slice(0, 3), ` ${some().toUpperCase()} `][next(3)]
-    assert.deepEqual(ids(filterRosterByNameQuery(rows, query)), ids(peopleSearch({ people: rows, query })), query)
-  }
-  const rows = [user({ id: '1', email: 'ada@x.com', firstName: 'Ada', surname: 'Booked' })]
-  assert.equal(filterRosterByNameQuery(rows, '077', { '1': '07700' }).length, 1)
-  assert.equal(peopleSearch({ people: rows, query: '077' }).length, 0)
+  const ids = (search: string, phones?: Record<string, string>) => searchRoster(rows, search, phones).map((row) => row.id)
+  assert.deepEqual(ids('smith ann'), ['3'])
+  assert.deepEqual(ids('077'), ['1'])
+  assert.deepEqual(ids('smith'), ['4', '3', '2', '1'])
+  assert.deepEqual(ids(' '), ['1', '3', '2', '4'])
+  assert.deepEqual(ids('zzz'), [])
+  // A number that is only on the staff record is found on the pages that show it.
+  assert.deepEqual([ids('0800'), ids('0800', { '2': '0800 1' })], [[], ['2']])
+  assert.equal(searchRoster(rows, 'smith ann')[0], rows[2])
 })
 
 test('coversCalendarDay matches UTC midnight and London midnight', () => {

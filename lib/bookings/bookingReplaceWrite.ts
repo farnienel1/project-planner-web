@@ -5,7 +5,7 @@
  *   - #3 the transaction reads the booking being saved and each replaced booking, with their tombstones, and the rulebook
  *     says whether the Replace goes on (`onlineReplaceDecision`: gone, changed since it was shown, or already saved by an
  *     earlier run whose answer was lost); a ref with no shown fingerprint refuses with
- *     `BOOKING_REPLACE_NOT_SHOWN_MESSAGE`; a server refusal reads `BOOKING_REPLACE_REFUSED_MESSAGE`.
+ *     `BOOKING_REPLACE_NOT_SHOWN_MESSAGE`; a server refusal and a dropped signal read `onlineReplaceFailureMessage`.
  *   - #2 a replaced booking on a signed or exported timesheet asks first (`bookingDeleteSignedTimesheetWarning`).
  *   - rulebook 1.138.0: each replaced booking was cancelled, so its booker and job managers are told.
  *   - #1 each replaced booking sends the PAYE overtime reopen notice, as a normal delete does.
@@ -23,14 +23,13 @@ import { auth } from '@/lib/firebase/config'
 import { createWritePayload, MissingDocumentError } from '@/lib/firebase/partialWrite'
 import type { SeenBookingReplaceRef } from '@/lib/bookings/bookingReplaceSeen'
 import {
-  BOOKING_REPLACE_ALREADY_GONE_MESSAGE,
   BOOKING_REPLACE_NOT_SAVED_MESSAGE,
   BOOKING_REPLACE_NOT_SHOWN_MESSAGE,
-  BOOKING_REPLACE_REFUSED_MESSAGE,
   bookingReplaceWrites,
   bookingTombstonePath,
   offlineReplaceRefusalDecision,
   onlineReplaceDecision,
+  onlineReplaceFailureMessage,
   type BookingReplaceRef,
   type BookingReplaceWritePlan,
   type OnlineReplaceTarget,
@@ -131,6 +130,50 @@ function serverTimeText(value: unknown): string {
 /** The booking's own write on the transaction. `false`: an edit that changed no field, so nothing was written on it. */
 type BookingWrite = (tx: Transaction, ref: DocumentReference) => void | boolean | Promise<void | boolean>
 
+/** The job (or other place) and person of the booking being saved. */
+export type BookingReplaceTargetPlace = {
+  projectId?: string | null
+  userId?: string | null
+  locationType?: string | null
+  locationId?: string | null
+}
+
+/** `canWriteBooking` for the booking being saved, with the jobs and managers as this browser holds them now. */
+async function mayStillWrite(
+  collection: BookingReplaceRef['collection'],
+  target: BookingReplaceTargetPlace
+): Promise<{ mayWrite: boolean; changesBookings: boolean } | null> {
+  const [{ useAuthStore }, { useProjectStore }, { useOperativeStore }, { userCanWriteBooking }, { staffAccountRole }] = await Promise.all([
+    import('@/lib/stores/authStore'),
+    import('@/lib/stores/projectStore'),
+    import('@/lib/stores/operativeStore'),
+    import('@/lib/access/bookingAccess'),
+    import('@/lib/permissions'),
+  ])
+  const user = useAuthStore.getState().user
+  if (!user) return null
+  const { projects, smallWorks } = useProjectStore.getState()
+  const jobId = String((collection === 'managerSiteBookings' ? target.locationId : target.projectId) ?? '').toLowerCase()
+  const job = jobId ? [...projects, ...smallWorks].find((row) => String(row.id).toLowerCase() === jobId) : undefined
+  const role = staffAccountRole(user)
+  return {
+    mayWrite: userCanWriteBooking(user, { collection, ...target }, job, useOperativeStore.getState().managers),
+    changesBookings: Boolean(role && !role.isOperativeMode && (role.isManager || role.isAdmin || role.isSuperAdmin)),
+  }
+}
+
+/**
+ * What a Replace that was not saved says (`onlineReplaceFailureMessage`). `rights` is asked only when the server refused the
+ * write; when that cannot be answered (a part of the page that no longer loads) the plain refusal is said, never its error.
+ */
+export async function replaceNotSavedMessage(
+  code: string,
+  rights: () => Promise<{ mayWrite: boolean; changesBookings: boolean } | null>
+): Promise<string> {
+  const may = code === 'permission-denied' ? await rights().catch(() => null) : null
+  return onlineReplaceFailureMessage({ code, ...may })
+}
+
 /** Leaves the transaction with nothing written: an earlier run of this save went through and its answer was lost. */
 class ReplaceAlreadySaved extends Error {}
 
@@ -226,6 +269,8 @@ export async function commitBookingReplace(
     replaced: ReadonlyArray<SeenBookingReplaceRef>
     write: BookingWrite
     existing?: boolean
+    /** Where the booking being saved is, so a refusal can say the person no longer manages that job. */
+    target?: BookingReplaceTargetPlace
   }
 ): Promise<BookingReplaceRef[]> {
   const userId = signedInUserId()
@@ -262,10 +307,13 @@ export async function commitBookingReplace(
     })
   } catch (error) {
     if (error instanceof BookingReplaceError || error instanceof MissingDocumentError) throw error
+    // The words are the rulebook's (`onlineReplaceFailureMessage`), never the server's technical text.
     const code = errorCode(error)
-    if (code === 'permission-denied') throw new BookingReplaceError(BOOKING_REPLACE_REFUSED_MESSAGE)
-    if (code === 'not-found') throw new BookingReplaceError(BOOKING_REPLACE_ALREADY_GONE_MESSAGE)
-    throw error
+    const { target } = input
+    console.warn('Replace not saved', code || error)
+    throw new BookingReplaceError(
+      await replaceNotSavedMessage(code, async () => (target ? mayStillWrite(input.booking.collection, target) : null))
+    )
   }
   // Rulebook 1.33.0 §25 reopen: each replaced booking's PAYE overtime line, as after a normal delete.
   for (const copy of copies) copy.notify?.()

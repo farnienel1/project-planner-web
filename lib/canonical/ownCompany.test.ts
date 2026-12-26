@@ -42,7 +42,7 @@ test('P796: whose own company is another one; not known is nobody', () => {
   for (const home of HOMES) assert.equal(ownCompanyIsAnother({ organizationId: 'B', homeOrganizationId: home }), IN_A(home), JSON.stringify(home))
 })
 
-test('P796 1, 4: pay while privatePay is off, the photo and the mobile number are changed in the own company only', () => {
+test('P796 1, 4: pay while privatePay is off, the photo, the mobile number and the email are changed in the own company only', () => {
   const sam = "Change this in Sam's own company."
   assert.deepEqual(answers(OWN_COMPANY_EDITS, homeCompanyEditRefusal), {
     'a day rate, privatePay off': sam,
@@ -58,13 +58,16 @@ test('P796 1, 4: pay while privatePay is off, the photo and the mobile number ar
     'the photo, by the person themselves': null,
     'the trade, by the person themselves': sam,
     'the mobile number in their own company': null,
-    'the name and email': null,
+    'the name': null,
+    'the name and email': sam,
+    'the email, by the person themselves': null,
+    'the email in their own company': null,
   })
 })
 
-const CONTACT = ['mobileNumber', 'profilePhotoURL', 'profilePhotoUpdatedAt']
+const CONTACT = ['email', 'mobileNumber', 'profilePhotoURL', 'profilePhotoUpdatedAt']
 const ALWAYS = ['materials', 'permissions.siteAudit', 'permissions', 'tradeTypePreset', 'annualLeaveEnabled', 'timesheetsEnabled', 'employmentStartDate']
-const NEVER = ['firstName', 'email', 'role', 'isActive', 'hasNoLineManager', 'updatedAt']
+const NEVER = ['firstName', 'role', 'isActive', 'hasNoLineManager', 'updatedAt']
 
 test('P796 1, 4: any mix of fields: refused exactly when one of them is the own company’s', () => {
   let refused = 0

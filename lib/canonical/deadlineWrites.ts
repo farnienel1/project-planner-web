@@ -209,7 +209,8 @@ export function deadlineCompleted(item: DeadlineItemDocument, by: DeadlineChange
 
 /**
  * Open again at the last progress before it was completed (`deadlineReopenFields`), with "Reopened at 50%" in the
- * history. `statusLine: true` also records the new status under it, as the iPhone does today.
+ * history. One line on every app (owner, 26 Dec): `statusLine: true`, which also records the new status under it, is only
+ * for an iPhone build that still asks for it.
  */
 export function deadlineReopened(item: DeadlineItemDocument, by: DeadlineChangeBy, options?: { statusLine?: boolean | null } | null): DeadlineItemDocument {
   const fields = deadlineReopenFields([...(item.history ?? [])].reverse())
@@ -231,7 +232,8 @@ export type DeadlineForm = {
   locations?: ReadonlyArray<string> | null
   trade?: string | null
   detail?: string | null
-  dueDayKey: string
+  /** Null or '' only for a deadline that is stored without a due date, which may stay without one (1.187.0). */
+  dueDayKey?: string | null
   /** Null or '' when the start date is switched off. */
   startDayKey?: string | null
   isCritical?: boolean | null
@@ -260,7 +262,7 @@ function deadlineFromForm(
   existing: DeadlineItemDocument | null,
   form: DeadlineForm,
   context: { id: string; projectId: string; contextKind: string; userId: string },
-  days: { dueMs: number; startMs: number | null }
+  days: { dueMs: number | null; startMs: number | null }
 ): DeadlineItemDocument {
   const floors = deadlineLocationWriteFields(form.locations)
   const base: DeadlineItemDocument = existing ?? {
@@ -305,7 +307,7 @@ function deadlineFromForm(
     startMs: days.startMs,
     startDayKey: days.startMs === null ? null : text(form.startDayKey),
     dueMs: days.dueMs,
-    dueDayKey: text(form.dueDayKey),
+    dueDayKey: days.dueMs === null ? null : text(form.dueDayKey),
     isCritical: form.isCritical === true,
     reminderDaysBefore: form.reminder === true ? DEADLINE_REMINDER_DAYS_BEFORE : null,
     contextKind: context.contextKind,
@@ -340,7 +342,8 @@ export function deadlineEditedHistory(previous: DeadlineItemDocument, next: Dead
 
 /**
  * The New / Edit deadline form's Save: the deadline with its history lines, or why it cannot be saved. A site audit is
- * attached here; a file is uploaded after this and added with `deadlineFileAttached`.
+ * attached here; a file is uploaded after this and added with `deadlineFileAttached`. A due date is needed, but for a
+ * deadline stored without one: left empty, it stays without one (1.187.0), and no app fills in today.
  *
  * The apps differ today, so each says which it does: `allowDueBeforeStart` (the iPhone saves a due day before the
  * start day, the website refuses it) and `siteAuditLineOnCreate` (the iPhone writes "Attached site audit" on a new
@@ -359,11 +362,12 @@ export function deadlineFormSave(input: {
 }): DeadlineChangeResult {
   const { existing, form, context, by } = input
   if (!text(form?.title)) return refused(DEADLINE_TITLE_REQUIRED_MESSAGE)
-  const dueMs = dayMs(form.dueDayKey, input.timeZone)
-  if (dueMs === null) return refused(DEADLINE_DUE_REQUIRED_MESSAGE)
+  const staysWithoutDue = existing != null && existing.dueMs == null && !text(form.dueDayKey)
+  const dueMs = staysWithoutDue ? null : dayMs(text(form.dueDayKey), input.timeZone)
+  if (dueMs === null && !staysWithoutDue) return refused(DEADLINE_DUE_REQUIRED_MESSAGE)
   const startMs = text(form.startDayKey) ? dayMs(form.startDayKey, input.timeZone) : null
   if (text(form.startDayKey) && startMs === null) return refused(DEADLINE_START_REQUIRED_MESSAGE)
-  if (startMs !== null && dueMs < startMs && input.allowDueBeforeStart !== true) return refused(DEADLINE_DUE_BEFORE_START_MESSAGE)
+  if (startMs !== null && dueMs !== null && dueMs < startMs && input.allowDueBeforeStart !== true) return refused(DEADLINE_DUE_BEFORE_START_MESSAGE)
   const next = deadlineFromForm(existing, form, context, { dueMs, startMs })
   return changed(existing ? deadlineEditedHistory(existing, next, by) : deadlineCreatedHistory(next, by, { siteAuditLine: input.siteAuditLineOnCreate }))
 }

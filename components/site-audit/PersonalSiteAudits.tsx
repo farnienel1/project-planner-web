@@ -17,7 +17,7 @@ import {
 } from '@/lib/canonical'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
-import { listenPersonalSiteAudits, storedFileBytes, storedFileUrl } from '@/lib/payeClaims/payeClaimsData'
+import { listenPersonalSiteAudits, storedFileUrl } from '@/lib/payeClaims/payeClaimsData'
 import { UnsentSiteAudits } from '@/components/site-audit/UnsentSiteAudits'
 import { SiteAuditFieldCounter } from '@/components/site-audit/SiteAuditFieldCounter'
 import { SiteAuditSteps } from '@/components/site-audit/SiteAuditSteps'
@@ -28,6 +28,7 @@ import { SITE_AUDIT_LEAVE_CONFIRM_MESSAGE, personalSiteAuditJobProblem } from '@
 
 import { downloadPdf } from '@/lib/pdf/downloadPdf'
 import { loadExportModule } from '@/lib/pdf/loadExportModule'
+import { personalAuditPdfPhotoBytes } from '@/lib/siteAudit/personalAuditPhoto'
 
 // The PDF builders (pdf-lib) load only when a PDF is made.
 const buildPersonalSiteAuditPdf: typeof import('@/lib/payeClaims/payeClaimReportPdf').buildPersonalSiteAuditPdf = (...args) =>
@@ -93,7 +94,7 @@ function PersonalAuditDetail({ audit, onClose }: { audit: PersonalSiteAudit; onC
           onClick={() => {
             setBusy(true)
             setError(null)
-            buildPersonalSiteAuditPdf(audit, { timeZone, readFile: storedFileBytes })
+            buildPersonalSiteAuditPdf(audit, { timeZone, readFile: personalAuditPdfPhotoBytes })
               .then((bytes) => downloadPdf(bytes, `personal-site-audit-${audit.date || 'audit'}.pdf`))
               .catch((e: unknown) => setError(e instanceof Error ? e.message : 'The PDF could not be made.'))
               .finally(() => setBusy(false))

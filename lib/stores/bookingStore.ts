@@ -190,6 +190,7 @@ export const useBookingStore = create<BookingState>((set, get) => ({
         organizationId,
         booking: { collection: 'bookings', bookingId: id },
         replaced: replaces,
+        target: { projectId: booking.projectId },
         write: (tx, ref) => {
           tx.set(ref, createFields)
         },
@@ -298,6 +299,7 @@ export const useBookingStore = create<BookingState>((set, get) => ({
           organizationId,
           booking: { collection: 'bookings', bookingId: id },
           replaced: replaces,
+          target: { projectId: next.projectId },
           existing: true,
           write: (tx, ref) =>
             addPartialDocumentToBatch(tx, ref, payload, bookingUpdateWriteFields, {

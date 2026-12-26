@@ -69,7 +69,7 @@ export function OperativeQualificationsEditor({
   onSave: (next: LinkedOperative, baseline: LinkedOperative | undefined) => Promise<void>
   organizationId: string
   canManageOrg: boolean
-  /** Someone else's certificates (Edit User). Off on My Qualifications. */
+  /** `fileReportAllowed` for this person's certificates. */
   showReportLink?: boolean
   /**
    * `profile`: the Edit user look (docs/design/user-profile-ui/). Same controls, handlers, limits and text; only the

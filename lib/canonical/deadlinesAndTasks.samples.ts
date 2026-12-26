@@ -154,6 +154,12 @@ export function deadlinesAndTasksCases() {
     ['due before start is refused', { form: { ...DEADLINE_FORM, startDayKey: '2026-04-02' } }],
     ['due before start, allowed', { form: { ...DEADLINE_FORM, startDayKey: '2026-04-02' }, allowDueBeforeStart: true }],
   ] as const) call('deadlineFormSave', name, [{ existing: null, form: DEADLINE_FORM, context: CONTEXT, by: DEADLINE_BY, timeZone: LONDON, ...over }], w.deadlineFormSave)
+  call(
+    'deadlineFormSave',
+    'one stored with no due date stays without',
+    [{ existing: deadlineSample({ dueMs: null, dueDayKey: null }), form: { ...DEADLINE_FORM, dueDayKey: '' }, context: CONTEXT, by: DEADLINE_BY, timeZone: LONDON }],
+    w.deadlineFormSave
+  )
   call('deadlineNotAppliedMessage', 'two', [[{ title: 'First fix' }, { title: 'Second fix' }]], w.deadlineNotAppliedMessage)
   call('deadlineNotAppliedMessage', 'none', [[]], w.deadlineNotAppliedMessage)
   for (const { name, input } of DEADLINE_SAVE_CASES) call('deadlineListSavePlan', name, [input], w.deadlineListSavePlan)

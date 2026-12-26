@@ -6,23 +6,6 @@
 export const DEADLINE_STATUSES = ['notStarted', 'inProgress', 'blocked', 'complete'] as const
 export type DeadlineStatus = (typeof DEADLINE_STATUSES)[number]
 
-export const DEADLINE_TRADE_OPTIONS = [
-  'General',
-  'Electrical',
-  'Mechanical',
-  'Plumbing & Gas',
-  'Groundworks',
-  'Scaffolding',
-  'Brick & Block',
-  'Joinery',
-  'Drylining',
-  'Painting',
-  'Roofing',
-  'Demolition',
-  'Steel Fixing',
-  'Plant',
-] as const
-
 export const DEADLINE_LOCATION_PRESETS = [
   'Ground Floor',
   '1st Floor',

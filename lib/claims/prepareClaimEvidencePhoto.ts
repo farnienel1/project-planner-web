@@ -48,9 +48,15 @@ function jpeg(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null> 
 
 /**
  * The photo to upload as claim evidence. Throws `UploadRefusedError` for a photo over 40 MB or 50 megapixels (checked
- * before it is decoded). A photo the browser cannot redraw is returned as it is.
+ * before it is decoded). A photo the browser cannot redraw is returned as it is. `added`: the stamp says "Added" (a task's
+ * proof photo).
  */
-export async function prepareClaimEvidencePhoto(file: File, timeZone: string, takenAt: Date = new Date()): Promise<File> {
+export async function prepareClaimEvidencePhoto(
+  file: File,
+  timeZone: string,
+  takenAt: Date = new Date(),
+  options?: { added?: boolean }
+): Promise<File> {
   await assertPhotoPreparable(file)
   if (typeof createImageBitmap !== 'function') return file
   let bitmap: ImageBitmap
@@ -61,7 +67,7 @@ export async function prepareClaimEvidencePhoto(file: File, timeZone: string, ta
   }
   try {
     assertBitmapPreparable(bitmap.width, bitmap.height)
-    const stamp = claimEvidencePhotoStampText(takenAt.getTime(), timeZone)
+    const stamp = claimEvidencePhotoStampText(takenAt.getTime(), timeZone, options)
     let best: Blob | null = null
     let canvas: HTMLCanvasElement | null = null
     let canvasEdge = -1

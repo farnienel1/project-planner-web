@@ -26,7 +26,7 @@ import {
   type SiteAuditPdfResult,
 } from '@/lib/siteAudit/siteAuditPdf'
 import { siteAuditPdfKey } from '@/lib/siteAudit/siteAuditPdfCache'
-import { siteAuditPdfPhotosNotice } from '@/lib/siteAudit/siteAuditPdfNotice'
+import { siteAuditPdfPhotosNotice } from '@/lib/canonical/siteAuditPhotos'
 import { watchSiteAuditPdfSession } from '@/lib/siteAudit/siteAuditPdfSession'
 import type { SiteAudit } from '@/types'
 

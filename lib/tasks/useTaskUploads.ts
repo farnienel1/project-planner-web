@@ -23,6 +23,8 @@ import {
 } from '@/lib/firebase/storageUtils'
 import { prepareClientUpload } from '@/lib/security/stripPhotoLocation'
 import { isTimeoutError } from '@/lib/client/withTimeout'
+import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
+import { prepareTaskProofPhoto } from '@/lib/tasks/prepareTaskProofPhoto'
 
 export type TaskUploadState = 'waiting' | 'preparing' | 'uploading' | 'uploaded' | 'failed'
 
@@ -31,6 +33,8 @@ export type TaskUploadItem = {
   file: File
   name: string
   isImage: boolean
+  /** When it was picked: the moment printed on a proof photo. */
+  addedAt: Date
   originalBytes: number
   preparedBytes: number | null
   sent: number
@@ -62,7 +66,8 @@ function mimeOf(file: File): string {
 
 let counter = 0
 
-export function useTaskUploads() {
+/** `proof`: the files are proof of work, so each photo is stamped with the date and time (`prepareTaskProofPhoto`). */
+export function useTaskUploads({ proof = false }: { proof?: boolean } = {}) {
   const [items, setItems] = useState<TaskUploadItem[]>([])
   const itemsRef = useRef<TaskUploadItem[]>([])
   const running = useRef(new Map<string, TrackedUpload>())
@@ -107,6 +112,7 @@ export function useTaskUploads() {
           file,
           name: file.name,
           isImage,
+          addedAt: new Date(),
           originalBytes: file.size,
           preparedBytes: null,
           sent: 0,
@@ -147,7 +153,10 @@ export function useTaskUploads() {
       if (run !== generation.current) return
       patch(item.key, { state: 'preparing', error: null })
       try {
-        const prepared = await prepareClientUpload(item.file, 'work')
+        const prepared =
+          proof && item.isImage
+            ? await prepareTaskProofPhoto(item.file, organizationZoneOr(), item.addedAt)
+            : await prepareClientUpload(item.file, 'work')
         if (run !== generation.current) return
         if (prepared.error) throw new Error(prepared.error)
         const check = taskAttachmentCheck({ name: item.name, mime: prepared.file.type || mimeOf(item.file), sizeBytes: prepared.file.size })
@@ -183,7 +192,7 @@ export function useTaskUploads() {
         patch(item.key, { state: 'failed', error: message })
       }
     },
-    [patch]
+    [patch, proof]
   )
 
   /** Upload every file not yet up (parallel, never hangs). Resolves with the URLs when every file is up. */

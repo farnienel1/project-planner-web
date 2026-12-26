@@ -38,6 +38,8 @@ export const FORMER_PERSON_RECORD_SKIPPED_MESSAGE =
 export const FORMER_PERSON_LINK_TITLE = 'This email belonged to a former person'
 export const FORMER_PERSON_LINK_ACTION = 'Link their old records'
 export const FORMER_PERSON_LINK_SKIP = 'Keep separate'
+/** Said after the person was added when their old records were not linked (the write failed, or the list of people was not read). */
+export const FORMER_PERSON_LINK_FAILED_NOTE = 'Their old records could not be linked — link them in Settings → Data health.'
 export const FORMER_PERSON_LINK_ADMIN_ONLY_NOTE = 'Only an admin can link a former person’s old records. Ask an admin to do it in Data health.'
 
 function text(value: unknown): string {
@@ -241,12 +243,22 @@ export function formerPeopleForEmail<T extends FormerPersonInput>(input: {
 }): T[] {
   const email = idKey(input?.email)
   if (!email) return []
-  const taken = new Set<string>()
-  for (const row of input.roster || []) for (const id of personIdSet(row, null)) taken.add(idKey(id))
+  const taken = idsHeldInRoster(input.roster, '')
   return (input.formerPeople || [])
     .filter((person) => person && idKey(person.email) === email)
     .filter((person) => [person.id, ...(person.personIds || [])].some((id) => idKey(id) && !taken.has(idKey(id))))
     .sort((a, b) => (b.deletedAtMs ?? 0) - (a.deletedAtMs ?? 0))
+}
+
+/** Every id (lower case) somebody in the roster goes by, leaving out the row of the person `ownKey` stands for. */
+function idsHeldInRoster(roster: ReadonlyArray<PersonRosterRow> | null | undefined, ownKey: string): Set<string> {
+  const held = new Set<string>()
+  for (const row of roster || []) {
+    const keys = personIdSet(row, null).map(idKey)
+    if (ownKey && keys.includes(ownKey)) continue
+    for (const key of keys) held.add(key)
+  }
+  return held
 }
 
 /** "Jane Smith used this email before they were deleted. Link their old bookings, leave and history to this person?" */
@@ -262,22 +274,30 @@ export function formerPersonLinkOfferMessage(people: ReadonlyArray<FormerPersonI
  * (without case), plus write metadata — the admin identity-link write (§16; `linkBookingPersonWriteFields` pattern).
  * Each app maps `arrayUnion` to its SDK and adds its server `updatedAt`. Null when nothing is left to add or the
  * metadata is invalid.
+ *
+ * 1.187.0: an id somebody else in `roster` goes by is left out, as Data health does (`linkBookingPersonRefusal`): a
+ * former person can have several ids, and one of them may have been linked to a colleague since; linking it here too
+ * would show that colleague's bookings, leave and history to the new person. `rosterUnread: true` (the list of people
+ * could not be read) links nothing: say `FORMER_PERSON_LINK_FAILED_NOTE`. Without a roster nothing can be left out.
  */
 export function formerPersonLinkWriteFields(input: {
   person: { id: string; formerUserIds?: ReadonlyArray<string> | null }
   formerPeople: ReadonlyArray<FormerPersonInput>
+  roster?: ReadonlyArray<PersonRosterRow> | null
+  rosterUnread?: boolean
   actorUserId: string
   platform: WritePlatform
 }): { arrayUnion: { formerUserIds: string[] }; set: { updatedBy: string; updatedFrom: string } } | null {
   const own = idKey(input?.person?.id)
-  if (!own) return null
+  if (!own || input.rosterUnread === true) return null
   const listed = new Set((input.person.formerUserIds || []).map(idKey))
+  const held = idsHeldInRoster(input.roster, own)
   const ids: string[] = []
   for (const person of input.formerPeople || []) {
     for (const raw of [person.id, ...(person.personIds || [])]) {
       const value = text(raw)
       const k = value.toLowerCase()
-      if (!value || value.includes('/') || k === own || listed.has(k)) continue
+      if (!value || value.includes('/') || k === own || listed.has(k) || held.has(k)) continue
       listed.add(k)
       ids.push(value)
     }

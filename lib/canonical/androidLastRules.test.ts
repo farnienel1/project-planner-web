@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { siteAuditPdfPhotosNotice } from '@/lib/siteAudit/siteAuditPdfNotice'
 import { managerAdjustmentRows } from '@/lib/timesheets/timesheetAdjustments'
 import { emptyTimesheetDraft, type TimesheetDraft, type TimesheetManagerDecision } from '@/lib/timesheets/timesheetDraft'
 import { LABOUR, OLD_LINE, REVIEWED_SHEET, androidLastRuleCases } from './androidLastRules.samples'
@@ -10,6 +9,7 @@ import {
   VARIATION_STANDARD_TRADES,
   formatMoney,
   payrollLineReview,
+  siteAuditPdfPhotosNotice,
   siteAuditPhotosNotLoadedText,
   timesheetAdjustmentsSummary,
   timesheetEntryAdjustmentRows,
@@ -137,8 +137,8 @@ test('P131 b, P130 f: the size and quality of a site audit photo, and the photos
   for (let photos = 0; photos <= 12; photos++) {
     for (let notDrawn = 0; notDrawn <= photos; notDrawn++) {
       // `SiteAuditPDFBuilder.photosNotDrawnNotice`, line by line; the website had the same words.
-      const what = notDrawn === photos ? (photos === 1 ? 'The photo' : `All ${photos} photos`) : `${notDrawn} of ${photos} photos`
-      const phone = notDrawn > 0 ? `The PDF was made, but ${what} could not be loaded and ${notDrawn === 1 ? 'is' : 'are'} shown as grey boxes. Check the connection and try again.` : null
+      const what = notDrawn === photos ? (photos === 1 ? 'the photo' : `all ${photos} photos`) : `${notDrawn} of ${photos} photos`
+      const phone = notDrawn > 0 ? `The PDF was made, but ${what} could not be loaded and ${notDrawn === 1 ? 'is shown as a grey box' : 'are shown as grey boxes'}. Check the connection and try again.` : null
       assert.equal(siteAuditPhotosNotLoadedText({ photos, notLoaded: notDrawn }), phone)
       for (let unreadable = 0; unreadable <= notDrawn; unreadable++) {
         const website = siteAuditPdfPhotosNotice({ photos, photosNotDrawn: notDrawn, photosUnreadable: unreadable })

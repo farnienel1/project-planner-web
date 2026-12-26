@@ -3,6 +3,7 @@
 import { formatPostcodeForSave, postcodeInputValue } from '@/lib/maps/ukPostcode'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { useAuthStore } from '@/lib/stores/authStore'
 import { loadLeaflet, type LeafletMap, type LeafletMarker } from '@/lib/maps/leafletLoader'
 import { mapPinIconOptions } from '@/lib/maps/mapPinIcon'
 import { cacheGeocodeResult, geocodeSiteProject, reverseGeocode } from '@/lib/maps/geocoding'
@@ -43,6 +44,8 @@ export function SitePinPickerSheet({
   onClose,
   onSave,
 }: SitePinPickerSheetProps) {
+  // The address is looked up in the company's own country.
+  const countryCode = useAuthStore((state) => state.organization?.countryCode)
   const mapContainerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<LeafletMap | null>(null)
   const markerRef = useRef<LeafletMarker | null>(null)
@@ -156,7 +159,7 @@ export function SitePinPickerSheet({
   useEffect(() => {
     if (!open || !addressDriven.current) return
     const handle = window.setTimeout(() => {
-      void geocodeSiteProject(addressFields).then((point) => {
+      void geocodeSiteProject(addressFields, countryCode).then((point) => {
         if (!point || !addressDriven.current) return
         setDraft(point)
         const map = mapRef.current
@@ -183,7 +186,7 @@ export function SitePinPickerSheet({
       })
     }, 450)
     return () => window.clearTimeout(handle)
-  }, [addressFields, open])
+  }, [addressFields, countryCode, open])
 
   useEffect(() => {
     if (!open || !draft || addressDriven.current) return
@@ -336,7 +339,7 @@ export function SitePinPickerSheet({
               try {
                 let point = draft
                 if (addressDriven.current) {
-                  const lookedUp = await geocodeSiteProject(addressFields)
+                  const lookedUp = await geocodeSiteProject(addressFields, countryCode)
                   if (lookedUp) point = lookedUp
                 }
                 if (!point) return
@@ -349,7 +352,7 @@ export function SitePinPickerSheet({
                   postcode: formatPostcodeForSave(addressFields.postcode),
                   usesMapPinForLocation: true,
                 }
-                cacheGeocodeResult(formatSiteAddress(payload), point)
+                cacheGeocodeResult(formatSiteAddress(payload), point, countryCode)
                 await onSave(payload)
                 onClose()
               } catch (saveError: unknown) {

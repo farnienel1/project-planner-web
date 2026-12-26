@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { createPromiseCache, siteAuditPdfKey, siteAuditPhotoStatusIsPermanent } from './siteAuditPdfCache'
+import { siteAuditPhotoAnswer } from '@/lib/canonical/siteAuditPhotos'
+import { createPromiseCache, siteAuditPdfKey } from './siteAuditPdfCache'
 import type { SiteAudit } from '@/types'
 
 const at = new Date(Date.UTC(2026, 11, 7, 19, 30))
@@ -57,6 +58,6 @@ test('promise cache: a byte cap drops the oldest; clear() forgets kept and runni
 })
 
 test('review of #527: only 400 / 404 / 410 / 413 are permanent; a 401 / 403 (App Check or token not ready) is tried again', () => {
-  for (const status of [400, 404, 410, 413]) assert.equal(siteAuditPhotoStatusIsPermanent(status), true, String(status))
-  for (const status of [401, 403, 408, 429, 500, 502, 503, 504]) assert.equal(siteAuditPhotoStatusIsPermanent(status), false, String(status))
+  for (const status of [400, 404, 410, 413]) assert.equal(siteAuditPhotoAnswer({ status }), 'never', String(status))
+  for (const status of [401, 403, 408, 429, 500, 502, 503, 504]) assert.equal(siteAuditPhotoAnswer({ status }), 'tryAgain', String(status))
 })

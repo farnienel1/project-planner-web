@@ -271,9 +271,14 @@ export const CLAIM_EVIDENCE_PHOTO_SPEC = {
   stampReferenceLongEdge: 1280,
 } as const
 
-/** The stamp drawn on a claim evidence photo: "21 Dec 2026, 14:05", the instant's day and clock in the organisation zone. */
-export function claimEvidencePhotoStampText(atMs: number, timeZone: string): string {
-  return englishInstantStampText(new Date(Number(atMs)), timeZone)
+/**
+ * The stamp drawn on a claim evidence photo: "21 Dec 2026, 14:05", the instant's day and clock in the organisation zone.
+ * `added: true` ("Added 21 Dec 2026, 14:05") is for a task's proof photo on the website, where the instant is when the
+ * photo was added and not when it was taken (owner, 26 Dec).
+ */
+export function claimEvidencePhotoStampText(atMs: number, timeZone: string, options?: { added?: boolean | null } | null): string {
+  const stamp = englishInstantStampText(new Date(Number(atMs)), timeZone)
+  return options?.added === true ? `Added ${stamp}` : stamp
 }
 
 /**

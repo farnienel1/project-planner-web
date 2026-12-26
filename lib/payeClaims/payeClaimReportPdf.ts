@@ -96,7 +96,9 @@ class Writer {
 
 async function embedImage(pdf: PDFDocument, bytes: Uint8Array, contentType: string, name: string): Promise<PDFImage | null> {
   try {
-    const png = contentType.includes('png') || /\.png$/i.test(name) || (bytes[0] === 0x89 && bytes[1] === 0x50)
+    // A photo drawn again for the PDF is a JPEG, whatever its stored name says.
+    const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8
+    const png = !jpeg && (contentType.includes('png') || /\.png$/i.test(name) || (bytes[0] === 0x89 && bytes[1] === 0x50))
     return png ? await pdf.embedPng(bytes) : await pdf.embedJpg(bytes)
   } catch {
     return null

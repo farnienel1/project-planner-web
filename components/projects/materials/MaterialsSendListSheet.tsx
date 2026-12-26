@@ -69,6 +69,8 @@ type Props = {
   project: Project
   materials: ProjectMaterialLine[]
   materialsDay: Date
+  /** The lines ticked when it opens; every line of the day when none are named. */
+  tickedIds?: ReadonlyArray<string> | null
   wholesalers: Wholesaler[]
   onClose: () => void
   onSent: () => void
@@ -78,6 +80,7 @@ export function MaterialsSendListSheet({
   project,
   materials,
   materialsDay,
+  tickedIds,
   wholesalers,
   onClose,
   onSent,
@@ -92,9 +95,8 @@ export function MaterialsSendListSheet({
   const [newRecipientName, setNewRecipientName] = useState('')
   const [newEmail, setNewEmail] = useState('')
   const [newPhone, setNewPhone] = useState('')
-  const [selectedMaterialIds, setSelectedMaterialIds] = useState<Set<string>>(
-    () => new Set(materials.map((item) => item.id))
-  )
+  const ticked = () => new Set(materials.map((item) => item.id).filter((id) => !tickedIds || tickedIds.includes(id)))
+  const [selectedMaterialIds, setSelectedMaterialIds] = useState<Set<string>>(ticked)
   const [materialSelectionExpanded, setMaterialSelectionExpanded] = useState(false)
   const [expandedWholesalerIds, setExpandedWholesalerIds] = useState<Set<string>>(new Set())
   const [sendAsPlainText, setSendAsPlainText] = useState(false)
@@ -118,11 +120,11 @@ export function MaterialsSendListSheet({
   const [savingContactPhone, setSavingContactPhone] = useState(false)
   const [deliveryAt, setDeliveryAt] = useState(() => defaultMaterialDeliveryRequiredAt(new Date().toISOString()))
 
-  // A new material list selects every item again.
+  // A new material list ticks what it opened with again.
   const [selectedFor, setSelectedFor] = useState(materials)
   if (selectedFor !== materials) {
     setSelectedFor(materials)
-    setSelectedMaterialIds(new Set(materials.map((item) => item.id)))
+    setSelectedMaterialIds(ticked())
   }
 
   useEffect(() => {

@@ -76,9 +76,9 @@ import { bookingDayKey, policyForBookingDayKey } from '@/lib/scheduling/bookingS
 import { DEFAULT_PAYROLL_POLICY, loadOrganizationDetails, type OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
 import {
   findSubcontractorFirm,
-  formatSubcontractorBookingLabel,
   idsMatch,
-  resolveSubcontractorBookingPeople,
+  subcontractorDayPeopleText,
+  subcontractorWeekRow,
 } from '@/lib/subcontractors/bookingPeople'
 
 type SubBooking = {
@@ -149,8 +149,8 @@ type DayRow = {
    * shows only the working window (`subcontractorScheduleCell`), never paid hours or an overtime split.
    */
   subDay?: { policy: OrgPayrollTimePolicy; dayKey: string }
-  peopleLabel?: string
-  firmName?: string
+  /** A firm's booking: the people named on it. */
+  people?: string[]
 }
 
 type PersonWeek = {
@@ -158,8 +158,6 @@ type PersonWeek = {
   name: string
   roleLabel: string
   roleTone: DayRow['roleTone']
-  peopleLabel?: string
-  firmName?: string
   /** Rulebook 1.127.0 `scheduleQuickAddTarget`: where Quick add books this person; null when they cannot be booked. */
   quickAdd: ScheduleQuickAddTarget | null
   /** Rulebook 1.44.0 §21: an "Unknown person" row (see `DayRow.unresolved`). */
@@ -506,16 +504,9 @@ export function ProjectScheduleWeekOverview({
         .filter((b) => bookingOnScheduleDay(b.date, dayKey, zone))
         .map((b) => {
           const sub = findSubcontractorFirm(subcontractors, b.subcontractorId)
-          const people = resolveSubcontractorBookingPeople(b, sub)
-          const firmName = sub?.name?.trim() || 'Sub contractor'
           return {
             id: b.id,
-            personKey: people.length
-              ? `sub:${b.subcontractorId}:${people.join('|').toLowerCase()}`
-              : `sub:${b.subcontractorId}`,
-            name: formatSubcontractorBookingLabel(firmName, people),
-            peopleLabel: people.join(', ') || undefined,
-            firmName,
+            ...subcontractorWeekRow(b, sub),
             roleLabel: 'Sub',
             roleTone: 'subcontractor' as const,
             personIds: [],
@@ -562,8 +553,6 @@ export function ProjectScheduleWeekOverview({
             name: row.name,
             roleLabel: row.roleLabel,
             roleTone: row.roleTone,
-            peopleLabel: row.peopleLabel,
-            firmName: row.firmName,
             quickAdd: null,
             unresolved: row.unresolved,
             former: row.former,
@@ -573,10 +562,6 @@ export function ProjectScheduleWeekOverview({
           }
           byKey.set(row.personKey, person)
           order.push(row.personKey)
-        } else if (row.peopleLabel && (!person.peopleLabel || row.peopleLabel.length > person.peopleLabel.length)) {
-          person.name = row.name
-          person.peopleLabel = row.peopleLabel
-          person.firmName = row.firmName
         }
         if (person.roleTone === 'operative' && row.roleTone === 'manager') {
           person.roleLabel = row.roleLabel
@@ -903,7 +888,7 @@ export function ProjectScheduleWeekOverview({
                   onEdit={canQuickAdd ? setEditingRow : () => undefined}
                   onChoose={
                     canQuickAdd
-                      ? (rows, day) => setChoosing({ title: `${person.peopleLabel || person.name} · ${format(day, 'EEE d MMM')}`, rows })
+                      ? (rows, day) => setChoosing({ title: `${person.name} · ${format(day, 'EEE d MMM')}`, rows })
                       : undefined
                   }
                   onQuickAdd={
@@ -1018,14 +1003,9 @@ function PersonRow({
   return (
     <>
       <div className="sticky left-0 z-10 flex items-center gap-2 border-t border-slate-100 bg-white px-3 py-2">
-        <Avatar name={person.peopleLabel || person.name} size="sm" />
+        <Avatar name={person.name} size="sm" />
         <div className="min-w-0">
-          <p className="text-[13px] font-semibold leading-tight text-slate-900">
-            {person.peopleLabel || person.name}
-          </p>
-          {person.peopleLabel && person.firmName ? (
-            <p className="text-[10px] leading-tight text-slate-500">{person.firmName}</p>
-          ) : null}
+          <p className="text-[13px] font-semibold leading-tight text-slate-900">{person.name}</p>
           {person.unresolved ? (
             // Rulebook 1.44.0 §21: never hidden; linked to a person from Settings → Data health.
             <span
@@ -1169,7 +1149,7 @@ function DayTile({
   if (!day) return null
   const single = rows.length === 1
   const clickable = rows.some((row) => Boolean(row.booking || row.managerBooking || row.subBooking))
-  const nameOnTile = first.peopleLabel || (first.roleTone === 'subcontractor' ? first.name : '')
+  const nameOnTile = first.roleTone === 'subcontractor' ? subcontractorDayPeopleText(rows) : ''
   const tall = expanded || Boolean(nameOnTile) || !single
   const { tone } = day
   const otInk = 'text-(--dash-tag-amber-ink)'
@@ -1292,6 +1272,7 @@ function DayBookingChooser({
             >
               <span className="min-w-0">
                 <span className="block text-[13px] font-semibold text-slate-900">{row.slot}</span>
+                {row.people?.length ? <span className="block text-[11px] text-slate-500">{row.people.join(', ')}</span> : null}
                 {row.overtimeEquation ? <span className="block text-[11px] text-slate-500">{row.overtimeEquation}</span> : null}
               </span>
               {row.subBooking ? null : <span className="shrink-0 text-[13px] font-bold text-slate-700">{formatHoursLabel(row.hours)}h</span>}

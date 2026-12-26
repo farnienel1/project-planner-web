@@ -42,7 +42,10 @@ export const OWN_COMPANY_EDITS: Record<string, Parameters<typeof homeCompanyEdit
   'the photo, by the person themselves': edit(['profilePhotoURL', 'profilePhotoUpdatedAt'], { isSelf: true }),
   'the trade, by the person themselves': edit(['tradeTypePreset', 'mobileNumber'], { isSelf: true }),
   'the mobile number in their own company': edit(['mobileNumber'], AT_HOME),
+  'the name': edit(['firstName', 'surname', 'updatedAt'], { privatePay: false }),
   'the name and email': edit(['firstName', 'surname', 'email', 'updatedAt'], { privatePay: false }),
+  'the email, by the person themselves': edit(['email'], { isSelf: true }),
+  'the email in their own company': edit(['email'], AT_HOME),
 }
 
 type Level = 'superAdmin' | 'admin' | 'manager' | 'operative'

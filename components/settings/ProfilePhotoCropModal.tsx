@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
+import { PROFILE_PHOTO_SPEC } from '@/lib/canonical/profilePhoto'
 
-const OUTPUT = 512
+const OUTPUT = PROFILE_PHOTO_SPEC.side
 const noSubscribe = () => () => {}
 
 type Crop = { x: number; y: number; size: number }
@@ -100,7 +101,7 @@ export function ProfilePhotoCropModal({
       OUTPUT,
       OUTPUT
     )
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.86))
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', PROFILE_PHOTO_SPEC.quality))
     if (!blob) {
       setError('Could not crop that photo.')
       return

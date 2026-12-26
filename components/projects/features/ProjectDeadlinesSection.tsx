@@ -322,7 +322,7 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
         </label>
         <label className="tk-sort">
           <span>Trade</span>
-          <select className="tk-select" aria-label="Trade" value={tradeFilter} onChange={(event) => setTradeFilter(event.target.value)}>
+          <select className="tk-select" aria-label="Trade" value={list.tradeValue} onChange={(event) => setTradeFilter(event.target.value)}>
             {list.tradeOptions.map((trade) => (
               <option key={trade} value={trade}>
                 {trade}

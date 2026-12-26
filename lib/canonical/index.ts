@@ -656,6 +656,7 @@ export {
   SENSITIVE_PROFILE_FIELDS,
   SENSITIVE_VALUE_MAX,
   canViewSensitiveProfile,
+  sensitiveProfileBoxesShown,
   exportIncludesSensitiveFields,
   maskSensitiveValue,
   resolveSensitiveProfile,
@@ -2585,6 +2586,7 @@ export {
   formerPersonIndex,
   formerPersonLabel,
   formerPersonLinkOfferMessage,
+  FORMER_PERSON_LINK_FAILED_NOTE,
   formerPersonLinkWriteFields,
   formerPersonPath,
   formerPersonRecordFields,
@@ -2710,6 +2712,7 @@ export {
   TIMESHEET_GENERATE_INVOICE_PROMPT,
   TIMESHEET_GENERATE_LABEL,
   timesheetGenerateLockedText,
+  TIMESHEET_UTR_BLANK_MESSAGE,
   TIMESHEET_GENERATED_TITLE,
   TIMESHEET_DOWNLOAD_LABEL,
   TIMESHEET_SHARE_LABEL,
@@ -3219,6 +3222,7 @@ export {
 } from './leaveOwnChanges'
 export {
   PROFILE_PHOTO_OBJECT_NAME,
+  PROFILE_PHOTO_SPEC,
   PROFILE_PHOTO_PHONE_REDRAW,
   PROFILE_PHOTO_TOO_LARGE_MESSAGE,
   PROFILE_PHOTO_PROCESS_FAILED_MESSAGE,
@@ -3412,6 +3416,9 @@ export {
   BOOKING_REPLACE_NOT_SAVED_MESSAGE,
   BOOKING_REPLACE_NOT_CONFIRMED_MESSAGE,
   BOOKING_REPLACE_NOT_SHOWN_MESSAGE,
+  BOOKING_JOB_NOT_MANAGED_MESSAGE,
+  BOOKING_ADMINS_AND_MANAGERS_ONLY_MESSAGE,
+  onlineReplaceFailureMessage,
   BOOKING_ORGANIZATION_CHANGED_MESSAGE,
   BOOKING_PERSON_UNRESOLVED_MESSAGE,
 } from './bookingSaveText'
@@ -3705,7 +3712,7 @@ export * from './wholesalerScreen'
 // "Material added", the catalogue item a line becomes.
 export * from './materialLines'
 // 1.156.0 (P27): one qualification library document, and who keeps the library.
-export { parseQualificationDocument } from './peopleDocuments'
+export { parseQualificationDocument, qualificationShownCode } from './peopleDocuments'
 export { canManageOrganisationQualifications } from './homeQuickActions'
 export type { QualificationDocument } from './peopleDocuments'
 // 1.158.0 (P561–P564, P568): the Clients list and a client's jobs, what adding and editing a client writes, the notice.

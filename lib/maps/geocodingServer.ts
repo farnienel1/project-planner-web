@@ -156,10 +156,10 @@ export async function geocodeSiteInput(input: {
   postcode?: string
   siteName?: string
   siteAddress?: string
-}): Promise<GeoPoint | null> {
-  const candidates = buildGeocodeCandidates(input)
+}, country = 'GB'): Promise<GeoPoint | null> {
+  const candidates = buildGeocodeCandidates(input, country)
   for (const candidate of candidates) {
-    const coords = await geocodeQuery(candidate)
+    const coords = await geocodeQuery(candidate, country)
     if (coords) return coords
   }
   return null

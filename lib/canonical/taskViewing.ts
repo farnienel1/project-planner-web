@@ -284,8 +284,9 @@ export function parseTaskFilters(raw: unknown): Required<TaskFilters> {
  * that changed). `loaded` is false until every list the filters are judged against has loaded; until then, and when nothing
  * is dropped, the answer is the filter set given. Priority and due are always kept.
  *
- * `creators` is the "Assigned by" list of `taskFilterOptions`; `personKeys` (the `keys` of `taskPersonKeys`) also judges the
- * assignee, and is left out by an app that keeps that one. On both the website and the iPhone differ (with the owner).
+ * `creators` is the "Assigned by" list of `taskFilterOptions` over every task the person can see, not only the list shown;
+ * `personKeys` (the `keys` of `taskPersonKeys`) judges the assignee. Every app gives both, judges on every change, and
+ * keeps the filters of each company apart (owner, 26 Dec), so only what can no longer match goes.
  */
 export function pruneTaskFilters(
   filters: Required<TaskFilters>,

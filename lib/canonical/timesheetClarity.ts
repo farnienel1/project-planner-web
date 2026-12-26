@@ -701,6 +701,9 @@ export function timesheetGenerateLockedText(input: { signed: boolean; lineManage
     ? 'Timesheet pending manager signature — Generate Timesheet unlocks after your line manager counter-signs.'
     : 'Re-sign your timesheet to generate it.'
 }
+/** Asked before a timesheet is made when the person's own UTR number is blank (the owner's list, 157: the iPhone's words). */
+export const TIMESHEET_UTR_BLANK_MESSAGE =
+  'Your UTR number is currently blank. Please fill this in via My Profile in Settings to ensure prompt payment.'
 export const TIMESHEET_GENERATED_TITLE = 'Timesheet generated successfully'
 export const TIMESHEET_DOWNLOAD_LABEL = 'Download timesheet'
 export const TIMESHEET_SHARE_LABEL = 'Share timesheet'

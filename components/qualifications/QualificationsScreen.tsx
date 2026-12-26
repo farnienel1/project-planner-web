@@ -32,7 +32,7 @@ import {
   saveOrganisationQualification,
 } from '@/lib/qualifications/orgQualificationStorage'
 import { loadOrganisationQualificationsEnsuringStarter } from '@/lib/qualifications/starterLibrary'
-import { qualificationNameCheck } from '@/lib/canonical'
+import { fileReportAllowed, qualificationNameCheck } from '@/lib/canonical'
 import { canonicalCertificateUrls, formatCertificateSaveError } from '@/lib/qualifications/certificateUpload'
 
 type Tab = 'organisation' | 'mine'
@@ -333,6 +333,7 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
           }}
           organizationId={organization?.id || ''}
           canManageOrg={canManageOrg}
+          showReportLink={fileReportAllowed({ surface: 'qualification_certificate', viewerUserId: user?.id, ownerUserId: user?.id })}
         />
       )}
 

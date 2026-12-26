@@ -160,7 +160,7 @@ export function WholesalersScreen({ selectedId }: { selectedId?: string }) {
       <div className="grid grid-cols-3 gap-2.5">
         <Stat label="Total orders" value={activity?.totalOrders ?? 0} />
         <Stat label="Contacts" value={selected.contacts.length} />
-        <Stat label="Last order" value={activity?.lastSendMs != null ? organizationDayText(new Date(activity.lastSendMs), timeZone) : '—'} />
+        <Stat label="Last order" value={activity?.lastOrderMs != null ? organizationDayText(new Date(activity.lastOrderMs), timeZone) : '—'} />
       </div>
       {canHistory ? (
         <button

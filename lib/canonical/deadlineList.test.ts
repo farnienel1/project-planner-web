@@ -1,6 +1,7 @@
 /**
  * The deadline list rules (`deadlineList.ts`), moved from the website's `lib/deadlines/logic.ts`.
- * `deadline-list-samples.json` holds what the website's own list answered just before the move.
+ * `deadline-list-samples.json` holds what the website's own list answered just before the move, but for the trades:
+ * "electrical" and "Electrical" are one since 1.187.0 (owner, 26 Dec), so their lines were written down again.
  */
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -17,6 +18,7 @@ import {
   deadlineEmptyText,
   deadlineFiltersActive,
   deadlineFloors,
+  deadlineFormTrades,
   deadlineItemDisplay,
   deadlineList,
   deadlineLocationOptions,
@@ -505,4 +507,29 @@ test('a deadline starts on its start date, else the day it was added', () => {
   const added = item('a', day('2026-06-15'), { status: 'inProgress', progress: 0.45, history: [{ type: 'created', atMs: Date.parse('2026-06-01T00:00:00Z') }] })
   assert.equal(deadlineItemDisplay(added, NOW, LONDON).paceText, '45% · expected 71%')
   assert.equal(deadlineItemDisplay({ ...added, startMs: NOW }, NOW, LONDON).status, 'onTrack')
+})
+
+test('A trade is one choice, one filter and one section whatever its capitals', () => {
+  const items = [
+    item('a', NOW, { trade: 'Electrical' }),
+    item('b', day('2026-06-12'), { trade: ' electrical ' }),
+    item('c', day('2026-06-13'), { trade: 'attic' }),
+    item('d', day('2026-06-14'), { trade: 'Zone' }),
+    item('e', day('2026-06-15'), { trade: ' ' }),
+  ]
+  assert.deepEqual(deadlineTradeOptions(items), [DEADLINE_ALL_TRADES, 'attic', 'Electrical', 'Zone'])
+  for (const trade of ['Electrical', 'ELECTRICAL']) assert.deepEqual(ids(filterDeadlines(items, { trade }, NOW, LONDON)), ['a', 'b'])
+  const list = deadlineList({ items, trade: 'ELECTRICAL', grouping: 'trade', nowMs: NOW, timeZone: LONDON })
+  assert.equal(list.tradeValue, 'Electrical')
+  assert.deepEqual(list.groups.map((group) => [group.title, ids(group.rows)]), [['Electrical', ['a', 'b']]])
+  const all = deadlineList({ items, grouping: 'trade', nowMs: NOW, timeZone: LONDON })
+  assert.equal(all.tradeValue, DEADLINE_ALL_TRADES)
+  assert.deepEqual(all.groups.map((group) => [group.title, group.rows.length]), [['Electrical', 2], ['attic', 1], ['Zone', 1], ['No trade', 1]])
+})
+
+test('The deadline form offers General and the staff trades, and keeps a trade that is not one of them', () => {
+  const offered = deadlineFormTrades()
+  assert.deepEqual([offered[0], offered[1], offered[offered.length - 1], offered.length], ['General', 'Electrician', 'Other', 26])
+  for (const trade of [null, '', ' ', 'General', 'Plumber']) assert.deepEqual(deadlineFormTrades(trade), offered)
+  assert.deepEqual(deadlineFormTrades('Plumbing & Gas'), ['Plumbing & Gas', ...offered])
 })

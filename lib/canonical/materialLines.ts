@@ -54,32 +54,45 @@ export function materialsNearestDayWithLines(input: {
   return [...new Set((input.dayKeys ?? []).map(text).filter(isDayKey))].sort((a, b) => distance(a) - distance(b) || (a < b ? -1 : 1))[0] ?? null
 }
 
+/**
+ * The heading of the lines with no day at all: `parseMaterialLineDocument` gives `dayKey` null when neither the day nor
+ * when the line was added can be read. They are listed under it, never on today or on 1 January 1970.
+ */
+export const MATERIAL_NO_DATE_TEXT = 'No date'
+
 // MARK: - "Draft ready to send" (P692)
 
 /**
  * The "Draft ready to send" banner on a job's Materials page: shown while any line of the job is a draft, on any day.
- * Pressing it opens the send list of the day on screen with every line of that day ticked, drafts or not. Who may send
- * is `canSendMaterialOrders`.
+ * Pressing it goes to `dayKey`, the nearest day with a draft (`materialsNearestDayWithLines`, so the earlier of two as
+ * near; the first such day when no day is chosen), and opens its send list with only that day's drafts ticked
+ * (`lineIds`). A draft without a day is in no day's list: with no other drafts the chosen day stays and nothing is
+ * ticked. Who may send is `canSendMaterialOrders`.
  */
 export function materialDraftSend(input: {
   /** Every line of the job (`parseMaterialLineDocument`). */
   lines: ReadonlyArray<{ id: string; dayKey?: string | null; status?: unknown }> | null | undefined
   selectedDayKey: string | null | undefined
 }): { show: boolean; dayKey: string; lineIds: string[] } {
-  const lines = input?.lines ?? []
-  const dayKey = text(input?.selectedDayKey)
+  const drafts = (input?.lines ?? []).filter((line) => normalizeMaterialWorkflowStatus(line.status) === 'draft')
+  const dayKeys = drafts.map((line) => line.dayKey)
+  const selected = text(input?.selectedDayKey)
+  const nearest =
+    materialsNearestDayWithLines({ dayKeys, selectedDayKey: selected }) ??
+    // No day chosen: the first day with a draft is the one nearest to a day before them all.
+    materialsNearestDayWithLines({ dayKeys, selectedDayKey: '0001-01-01' })
   return {
-    show: lines.some((line) => normalizeMaterialWorkflowStatus(line.status) === 'draft'),
-    dayKey,
-    lineIds: lines.filter((line) => dayKey !== '' && text(line.dayKey) === dayKey).map((line) => line.id),
+    show: drafts.length > 0,
+    dayKey: nearest ?? selected,
+    lineIds: drafts.filter((line) => nearest !== null && text(line.dayKey) === nearest).map((line) => line.id),
   }
 }
 
 // MARK: - The catalogue's three figures (P691)
 
 /**
- * The figures at the top of the material catalogue, over all of it whatever is searched. Brands: each brand as stored
- * (`materialBrandStored`; "no brand" is not one), so two that differ only in capitals are two. Categories: as stored,
+ * The figures at the top of the material catalogue, over all of it whatever is searched. Brands: each brand once, without capitals
+ * (`materialBrandStored`; "no brand" is not one), so "Hager" and "hager" are one. Categories: as stored,
  * items with none together as "Other". Added today: today is the organisation's day (§1), never the device's.
  */
 export function materialCatalogueCounts(
@@ -90,7 +103,7 @@ export function materialCatalogueCounts(
   const dayOf = (ms: number) => dayKeyInOrganizationZone(new Date(ms).toISOString(), options.timeZone)
   const today = dayOf(options.nowMs)
   return {
-    brands: new Set(rows.map((item) => materialBrandStored(item.brand)).filter(Boolean)).size,
+    brands: new Set(rows.map((item) => key(materialBrandStored(item.brand))).filter(Boolean)).size,
     categories: new Set(rows.map((item) => text(item.category) || 'Other')).size,
     addedToday: rows.filter((item) => typeof item.createdAtMs === 'number' && Number.isFinite(item.createdAtMs) && dayOf(item.createdAtMs) === today).length,
   }

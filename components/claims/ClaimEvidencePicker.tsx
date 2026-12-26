@@ -26,7 +26,6 @@ import {
 import {
   attachPersonalAuditCopy,
   listenPersonalSiteAudits,
-  storedFileBytes,
   storedFileUrl,
   uploadClaimEvidence,
 } from '@/lib/payeClaims/payeClaimsData'
@@ -34,6 +33,7 @@ import { prepareClaimEvidencePhoto } from '@/lib/claims/prepareClaimEvidencePhot
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { uploadLimitError, uploadPickError } from '@/lib/security/uploadLimits'
 import { loadExportModule } from '@/lib/pdf/loadExportModule'
+import { personalAuditPdfPhotoBytes } from '@/lib/siteAudit/personalAuditPhoto'
 
 const buildPersonalSiteAuditPdf: typeof import('@/lib/payeClaims/payeClaimReportPdf').buildPersonalSiteAuditPdf = (...args) =>
   loadExportModule(() => import('@/lib/payeClaims/payeClaimReportPdf')).then((module) => module.buildPersonalSiteAuditPdf(...args))
@@ -217,7 +217,7 @@ export function ClaimEvidencePicker({
           kind: 'personalSiteAudit' as const,
           saved: null,
           upload: async () => {
-            const bytes = await buildPersonalSiteAuditPdf(audit, { timeZone, readFile: storedFileBytes })
+            const bytes = await buildPersonalSiteAuditPdf(audit, { timeZone, readFile: personalAuditPdfPhotoBytes })
             return attachPersonalAuditCopy(organizationId, audit, bytes)
           },
         },

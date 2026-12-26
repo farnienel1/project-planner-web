@@ -252,8 +252,8 @@
         "isSmallWorks": false,
         "locationLabel": "C123 Station Rd",
         "timeLabel": "FULL DAY",
-        "startMinutes": 390,
-        "endMinutes": 855,
+        "startMinutes": 480,
+        "endMinutes": 750,
         "hoursLabel": "7h"
        },
        {
@@ -295,8 +295,8 @@
        }
       ],
       "overlap": {
-       "text": "4h overlap",
-       "window": "09:00–13:00",
+       "text": "3.5h overlap",
+       "window": "09:00–12:30",
        "peak": null
       },
       "entries": [
@@ -305,14 +305,14 @@
         "jobNumber": "C123",
         "title": "Station Rd",
         "time": "All day",
-        "clashing": "4h clashing"
+        "clashing": "3.5h clashing"
        },
        {
         "bookingId": "b2",
         "jobNumber": "C123",
         "title": "Station Rd",
         "time": "09:00–13:00",
-        "clashing": "4h clashing"
+        "clashing": "3.5h clashing"
        }
       ],
       "lines": [],
@@ -327,7 +327,7 @@
        "b1|b2"
       ],
       "title": "Operative booking clash",
-      "detail": "Ann Lee on Sat 24 Oct 2026: Operative booking clash. C123 (Station Rd) · C123 (Station Rd). 4h overlap."
+      "detail": "Ann Lee on Sat 24 Oct 2026: Operative booking clash. C123 (Station Rd) · C123 (Station Rd). 3.5h overlap."
      }
     }
    ],
@@ -1370,21 +1370,21 @@
   "scenes": 1500,
   "clashes": 1758,
   "batches": [
-   "8fb8ff40c38127fd90ee0ee167d7a0fceb0ced18e2a360c94cb24d4fb306f6f4",
-   "d59a3ab2d3c1b232983b480ab23698d0bbb2068cec99e10cac6ee17127ea5346",
-   "4c5aa7f8245ae1eb80ae16a8b646c1bb03cb5b40513615cb4cd7dde52f291987",
-   "ab05bb9f9a94d2812c83b4bf149486456209d8a582ae60ce03182e275fdbf93b",
-   "4855959376a33d754df0283fd7ac59cf7929d759d9291d2d68e7b0ac1ab0bfe7",
-   "e997f6558406aaae72ca1e2e739531a6c38cff65a6f680c2473bcf39085f18c3",
-   "aaad8b3be304ed6c9edeaa98d82e25b0dd5dcfe44e1102977104b13e5e94f3b9",
-   "37f15cc344f30e6049e286acf73ea41ce886e34b145fe7bfedda1fa037274500",
-   "4beac9d92b3efb839057c4deb3f9ed2f1ee45717e8e83812f2394c563b145e58",
-   "1f489e457d27f2de29bdd6d055185f8edd18a121e933af56286c84b69d2bf0f4",
-   "85b9432e07c4d7d18d2bade647af6782572c9ac939426185c0068ca9d10ff2d3",
-   "7bc8bd641ee54d11788fe3d1152105b95cbeaa965c0831630b660afdf2d170b1",
-   "78516dcc25489d9d1a2fe3e0fc19ac9f256f30569b6512abd3524b13b6692697",
-   "28270b97a6b5e5f04fd935038bb659b10a84b4a8b58ac035bfcb8dea990e8853",
-   "7c4c9bd4b6c79b7e92b7f1c6c1606769c0199e86f5aa4ed18032a48cc3648b24"
+   "465dcae3cb6ceba282b87a8691c9e37eca2b778130ddc364dd8de71e95fb6023",
+   "ad3e070dbffca5234087443e3dc311461ee63c8033e705cabcd52217c55c8d28",
+   "793b7140b9fb3ac32d79c4c111862bef1c0f6a8c50cf109cc4f471136cdc0e0e",
+   "ba9493b8c32a9b7c18b45768d6fbbb3f9868506587cad053d730996d16307a73",
+   "2a3d70a63d91cb786f6e36e67747fef98bcfcd62f60963a62aa219f18befa050",
+   "b1731d5d328b89ef149edee4e47b31d39da28e624dde2776e7db5b83efc26c95",
+   "032b81a7cfc1f7fd3f40b60077d9b320afb75cbc3f980ae6ad283ebd8dad4703",
+   "f514de83d07b33797f05435891c45544bdd520af2dc95d844f7d24cecc48e92f",
+   "b9a8b666cd584b5a9e1fbf3e3c251d5595a0c012adb34996a9f743559ebbe3f1",
+   "965501d005ce6a6d6e9a7c9cdc0a6d0f9f194e372b7740caead48a05f122871e",
+   "a8bea5c787638da19133b092be77482439ad1e90a60b5ece6df3dd06203f4ee8",
+   "4edc6cc391877f325cba803abf7c08f1188f8348546369db64b83629b6eab80f",
+   "d31ae84594ed765a4307f994c6e9dd753b6c96e3062cfd927f1dc9a7134580db",
+   "86607d60c971380fa59ed9918d77df2a8a4334b4a935474f040fdae4570d9214",
+   "1f7c54b5067cc44bebfe675da40ec928cccca497c2dd34b955e3f457d52983e5"
   ]
  }
 }

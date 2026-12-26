@@ -20,11 +20,11 @@ import {
 } from '@/lib/staff/manageUsersUtils'
 import {
   emptyRosterTitle,
-  filterRosterByNameQuery,
   getManagersRosterUsers,
   getOperativeModeUsers,
   matchesRosterSegment,
   samePersonIds,
+  searchRoster,
   type RosterSegment,
 } from '@/lib/staff/userRosterUtils'
 import { displayTradeType } from '@/lib/staff/staffTradeTypes'
@@ -299,19 +299,12 @@ export function ManageUsersScreen({ scope = 'all' }: { scope?: ManageUsersScope 
     return result
   }, [tabUsers])
 
+  // Rulebook §11 `peopleSearch`: name, email or phone, in any order of words, best match first.
   const filtered = useMemo(() => {
-    if (singleListScope) {
-      const bySegment = tabUsers.filter((user) => matchesRosterSegment(user, segment))
-      return filterRosterByNameQuery(bySegment, search, phones).sort((a, b) => personSignatureName(a).localeCompare(personSignatureName(b)))
-    }
-    const q = search.trim().toLowerCase()
-    let list = filterUsersForManageTabAndSegment(users, effectiveTab, segment, claimedEmails)
-    if (q) {
-      list = list.filter(
-        (user) => personSignatureName(user).toLowerCase().includes(q) || user.email.toLowerCase().includes(q)
-      )
-    }
-    return list.sort((a, b) => personSignatureName(a).localeCompare(personSignatureName(b)))
+    const listed = singleListScope
+      ? tabUsers.filter((user) => matchesRosterSegment(user, segment))
+      : filterUsersForManageTabAndSegment(users, effectiveTab, segment, claimedEmails)
+    return searchRoster(listed, search, phones)
   }, [singleListScope, tabUsers, phones, users, effectiveTab, segment, search, claimedEmails])
 
   // `usersMissingLineManager`: active people saved before the line-manager rule who still need one. Admins only.

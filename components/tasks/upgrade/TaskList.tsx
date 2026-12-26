@@ -20,7 +20,6 @@ import {
   TASK_SORTS,
   taskSortLabel,
   filterTasks,
-  parseTaskFilters,
   parseTaskSort,
   pruneTaskFilters,
   sortTasks,
@@ -52,7 +51,8 @@ import { TASK_VISIBILITY_FAILED_MESSAGE } from '@/lib/tasks/taskVisibilityReady'
 import { useToast } from '@/components/ui/ToastProvider'
 import { allAssignedManagerIds, allAssignedOperativeIds } from '@/lib/tasks/projectTaskFilters'
 import { foldTaskFilterPeople, taskAssigneeNames } from '@/lib/tasks/taskAssigneePeople'
-import { taskFilterLocationLabel, withSelected } from '@/lib/tasks/taskFilterMenu'
+import { moveBrowserTaskFilters, rememberedTaskFilters, taskFilterLocationLabel, taskFiltersKey, withSelected } from '@/lib/tasks/taskFilterMenu'
+import { useAuthStore } from '@/lib/stores/authStore'
 import type { ProjectTask } from '@/types'
 import { ConfirmDialog } from './TaskDialog'
 import { TaskPopup, type TaskPopupMode } from './TaskPopup'
@@ -64,8 +64,7 @@ import '@/app/pages-ui.css'
 import '@/app/tasks-ui.css'
 
 const SCOPE_KEY = 'pp.tasks.scope'
-/** 1.91.0 decision B: filters and sort are remembered on this device, per page kind (like the scope). */
-const FILTERS_KEY = 'pp.tasks.filters'
+/** 1.91.0 decision B: filters and sort are remembered on this device, per page kind (like the scope); the filters per company. */
 const SORT_KEY = 'pp.tasks.sort'
 
 type TabKey = TaskTabKey | 'approvals'
@@ -79,9 +78,11 @@ export type TaskListProps = {
 }
 
 export function TaskList(props: TaskListProps) {
+  const organizationId = useAuthStore((state) => state.organization?.id)
   return (
     <Suspense fallback={<LoadingSpinner />}>
-      <TaskListInner {...props} />
+      {/* A change of company opens the list again, with the filters remembered for that company. */}
+      <TaskListInner key={organizationId ?? ''} {...props} />
     </Suspense>
   )
 }
@@ -107,16 +108,6 @@ function readScope(): unknown {
   return readStored(SCOPE_KEY)
 }
 
-function readFilters(mode: 'main' | 'location'): Required<TaskFilters> {
-  try {
-    const parsed = parseTaskFilters(JSON.parse(readStored(`${FILTERS_KEY}.${mode}`) || 'null'))
-    // A location tab is already one job: its project / small works filters never apply.
-    return mode === 'location' ? { ...parsed, projectId: '', smallWorksId: '' } : parsed
-  } catch {
-    return { ...TASK_NO_FILTERS }
-  }
-}
-
 function TaskListInner({ mode, location, approvals }: TaskListProps) {
   const ws = useTaskWorkspace()
   const router = useRouter()
@@ -130,12 +121,21 @@ function TaskListInner({ mode, location, approvals }: TaskListProps) {
   const [tabChoice, setTab] = useState<TabKey>('active')
   const [scopeChoice, setScopeChoice] = useState<unknown>(() => readScope())
   const [search, setSearch] = useState('')
-  const [filters, setFiltersState] = useState<Required<TaskFilters>>(() => readFilters(mode))
+  const organizationId = ws.organization?.id
+  const [filters, setFiltersState] = useState<Required<TaskFilters>>(() => rememberedTaskFilters(readStored, organizationId, mode))
+  useEffect(() => {
+    if (!organizationId) return
+    try {
+      moveBrowserTaskFilters(window.localStorage, organizationId)
+    } catch {
+      /* this device does not keep it */
+    }
+  }, [organizationId])
   const [sort, setSortState] = useState<TaskSortKey>(() => parseTaskSort(readStored(`${SORT_KEY}.${mode}`)))
   const [filtersOpen, setFiltersOpen] = useState(false)
   const setFilters = (next: Required<TaskFilters>) => {
     setFiltersState(next)
-    writeStored(`${FILTERS_KEY}.${mode}`, JSON.stringify(next))
+    if (organizationId) writeStored(taskFiltersKey(organizationId, mode), JSON.stringify(next))
   }
   const chooseSort = (next: TaskSortKey) => {
     setSortState(next)
@@ -215,8 +215,8 @@ function TaskListInner({ mode, location, approvals }: TaskListProps) {
     () => taskFilterOptions({ tasks: inScope, locations: filterLocations, personKeys: ws.personKeys, roster: ws.namesRoster as never }),
     [inScope, filterLocations, ws.personKeys, ws.namesRoster]
   )
-  // Review of #458 / re-check of #459: a remembered project, small works or "assigned by" that no longer exists (a
-  // deleted job, a person key changed by a roster fold) is dropped — in render, so it never applies for a frame — and
+  // Review of #458 / re-check of #459: a remembered project, small works, "assigned by" or (owner, 26 Dec) assignee that
+  // no longer exists (a deleted job, a person whose row is gone, a person key changed by a roster fold) is dropped — in render, so it never applies for a frame — and
   // saved again (rulebook `pruneTaskFilters`). Judged only once every input has loaded, for every role
   // (`filterInputsLoaded`), against every task the person can see and every job, not only this tab.
   const allOptions = useMemo(
@@ -224,14 +224,15 @@ function TaskListInner({ mode, location, approvals }: TaskListProps) {
     [ws.tasks, filterLocations, ws.personKeys, ws.namesRoster]
   )
   const prunedFilters = useMemo(
-    () => pruneTaskFilters(filters, { loaded: ws.filterInputsLoaded, locations: filterLocations, creators: allOptions.creators }),
-    [ws.filterInputsLoaded, filters, filterLocations, allOptions]
+    () =>
+      pruneTaskFilters(filters, { loaded: ws.filterInputsLoaded, locations: filterLocations, creators: allOptions.creators, personKeys: ws.personKeys }),
+    [ws.filterInputsLoaded, filters, filterLocations, allOptions, ws.personKeys]
   )
   // The dropped filter is taken into state while rendering and saved on this device in an effect (as `setFilters` does).
   const [prunedToSave, setPrunedToSave] = useState<{ key: string; value: Required<TaskFilters> } | null>(null)
   if (prunedFilters !== filters) {
     setFiltersState(prunedFilters)
-    setPrunedToSave({ key: `${FILTERS_KEY}.${mode}`, value: prunedFilters })
+    if (organizationId) setPrunedToSave({ key: taskFiltersKey(organizationId, mode), value: prunedFilters })
   }
   useEffect(() => {
     if (prunedToSave) writeStored(prunedToSave.key, JSON.stringify(prunedToSave.value))

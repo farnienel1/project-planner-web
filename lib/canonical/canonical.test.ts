@@ -18035,6 +18035,19 @@ test('1.59.0 resolveBookingPerson reads managers rows (manager site bookings fil
   assert.equal(R112.resolveBookingPerson('mgr-row', { accounts: [], operatives: [] }).accountId, null)
 })
 
+test('1.187.0 linking a former person leaves out an id a colleague goes by since', () => {
+  const former = { id: 'old-1', email: 'jane@x.test', displayName: 'Jane', personIds: ['old-1', 'ph-old'] }
+  const input = { person: { id: 'new-1' }, formerPeople: [former], actorUserId: 'admin', platform: 'web' as const }
+  const colleague = { id: 'cal', formerUserIds: ['PH-OLD'] }
+  assert.deepEqual(R112.formerPeopleForEmail({ email: 'jane@x.test', formerPeople: [former], roster: [colleague] }).length, 1)
+  assert.deepEqual(R112.formerPersonLinkWriteFields({ ...input, roster: [colleague] })?.arrayUnion.formerUserIds, ['old-1'])
+  // The new person's own row holds nothing against them, and without a roster the answer is as before.
+  assert.deepEqual(R112.formerPersonLinkWriteFields({ ...input, roster: [{ id: 'NEW-1', formerUserIds: ['ph-old'] }] })?.arrayUnion.formerUserIds, ['old-1', 'ph-old'])
+  assert.deepEqual(R112.formerPersonLinkWriteFields(input)?.arrayUnion.formerUserIds, ['old-1', 'ph-old'])
+  assert.equal(R112.formerPersonLinkWriteFields({ ...input, roster: [colleague, { id: 'old-1' }] }), null)
+  assert.equal(R112.formerPersonLinkWriteFields({ ...input, roster: [], rosterUnread: true }), null)
+})
+
 test('1.59.0 Add User offers to link a former person on the same email; the link is an arrayUnion of their ids', () => {
   const former = R112.parseFormerPersonDocument('old-1', { displayName: 'Jane Smith', email: 'jane@x.test', personIds: ['old-1', 'PH-OLD'] })!
   const anon = R112.parseFormerPersonDocument('old-2', { displayName: 'Deleted user', email: '', personIds: ['old-2'] })!

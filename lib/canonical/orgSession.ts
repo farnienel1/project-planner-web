@@ -296,8 +296,12 @@ const HOME_COMPANY_EDIT_FIELDS: ReadonlySet<string> = new Set([
   ...HOME_COMPANY_ONLY_USER_FIELDS.filter((key) => !(PAY_PROFILE_FIELDS as readonly string[]).includes(key)),
 ])
 
-/** 1.179.0: the photo and the mobile number, one of each per person. The person themselves may change theirs anywhere. */
+/**
+ * 1.179.0: the photo and the mobile number, one of each per person, and (the owner's list, 92) the email they sign in
+ * with. The person themselves may change theirs anywhere.
+ */
 const OWN_CONTACT_FIELDS: ReadonlySet<string> = new Set([
+  'email',
   ...USER_DOCUMENT_KEYS.mobileNumber,
   ...USER_DOCUMENT_KEYS.profilePhotoURL,
   'profilePhotoUpdatedAt',
@@ -312,7 +316,7 @@ const OWN_CONTACT_FIELDS: ReadonlySet<string> = new Set([
  *
  * 1.179.0: also the pay (`PAY_PROFILE_FIELDS`) unless `privatePay` is exactly true for the open company, because pay is
  * then still on the one account; and the profile photo and mobile number, unless `isSelf` (the signed-in person is
- * changing their own profile).
+ * changing their own profile). The email is refused as those two are.
  */
 export function homeCompanyEditRefusal(input: {
   organizationId: unknown

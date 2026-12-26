@@ -18,6 +18,7 @@ import {
   typedMoney,
   variationCustomLineError,
   variationLabourTwin,
+  variationLabourTwinWarning,
   variationLineTotal,
   variationMaterialQuantityError,
   variationMaterialQuantityTyped,
@@ -244,6 +245,8 @@ export function NewVariationSheet({
   const totalHours = useMemo(() => labour.reduce((s, l) => s + lineHours(l), 0), [labour]);
   const chips = [...extraTrades, ...(recentTrades?.length ? recentTrades : trades.slice(0, 5))].slice(0, 6);
   const composerTotal = lc.operatives * lc.hoursEach;
+  const twinLine = lc.duplicateOf ? labour.find((line) => line.id === lc.duplicateOf) : undefined;
+  const twinWarning = twinLine ? variationLabourTwinWarning(lc.trade, twinLine.hoursEach) : null;
   const canCommitLabour = Boolean(lc.trade) && lc.operatives >= 1 && lc.hoursEach > 0;
 
   const suggestions = useMemo(() => {
@@ -724,10 +727,10 @@ export function NewVariationSheet({
                   ))}
                 </div>
 
-                {lc.duplicateOf && (
+                {twinWarning && (
                   <p role="status" className="mt-2.5 rounded-xl bg-(--warn-t) px-3 py-2.5 text-xs leading-snug text-(--ink2)">
-                    <b className="text-(--warn)">{lc.trade} is already on this variation.</b> Merge them into one
-                    line, or add a second line if this was a separate visit.
+                    <b className="text-(--warn)">{twinWarning.bold}</b>
+                    {twinWarning.rest}
                   </p>
                 )}
 
