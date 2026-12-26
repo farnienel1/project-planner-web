@@ -15,6 +15,7 @@ import { parseFirestoreDate as parseSharedFirestoreDate, sanitizeForFirestore } 
 import { newestFirstOwnIdLast, ownTimesheetPerPeriod, timesheetIsEmpty } from '@/lib/canonical/ownTimesheets'
 import { timesheetDocumentSubjectId } from '@/lib/canonical/timesheetPeriod'
 import { urlDocumentId } from '@/lib/firebase/urlDocumentId'
+import { dedupeUsersByEmail } from '@/lib/staff/userRosterUtils'
 import { timesheetSheetHasActivity } from '@/lib/canonical/userTimesheetQueue'
 import { LONDON_TIME_ZONE, unixStartOfDay, dayKey } from '@/lib/ios-parity/londonTime'
 import { weekStartKey } from '@/lib/timesheets/timesheetWeekUtils'
@@ -1515,8 +1516,9 @@ export function unresolvedTimesheetPerson(
  *   - The sheet's stored person id (its `userId`, else the id its document id names) is matched to a listed person under
  *     every id they go by (`timesheetOwnerResolver` over `personIdSet`).
  *   - Several users documents of ONE person (a second record on the same email, a former invite id) are one person
- *     (`personIdSet`): every sheet is listed under one record of that person — the active, signed-up one, else the
- *     first listed — so the Exported list shows them once, not once per record.
+ *     (`personIdSet`): every sheet is listed under one record of that person — the one the people list keeps on that
+ *     email (`rosterPeople`), and between different emails the active, signed-up one — so the Exported list shows them
+ *     once, not once per record.
  *   - An id nobody in the organisation goes by (a deleted person) is "Unknown person · <hint>" when `includeUnresolved`
  *     (admins, once the roster has loaded), one stand-in per stored id; otherwise null.
  */
@@ -1544,7 +1546,10 @@ export function exportedSheetOwnerResolver({
     if (primaryById.has(key)) continue
     const ids = new Set(timesheetMemberIds(member, fullRoster).map((id) => normalizeDocumentId(id)))
     const records = users.filter((other) => ids.has(normalizeDocumentId(other.id)))
-    const primary = records.reduce((best, other) => (rank(other) < rank(best) ? other : best), records[0] ?? member)
+    // 1.196.1 (point 95): of two accounts on one email the one the people list keeps (`rosterPeople`). Only between
+    // different emails (an older id of the person) does the active, signed-up one still come first.
+    const kept = dedupeUsersByEmail(records)
+    const primary = kept.reduce((best, other) => (rank(other) < rank(best) ? other : best), kept[0] ?? member)
     for (const other of records) primaryById.set(normalizeDocumentId(other.id), primary)
     primaryById.set(key, primaryById.get(key) ?? primary)
   }

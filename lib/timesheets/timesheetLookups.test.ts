@@ -17,6 +17,7 @@ import {
 import { newestFirstOwnIdLast } from '../canonical/ownTimesheets.ts'
 import { timesheetMemberIds } from './timesheetQueue.ts'
 import { exportedTimesheetSubjectIds, userTimesheetSubjectIds } from '../permissions.ts'
+import { dedupeUsersByEmail } from '@/lib/staff/userRosterUtils'
 import { exportedSheetOwnerResolver, isUnresolvedTimesheetPerson, timesheetLookupPrivatePay } from './timesheetStorage.ts'
 import { setSecuritySwitchConfigForTests, setSecuritySwitchesUnreadForTests } from '../access/securitySwitches.ts'
 import { exportedTimesheetRosterGroups } from './timesheetWeekUtils.ts'
@@ -277,6 +278,23 @@ test('Raccord-shaped data: an admin sees the deleted person\'s sheets as Unknown
   const noUnknown = exportedSheetOwnerResolver({ users: listed, roster, includeUnresolved: false, organizationId: 'org' })
   assert.equal(noUnknown(deletedId), null)
   assert.equal(noUnknown('admin1')?.id, 'admin1')
+})
+
+test('1.196.1 (point 95): two accounts on one email: an exported sheet is listed under the one the people list keeps', () => {
+  const viewer = user({ id: 'admin1', email: 'admin@x.test', firstName: 'Test', surname: 'Admin', role: 'admin', permissions: { adminAccess: true } as never } as never)
+  const at = (iso: string) => ({ updatedAt: new Date(iso) })
+  // Both signed in; the one changed last was deactivated: the people list keeps that one, and so does this list.
+  const older = user({ id: 'sam-1', email: 'sam@x.test', firstName: 'Sam', surname: 'Old', ...at('2025-01-01T00:00:00Z') } as never)
+  const newer = user({ id: 'sam-2', email: 'Sam@x.test', firstName: 'Sam', surname: 'New', isActive: false, ...at('2026-12-01T00:00:00Z') } as never)
+  const owner = exportedSheetOwnerResolver({ users: [viewer, older, newer], roster: [viewer, older, newer], includeUnresolved: true, organizationId: 'org' })
+  assert.equal(owner('sam-1')?.id, dedupeUsersByEmail([viewer, older, newer]).find((row) => row.firstName === 'Sam')?.id)
+  assert.equal(owner('sam-1')?.id, 'sam-2')
+  assert.equal(owner('sam-2')?.id, 'sam-2')
+  // An older id of the same person on another email: the active, signed-up account, as before.
+  const former = user({ id: 'jo-old', email: 'jo.old@x.test', firstName: 'Jo', surname: 'Old', passwordSet: false } as never)
+  const now = user({ id: 'jo-now', email: 'jo@x.test', firstName: 'Jo', surname: 'Now', formerUserIds: ['jo-old'] } as never)
+  const jo = exportedSheetOwnerResolver({ users: [viewer, former, now], roster: [viewer, former, now], includeUnresolved: true, organizationId: 'org' })
+  assert.equal(jo('jo-old')?.id, 'jo-now')
 })
 
 test('timesheetLookupPrivatePay: on until platformConfig/app is read; then the organisation\'s own switch', () => {

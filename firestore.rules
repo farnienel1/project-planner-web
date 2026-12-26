@@ -60,14 +60,13 @@ service cloud.firestore {
   function inviteClaimIsPendingPlaceholder(orgId, emailKey) {
     let claimPath = /databases/(default)/documents/organizations/$(orgId)/userEmails/$(emailKey);
     let claimed = exists(claimPath) ? get(claimPath).data.get('userId', '') : '';
-    return claimed is string && claimed != '' && !claimed.matches('.*/.*') &&
+    return claimed is string && claimed.matches('[^/]+') &&
       pendingPlaceholderFor(claimed, orgId, emailKey);
   }
   function pendingPlaceholderFor(placeholderId, orgId, emailKey) {
     let path = /databases/(default)/documents/users/$(placeholderId);
     let placeholder = exists(path) ? get(path).data : {};
-    return exists(path) &&
-           placeholder.get('passwordSet', false) != true &&
+    return placeholder.get('passwordSet', false) != true &&
            placeholder.get('email', null) is string &&
            placeholder.email.lower() == emailKey &&
            'organizationId' in placeholder &&
@@ -136,10 +135,7 @@ service cloud.firestore {
       ) : false
     ) || (
       exists(claimPath) && get(claimPath).data.userId == request.auth.uid ? (
-        request.auth != null &&
-           exists(hp0) &&
-           'members' in get(hp0).data &&
-           get(hp0).data.members[request.auth.uid] != null ? (
+        get(hp0).data.members[request.auth.uid] != null ? (
           selfCreateKeepsManagedFields(get(hp0).data.members[request.auth.uid]) ?
             privilegeCreateTyped(request.resource.data, true) &&
             selfCreateAliasesWithin(request.resource.data, {}, '') &&
@@ -253,7 +249,7 @@ service cloud.firestore {
   }
 
   function canAccessOrganization(orgId) {
-    return isPlatformOwner() || request.auth != null && 'c' in callerOrg(orgId) && orgBillingOpen(orgId);
+    return isPlatformOwner() || 'c' in callerOrg(orgId) && orgBillingOpen(orgId);
   }
 
   function billingUnchanged() {
@@ -290,11 +286,16 @@ service cloud.firestore {
     let p = /databases/(default)/documents/users/$(request.auth.uid);
     return exists(p) ? get(p).data : {};
   }
+  function onIn(uid, orgId) {
+    let p = /databases/(default)/documents/users/$(uid)/orgMemberships/$(orgId);
+    let m = exists(p) ? get(p).data : {};
+    return m.get('accountActive', m.get('isActive', true)) != false;
+  }
   function homeOrgIs(home, orgId) {
     let v = home.get('organizationId', '');
     let org = orgId.lower();
-    return v is string && (v.trim().lower() == org || v.lower().matches('(^|.*/)organizations/' + org + '$')) ||
-      v is path && string(v).lower().matches('.*/organizations/' + org + '$');
+    return v is string && v.trim().lower() == org ||
+      (v is string || v is path) && string(v).lower().matches('(^|.*/)organizations/' + org + '$');
   }
   function callerOrgRole(orgId) {
     return orgBillingOpen(orgId) ? (callerOrg(orgId)[0]) : '';
@@ -320,11 +321,10 @@ service cloud.firestore {
 
   function inviteBeingAccepted(invId, orgId) {
     let path = /databases/(default)/documents/invitations/$(invId);
-    return invId is string && invId.size() > 0 && !invId.matches('.*/.*') && exists(path) &&
+    return invId.matches('[^/]+') &&
       get(path).data.get('isUsed', false) != true &&
       getAfter(path).data.get('isUsed', false) == true &&
       get(path).data.get('organizationId', '') == orgId &&
-      request.auth.token.email is string &&
       string(get(path).data.get('email', '')).lower() == request.auth.token.email.lower();
   }
   function isOrgManagerOrAdmin(orgId) {
@@ -338,7 +338,7 @@ service cloud.firestore {
   }
 
   function orgAdminEither(orgId) {
-    return request.auth != null && 'E' in callerOrg(orgId) && orgBillingOpen(orgId);
+    return callerOrg(orgId)[0] == 'admin' && orgBillingOpen(orgId);
   }
 
   function adminOrOwner(orgId) {
@@ -348,7 +348,7 @@ service cloud.firestore {
   function isManagerWithOperativesAccess() {
     let p = /databases/(default)/documents/users/$(request.auth.uid);
     let u = get(p).data;
-    return request.auth != null && exists(p) &&
+    return request.auth != null && exists(p) && u.get('isActive', true) != false &&
            !('operativeMode' in u && truthyBool(u.operativeMode)) &&
            'manager' in u && truthyBool(u.manager) &&
            'operatives' in u && truthyBool(u.operatives);
@@ -375,20 +375,19 @@ service cloud.firestore {
   }
   function opsManagerClaimTarget(uid) {
     let hp0 = userPath(uid);
-    return (uid is string && uid != '' && !uid.matches('.*/.*') &&
+    return (uid is string && uid.matches('[^/]+') &&
             existsAfter(hp0)) ?
       managerMayManageOperative(uid, getAfter(hp0).data) : false;
   }
 
   function isPlatformOwner() {
-    return request.auth != null &&
-      request.auth.token.get('email', '').lower() == 'info@projectplanner.us' &&
+    return request.auth.token.get('email', '').lower() == 'info@projectplanner.us' &&
       request.auth.token.email_verified;
   }
 
   function managerMayManageOperative(targetUserId, targetData) {
     let home = callerHomeData();
-    return (request.auth.uid != targetUserId && !('operativeMode' in home && truthyBool(home.operativeMode)) &&
+    return (request.auth.uid != targetUserId && home.get('isActive', true) != false && !('operativeMode' in home && truthyBool(home.operativeMode)) &&
            'manager' in home && truthyBool(home.manager) &&
            'operatives' in home && truthyBool(home.operatives)) ?
       'organizationId' in home && 'organizationId' in targetData &&
@@ -422,10 +421,32 @@ service cloud.firestore {
            !changed.hasAny(['formerUserIds','sameEmailUserIds','ghost','inviteEmailHint']);
   }
 
+  function idsIn(data, key) {
+    let v = data.get(key, null);
+    return v is list ? v : [];
+  }
+  function idListsTyped(data) {
+    let f = data.get('formerUserIds', null);
+    let s = data.get('sameEmailUserIds', null);
+    return (f == null || f is list) && (s == null || s is list);
+  }
+  function idsFree(prev) {
+    let next = request.resource.data;
+    let ids = idsIn(next, 'formerUserIds').concat(idsIn(next, 'sameEmailUserIds'))
+      .removeAll(idsIn(prev, 'formerUserIds').concat(idsIn(prev, 'sameEmailUserIds')));
+    let n = ids.size();
+    return idListsTyped(next) && (n < 1 || idFree(ids[0]) && (n < 2 || idFree(ids[1]) && (n < 3 || idFree(ids[2]) &&
+      (n < 4 || idFree(ids[3]) && (n < 5 || idFree(ids[4]) && (n < 6 || idFree(ids[5]) && n < 7))))));
+  }
+  function idFree(id) {
+    let u = get(userPath(id));
+    return u == null || (u.data.get('email', '') in ['', null] ? u.data.get('ghost', false) != true :
+      u.data.email.lower() == request.resource.data.email.lower());
+  }
   function selfCreateAliasesWithin(next, source, placeholderId) {
-    return (next.get('formerUserIds', null) == null || next.get('formerUserIds', null) is list) && (next.get('sameEmailUserIds', null) == null || next.get('sameEmailUserIds', null) is list) &&
-      (next.get('formerUserIds', null) is list ? next.get('formerUserIds', null).toSet() : [].toSet()).difference((source.get('formerUserIds', null) is list ? source.get('formerUserIds', null).toSet() : [].toSet())).hasOnly([placeholderId]) &&
-      (next.get('sameEmailUserIds', null) is list ? next.get('sameEmailUserIds', null).toSet() : [].toSet()).difference((source.get('sameEmailUserIds', null) is list ? source.get('sameEmailUserIds', null).toSet() : [].toSet())).size() == 0;
+    return idListsTyped(next) &&
+      idsIn(next, 'formerUserIds').toSet().difference(idsIn(source, 'formerUserIds').toSet()).hasOnly([placeholderId]) &&
+      idsIn(next, 'sameEmailUserIds').toSet().difference(idsIn(source, 'sameEmailUserIds').toSet()).size() == 0;
   }
 
   function selfPermissionsNotRaised(next, prev, topChanged) {
@@ -673,8 +694,7 @@ service cloud.firestore {
           invitationOrgId() is string && callerListedRole(invitationOrgId()) == 'admin')) &&
         (request.method != 'update' || invitationUpdateKeepsIdentity()))
         ? ((((invitationOrgId() is string && invitationOrgId().size() > 0 &&
-            isManagerWithOperativesAccess() && userOrgIdMatchesPath(invitationOrgId()) &&
-            !('i' in callerHomeFlags())) && !('a' in callerHomeFlags()) &&
+            isManagerWithOperativesAccess() && userOrgIdMatchesPath(invitationOrgId())) && !('a' in callerHomeFlags()) &&
             callerListedRole(invitationOrgId()) != 'admin')
           ? invitationOpsManagerWrite()
           : (invitationOrgId() is string && invitationOrgId().size() > 0 && (
@@ -721,9 +741,7 @@ service cloud.firestore {
 
     allow create: if request.auth != null && (
       (request.auth.uid == userId ? (
-        (request.resource.data.get('email', null) is string &&
-         request.auth.token.get('email', null) is string &&
-         request.resource.data.get('organizationId', null) is string) ? (
+        request.resource.data.get('organizationId', null) is string ? (
           (request.resource.data.email.lower() == request.auth.token.email.lower() && selfCreateHasAgeConfirmation() &&
            request.resource.data.get('ghost', false) != true && !('inviteEmailHint' in request.resource.data)) ? (
             selfCreateJoinsCompany(request.resource.data.organizationId, request.resource.data.email.lower()) ?
@@ -731,24 +749,20 @@ service cloud.firestore {
       orgCreatorIs(docOrganizationId(request.resource.data), request.auth.uid)) : false
           ) : false
         ) : false
-      ) : false) && (request.resource.data.get('invitationId','') != '' || privilegeCreateTyped(request.resource.data, true)) || (
-        request.resource.data.get('invitationId','') == '' && privilegeCreateTyped(request.resource.data, true) && ((
+      ) : false) || (
+        request.resource.data.get('invitationId','') == '' && privilegeCreateTyped(request.resource.data, true) &&
+          selfCreateAliasesWithin(request.resource.data, {}, '') && ((
             ((request.auth.uid != userId && request.resource.data.get('organizationId', null) is string &&
         ('a' in callerHomeFlags() ? true :
           callerListedRole(request.resource.data.organizationId) == 'admin'))
-        ? ((request.resource.data.organizationId is string &&
-           orgAdminEither(request.resource.data.organizationId)) &&
+        ? (orgAdminEither(request.resource.data.organizationId) &&
            (!privilegeFlag(request.resource.data, 'isSuperAdmin') ||
             callerIsSuperAdminOf(request.resource.data.organizationId))) : false) ? true : ((request.auth.uid == userId ? (
-        (request.auth != null &&
-         request.auth.uid == userId &&
-         'organizationId' in request.resource.data &&
-         (exists(/databases/(default)/documents/organizations/$((request.resource.data.organizationId)))) &&
+        ('organizationId' in request.resource.data &&
          exists(/databases/(default)/documents/organizations/$(request.resource.data.organizationId)) &&
          'members' in get(/databases/(default)/documents/organizations/$(request.resource.data.organizationId)).data &&
          get(/databases/(default)/documents/organizations/$(request.resource.data.organizationId)).data.members[request.auth.uid] == 'admin') ? (
-          selfCreateHasAgeConfirmation() &&
-          selfCreateAliasesWithin(request.resource.data, {}, '') && (!privilegeFlag(request.resource.data, 'isSuperAdmin') ||
+          selfCreateHasAgeConfirmation() && (!privilegeFlag(request.resource.data, 'isSuperAdmin') ||
       orgCreatorIs(docOrganizationId(request.resource.data), request.auth.uid)) &&
           ((!privilegeFlag(request.resource.data, 'annualLeaveSelfBook') &&
           !privilegeFlag(request.resource.data, 'timesheetSelfSign')) ||
@@ -766,7 +780,8 @@ service cloud.firestore {
          !request.resource.data.keys().hasAny(['formerUserIds','sameEmailUserIds']) &&
          request.resource.data.get('hasNoLineManager', false) != true &&
          opsManagerEmailFree(request.resource.data.organizationId, request.resource.data.get('email', null))) : false) || isPlatformOwner() && request.auth.uid == userId)))))
-    ) && payStaysPrivate(request.resource.data.get('organizationId',''));
+    ) && payStaysPrivate(request.resource.data.get('organizationId','')) &&
+      (request.auth.uid != userId || onIn(userId, request.resource.data.organizationId));
 
     allow update: if isPlatformOwner() || request.auth != null && userUpdateAllowed();
     function userUpdateAllowed() {
@@ -783,11 +798,8 @@ service cloud.firestore {
         staffFlag(rd, 'isSuperAdmin') ? true : orgCreatorIs(docOrganizationId(rd), request.auth.uid)))) : true;
       return (isSelf && targetAdmin && (nx.get('isSuperAdmin', null) == null && rd.get('isSuperAdmin', null) != null)) ? false : ((
         (isSelf ? (resource == null ? false : (
-    (!('organizationId' in nx) ||
-     nx.organizationId is string &&
-      nx.organizationId == rd.get('organizationId', null) ||
-     'organizationId' in rd &&
-      orgIdsMatch(nx.organizationId, rd.organizationId)) ? (
+    (nx.get('organizationId', null) == rd.get('organizationId', null) ||
+     nx.organizationId.matches('[!-~]+') && orgIdsMatch(nx.organizationId, rd.organizationId)) ? (
     (nx.get('role', null) == rd.get('role', null) ||
      targetAdmin && nx.get('role', null) == 'admin') ? (
     (nx.get('adminAccess', null) in [false, null] || targetAdmin) ? (
@@ -804,7 +816,19 @@ service cloud.firestore {
      targetAdmin) ? (
     selfUpdateKeepsManagedFields(toggles, targetAdmin)
     ) : false) : false) : false) : false) : false)) : false) ||
-        ((request.auth.uid != userId && 'k' in callerHomeFlags()) ? ((('organizationId' in rd &&
+        (userUpdateCallerAdmin(targetAdmin) ? ((request.auth.uid != userId ? !affected().hasAny(['formerUserIds','sameEmailUserIds']) || idsFree(rd) : (
+          (targetAdmin ? toggles : (orgCreatorIs(docOrganizationId(rd), request.auth.uid) ? true : (staffFlag(rd, 'isSuperAdmin') ? true : selfManageFlagsEqual(nx, rd)))) &&
+          selfUpdateKeepsIdentityLinks() && nx.get('isActive', true) == rd.get('isActive', true) &&
+          nx.get('hasNoLineManager', false) == rd.get('hasNoLineManager', false))) ? (
+        (rd.organizationId is string &&
+           orgAdminEither(rd.organizationId)) ? (
+          adminUpdateKeepsTopAccount(userId) ? (
+            nx.get('hasNoLineManager', false) != true ||
+            rd.get('hasNoLineManager', false) == true || adminLikeUser(nx)
+          ) : false
+        ) : false
+      ) : false) : false) ||
+        ((request.auth.uid != userId && 'k' in callerHomeFlags() && !('i' in callerHomeFlags())) ? ((('organizationId' in rd &&
           orgIdsMatch(callerHomeOrgRaw(), rd.organizationId) &&
           manageableOperative(rd)) ? (
     (
@@ -827,31 +851,16 @@ service cloud.firestore {
       metadataKept()
     ) : false)
   ) : false)
-          ) : false) ||
-        (userUpdateCallerAdmin(targetAdmin) ? ((request.auth.uid != userId ? true : (
-          (targetAdmin ? toggles : (orgCreatorIs(docOrganizationId(rd), request.auth.uid) ? true : (staffFlag(rd, 'isSuperAdmin') ? true : selfManageFlagsEqual(nx, rd)))) &&
-          selfUpdateKeepsIdentityLinks() && nx.get('isActive', true) == rd.get('isActive', true) &&
-          nx.get('hasNoLineManager', false) == rd.get('hasNoLineManager', false))) ? (
-        (rd.organizationId is string &&
-           orgAdminEither(rd.organizationId)) ? (
-          adminUpdateKeepsTopAccount(userId) ? (
-            nx.get('hasNoLineManager', false) != true ||
-            rd.get('hasNoLineManager', false) == true || adminLikeUser(nx)
-          ) : false
-        ) : false
-      ) : false) : false)
+          ) : false)
       ) ? ((!('organizationId' in nx) ? true : (
-        (nx.organizationId is string &&
-         nx.organizationId == rd.get('organizationId', null)) ? true : (
         ('organizationId' in rd && orgIdsMatch(nx.organizationId, rd.organizationId)) ? true : (
           (nx.organizationId is string &&
            (callerListedRole(nx.organizationId) == 'admin' ? true :
              'h' in callerOrg(nx.organizationId))) ? (
             (exists(/databases/(default)/documents/organizations/$((nx.organizationId)))) &&
-            (nx.organizationId is string &&
-           orgAdminEither(nx.organizationId))
+            orgAdminEither(nx.organizationId)
           ) : false
-        ))
+        )
       )) && payStaysPrivate(rd.get('organizationId','')) &&
         (isSelf || privilegeWriteTyped(nx, rd, true))) : false);
     }
@@ -877,13 +886,13 @@ service cloud.firestore {
       isPlatformOwner() ||
       managerMayManageOperative(userId, resource.data) ||
       request.auth.uid != userId && request.auth.token.email != null && resource.data.email == request.auth.token.email &&
-       (resource.data.get('passwordSet', false) == true || callerAcceptedPlaceholder(userId, resource.data.get('organizationId',''))) ||
-      'x' in callerHomeFlags() && adminDeletesUser(userId)
+       (resource.data.get('passwordSet', false) == true && resource.data.get('isActive', true) != false || callerAcceptedPlaceholder(userId, resource.data.get('organizationId',''))) ||
+      adminDeletesUser(userId)
     );
     function adminDeletesUser(targetId) {
       let hp0 = /databases/(default)/documents/organizations/$(resource.data.organizationId);
       let u = callerHomeFlags();
-      return orgIdsMatch(callerHomeOrgRaw(), resource.data.organizationId) && (
+      return !('i' in u) && orgIdsMatch(callerHomeOrgRaw(), resource.data.organizationId) && (
         ('t' in u &&
          (!exists(hp0) ||
           !('creatorUserId' in get(hp0).data) ||
@@ -957,7 +966,8 @@ service cloud.firestore {
       );
       allow list: if request.auth != null && request.auth.uid == userId;
       allow create, update: if request.auth != null &&
-        (resource == null ? privilegeCreateTyped(request.resource.data, true) : privilegeWriteTyped(request.resource.data, resource.data, true)) && (
+        (resource == null ? privilegeCreateTyped(request.resource.data, true) && existsAfter(/databases/(default)/documents/organizations/$(membershipOrgId)) :
+          privilegeWriteTyped(request.resource.data, resource.data, true)) && (
         (resource == null && request.auth.uid == userId && request.resource.data.get('invitationId', '') != '')
           ? membershipFromInvitation() : (
         ((orgAdminEither(membershipOrgId)) &&
@@ -977,9 +987,9 @@ service cloud.firestore {
           metadataKept()))
       );
       allow delete: if request.auth != null && (
-        request.auth.uid == userId ||
+        request.auth.uid == userId && onIn(userId, membershipOrgId) ||
         orgAdminEither(membershipOrgId) ||
-        exists(userPath(userId)) &&
+        'h' in callerOrg(membershipOrgId) && exists(userPath(userId)) &&
          managerMayManageOperative(userId, get(userPath(userId)).data)
       );
     }
@@ -1125,9 +1135,10 @@ service cloud.firestore {
     || request.resource.data.get('deletion', null) == resource.data.get('deletion', null)) && !(resource.data.get('deletion', {}) is map && resource.data.get('deletion', {}).get('status','') == 'scheduled') && (
                    isPlatformOwner() ||
                      request.auth != null &&
-                     ((request.auth != null && 'H' in callerOrg(orgId)) ||
+                     ('H' in callerOrg(orgId) ||
                        'members' in resource.data && resource.data.members is map &&
-                        resource.data.members.get(request.auth.uid, null) == 'admin') && (
+                        resource.data.members.get(request.auth.uid, null) == 'admin' &&
+                        ('c' in callerOrg(orgId) || callerOrg(orgId) == ['', ''] && onIn(request.auth.uid, orgId))) && (
                        (request.resource.data.get('creatorUserId', null) == resource.data.get('creatorUserId', null)) ||
                        (resource.data.get('creatorUserId', null) == request.auth.uid ||
         's' in callerHomeFlags() &&
@@ -1234,7 +1245,7 @@ service cloud.firestore {
         rosterRowLinkTargetOk(request.resource.data.get('linkedUserId','')) &&
         rosterRowLinkTargetOk(request.resource.data.get('uid',''))) ? true : adminOrOwner(orgId)) : adminOrOwner(orgId))
           : true) &&
-        (isPlatformOwner() || isOrgManagerOrAdmin(orgId) || resource != null && canAccessOrganization(orgId) &&
+        (staffHere() || resource != null && canAccessOrganization(orgId) &&
           request.auth.token.email is string &&
           string(resource.data.get('email','')).lower() == request.auth.token.email.lower() &&
           affected().hasOnly(['qualifications','qualificationExpiryDates','qualificationCertificateURLs','firstName',
@@ -1256,7 +1267,7 @@ service cloud.firestore {
       let row = /databases/(default)/documents/organizations/$(orgId)/managers/$(primary);
       return (',' + job.get('managerUserIds', []).concat(job.get('managerIds', [])).join(',') + ',').lower().matches('.*,(user:)?' + uid + ',.*') ||
         primary is string && (primary.lower() in [uid, 'user:' + uid] ||
-          primary.size() > 0 && !primary.matches('.*/.*') && request.auth.token.email is string &&
+          primary.matches('[^/]+') && request.auth.token.email is string &&
           exists(row) && string(get(row).data.get('email','')).lower() == request.auth.token.email.lower());
     }
     function callerManagesJobAt(jobId) {
@@ -1272,7 +1283,7 @@ service cloud.firestore {
       return exists(path) && jobListsCaller(get(path).data);
     }
     function callerManagesJobIn(kind, jobId) {
-      return jobId is string && jobId.size() > 0 && !jobId.matches('.*/.*') && kind in ['projects','smallWorks'] && (
+      return jobId is string && jobId.matches('[^/]+') && kind in ['projects','smallWorks'] && (
         jobListsCaller(get(/databases/(default)/documents/organizations/$(orgId)/$(kind)/$(jobId)).data) ||
         jobId != jobId.upper() && callerManagesJobInAt(kind, jobId.upper()) ||
         jobId != jobId.lower() && callerManagesJobInAt(kind, jobId.lower())
@@ -1285,7 +1296,7 @@ service cloud.firestore {
       return (collection != 'managerSiteBookings' || data.get('locationType','') in ['project','small_work'])
         ? ('jobCollection' in data
             ? callerManagesJobIn(data.jobCollection, jobId)
-            : jobId is string && jobId.size() > 0 && !jobId.matches('.*/.*') && (callerManagesJobAt(jobId) ||
+            : jobId is string && jobId.matches('[^/]+') && (callerManagesJobAt(jobId) ||
               jobId != jobId.upper() && callerManagesJobAt(jobId.upper()) || jobId != jobId.lower() && callerManagesJobAt(jobId.lower())))
         : data.get('userId','') == request.auth.uid;
     }
@@ -1328,7 +1339,7 @@ service cloud.firestore {
       let opId = data.get('operativeId','');
       return 'q' in callerHomeFlags() && 'h' in callerOrg(orgId) &&
         data.get('date', null) is timestamp && data.date > request.time &&
-        opId is string && opId.size() > 0 && !opId.matches('.*/.*') &&
+        opId is string && opId.matches('[^/]+') &&
         !exists(userPath(opId));
     }
 
@@ -1338,8 +1349,7 @@ service cloud.firestore {
         personId in home.get('formerUserIds', []) || personId in home.get('sameEmailUserIds', []));
     }
     function staffHere() {
-      let c = callerOrg(orgId);
-      return isPlatformOwner() || request.auth != null && ('E' in c || c[0] in ['admin', 'manager']) && orgBillingOpen(orgId);
+      return isPlatformOwner() || callerOrg(orgId)[0] in ['admin', 'manager'] && orgBillingOpen(orgId);
     }
     function invitationHere(personId) {
       return get(/databases/(default)/documents/invitations/$(get(/databases/(default)/documents/users/$(personId)/orgMemberships/$(orgId)).data.invitationId)).data;
@@ -1398,7 +1408,7 @@ service cloud.firestore {
     function callerLineManagesUser(uid) {
       let path = userPath(uid);
       let d = lmData(uid, get(path).data);
-      return uid is string && uid.size() > 0 && !uid.matches('.*/.*') && uid != request.auth.uid &&
+      return uid is string && uid.matches('[^/]+') && uid != request.auth.uid &&
         d.get('hasNoLineManager', false) != true &&
         request.auth.uid in lineManagerIdList(d) &&
         !callerHomeIsOperative();
@@ -1418,11 +1428,11 @@ service cloud.firestore {
           'workStartTime','workEndTime','timeSlot','isBreakRemoved','otMultiplierOverride','status','overtimeReturnRequestId','updatedAt','updatedBy','updatedFrom'
         ]) ? (('overtimeReturnRequestId' in affected
           ? overtimeReturnFor(bookingId, nd.overtimeReturnRequestId, 'appliedBookingIds', person, false)
-          : collection != 'bookings' || person is string && person.size() > 0 && !person.matches('.*/.*') &&
+          : collection != 'bookings' || person is string && person.matches('[^/]+') &&
             exists(userPath(person))
             ? callerLineManagesUser(person) && (collection != 'bookings' ||
               get(userPath(person)).data.get('ghost', false) != true)
-            : collection == 'bookings' && person is string && person.size() > 0 && !person.matches('.*/.*') &&
+            : collection == 'bookings' && person is string && person.matches('[^/]+') &&
               callerLineManagesRowPerson(person)) ? (
         (!('workStartTime' in affected) || nd['workStartTime'] is string && nd['workStartTime'].size() <= 8) &&
         (!('workEndTime' in affected) || nd['workEndTime'] is string && nd['workEndTime'].size() <= 8) &&
@@ -1446,7 +1456,7 @@ service cloud.firestore {
       let rplmMe = request.auth.uid;
       let rplmU = lmData(rplmUid, get(userPath(rplmUid)).data);
       let rplmIds = rplmU.get('assignedManagerUserIds', []);
-      return (email.size() > 0 && !email.matches('.*/.*'))
+      return (email.matches('[^/]+'))
         ? (((rplmIds is list && rplmIds.size() > 0) ? rplmMe in rplmIds : rplmU.get('assignedManagerUserId','') == rplmMe)
           ? (rplmUid != rplmMe && rplmU.get('hasNoLineManager', false) != true) : false)
         : false;
@@ -1455,9 +1465,9 @@ service cloud.firestore {
       let req = getAfter(/databases/(default)/documents/organizations/$(orgId)/overtimeRequests/$(requestId)).data;
       let orpoUid = req.get('userId','');
       let orpoU = get(userPath(orpoUid)).data;
-      return (requestId is string && requestId.size() > 0 && !requestId.matches('.*/.*')) ? (
+      return (requestId is string && requestId.matches('[^/]+')) ? (
         req.get('status','') == 'approved' && req.get('decidedBy','') == request.auth.uid &&
-        req.get(listKey, []).hasAny([bookingId]) && (admin || ((personId is string && personId.size() > 0 && !personId.matches('.*/.*') && callerLineManagesUser(orpoUid))
+        req.get(listKey, []).hasAny([bookingId]) && (admin || ((personId is string && personId.matches('[^/]+') && callerLineManagesUser(orpoUid))
           ? (personId == orpoUid || personId in orpoU.get('formerUserIds', []) || personId in orpoU.get('sameEmailUserIds', []) ||
             callerLineManagesRowPerson(personId)) : false))) : false;
     }
@@ -1570,7 +1580,7 @@ service cloud.firestore {
         payeClaimDayKey(data.startDate) && payeClaimDayKey(data.endDate) && data.endDate >= data.startDate &&
         payeClaimText(data, 'approvedByName', 0, 200) &&
         (!('jobNumber' in data) || data.jobNumber is string && data.jobNumber.size() >= 1 && data.jobNumber.size() <= 60) &&
-        (pwavApproverId is string && pwavApproverId.size() > 0 && !pwavApproverId.matches('.*/.*') &&
+        (pwavApproverId is string && pwavApproverId.matches('[^/]+') &&
           pwavApproverId != request.auth.uid &&
           exists(pwavHp0) &&
           (homeOrgIs(pwadD, orgId) && pwadD.get('isActive', true) != false &&
@@ -1702,11 +1712,11 @@ service cloud.firestore {
     }
 
     match /qualifications/{qualificationId} {
-      allow write: if isOrgManagerOrAdmin(orgId) || isPlatformOwner();
+      allow write: if staffHere();
     }
 
     match /skills/{skillId} {
-      allow write: if isOrgManagerOrAdmin(orgId) || isPlatformOwner();
+      allow write: if staffHere();
     }
 
     match /settings/{settingId} {
@@ -1864,7 +1874,7 @@ service cloud.firestore {
       allow create, update: if canAccessOrganization(orgId) && (resource == null ?
         request.resource.data.get('createdByUserId', request.auth.uid) == request.auth.uid :
         !affected().hasAny(['createdByUserId','createdBy','createdAt','organizationId']) &&
-        (isOrgManagerOrAdmin(orgId) || isPlatformOwner() || affected().hasOnly([
+        (staffHere() || affected().hasOnly([
           'status','completedBy','completedAt','completionNotes','completionImages','completionFiles','completedItemIds',
           'priority','details','title','projectId','id','items','updatedAt','updatedBy','updatedFrom']) &&
           taskTidyOnly(request.resource.data, resource.data, affected())));
@@ -1875,7 +1885,7 @@ service cloud.firestore {
       allow create, update: if ((request.resource.data.keys().hasAny(['isSuperAdmin','adminAccess','manager','operatives','operativeMode','annualLeaveSelfBook',
         'timesheetSelfSign', 'permissions'])
       ? (resource == null ? privilegeCreateTyped(request.resource.data, false) : privilegeWriteTyped(request.resource.data, resource.data, false)) : true) && (rosterRowLinkChanged() ? adminOrOwner(orgId) : true)) ? (
-        (isOrgManagerOrAdmin(orgId) || isPlatformOwner()) &&
+        staffHere() &&
         (!((resource == null
         ? request.resource.data.keys().toSet()
         : affected()
@@ -1893,7 +1903,7 @@ service cloud.firestore {
       function notificationRecipientIsMember() {
         let uid = request.resource.data.get('userId', '');
         let org = get(/databases/(default)/documents/organizations/$(orgId)).data;
-        return uid is string && uid.size() > 0 && !uid.matches('.*/.*') && (
+        return uid is string && uid.matches('[^/]+') && (
           org.get('members', {}).get(uid, null) != null ||
           org.get('creatorUserId', '') == uid ||
           exists(userPath(uid)) &&
@@ -1983,9 +1993,7 @@ service cloud.firestore {
     }
 
     match /materialSendRecords/{recordId} {
-      allow read: if request.auth != null && 'c' in callerOrg(orgId) && orgBillingOpen(orgId) &&
-        'x' in callerHomeFlags() &&
-        isOrgManagerOrAdmin(orgId);
+      allow read: if isOrgManagerOrAdmin(orgId) && 'x' in callerHomeFlags();
       allow create: if (request.auth != null &&
          canAccessOrganization(orgId) &&
          (request.auth != null && (
@@ -2050,7 +2058,7 @@ service cloud.firestore {
       }
       function hbCanDecide(data) {
         let userId2 = data.get('userId', null);
-        return (hbIsOwner(data) || callerHomeIsOperative()) ? false : ((request.auth != null && 'E' in callerOrg(orgId) || isPlatformOwner()) ? true :
+        return (hbIsOwner(data) || callerHomeIsOperative()) ? false : (('E' in callerOrg(orgId) || isPlatformOwner()) ? true :
           ((userId2 is string &&
             userId2.size() > 0 &&
             exists(userPath(userId2))) && request.auth.uid in lineManagerIdList(lmData(userId2, get(userPath(userId2)).data))));
@@ -2109,10 +2117,10 @@ service cloud.firestore {
         ((request.resource.data.get('userId', '') == request.auth.uid || request.resource.data.get('userId', '') in [null, ''] &&
           request.resource.data.get('operativeId', null) == request.auth.uid) && hbOwnerShapeAllowed(request.resource.data)) ||
         hbCanDecide(request.resource.data) ||
-        hbIsRequestShape(request.resource.data) && ((callerOrg(orgId)[0]) in ['admin', 'manager'] || (request.auth != null && 'E' in callerOrg(orgId) || isPlatformOwner()))
+        hbIsRequestShape(request.resource.data) && ((callerOrg(orgId)[0]) in ['admin', 'manager'] || ('E' in callerOrg(orgId) || isPlatformOwner()))
       )) : (request.method == 'update') ? ((
         hbIsOwner(resource.data) ? hbOwnerEditAllowed(affected())
-        : (!hbIsOwner(request.resource.data) && ((request.auth != null && 'E' in callerOrg(orgId) || isPlatformOwner()) ||
+        : (!hbIsOwner(request.resource.data) && (('E' in callerOrg(orgId) || isPlatformOwner()) ||
           !affected().hasAny(['userId', 'operativeId'])) && hbCanDecide(resource.data))
       )) : ((
         (hbIsOwner(resource.data) && (
@@ -2127,7 +2135,7 @@ service cloud.firestore {
       allow read: if (canAccessOrganization(orgId) && overtimeViewerOf((resource.data.get('userId', ''))));
       allow create: if request.resource.data.keys().hasOnly(['userId','days','reason','yearKey','createdBy','createdAt','updatedAt','updatedBy','updatedFrom']) &&
         request.resource.data.createdBy == request.auth.uid && request.resource.data.createdAt == request.time &&
-        request.resource.data.userId is string && request.resource.data.userId.size() > 0 && !request.resource.data.userId.matches('.*/.*') &&
+        request.resource.data.userId is string && request.resource.data.userId.matches('[^/]+') &&
         request.resource.data.userId != request.auth.uid &&
         request.resource.data.days is number && request.resource.data.days != 0 && request.resource.data.days >= -365 && request.resource.data.days <= 365 && request.resource.data.days * 2 == math.floor(request.resource.data.days * 2) &&
         request.resource.data.reason is string && request.resource.data.reason.size() <= 200 && request.resource.data.reason.matches('[\\s\\S]*\\S[\\s\\S]*') &&
@@ -2443,7 +2451,7 @@ service cloud.firestore {
       allow create, update: if 'c' in callerOrg(orgId) && (orgAdminEither(orgId) || u == request.auth.uid && orgBillingOpen(orgId) &&
           writtenKeys().hasOnly(['mobileNumber','profilePhotoURL','profilePhotoUpdatedAt','updatedAt','updatedBy','updatedFrom'])) &&
         exists(userPath(u)) && detailsValid();
-      allow delete: if 'c' in callerOrg(orgId) && orgAdminEither(orgId);
+      allow delete: if orgAdminEither(orgId);
     }
 
     match /memberNames/{nameUid} {
@@ -2505,7 +2513,7 @@ service cloud.firestore {
     }
 
     match /orgCompliance/{docId} {
-      allow read, write: if docId == 'documents' && 'c' in callerOrg(orgId) && orgAdminEither(orgId) &&
+      allow read, write: if docId == 'documents' && orgAdminEither(orgId) &&
         (request.method == 'get' || request.resource.data.keys().hasOnly(['documents','updatedAt','updatedBy','updatedFrom']));
     }
 

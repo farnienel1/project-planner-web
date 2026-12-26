@@ -18113,6 +18113,19 @@ test('1.59.0 Add User offers to link a former person on the same email; the link
   assert.equal(R112.formerPersonLinkWriteFields({ person: { id: 'old-1' }, formerPeople: [anon].filter(() => false), actorUserId: 'a', platform: 'web' }), null)
 })
 
+test('1.196.1 formerPersonLinkSaves: the same ids in portions of five, every one once, and nothing when there is nothing to link', () => {
+  const personIds = Array.from({ length: 12 }, (_, i) => `old-${i + 1}`)
+  const former = R112.parseFormerPersonDocument('old-1', { displayName: 'Jane Smith', email: 'jane@x.test', personIds })!
+  const input = { person: { id: 'new-1', formerUserIds: ['old-3'] }, formerPeople: [former], actorUserId: 'admin', platform: 'web' as const }
+  const saves = R112.formerPersonLinkSaves(input)
+  assert.deepEqual(saves.map((save) => save.arrayUnion.formerUserIds.length), [5, 5, 1])
+  assert.deepEqual(saves.flatMap((save) => save.arrayUnion.formerUserIds), R112.formerPersonLinkWriteFields(input)!.arrayUnion.formerUserIds)
+  assert.ok(saves.every((save) => save.set.updatedBy === 'admin' && save.set.updatedFrom === 'web'))
+  assert.equal(R112.FORMER_PERSON_LINK_IDS_PER_SAVE, 5)
+  assert.deepEqual(R112.formerPersonLinkSaves({ ...input, rosterUnread: true }), [])
+  assert.deepEqual(R112.formerPersonLinkSaves({ ...input, formerPeople: [] }), [])
+})
+
 test('1.59.0 invite accept: an existing account in this organisation keeps an unlinked placeholder', () => {
   const invitation = { organizationId: 'org', role: 'operative' }
   const placeholder = { email: 'p@x.test', passwordSet: false, organizationId: 'org' }
@@ -20470,7 +20483,9 @@ test('1.83.0 insurance & accreditations are in the packed rulebook (full cases i
   assert.equal(R112.orgComplianceExpiryStatus('2026-12-14', '2026-11-24').label, '20 days left · 14 Dec 2026')
   assert.deepEqual(R112.parseOrgComplianceDocuments(null), { insurance: [], trade: [], quality: [] })
   const firestoreRules = readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8')
-  assert.match(firestoreRules, /match \/orgCompliance\/\{docId\} \{\n\s+allow read, write: if docId == 'documents' && 'c' in callerOrg\(orgId\) && orgAdminEither\(orgId\) &&/)
+  assert.match(firestoreRules, /match \/orgCompliance\/\{docId\} \{\n\s+allow read, write: if docId == 'documents' && orgAdminEither\(orgId\) &&/)
+  // 1.196.1: `orgAdminEither` itself asks for the role, which is empty while the access is off or the company is closed to the person.
+  assert.match(firestoreRules, /function orgAdminEither\(orgId\) \{\s+return callerOrg\(orgId\)\[0\] == 'admin'/)
   assert.match(firestoreRules, /'reportChecks', 'holidayBookings', 'orgCompliance'\]\);/)
   const storageRules = readFileSync(new URL('../../storage.rules', import.meta.url), 'utf8')
   assert.match(storageRules, /match \/organizations\/\{orgId\}\/compliance\/\{fileName\} \{\n(?:\s*\/\/[^\n]*\n)?\s+allow read, delete: if orgMember\(orgId\) && adminLike\(orgId\);/)
