@@ -13,6 +13,7 @@
 import { dayKeyInZone, partsInZone } from '../orgTime/zoneTime'
 import { zoneOrLondon } from './dayKeys'
 import { formatClockMinutes, namedSlotKind, parseClockMinutes } from './engine'
+import { calendarInstantMs } from './storedInstants'
 
 export const BOOKING_STATUSES = ['Confirmed', 'Tentative', 'Cancelled', 'Completed'] as const
 export type BookingStatus = (typeof BOOKING_STATUSES)[number]
@@ -194,6 +195,10 @@ export function normalizeBookingTimeSlot(raw: unknown): BookingTimeSlot | null {
  * a millisecond number, or an ISO string. Null when none of those.
  */
 export function bookingDateMs(raw: unknown): number | null {
+  return calendarInstantMs(readBookingDateMs(raw))
+}
+
+function readBookingDateMs(raw: unknown): number | null {
   if (raw == null || raw === '') return null
   if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null
   if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? null : raw.getTime()

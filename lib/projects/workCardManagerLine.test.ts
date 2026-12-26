@@ -33,14 +33,14 @@ test('Clients cards: what the store reads gives the current managers or "—", n
   assert.equal(line({ managerIds: ['mgr-ada', 'mgr-ben'] }), 'Ada North')
 })
 
-test('WorkCard works out the manager line itself, and every screen that shows it loads both lists', () => {
+test('The cards work out the manager line themselves (`worksCards`), and every screen that shows them loads both lists', () => {
   const card = readFileSync(new URL('../../components/projects/WorkCard.tsx', import.meta.url), 'utf8')
-  assert.match(card, /jobManagerDisplayName\(project, \{ managers, users, organizationId \}\) \|\| '—'/)
+  assert.match(card, /worksCards\(\{ jobs: projects, roster: \{ managers, users, organizationId \},/)
+  assert.match(card, /managerName \|\| '—'/)
   assert.doesNotMatch(card, /project\.manager\?\.name/)
-  assert.doesNotMatch(card, /managerName/)
   for (const screen of ['components/projects/ProjectsListScreen.tsx', 'components/small-works/SmallWorksListScreen.tsx', 'components/clients/ClientsScreen.tsx']) {
     const source = readFileSync(new URL(`../../${screen}`, import.meta.url), 'utf8')
-    assert.match(source, /<WorkCard/, screen)
+    assert.match(source, /<WorkCards/, screen)
     assert.match(source, /loadManagers\(organization\.id\)/, `${screen} loads the managers list`)
     assert.match(source, /loadUsers\(organization\.id\)/, `${screen} loads the users documents`)
     assert.doesNotMatch(source, /managerName=/, `${screen} passes no manager name`)

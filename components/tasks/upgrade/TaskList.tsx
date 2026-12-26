@@ -75,6 +75,8 @@ export type TaskListProps = {
   location?: TaskLocation
   /** Main page: the leave approvals the old Approvals stat card counted (rulebook §9, unchanged). */
   approvals?: { count: number; content: ReactNode }
+  /** Main page: shown above the tasks (an operative's own qualification reminders). */
+  reminders?: ReactNode
 }
 
 export function TaskList(props: TaskListProps) {
@@ -108,7 +110,7 @@ function readScope(): unknown {
   return readStored(SCOPE_KEY)
 }
 
-function TaskListInner({ mode, location, approvals }: TaskListProps) {
+function TaskListInner({ mode, location, approvals, reminders }: TaskListProps) {
   const ws = useTaskWorkspace()
   const router = useRouter()
   const pathname = usePathname()
@@ -351,6 +353,8 @@ function TaskListInner({ mode, location, approvals }: TaskListProps) {
           </button>
         ) : null}
       </div>
+
+      {reminders}
 
       <div className="tk-tabs" role="tablist" aria-label="Task lists">
         {TASK_TABS.map((item) => (

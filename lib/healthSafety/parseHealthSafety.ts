@@ -78,6 +78,8 @@ export function parseHealthSafetyPayload(data: Record<string, unknown>, projectI
       version: row.version,
       status: row.status,
       uploadedAt: when(row.uploadedAtMs) ?? new Date(),
+      reviewDate: when(row.reviewDateMs),
+      attachedDocTitles: row.attachedDocTitles.length > 0 ? row.attachedDocTitles : undefined,
       fileURL: row.fileURL ?? undefined,
       fileName: row.fileName ?? undefined,
     })),
@@ -89,6 +91,7 @@ export function parseHealthSafetyPayload(data: Record<string, unknown>, projectI
       uploadedAt: when(row.uploadedAtMs) ?? new Date(),
       fileURL: row.fileURL ?? undefined,
       fileName: row.fileName ?? undefined,
+      issuableToClient: row.issuableToClient,
     })),
     updatedAt: when(parsed.updatedAtMs),
   }
@@ -111,14 +114,16 @@ function richerTalk(a: HSToolboxTalk, b: HSToolboxTalk): HSToolboxTalk {
 }
 
 /**
- * Two copies of one uploaded document (the web nested copy and a settings copy): the newer one, keeping the file
- * link and name when only one copy has them, so the copy that lost its link never hides the file.
+ * Two copies of one uploaded document (the web nested copy and a settings copy): the newer one, keeping what only one
+ * copy has (the file link and name, a RAMS' review date and attached titles), so the copy that lost its link never hides
+ * the file.
  */
 function richerDocument<T extends { uploadedAt: Date; fileURL?: string; fileName?: string }>(a: T, b: T): T {
   const newer = b.uploadedAt.getTime() >= a.uploadedAt.getTime() ? b : a
   const older = newer === a ? b : a
   return {
-    ...newer,
+    ...older,
+    ...Object.fromEntries(Object.entries(newer).filter(([, value]) => value !== undefined)),
     fileURL: newer.fileURL?.trim() ? newer.fileURL : older.fileURL,
     fileName: newer.fileName?.trim() ? newer.fileName : older.fileName,
   }

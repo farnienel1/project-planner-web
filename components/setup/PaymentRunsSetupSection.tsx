@@ -9,7 +9,6 @@ import {
 } from '@/components/setup/setupFormPrimitives'
 import {
   DAY_OF_MONTH_OPTIONS,
-  paymentRunSettingsAfterModeChange,
   validateInvoicingSettings,
 } from '@/lib/settings/invoicingValidation'
 import {
@@ -22,6 +21,7 @@ import {
 import { TimesheetSubmissionSection } from '@/components/settings/TimesheetSubmissionSection'
 import { LineManagerReminderSection } from '@/components/settings/LineManagerReminderSection'
 import { withPaymentDateAt, withRecurringPaymentDay } from '@/lib/settings/timesheetSubmissionDraft'
+import { usePaymentRunMode } from '@/lib/settings/usePaymentRunMode'
 
 type PaymentRunsSetupSectionProps = {
   value: OrgInvoicingSettings
@@ -34,16 +34,11 @@ export function PaymentRunsSetupSection({
   onChange,
   validationError,
 }: PaymentRunsSetupSectionProps) {
+  const setPaymentRunMode = usePaymentRunMode(value, onChange)
   const liveValidation = validationError ?? validateInvoicingSettings(value)
 
   function patch(partial: Partial<OrgInvoicingSettings>) {
     onChange({ ...value, ...partial })
-  }
-
-  function setPaymentRunMode(mode: OrgInvoicingSettings['paymentRunMode']) {
-    const { draft } = paymentRunSettingsAfterModeChange(value, mode)
-    // Setup starts again from the default date ranges; the rulebook (and Settings) keep the ones typed (owner question 7).
-    onChange(mode === 'date_ranges' ? { ...draft, paymentRunDateRanges: DEFAULT_PAYMENT_RUN_DATE_RANGES.map((r) => ({ ...r })) } : draft)
   }
 
   function patchDateRange(index: number, partial: Partial<PaymentRunDateRange>) {
@@ -249,7 +244,7 @@ export function PaymentRunsSetupSection({
                   <span className="text-sm font-medium text-slate-700">Payment date</span>
                   <FormSelect
                     value={value.paymentDates[0] ?? ''}
-                    onChange={(e) => patch({ paymentDates: [e.target.value] })}
+                    onChange={(e) => patch({ paymentDates: [e.target.value, value.paymentDates[1] ?? ''] })}
                     className="w-auto border-none bg-transparent text-right text-sm font-semibold text-blue-600"
                   >
                     <option value="">Select day</option>

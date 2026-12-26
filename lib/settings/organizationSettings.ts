@@ -1,7 +1,9 @@
-import { doc, getDoc, getDocFromServer, runTransaction, setDoc, updateDoc } from 'firebase/firestore'
+import { doc, getDoc, getDocFromServer, runTransaction } from 'firebase/firestore'
 import { db } from '@/lib/firebase/config'
 import { serverTimestamp } from 'firebase/firestore'
-import { payePaydayWriteFields, weekdayPaidHours, writeMetadataFields } from '@/lib/canonical'
+import { companyDetailsValidationError, documentWriteFields, payePaydayWriteFields, settingsWithMyChanges, weekdayPaidHours, writeMetadataFields } from '@/lib/canonical'
+import { savePartialDocument } from '@/lib/firebase/partialWrite'
+import { syncedTimesheetSubmission } from '@/lib/settings/timesheetSubmissionDraft'
 import { type NotificationPreferences } from '@/lib/settings/notificationPreferences'
 import { dayKey } from '@/lib/ios-parity/londonTime'
 import {
@@ -20,10 +22,11 @@ import {
   parsePayrollTimePolicyState,
   type PayrollTimePolicyState,
   paymentRunHistoryAfterChange,
+  scheduleOptionsWriteFields,
   type CompanyDetailsInput,
   type PayrollTimePolicyScheduledChange,
 } from '@/lib/canonical'
-import { deleteField, type DocumentData } from 'firebase/firestore'
+import { type DocumentData } from 'firebase/firestore'
 import {
   DEFAULT_ANNUAL_LEAVE,
   DEFAULT_INVOICING,
@@ -50,6 +53,7 @@ import {
   parseWarningDetection,
   payrollPolicyToFirestore,
   resolveWarningDetectionRaw,
+  validateInvoicingSettings,
   warningDetectionEquals,
   warningDetectionFirestoreFields,
   warningDetectionLooksLikeFactoryDefault,
@@ -251,23 +255,47 @@ function settingsWriteMetadata(userId?: string): Record<string, unknown> {
   return { ...(writeMetadataFields(userId, 'web') ?? {}), updatedAt: serverTimestamp() }
 }
 
-async function readOrganizationData(organizationId: string): Promise<DocumentData> {
-  const ref = doc(db, 'organizations', organizationId)
-  const snap = await getDocFromServer(ref).catch(() => getDoc(ref))
-  if (!snap.exists()) throw new Error('Organisation not found.')
-  return snap.data()
+function storedAt(data: Record<string, unknown>, path: string): unknown {
+  return path.split('.').reduce<unknown>((value, key) => asSettingsRecord(value)?.[key], data)
 }
 
-/** Organisation `settings.materialCutOff` only — never copied into `users/{uid}.notificationPreferences`. */
+/**
+ * One settings page's save (point 44). `build` gets the organisation as it is stored now, in the transaction that writes,
+ * and gives the page's fields (dotted keys; null takes one off); only those that differ from what is stored are written.
+ */
+async function saveOrganizationFields(
+  organizationId: string,
+  userId: string | undefined,
+  build: (data: DocumentData) => Record<string, unknown>
+): Promise<void> {
+  await savePartialDocument(
+    doc(db, 'organizations', organizationId),
+    {},
+    (stored) => {
+      const data = stored ?? {}
+      const next = build(data)
+      return documentWriteFields(Object.fromEntries(Object.keys(next).map((key) => [key, storedAt(data, key)])), next)
+    },
+    { userId, missing: 'refuse', atomic: true }
+  )
+}
+
+/**
+ * Organisation `settings.materialCutOff` only — never copied into `users/{uid}.notificationPreferences`.
+ * `opened`, here and below: the settings the page showed before anything was changed on it. Each returns what now stands.
+ */
 export async function saveMaterialCutOffSettings(
   organizationId: string,
   prefs: NotificationPreferences,
-  userId?: string
-): Promise<void> {
-  await updateDoc(doc(db, 'organizations', organizationId), {
-    'settings.materialCutOff': materialCutOffToFirestore(prefs),
-    ...settingsWriteMetadata(userId),
+  userId?: string,
+  opened?: NotificationPreferences | null
+): Promise<NotificationPreferences> {
+  let saved = prefs
+  await saveOrganizationFields(organizationId, userId, (data) => {
+    saved = settingsWithMyChanges({ opened, stored: organizationDetailsFromData(organizationId, data).materialCutOff, draft: prefs })
+    return { 'settings.materialCutOff': materialCutOffToFirestore(saved) }
   })
+  return saved
 }
 
 /**
@@ -346,11 +374,16 @@ export async function saveAnnualLeaveSettings(
   organizationId: string,
   defaults: OrgAnnualLeaveDefaults,
   bankHolidayRegionId: string,
-  userId?: string
+  userId?: string,
+  opened?: { defaults: OrgAnnualLeaveDefaults; bankHolidayRegionId: string } | null
 ): Promise<void> {
-  const write = annualLeaveDefaultsWriteFields(defaults, bankHolidayRegionId)
-  if (!write.ok) throw new Error(write.message)
-  await updateDoc(doc(db, 'organizations', organizationId), { ...write.set, ...settingsWriteMetadata(userId) })
+  await saveOrganizationFields(organizationId, userId, (data) => {
+    const stored = parseAnnualLeaveDefaults(data.annualLeaveDefaults as Record<string, unknown> | undefined)
+    const region = opened?.bankHolidayRegionId === bankHolidayRegionId ? null : bankHolidayRegionId
+    const write = annualLeaveDefaultsWriteFields(settingsWithMyChanges({ opened: opened?.defaults, stored, draft: defaults }), region)
+    if (!write.ok) throw new Error(write.message)
+    return write.set
+  })
 }
 
 /**
@@ -361,14 +394,47 @@ export async function saveCompanyDetails(
   organizationId: string,
   input: CompanyDetailsInput,
   currencyCode: string | null,
-  userId?: string
+  userId?: string,
+  opened?: { details: CompanyDetailsInput; currencyCode: string | null } | null
 ): Promise<void> {
-  const { set, remove } = companyDetailsWriteFields(input)
-  const payload: Record<string, unknown> = { ...set }
-  for (const path of remove) payload[path] = deleteField()
-  const currency = currencyCode ? organizationCurrencyWriteFields(currencyCode) : null
-  if (currency) Object.assign(payload, currency)
-  await updateDoc(doc(db, 'organizations', organizationId), { ...payload, ...settingsWriteMetadata(userId) })
+  await saveOrganizationFields(organizationId, userId, (data) => {
+    const details = opened ? companyDetailsWithMyChanges(opened.details, data, input) : input
+    const error = companyDetailsValidationError(details)
+    if (error) throw new Error(error)
+    const { set, remove } = companyDetailsWriteFields(details)
+    const hasCurrency = Boolean(data.currencyCode || data.currency || asSettingsRecord(data.settings)?.currencyCode)
+    const currencyStays = !currencyCode || (hasCurrency && currencyCode === opened?.currencyCode)
+    return {
+      ...Object.fromEntries(remove.map((field) => [field, null])),
+      ...set,
+      ...(currencyStays ? {} : organizationCurrencyWriteFields(currencyCode)),
+    }
+  })
+}
+
+const COMPANY_ADDRESS_FIELDS = ['officeAddressLine1', 'officeAddressLine2', 'officeCity', 'officeCounty', 'officePostcode'] as const
+
+/** What this page changed over the company as stored now. The country and its bank-holiday region are one answer. */
+function companyDetailsWithMyChanges(opened: CompanyDetailsInput, data: DocumentData, draft: CompanyDetailsInput): CompanyDetailsInput {
+  const now = parseCompanyDetails(data)
+  const fields = (from: CompanyDetailsInput) => ({
+    name: from.name,
+    hasOfficeAddress: from.hasOfficeAddress,
+    documentAbbreviation: from.documentAbbreviation ?? '',
+    ...Object.fromEntries(COMPANY_ADDRESS_FIELDS.map((field) => [field, from[field] ?? ''])),
+  })
+  const [before, mine] = [fields(opened), fields(draft)] as [Record<string, unknown>, Record<string, unknown>]
+  const addressChanged = ['hasOfficeAddress', ...COMPANY_ADDRESS_FIELDS].some((field) => before[field] !== mine[field])
+  const placeChanged = opened.countryCode !== draft.countryCode || opened.bankHolidayRegionId !== draft.bankHolidayRegionId
+  return {
+    ...draft,
+    ...settingsWithMyChanges({ opened: fields(opened), stored: fields(now), draft: fields(draft) }),
+    // An address edited here is there also when somebody else has just taken the address off.
+    ...(now.name ? {} : { name: draft.name }),
+    ...(addressChanged ? { hasOfficeAddress: draft.hasOfficeAddress } : {}),
+    ...(placeChanged ? {} : { countryCode: now.countryCode, bankHolidayRegionId: undefined, previous: null }),
+    ...(addressChanged || placeChanged ? {} : { defaultLatitude: null, defaultLongitude: null }),
+  }
 }
 
 /**
@@ -389,30 +455,16 @@ export function warningDetectionFromOrganizationData(
 export async function saveWarningDetection(
   organizationId: string,
   settings: OrgWarningDetectionSettings,
-  updatedByUserId?: string
-): Promise<void> {
-  const payload = warningDetectionToFirestore(settings)
-  const ref = doc(db, 'organizations', organizationId)
-  const metadata = writeMetadataFields(updatedByUserId, 'web') ?? {}
-  const fields: Record<string, unknown> = {
-    ...warningDetectionFirestoreFields(settings),
-    ...metadata,
-    updatedAt: serverTimestamp(),
-  }
-  try {
-    await updateDoc(ref, fields)
-  } catch {
-    // Dotted paths need an existing org document; merge the iOS top-level map if update is denied.
-    await setDoc(
-      ref,
-      {
-        warningDetection: payload,
-        ...metadata,
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true }
-    )
-  }
+  updatedByUserId?: string,
+  opened?: OrgWarningDetectionSettings | null
+): Promise<OrgWarningDetectionSettings> {
+  let saved = settings
+  await saveOrganizationFields(organizationId, updatedByUserId, (data) => {
+    const stored = warningDetectionFromOrganizationData(data)
+    saved = settingsWithMyChanges({ opened, stored, draft: settings, sets: ['excludedUserIdsFromUnbookedWarnings'] })
+    return warningDetectionFirestoreFields(saved)
+  })
+  return saved
 }
 
 export async function saveInvoicingSettings(
@@ -420,51 +472,60 @@ export async function saveInvoicingSettings(
   settings: OrgInvoicingSettings,
   userId?: string,
   /** Rulebook 1.32.0 §4.5: the PAYE payday picked on the same screen, saved by the same Save (null: unchanged). */
-  payePayday?: number | null
-): Promise<void> {
-  const ref = doc(db, 'organizations', organizationId)
-  const data = await readOrganizationData(organizationId)
-  const existing = asSettingsRecord(data.invoicing) ?? {}
-  const previous = parseInvoicing(existing)
-  const recordedAtDayKey = organizationTodayKey(data)
-  const paymentRunHistory = paymentRunHistoryAfterChange({
-    previous: {
-      paymentRunMode: previous.paymentRunMode,
-      ranges: previous.paymentRunDateRanges,
-      recurringRunStartDay: previous.recurringRunStartDay,
-      recurringRunEndDay: previous.recurringRunEndDay,
-    },
-    next: {
-      paymentRunMode: settings.paymentRunMode,
-      ranges: settings.paymentRunDateRanges,
-      recurringRunStartDay: settings.recurringRunStartDay,
-      recurringRunEndDay: settings.recurringRunEndDay,
-    },
-    // Rulebook 1.10.0 (M7): history grows from the fresh server copy read above, never the screen's draft, so a run
-    // recorded on another device since the screen opened is kept.
-    existingHistory: previous.paymentRunHistory ?? [],
-    recordedAtDayKey,
+  payePayday?: number | null,
+  opened?: OrgInvoicingSettings | null
+): Promise<OrgInvoicingSettings> {
+  let saved = settings
+  await saveOrganizationFields(organizationId, userId, (data) => {
+    const previous = parseInvoicing(asSettingsRecord(data.invoicing) ?? {})
+    const stored = { ...previous, timesheetSubmission: syncedTimesheetSubmission(previous) }
+    const merged = settingsWithMyChanges({ opened, stored, draft: settings })
+    const recordedAtDayKey = organizationTodayKey(data)
+    const paymentRunHistory = paymentRunHistoryAfterChange({
+      previous: {
+        paymentRunMode: previous.paymentRunMode,
+        ranges: previous.paymentRunDateRanges,
+        recurringRunStartDay: previous.recurringRunStartDay,
+        recurringRunEndDay: previous.recurringRunEndDay,
+      },
+      next: {
+        paymentRunMode: merged.paymentRunMode,
+        ranges: merged.paymentRunDateRanges,
+        recurringRunStartDay: merged.recurringRunStartDay,
+        recurringRunEndDay: merged.recurringRunEndDay,
+      },
+      // Rulebook 1.10.0 (M7): history grows from the stored copy, never the screen's draft, so a run recorded on another
+      // device since the screen opened is kept.
+      existingHistory: previous.paymentRunHistory ?? [],
+      recordedAtDayKey,
+    })
+    saved = { ...merged, timesheetSubmission: syncedTimesheetSubmission(merged), paymentRunHistory }
+    // Two people's dates together may no longer be a run that can be paid.
+    const error = opened ? validateInvoicingSettings(saved) : null
+    if (error) throw new Error(error)
+    // Dotted keys: invoicing fields this screen does not own are left as stored.
+    const fields = Object.fromEntries(Object.entries(invoicingToFirestore(saved)).map(([key, value]) => [`invoicing.${key}`, value]))
+    // Rulebook 1.32.0 §4.5: `payePaydayWriteFields` from the stored copy (append-only history), one partial update.
+    const payday = payePayday == null ? null : payePaydayWriteFields(data, payePayday, recordedAtDayKey)
+    return { ...fields, ...(payday ?? {}) }
   })
-  // Dotted keys: invoicing fields this screen does not own are left as stored.
-  const fields: Record<string, unknown> = {}
-  for (const [key, value] of Object.entries(invoicingToFirestore({ ...settings, paymentRunHistory }))) {
-    fields[`invoicing.${key}`] = value
-  }
-  // Rulebook 1.32.0 §4.5: `payePaydayWriteFields` from the fresh server copy (append-only history), one partial update.
-  const payday = payePayday == null ? null : payePaydayWriteFields(data, payePayday, recordedAtDayKey)
-  await updateDoc(ref, { ...fields, ...(payday ?? {}), ...settingsWriteMetadata(userId) })
+  return saved
 }
 
-/** Writes exactly this list (`scheduleOptionsWriteFields`) — never merged with the stored list. */
+/** The list as this page has it, with what somebody else added or took off meanwhile (`scheduleOptionsWriteFields`). */
 export async function saveMyScheduleOptions(
   organizationId: string,
   options: MyScheduleOptions,
-  userId?: string
-): Promise<void> {
-  await updateDoc(doc(db, 'organizations', organizationId), {
-    'settings.myScheduleOptions': myScheduleOptionsToFirestore(options),
-    ...settingsWriteMetadata(userId),
+  userId?: string,
+  opened?: MyScheduleOptions | null
+): Promise<MyScheduleOptions> {
+  let saved = options
+  await saveOrganizationFields(organizationId, userId, (data) => {
+    const stored = parseMyScheduleOptions(asSettingsRecord(data.settings) ?? {})
+    saved = scheduleOptionsWriteFields(settingsWithMyChanges({ opened, stored, draft: options, sets: ['customItems'] }))
+    return { 'settings.myScheduleOptions': myScheduleOptionsToFirestore(saved) }
   })
+  return saved
 }
 
 export function capitalizeDay(day: string): string {

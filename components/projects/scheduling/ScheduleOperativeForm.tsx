@@ -10,6 +10,7 @@ import { useProjectStore } from '@/lib/stores/projectStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useHolidayStore } from '@/lib/stores/holidayStore'
 import { DEFAULT_PAYROLL_POLICY, loadOrganizationDetails, type OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
+import { bookingGroups } from '@/lib/bookings/bookingGroup'
 import { bookingBookedByText, organizationOvertimeMultiplier, overtimeMultiplierCreateFields, type PayrollTimePolicyState } from '@/lib/canonical'
 import { CreateOvertimeRateField } from '@/components/overtime/OvertimeRateField'
 import { useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
@@ -292,6 +293,8 @@ export function ScheduleOperativeForm({
     return overtimeMultiplierCreateFields({ chosen: customRate ?? organizationMultiplier, organizationMultiplier })
   }
 
+  const [groups] = useState(bookingGroups)
+
   const confirmBooking = async () => {
     if (!organization?.id || !user || !canConfirm) return
     const timesError = slotsTimesError(slotsList)
@@ -328,11 +331,21 @@ export function ScheduleOperativeForm({
     const savedDays: string[] = []
     const dayLabel = (date: Date) =>
       new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone }).format(date)
+    const slotsOf = (person: DraftBookingPerson) =>
+      slotsList.filter((slot) => dayStateBooks(person.dayStates[slotKey(slot.date)])).sort((a, b) => a.date.getTime() - b.date.getTime())
+    const alreadyBooked = (person: DraftBookingPerson, slot: (typeof slotsList)[number]) =>
+      isExactDuplicateBooking(bookings, project.id, person.personId, slot, { isBreakRemoved: slot.slot === 'CUSTOM' && slot.isBreakRemoved === true, ...rateFieldsFor(slot), timeZone, users, operatives })
+    // Several people booked together stay one group (rulebook §5), as on the phones.
+    const bookingGroupId = groups.groupFor(
+      project.id,
+      draftPeople.map((person) => person.personId),
+      draftPeople
+        .filter((person) => person.kind === 'operative' && slotsOf(person).some((slot) => !alreadyBooked(person, slot)))
+        .map((person) => person.personId)
+    )
     try {
       for (const person of draftPeople) {
-        const personSlots = slotsList
-          .filter((slot) => dayStateBooks(person.dayStates[slotKey(slot.date)]))
-          .sort((a, b) => a.date.getTime() - b.date.getTime())
+        const personSlots = slotsOf(person)
         // Review 1.41 #10: a booking overlapping two selected days is replaced once, on the first day that saves it.
         const alreadyReplaced = new Set<string>()
 
@@ -341,7 +354,7 @@ export function ScheduleOperativeForm({
           // Rulebook 1.41.0 §5: Replace — the overlapping bookings go in the same batch as this create.
           const replaces = replacesNotYetTaken(person.replaceByDay?.[slotKey(slot.date)], alreadyReplaced)
           if (person.kind === 'operative') {
-            if (isExactDuplicateBooking(bookings, project.id, person.personId, slot, { isBreakRemoved: slot.slot === 'CUSTOM' && slot.isBreakRemoved === true, ...rateFieldsFor(slot), timeZone, users, operatives })) continue
+            if (alreadyBooked(person, slot)) continue
             await createBooking({
               operativeId: person.personId,
               projectId: project.id,
@@ -353,8 +366,10 @@ export function ScheduleOperativeForm({
               ...breakFieldsFor(slot),
               bookedBy: bookingBookedByText(user),
               status: 'confirmed',
+              bookingGroupId,
               organizationId: organization.id,
             }, { replaces })
+            groups.saved(person.personId)
             markReplaced(replaces, alreadyReplaced)
             savedDays.push(`${person.name} — ${dayLabel(companyDay(slot.date))}`)
           } else {

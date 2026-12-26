@@ -7,7 +7,10 @@ import { notificationDocumentId } from './bookingLeaveNotices'
 import { zoneOrLondon } from './dayKeys'
 import { dateFromDayKeyInZone } from '../orgTime/zoneTime'
 import { LINE_MANAGER_PEER_NOTICE_TITLE, LINE_MANAGER_PEER_NOTICE_TYPE } from './leaveDecisions'
+import { timesheetSelfSigned } from './leaveRequests'
+import { formatMoney } from './money'
 import {
+  companyActivityRecipients,
   lineManagerPeerNoticeKey,
   lineManagerPeerRecipients,
   noticePersonName,
@@ -15,11 +18,15 @@ import {
   TIMESHEET_SIGNED_NOTICE_TYPE,
   timesheetNotificationDedupeKey,
   timesheetSignedRecipients,
+  timesheetSubmittedRecipients,
   type NotificationPerson,
 } from './notificationRecipients'
 import { BOOKING_HOURS_CHANGED_BY_OWNER_TYPE } from './payeOvertime'
+import { roundPennies } from './payRate'
 import { permissionLevelOf } from './permissionLevels'
+import { normalizeDocumentId } from './scheduleSources'
 import { timesheetSignedNoticeText } from './timesheetBookingChanges'
+import { parseTimesheetEntryReviews, timesheetEntryDeclinedWaiting, type TimesheetFingerprintKind } from './timesheetEntryReviews'
 import { paymentRunPeriodText } from './timesheetExportDelivery'
 
 type NoticePerson = {
@@ -74,6 +81,99 @@ export function timesheetSubmittedNotice(input: {
     deepLinkUserId: subjectId,
     deepLinkWeekStartMs: dateFromDayKeyInZone(input.periodStartDayKey, zoneOrLondon(input.timeZone)).getTime(),
   }
+}
+
+/** Owner 26 Dec, points 14 and 15: both rows are of `TIMESHEET_PENDING_NOTICE_TYPE`, so its switch, push and link are theirs. */
+export const TIMESHEET_DECLINED_ENTRY_AGAIN_NOTICE_TITLE = 'Check a new timesheet item'
+export const TIMESHEET_DECLINED_ENTRY_CHANGED_NOTICE_TITLE = 'Timesheet item to approve'
+
+type NoticeEntry = { kind: TimesheetFingerprintKind; id: string; title: string; amount: number; row: Record<string, unknown> }
+
+function noticeEntries(sheet: Record<string, unknown> | null | undefined): NoticeEntry[] {
+  return ([['expenseEntries', 'expense'], ['priceWorkEntries', 'priceWork']] as const).flatMap(([field, kind]) =>
+    (Array.isArray(sheet?.[field]) ? (sheet[field] as unknown[]) : []).flatMap((raw) => {
+      if (!raw || typeof raw !== 'object') return []
+      const row = raw as Record<string, unknown>
+      return [{ kind, id: normalizeDocumentId(row.id), title: String(row.title ?? '').trim(), amount: Number(row.amount) || 0, row }]
+    })
+  )
+}
+
+/** The same kind, name (capitals and spaces aside) and amount to the penny. */
+const likeness = (entry: Pick<NoticeEntry, 'kind' | 'title' | 'amount'>) =>
+  `${entry.kind}|${entry.title.toLowerCase().replace(/\s+/g, ' ')}|${roundPennies(entry.amount)}`
+
+/** What a declined review was made on, read back from its fingerprint (`timesheetEntryFingerprint`); null on an older one. */
+function declinedReviewLikeness(fingerprint: string | null): string | null {
+  try {
+    const [kind, title, , , , , , , amount] = JSON.parse(fingerprint ?? '') as unknown[]
+    if (kind !== 'expense' && kind !== 'priceWork') return null
+    return likeness({ kind, title: String(title ?? ''), amount: Number(amount) || 0 })
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Owner 26 Dec, points 14 and 15: the inbox rows after the person saved a change to their price work or expenses. `before`
+ * is the sheet as they had it (`timesheetLoadedSheet`, its decisions and `extraEntryReviews`), `after` the one they saved.
+ * - Something declined was deleted, in this save or an earlier one, and the same added again as a new item: it pays like
+ *   any new item, and those who sign the timesheet are told (`timesheetSubmittedRecipients`: nobody on a self-signed one).
+ *   The other way round too: the same added first, and the declined one deleted in this save while the new one is undecided.
+ * - A self-signed person changed something declined, which then waits at 0: every admin is told. (With a line manager, the
+ *   notice of the signature is enough.)
+ * One row for each item and recipient; its id is the same however often the app tries. Send them once the sheet is saved.
+ */
+export function timesheetDeclinedEntryNotices(input: {
+  /** Whose timesheet it is: their roster person, with the name fields `noticePersonName` reads. */
+  subject: Exclude<NotificationPerson, string | null | undefined> & NoticePerson
+  before: Record<string, unknown> | null | undefined
+  after: Record<string, unknown> | null | undefined
+  periodStartDayKey: string
+  timeZone?: string | null
+  revision?: number | null
+  currency?: unknown
+  roster: Parameters<typeof timesheetSubmittedRecipients>[1]
+}): TimesheetSubmittedNotice[] {
+  const { subject, before, after, roster } = input
+  const subjectId = subject?.id ?? ''
+  const [had, has] = [noticeEntries(before), noticeEntries(after)]
+  const [hadIds, hasIds] = [had, has].map((entries) => new Set(entries.map((entry) => entry.id)))
+  const allReviews = Object.entries(parseTimesheetEntryReviews(before) ?? {})
+  const reviews = allReviews.filter(([, review]) => review.decision === 'declined' && !review.lateExtra)
+  const deletedNow = had.filter(({ id, row }) => !hasIds.has(id) && (row.managerDecision === 'declined' || timesheetEntryDeclinedWaiting(row))).map(likeness)
+  const gone = new Set<string | null>([
+    ...deletedNow,
+    ...reviews.filter(([id]) => !hasIds.has(normalizeDocumentId(id))).map(([, review]) => declinedReviewLikeness(review.reviewedFingerprint)),
+  ])
+  // An item nobody looked at yet reads `approved`, so the review is what tells whether somebody decided on it.
+  const reviewed = new Set(allReviews.map(([id]) => normalizeDocumentId(id)))
+  const undecided = ({ id, row }: NoticeEntry) => !reviewed.has(id) && row.managerDecision !== 'declined' && !timesheetEntryDeclinedWaiting(row)
+  const again = has.filter((entry) => (hadIds.has(entry.id) ? undecided(entry) && deletedNow.includes(likeness(entry)) : gone.has(likeness(entry))))
+  const declined = new Set(had.filter(({ row }) => row.managerDecision === 'declined').map(({ id }) => id))
+  const changed = timesheetSelfSigned(subject) ? has.filter(({ id, row }) => declined.has(id) && timesheetEntryDeclinedWaiting(row)) : []
+
+  const sheet = {
+    type: TIMESHEET_PENDING_NOTICE_TYPE,
+    deepLinkUserId: subjectId,
+    deepLinkWeekStartMs: dateFromDayKeyInZone(input.periodStartDayKey, zoneOrLondon(input.timeZone)).getTime(),
+  }
+  const rows = (entries: NoticeEntry[], recipients: string[], title: string, message: (did: string, what: string) => string) =>
+    entries.flatMap((entry) => {
+      const declinedAtMs = reviews.find(([id]) => normalizeDocumentId(id) === entry.id)?.[1].reviewedAtMs ?? 0
+      const words = message(entry.kind === 'expense' ? 'an expense' : 'price work', `${entry.title}, ${formatMoney(entry.amount, input.currency)}`)
+      return recipients.flatMap((userId) => {
+        const key = timesheetNotificationDedupeKey({ ...input, type: sheet.type, subjectId, recipientId: userId })
+        const id = key && notificationDocumentId(`${key}|declined|${entry.id}|${declinedAtMs}`)
+        return id ? [{ id, title, message: `${noticePersonName(subject)} ${words}`, userId, ...sheet }] : []
+      })
+    })
+  return [
+    ...rows(again, timesheetSubmittedRecipients(subject, roster), TIMESHEET_DECLINED_ENTRY_AGAIN_NOTICE_TITLE, (kind, what) =>
+      `added ${kind} like one that was declined and deleted: ${what}. Check it before you sign.`),
+    ...rows(changed, companyActivityRecipients(subject, roster), TIMESHEET_DECLINED_ENTRY_CHANGED_NOTICE_TITLE, (kind, what) =>
+      `changed ${kind} that was declined: ${what}. It pays nothing until an admin approves it.`),
+  ]
 }
 
 /**

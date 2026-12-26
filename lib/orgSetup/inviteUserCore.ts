@@ -8,6 +8,7 @@ import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { createWritePayload } from '@/lib/firebase/partialWrite'
 import { withTimeout } from '@/lib/client/withTimeout'
 import {
+  invitationReadErrorIsSkippable,
   inviteEmailOrgLookupConstraints,
   inviteWritesOperativeProfile,
   resolveInviteEmailClaim,
@@ -115,12 +116,17 @@ export async function loadInviteClaimState(
     const pointedId = orgEmailSnap.exists()
       ? (parseUserEmailClaim(orgEmailSnap.data()) ?? '')
       : ''
+    // An account that is really gone cannot be read: the rules refuse it. That is the answer (nobody holds the email),
+    // not a failure, as on the iPhone. No connection, or any other failure, still stops the invite.
     const pointedUserSnap = pointedId
       ? await withTimeout(
           getDoc(doc(db, 'users', pointedId)),
           INVITE_LOOKUP_TIMEOUT_MS,
           'invite-pointed-user'
-        )
+        ).catch((error: unknown) => {
+          if (invitationReadErrorIsSkippable((error as { code?: unknown } | null)?.code)) return null
+          throw error
+        })
       : null
     const existingUsers = existingInOrg.docs.map((row) =>
       inviteClaimUserFromDoc(row.id, row.data() as Record<string, unknown>)

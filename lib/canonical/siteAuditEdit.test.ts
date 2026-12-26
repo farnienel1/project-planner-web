@@ -41,6 +41,8 @@ test('P702: only what was changed is written, over the audit as it is stored now
 test('P702: what cannot be saved; a photo stored without a title does not hold up another change', () => {
   const error = (name: keyof typeof AUDIT_EDITS) => siteAuditEditError({ opened: OPENED_AUDIT, next: AUDIT_EDITS[name] })
   assert.deepEqual([error('a photo with its title taken out'), error('a day that does not exist'), error('a text emptied')], ['Each photo needs a title before the audit can be saved.', 'Enter a valid audit date.', null])
+  assert.equal(error('every item taken off'), 'Add at least one photo.')
+  assert.equal(siteAuditEditError({ opened: { ...OPENED_AUDIT, items: [] }, next: { ...OPENED_AUDIT, customTitle: 'South stairs', items: [] } }), null)
   assert.equal(siteAuditEditError({ opened: OPENED_UNTITLED, next: { ...OPENED_UNTITLED, customTitle: 'South stairs' } }), null)
   assert.equal(siteAuditEditError({ opened: OPENED_UNTITLED, next: { ...OPENED_UNTITLED, items: [OPENED_UNTITLED.items[0], { ...OPENED_UNTITLED.items[1], title: '' }] } }), 'Each photo needs a title before the audit can be saved.')
 })
@@ -63,6 +65,14 @@ test('P836: with the items as opened and as they stand now, the whole list to st
   const deleted = answer('one photo taken again, its item deleted by a colleague')
   assert.deepEqual([deleted.fields.items, deleted.droppedItemIds], [[second, third], ['i-1']], 'it stays deleted, and is named')
   assert.deepEqual(answer('an item nobody here changed, deleted by a colleague').droppedItemIds, [], 'no change of this person is lost')
+})
+
+test('174: a change that would leave the stored audit without a photo is refused; an audit stored without one is not', () => {
+  const input = { auditId: 'audit-1', opened: OPENED_AUDIT, next: OPENED_AUDIT, user: manager, itemsOpened: OPENED_ITEMS, itemsNow: [OPENED_ITEMS[1]] }
+  const colleagueTookTheOther = { ...STORED_WITH_PHOTOS, items: STORED_WITH_PHOTOS.items.slice(0, 1) }
+  assert.equal(siteAuditEditFields({ ...input, stored: colleagueTookTheOther }).error, 'Add at least one photo.')
+  assert.equal('error' in siteAuditEditFields({ ...input, stored: STORED_WITH_PHOTOS }), false)
+  assert.equal('error' in siteAuditEditFields({ ...input, stored: { ...STORED_WITH_PHOTOS, items: [] } }), false)
 })
 
 test('P836: without both new inputs the answer is as before, with no new field', () => {

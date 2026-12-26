@@ -6,6 +6,9 @@
  * Recorded again at 1.168.0 (P658), these variation cases only: the job's log is written inside each save's transaction,
  * so a refused log refuses the whole add ("create, item copy refused"), and a renumber writes the log once, before the
  * item copies. Recorded before that, "order moved" had lost VO-005's log entry: three writers of one log at once.
+ *
+ * The overtime cases were recorded again when the rulebook began to name a reopened line's notices, as on the phones:
+ * only the ids of those notices changed.
  */
 import { mock } from 'node:test'
 import { UserRole, type Booking, type HolidayBooking, type Operative, type User } from '../../types/index'

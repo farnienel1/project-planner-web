@@ -107,8 +107,7 @@ export const TIMESHEET_EXPORT_MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
 /** Web's own send route: the longest base64 text of one file it attaches. */
 export const TIMESHEET_EXPORT_MAX_ATTACHMENT_BASE64_CHARS = 2_000_000
 /** Why a run's email was not sent when its files are over the limit and not all of them have a backup link. */
-export const TIMESHEET_EXPORT_TOO_LARGE_REASON =
-  'the timesheet PDFs are larger than the 10 MB email limit; download them from the backup links instead'
+export const TIMESHEET_EXPORT_TOO_LARGE_REASON = 'the PDFs are too large to attach'
 
 /** One sheet's built PDF: `downloadUrl` when its backup uploaded, `byteLength` its size when known. */
 export type TimesheetExportFile = { fileName: string; downloadUrl?: string | null; byteLength?: number | null }
@@ -134,16 +133,23 @@ export type TimesheetExportEmailData = {
 /**
  * The email one pay run sends. `files` are the run's sheets in the group's order (`indexes`), null for a PDF that could
  * not be built. Null when none was built: that run sends no email. It goes only to `timesheetExportRecipientCheck`.
+ *
+ * `limits`: what the app's own way to the email service carries, when that is less than one email's limits
+ * (`TIMESHEET_EXPORT_MAX_ATTACHMENT_BYTES`): the files' size in all, and one file's. Never raises them.
  */
 export function timesheetExportEmailData(input: {
   run: Pick<TimesheetExportRunGroup, 'periodText' | 'paymentRunStamp'>
   files: ReadonlyArray<TimesheetExportFile | null | undefined>
+  limits?: { totalBytes?: number | null; fileBytes?: number | null } | null
 }): TimesheetExportEmailData | null {
   const built = (input?.files ?? []).flatMap((file, index) => (file ? [{ file, index }] : []))
   if (built.length === 0) return null
   const downloadLinks = built.flatMap(({ file }) => (file.downloadUrl ? [{ fileName: file.fileName, url: file.downloadUrl }] : []))
-  const bytes = built.reduce((sum, { file }) => sum + (Number(file.byteLength) > 0 ? Number(file.byteLength) : 0), 0)
-  const fits = built.length <= TIMESHEET_EXPORT_MAX_ATTACHMENTS && bytes <= TIMESHEET_EXPORT_MAX_ATTACHMENT_BYTES
+  const sizes = built.map(({ file }) => (Number(file.byteLength) > 0 ? Number(file.byteLength) : 0))
+  const bytes = sizes.reduce((sum, size) => sum + size, 0)
+  const most = Math.min(TIMESHEET_EXPORT_MAX_ATTACHMENT_BYTES, input.limits?.totalBytes ?? Infinity)
+  const mostEach = input.limits?.fileBytes ?? Infinity
+  const fits = built.length <= TIMESHEET_EXPORT_MAX_ATTACHMENTS && bytes <= most && sizes.every((size) => size <= mostEach)
   return {
     weekTitle: input.run.periodText,
     paymentRunStamp: input.run.paymentRunStamp,
@@ -153,6 +159,49 @@ export function timesheetExportEmailData(input: {
     fileIndexes: built.map(({ index }) => index),
     delivery: fits ? 'attach' : downloadLinks.length === built.length ? 'linksOnly' : 'tooLarge',
   }
+}
+
+// MARK: - Asking the email service again (P651)
+// The sheets are already stamped exported by then, so one busy moment must not lose the email.
+
+/** The longest a refused email waits before it is asked again; a longer Retry-After is reported as not sent. */
+export const TIMESHEET_EXPORT_EMAIL_RETRY_MAX_WAIT_MS = 120_000
+/** Used when a 429 carries no Retry-After that can be read. */
+export const TIMESHEET_EXPORT_EMAIL_RETRY_DEFAULT_WAIT_MS = 5_000
+
+/** Milliseconds to wait from a Retry-After header (seconds, or an HTTP date); null when it cannot be read. */
+export function retryAfterMs(header: string | null | undefined, nowMs: number): number | null {
+  const text = (header ?? '').trim()
+  if (!text) return null
+  if (/^\d+(\.\d+)?$/.test(text)) return Math.max(0, Math.round(Number(text) * 1000))
+  const at = Date.parse(text)
+  if (Number.isNaN(at)) return null
+  return Math.max(0, at - nowMs)
+}
+
+/**
+ * Whether an export email that was not sent is asked for once more, and after how many milliseconds. Only once
+ * (`sends`: how often it has been sent, this answer included), always with the same request id, so an email that did go
+ * out is never delivered twice:
+ * - 429, too many requests: after its Retry-After (`TIMESHEET_EXPORT_EMAIL_RETRY_DEFAULT_WAIT_MS` without one); not at all
+ *   when that is longer than `TIMESHEET_EXPORT_EMAIL_RETRY_MAX_WAIT_MS`;
+ * - 500 and over, or no answer (`status` null): at once;
+ * - any other answer is a refusal: stop.
+ */
+export function timesheetExportEmailRetry(input: {
+  status: number | null | undefined
+  /** The answer's Retry-After header, as it came. */
+  retryAfter?: string | null
+  sends: number
+  nowMs: number
+}): { askAgain: boolean; waitMs: number } {
+  const stop = { askAgain: false, waitMs: 0 }
+  if (!(input.sends < 2)) return stop
+  if (input.status === 429) {
+    const waitMs = retryAfterMs(input.retryAfter, input.nowMs) ?? TIMESHEET_EXPORT_EMAIL_RETRY_DEFAULT_WAIT_MS
+    return waitMs > TIMESHEET_EXPORT_EMAIL_RETRY_MAX_WAIT_MS ? stop : { askAgain: true, waitMs }
+  }
+  return input.status == null || input.status >= 500 ? { askAgain: true, waitMs: 0 } : stop
 }
 
 // MARK: - Who the email may go to (1.54.1 §8, §16)
@@ -208,6 +257,9 @@ export type TimesheetExportSkipReason =
   | 'payCounterSign'
   | 'lateExtras'
   | 'signedEntriesChanged'
+  /** Its signature was taken off, or the sheet itself is gone, after the export began. */
+  | 'notSigned'
+  | 'missing'
 
 const NOT_EXPORTED = 'Not exported —'
 
@@ -225,6 +277,8 @@ export const TIMESHEET_EXPORT_SKIP_MESSAGES: Readonly<Record<TimesheetExportSkip
   payCounterSign: notExported(SIGNED_TIMESHEET_PAY_CHANGED_COUNTERSIGN_MESSAGE),
   lateExtras: TIMESHEET_LATE_EXTRAS_EXPORT_SKIPPED_MESSAGE,
   signedEntriesChanged: notExported(TIMESHEET_SIGNED_ENTRIES_CHANGED_REVIEWER_MESSAGE),
+  notSigned: 'Not exported: no longer signed.',
+  missing: 'Not exported: the timesheet is no longer there.',
 })
 
 /**
@@ -249,13 +303,16 @@ export function timesheetExportSkipReason(change: TimesheetChanges | null | unde
   return signedMs != null && managerMs != null && signedMs > managerMs ? 'bookingsCounterSign' : 'bookingsSignOffAgain'
 }
 
-/** One line per reason, naming the people it covers, in a fixed order. */
+/** One line per reason, naming the people it covers, in a fixed order; in the short ones before the full stop. */
 export function timesheetExportSkipLines(skipped: ReadonlyArray<{ name: string; reason: TimesheetExportSkipReason }>): string[] {
   const order = Object.keys(TIMESHEET_EXPORT_SKIP_MESSAGES) as TimesheetExportSkipReason[]
   return order
     .map((reason) => {
       const names = skipped.filter((row) => row.reason === reason).map((row) => row.name)
-      return names.length > 0 ? `${TIMESHEET_EXPORT_SKIP_MESSAGES[reason]} (${names.join(', ')})` : ''
+      if (names.length === 0) return ''
+      const message = TIMESHEET_EXPORT_SKIP_MESSAGES[reason]
+      const who = `(${names.join(', ')})`
+      return reason === 'notSigned' || reason === 'missing' ? `${message.slice(0, -1)} ${who}.` : `${message} ${who}`
     })
     .filter(Boolean)
 }
@@ -279,6 +336,11 @@ export const TIMESHEET_EXPORT_RECOVER_HINT = 'Open Exported to download any time
 /** One pay run's export email (rulebook 1.134.0 row 10: one email per run). */
 export type TimesheetExportEmailRunResult = { run: string; sent: boolean; count: number; reason?: string | null }
 
+/** The people whose UTR and VAT number were asked for on the PDF and could not be read, in one line; '' for nobody. */
+export function timesheetExportTaxNumbersUnreadText(names: ReadonlyArray<string> | null | undefined): string {
+  return names && names.length > 0 ? `Tax numbers could not be read, so the PDF is without them: ${names.join(', ')}.` : ''
+}
+
 /**
  * The message after an export (review r318): what was exported, what was sent, what could not be sent and why —
  * never "Export failed." once anything was stamped. Review of #576: with one email per pay run (`emailRuns`), the runs
@@ -294,6 +356,8 @@ export function timesheetExportSummaryMessage(input: {
   skipped: ReadonlyArray<string>
   stampError: string | null
   emailRuns?: ReadonlyArray<TimesheetExportEmailRunResult>
+  /** Exported people whose tax numbers were asked for and could not be read (`timesheetExportTaxNumbersUnreadText`). */
+  taxNumbersUnread?: ReadonlyArray<string> | null
 }): string {
   const parts: string[] = []
   const n = input.stamped.length
@@ -320,6 +384,8 @@ export function timesheetExportSummaryMessage(input: {
     if (couldNot.length > 0) parts.push(`Couldn't send: ${couldNot.join(', ')}.`)
     if (input.stampError) parts.push(`Export stopped before the rest (${input.stampError}); try again for them.`)
     if (input.backupSkipped.length > 0) parts.push(`Storage backup skipped: ${input.backupSkipped.join(', ')}.`)
+    const taxNumbers = timesheetExportTaxNumbersUnreadText(input.taxNumbersUnread)
+    if (taxNumbers) parts.push(taxNumbers)
   }
   if (input.skipped.length > 0) parts.push(`Already exported, left as it was: ${input.skipped.join(', ')}.`)
   if (n > 0 && (input.notSent.length > 0 || input.emailProblem || failedRuns.length > 0 || input.stampError)) parts.push(TIMESHEET_EXPORT_RECOVER_HINT)

@@ -342,6 +342,23 @@ export function toolboxTalksForJob(input: ToolboxTalkPickerInput): ToolboxLibrar
   return mergeToolboxTalks(library, platform, readTalks(input.storedTalks))
 }
 
+/** One talk's row in the library. */
+export function toolboxTalkPickerRow(talk: ToolboxLibraryTalk): ToolboxTalkPickerRow {
+  const approved = (talk.status ?? '').trim().toLowerCase() !== 'draft'
+  return {
+    id: talk.id,
+    reference: toolboxTalkReference(talk),
+    title: talk.title,
+    detailText: toolboxTalkDetailText(talk),
+    hasFile: Boolean((talk.fileURL ?? '').trim()),
+    purpose: talk.purpose ?? '',
+    tradeText: toolboxTalkTradeText(talk),
+    statusText: approved ? TOOLBOX_TALK_STATUS_TEXT.approved : TOOLBOX_TALK_STATUS_TEXT.draft,
+    approved,
+    uploaded: talk.source === 'uploaded',
+  }
+}
+
 /** The talk picker's list for a search and a trade chip. */
 export function toolboxTalkPicker(
   input: ToolboxTalkPickerInput & { search?: string | null; trade?: string | null }
@@ -355,21 +372,7 @@ export function toolboxTalkPicker(
     trades: talkTradeFilters(talks),
     groups: groupTalksByCategory(visible).map((group) => ({
       category: group.category,
-      talks: group.talks.map((talk) => {
-        const approved = (talk.status ?? '').trim().toLowerCase() !== 'draft'
-        return {
-          id: talk.id,
-          reference: toolboxTalkReference(talk),
-          title: talk.title,
-          detailText: toolboxTalkDetailText(talk),
-          hasFile: Boolean((talk.fileURL ?? '').trim()),
-          purpose: talk.purpose ?? '',
-          tradeText: toolboxTalkTradeText(talk),
-          statusText: approved ? TOOLBOX_TALK_STATUS_TEXT.approved : TOOLBOX_TALK_STATUS_TEXT.draft,
-          approved,
-          uploaded: talk.source === 'uploaded',
-        }
-      }),
+      talks: group.talks.map(toolboxTalkPickerRow),
     })),
     searchPlaceholder: TOOLBOX_TALK_PICKER_COPY.searchPlaceholder,
     emptyText: TOOLBOX_TALK_PICKER_COPY.emptyText,

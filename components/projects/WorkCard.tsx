@@ -4,11 +4,12 @@
 
 'use client'
 
+import { useMemo } from 'react'
 import Link from 'next/link'
 import type { Project } from '@/types'
 import { formatSiteAddress } from '@/lib/maps/siteAddress'
-import { jobManagerDisplayName, jobTypeDisplay, worksCardDeadline, worksCardProgress } from '@/lib/canonical'
-import { deriveWorkStatus, workStatusLabel } from '@/lib/projects/workStatus'
+import { worksCards, type WorksCard } from '@/lib/canonical'
+import { workStatusLabel } from '@/lib/projects/workStatus'
 import type { SectionHue } from '@/lib/ui/sectionHue'
 import { ProgressRing } from '@/components/ui/media'
 import { StatusPill } from '@/components/ui/controls'
@@ -16,44 +17,60 @@ import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useRosterDocuments } from '@/lib/stores/siteAuditStore'
+import { useOrganizationDayKey } from '@/lib/warnings/useOrganizationDayKey'
 
-function formatRange(start: Date, end: Date, timeZone: string): string {
-  const fmt = new Intl.DateTimeFormat('en-GB', {
-    timeZone,
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  })
-  return `${fmt.format(new Date(start))} – ${fmt.format(new Date(end))}`
-}
-
-export function WorkCard({
-  project,
-  href,
+/**
+ * The cards of a list, in order: every ring, days chip, status, type and manager line from one call of `worksCards`
+ * (rulebook §21), so a long list does not read the people once per card. The job's day is the organisation's, never
+ * London or the browser. The managers are the current ones on the managers list and this organisation's users documents,
+ * never the stored legacy label when a manager was left out; the screen loads both lists (`loadManagers`, `loadUsers`).
+ */
+export function WorkCards({
+  projects,
+  hrefOf,
+  keyOf = (project) => project.id,
   compact = false,
 }: {
-  project: Project
-  href: string
+  projects: ReadonlyArray<Project>
+  hrefOf: (project: Project) => string
+  keyOf?: (project: Project) => string
   compact?: boolean
 }) {
-  // Rulebook 1.21.0: the job's day is the organisation's (`jobWorkStatus`), never London or the browser.
   const timeZone = useOrganizationTimeZone()
-  const now = new Date()
-  const status = deriveWorkStatus(project, now, timeZone)
-  // Rulebook 1.122.0 §21: the ring, the days chip and the type are `worksCardProgress`, `worksCardDeadline` and
-  // `jobTypeDisplay` (iOS calls the same functions).
-  const pct = worksCardProgress(project, now, timeZone)
-  const address = formatSiteAddress(project) || '—'
-  // Rulebook 1.122.0 §21 `jobManagerDisplayName` on every card (Projects, Small works, Clients; owner 8 Dec): the
-  // current managers from the managers list and this organisation's users documents — never the stored legacy label
-  // when a manager was left out. The screen that shows cards loads both lists (`loadManagers`, `loadUsers`).
+  const todayKey = useOrganizationDayKey(timeZone)
   const organizationId = useAuthStore((state) => state.organization?.id)
   const managers = useOperativeStore((state) => state.managers)
   const users = useRosterDocuments(organizationId)
-  const manager = jobManagerDisplayName(project, { managers, users, organizationId }) || '—'
-  const type = jobTypeDisplay(project).label
+  const cards = useMemo(
+    () => worksCards({ jobs: projects, roster: { managers, users, organizationId }, now: todayKey, timeZone }),
+    [projects, managers, users, organizationId, todayKey, timeZone]
+  )
+  const programmeDay = useMemo(
+    () => new Intl.DateTimeFormat('en-GB', { timeZone, day: 'numeric', month: 'short', year: 'numeric' }),
+    [timeZone]
+  )
+  return projects.map((project, at) => (
+    <WorkCard key={keyOf(project)} project={project} card={cards[at]} href={hrefOf(project)} compact={compact} programmeDay={programmeDay} />
+  ))
+}
+
+function WorkCard({
+  project,
+  card,
+  href,
+  compact,
+  programmeDay,
+}: {
+  project: Project
+  card: WorksCard
+  href: string
+  compact: boolean
+  programmeDay: Intl.DateTimeFormat
+}) {
+  const { status, progress, managerName } = card
+  const address = formatSiteAddress(project) || '—'
+  const type = card.type.label
   const hue: SectionHue = href.includes('small-works') ? 'sw' : 'proj'
-  const days = worksCardDeadline(project, now, timeZone).label
 
   if (compact) {
     return (
@@ -76,7 +93,7 @@ export function WorkCard({
           <h3>{project.siteName}</h3>
           {type ? <p className="text-[13px] text-(--ink2)">{type}</p> : null}
         </div>
-        <ProgressRing value={pct} hue={hue} />
+        <ProgressRing value={progress} hue={hue} />
       </div>
       <div className="body">
         <div className="meta">
@@ -86,7 +103,7 @@ export function WorkCard({
           </div>
           <div>
             <span>Programme</span>
-            {formatRange(project.startDate, project.endDate, timeZone)}
+            {`${programmeDay.format(new Date(project.startDate))} – ${programmeDay.format(new Date(project.endDate))}`}
           </div>
           <div>
             <span>Site</span>
@@ -98,9 +115,9 @@ export function WorkCard({
           </div>
         </div>
         <div className="foot">
-          <span className="muted small grow">{manager}</span>
+          <span className="muted small grow">{managerName || '—'}</span>
           <span className="pill" data-hue={hue}>
-            {days}
+            {card.deadline.label}
           </span>
         </div>
       </div>

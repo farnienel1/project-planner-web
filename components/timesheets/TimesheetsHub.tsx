@@ -5,7 +5,7 @@
 'use client'
 
 import { bookingCoverageIsArchive } from '@/lib/firebase/orgCollectionMerge'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { CalendarDaysIcon, ClockIcon, UserGroupIcon } from '@heroicons/react/24/solid'
 import { withTimeoutFallback } from '@/lib/client/withTimeout'
@@ -38,7 +38,6 @@ import {
   formatPaymentPeriodLine,
   listSelectablePayPeriods,
   organizationCreatedAt,
-  payRunListStartDayKey,
   periodStartKey,
 } from '@/lib/timesheets/paymentRunCopy'
 import { useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
@@ -46,7 +45,7 @@ import { TimesheetsScreen, type TeamTimesheetTab } from '@/components/timesheets
 import { TimesheetPeriodPage } from '@/components/timesheets/TimesheetPeriodPage'
 import { TimesheetScreenBoundary } from '@/components/timesheets/TimesheetScreenBoundary'
 import { dateFromDayKey, dayKey } from '@/lib/ios-parity/londonTime'
-import { ownTimesheetPerPeriod, resolveTimesheetPeriod, timesheetPeriodFromInvoicing, type PayrollTimePolicyState } from '@/lib/canonical'
+import { ownTimesheetPerPeriod, payRunListStartDayKey, resolveTimesheetPeriod, timesheetPeriodFromInvoicing, type PayrollTimePolicyState } from '@/lib/canonical'
 import { organizationTimeZone, TIMESHEET_LOOKBACK_PERIODS, timesheetsLandingIsAdmin } from '@/lib/canonical'
 import { computeInvoicingPeriod } from '@/lib/warnings/warningLookahead'
 import {
@@ -94,7 +93,7 @@ import {
   type TimesheetInputsState,
 } from '@/lib/timesheets/timesheetInputs'
 import type { User } from '@/types'
-import { OVERTIME_HUB_LABEL, overtimeHubAccess } from '@/lib/canonical'
+import { employmentTypeChangeUnread, OVERTIME_HUB_LABEL, overtimeHubAccess } from '@/lib/canonical'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 import { OVERTIME_PATH } from '@/components/overtime/OvertimeScreen'
 import { BookingsChangedWarning } from '@/components/timesheets/BookingsChangedWarning'
@@ -200,7 +199,9 @@ export function TimesheetsHub() {
   const ownPay = useOwnPayUser()
   const me = ownPay.status === 'ready' ? ownPay.user : null
   const payProfilesStatus = usePayProfilesStatus(organization?.id)
-  const payStatusOf = usePayStatusOf(organization?.id)
+  const readPayStatusOf = usePayStatusOf(organization?.id)
+  // A change of employment type whose day is on no calendar: their pay is not known, whatever was read.
+  const payStatusOf = useCallback((member: User) => (employmentTypeChangeUnread(member) ? 'failed' : readPayStatusOf(member)), [readPayStatusOf])
   const showMine = me ? canAccessMyTimesheetsWithPolicy(me, invoicing, new Date(), timeZone) : false
   const showTeam = canAccessOperativeTimesheets(user, usersLoading, users)
   const showDisabled = me ? shouldShowTimesheetsDisabledMessage(me, showMine) : false
@@ -419,7 +420,8 @@ export function TimesheetsHub() {
   // `coverage` is set only from a server answer of the query (every part of a plan), never cached or partial rows.
   const bookingsLoaded =
     bookingCoverageIsArchive(bookingCoverage, organization?.id) && bookingCoverageIsArchive(managerCoverage, organization?.id)
-  const bookingsFailed = !bookingsLoaded && Boolean(bookingsError || managerBookingsError)
+  const bookingsFailed =
+    !bookingsLoaded && Boolean(bookingsError || managerBookingsError || bookingCoverage?.datesUnread || managerCoverage?.datesUnread)
 
   const periodPageProps = {
     payInputs,
@@ -773,10 +775,11 @@ function MineTimesheetsList({
         referenceDayKey: dayKey(new Date(), timeZone),
         timeZone,
       })
-      // Rulebook 1.179.0 (P781): one sheet per pay run, the one under the present login when there is one.
+      // P781: one sheet per pay run, the present login's, or the signed one when that is empty (`loadOwnTimesheetDraft` opens it).
       const listed = ownTimesheetPerPeriod(
         rows.map((row) => ({
           ...row,
+          sheet: row.draft,
           ...resolveTimesheetPeriod({
             storedStartDayKey: dayKey(row.weekStart, timeZone),
             storedEndDayKey: row.endDayKey,

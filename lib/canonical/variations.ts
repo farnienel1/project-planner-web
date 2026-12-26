@@ -33,6 +33,7 @@ import { derivedRowId } from './derivedIds'
 import { englishInstantDayText, englishInstantStampText } from './englishText'
 import { zoneOrLondon } from './dayKeys'
 import { normalizeMaterialUnit } from './operationsDocuments'
+import { catalogueRecordFromItem, rankMaterialRecords } from './materialSearch'
 import { typedMoney } from './typedMoney'
 import { documentBool, documentInstantMs, documentNumber } from './peopleDocuments'
 import { normalizeDocumentId } from './scheduleSources'
@@ -120,13 +121,18 @@ export function variationLabourLineFields(input: { id: unknown; trade: unknown; 
   return { id: text(input?.id), trade: text(input?.trade), hours: round2(operatives * hoursEach), operatives, hoursEach }
 }
 
+/** Labour hours as every app shows them: two decimals at most ("7.25", "7.5", "8"; owner 26 Dec, point 26). */
+export function variationHoursText(hours: unknown): string {
+  return String(round2(documentNumber(hours) ?? 0))
+}
+
 /** "2 × 4h" for a crew, "8h" for one operative. */
 export function variationLabourText(crew: { operatives?: unknown; hoursEach?: unknown; hours?: unknown }): string {
   const operatives = Math.trunc(documentNumber(crew?.operatives) ?? 1)
   const hours = documentNumber(crew?.hours) ?? 0
   const each = documentNumber(crew?.hoursEach) ?? hours
-  const fmt = (n: number) => String(round2(n))
-  return operatives > 1 ? `${operatives} × ${fmt(each)}h = ${fmt(hours)}h` : `${fmt(hours)}h`
+  const text = variationHoursText
+  return operatives > 1 ? `${operatives} × ${text(each)}h = ${text(hours)}h` : `${text(hours)}h`
 }
 
 /** The trades every company can pick, in this order (1.178.0, Android P590; moved from web and iPhone, the same list). */
@@ -185,11 +191,9 @@ export function variationLabourTwin(lines: ReadonlyArray<{ id: string; trade?: u
  * `bold` is the first part, `rest` follows it directly. `hoursEach`: the hours each of the line that is there.
  */
 export function variationLabourTwinWarning(trade: unknown, hoursEach: unknown): { bold: string; rest: string } {
-  const hours = documentNumber(hoursEach) ?? 0
-  const shown = Math.abs(hours - Math.round(hours)) < 0.05 ? String(Math.round(hours)) : hours.toFixed(1)
   return {
     bold: `${typeof trade === 'string' ? trade : ''} is already on this variation`,
-    rest: ` at ${shown} hrs each. Merge them into one line, or add a second line if this was a separate visit.`,
+    rest: ` at ${variationHoursText(hoursEach)} hrs each. Merge them into one line, or add a second line if this was a separate visit.`,
   }
 }
 
@@ -273,18 +277,44 @@ export function variationMaterialQuantityError(value: unknown): string | null {
 /**
  * 1.178.0 (Android P595; moved from web and iPhone): the quantity of a material as typed. Left blank it is "1"; a comma is
  * a point. Give the answer to `variationMaterialQuantityError` and `variationMaterialLineFields`.
+ *
+ * Owner 26 Dec, point 27: `notANumber` is the stored text of an old line whose quantity is not one ("1-": its
+ * `quantityValue` is null). The box opens with that text, and blank is then not "1": the line is refused until a number is
+ * typed. A line stored with a blank quantity is still 1.
  */
-export function variationMaterialQuantityTyped(typed: unknown): string {
-  return (text(typed) || '1').replace(',', '.')
+export function variationMaterialQuantityTyped(typed: unknown, notANumber?: string | null): string {
+  const blank = typeof notANumber === 'string' && notANumber.trim() ? '' : '1'
+  return (text(typed) || blank).replace(',', '.')
 }
 
 /**
- * 1.178.0 (Android P593; phones only, as the iPhone has it): the unit a material picked from the company's list starts
+ * 1.178.0 (Android P593, as the iPhone has it): the unit a material picked from the company's list starts
  * with, from the material's own `defaultUnit`: Box → `box`, Length → `m`, anything else → `no`.
  */
 export function variationMaterialUnitFor(defaultUnit: unknown): VariationMaterialUnit {
   const unit = normalizeMaterialUnit(defaultUnit)
   return unit === 'Box' ? 'box' : unit === 'Length' ? 'm' : 'no'
+}
+
+/** At most this many materials are offered while a name is typed. */
+export const VARIATION_MATERIAL_SUGGESTION_LIMIT = 80
+
+/**
+ * The materials to offer while the name of a variation's material is typed, best match first, each name once, with the
+ * unit it starts with (`variationMaterialUnitFor`). `catalogue`: the company's list. Nothing typed offers nothing.
+ */
+export function variationMaterialSuggestions(input: {
+  typed: unknown
+  catalogue: ReadonlyArray<Parameters<typeof catalogueRecordFromItem>[0] & { defaultUnit?: unknown }>
+}): { name: string; unit: VariationMaterialUnit }[] {
+  const typed = text(input.typed)
+  if (!typed) return []
+  const byName = new Map<string, { name: string; unit: VariationMaterialUnit }>()
+  for (const { index } of rankMaterialRecords(typed, input.catalogue.map(catalogueRecordFromItem), VARIATION_MATERIAL_SUGGESTION_LIMIT)) {
+    const name = text(input.catalogue[index].name)
+    if (name && !byName.has(name)) byName.set(name, { name, unit: variationMaterialUnitFor(input.catalogue[index].defaultUnit) })
+  }
+  return [...byName.values()]
 }
 
 /** The stored material row: text `quantity` (older builds) + `quantityValue` + `unit`. */

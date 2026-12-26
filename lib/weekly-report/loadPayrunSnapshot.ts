@@ -20,7 +20,9 @@ import {
   parsePayrunSnapshotSheet,
   parsePriceWorkDocument,
   personIdSet,
+  recordDatesOffCalendar,
   reportReadsCheck,
+  STORED_DATE_UNREAD_MESSAGE,
   weeklyReportPersonName,
   type ExpenseItem,
   type PayrunSnapshotInput,
@@ -32,7 +34,7 @@ import { rulebookPerson } from '@/lib/staff/rulebookPeople'
 import type { TimesheetDraft } from '@/lib/timesheets/timesheetDraft'
 import { draftFromFirestoreMap } from '@/lib/timesheets/timesheetStorage'
 import { readReportLists, type WeeklyReportLists } from '@/lib/weekly-report/reportLists'
-import { readOrNull, readStoredTimesheets, readTimesheetsOf } from '@/lib/weekly-report/reportReads'
+import { employmentTypeUnreadNames, readOrNull, readStoredTimesheets, readTimesheetsOf } from '@/lib/weekly-report/reportReads'
 import type { User } from '@/types'
 
 export type PayrunSnapshotLoaded = Omit<PayrunSnapshotInput, 'roster' | 'organization' | 'period' | 'timeZone' | 'bookings' | 'operatives' | 'sheets'> & {
@@ -42,6 +44,7 @@ export type PayrunSnapshotLoaded = Omit<PayrunSnapshotInput, 'roster' | 'organiz
 
 async function readAll<T>(organizationId: string, name: string, parse: (id: string, data: Record<string, unknown>) => T): Promise<T[]> {
   const snap = await getDocsFromServer(collection(db, 'organizations', organizationId, name))
+  if (snap.docs.some((row) => recordDatesOffCalendar(name, row.data()))) throw new Error(STORED_DATE_UNREAD_MESSAGE)
   return snap.docs.map((row) => parse(row.id, row.data()))
 }
 
@@ -53,7 +56,7 @@ export type PayrunSnapshotReaders = {
   records: () => Promise<Omit<PayrunSnapshotLoaded, 'sheets'>>
 }
 
-function snapshotReaders(organizationId: string, timeZone: string): PayrunSnapshotReaders {
+export function snapshotReaders(organizationId: string, timeZone: string): PayrunSnapshotReaders {
   return {
     lists: () => readReportLists(organizationId, undefined, 'snapshot'),
     // The same query User Timesheets and the weekly report make, one per id.
@@ -93,7 +96,7 @@ export async function loadPayrunSnapshotInputs(
     userIds: personIdSet(person, roster).map((id) => String(id ?? '').trim()).filter(Boolean),
   }))
   const [lists, timesheets, records] = await Promise.all([readers.lists(), readTimesheetsOf(people, readers.timesheets), readOrNull(readers.records)])
-  const check = reportReadsCheck({ bookingsFailed: lists.bookingsFailed, operativesFailed: lists.operativesFailed, timesheetsFailedNames: timesheets.failedNames, payrunRecordsFailed: !records })
+  const check = reportReadsCheck({ bookingsFailed: lists.bookingsFailed, operativesFailed: lists.operativesFailed, payFailedNames: employmentTypeUnreadNames(users), timesheetsFailedNames: timesheets.failedNames, payrunRecordsFailed: !records })
   if (check.message !== null || !records) return { message: check.message ?? '' }
   const sheets = timesheets.documents.flatMap((row) => {
     const sheet = parsePayrunSnapshotSheet(row.id, row.data, timeZone)

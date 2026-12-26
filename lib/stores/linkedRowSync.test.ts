@@ -36,7 +36,11 @@ test('1.113.0: Edit User copies as staff with the organisation roster', () => {
 })
 
 test('1.113.0: My Profile copies the saved name and phone onto the person own row as self', () => {
-  assert.match(settings, /syncLinkedOperative\(\s*organization\.id,\s*\{ \.\.\.sessionUser, firstName: firstName\.trim\(\), surname: surname\.trim\(\), mobileNumber: mobile\.trim\(\) \},/)
+  // Only the box that was changed (point 43): the other one may hold an older value than the one stored.
+  const copy = settings.slice(settings.indexOf('syncLinkedOperative('), settings.indexOf("{ actor: 'self' }"))
+  assert.match(copy, /organization\.id,\s*\{\s*\.\.\.sessionUser,/)
+  assert.match(copy, /nameChanged \? \{ firstName: firstName\.trim\(\), surname: surname\.trim\(\) \} : \{\}/)
+  assert.match(copy, /mobileChanged \? \{ mobileNumber: mobile\.trim\(\) \} : \{\}/)
   assert.match(settings, /\{ actor: 'self' \}/)
   // The copy runs only when the profile changed, and a failure never undoes the saved profile.
   assert.match(settings, /if \(profileChanged && organization\?\.id\) \{/)

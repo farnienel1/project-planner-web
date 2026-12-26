@@ -34,7 +34,7 @@ import { MyWorksPicker } from '@/components/projects/MyWorksPicker'
 import { useOrganizationDayKey } from '@/lib/warnings/useOrganizationDayKey'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import { EmptyState, PageHeader, SearchField, StatsRow } from '@/components/ios/primitives'
-import { WorkCard } from '@/components/projects/WorkCard'
+import { WorkCards } from '@/components/projects/WorkCard'
 
 type Filter = WorksListTab
 
@@ -239,14 +239,7 @@ export function ProjectsListScreen() {
             <EmptyState title="No projects found" subtitle={emptySubtitle} />
           ) : (
             <div className="work-grid grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
-              {filtered.map((project) => (
-                <WorkCard
-                  key={project.id}
-                  project={project}
-                  href={`/dashboard/projects/${project.id}`}
-                  compact={compact}
-                />
-              ))}
+              <WorkCards projects={filtered} hrefOf={(project) => `/dashboard/projects/${project.id}`} compact={compact} />
             </div>
           )}
 

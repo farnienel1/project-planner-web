@@ -42,6 +42,7 @@ import {
   type HolidayTimeSlotValue,
 } from './leaveRequests'
 import type { LabourHoliday } from './warningRows'
+import { calendarInstantMs } from './storedInstants'
 
 export const HOLIDAY_DOCUMENT_KEYS = {
   start: ['startDate', 'start_date', 'start', 'from', 'dateFrom', 'holidayStart', 'date'],
@@ -113,11 +114,12 @@ function epochMs(value: number): number | null {
 export function holidayDocumentDayKey(raw: unknown, timeZone?: string | null): string {
   const zone = zoneOrLondon(timeZone)
   if (raw == null || raw === '') return ''
-  if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? '' : dayKeyInZone(raw, zone)
-  if (typeof raw === 'number') {
-    const ms = epochMs(raw)
+  const dayOf = (instant: number | null) => {
+    const ms = calendarInstantMs(instant)
     return ms == null ? '' : dayKeyInZone(new Date(ms), zone)
   }
+  if (raw instanceof Date) return dayOf(raw.getTime())
+  if (typeof raw === 'number') return dayOf(epochMs(raw))
   if (typeof raw === 'string') {
     const value = raw.trim()
     if (!value) return ''
@@ -125,8 +127,7 @@ export function holidayDocumentDayKey(raw: unknown, timeZone?: string | null): s
     if (match) return validCalendarDay(Number(match[1]), Number(match[2]), Number(match[3]))
     match = value.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})$/)
     if (match) return validCalendarDay(Number(match[3]), Number(match[2]), Number(match[1]))
-    const ms = Date.parse(value)
-    return Number.isNaN(ms) ? '' : dayKeyInZone(new Date(ms), zone)
+    return dayOf(Date.parse(value))
   }
   if (typeof raw === 'object') {
     const row = raw as Record<string, unknown> & { toDate?: unknown }
@@ -135,12 +136,12 @@ export function holidayDocumentDayKey(raw: unknown, timeZone?: string | null): s
     if (seconds != null && Number.isFinite(seconds)) {
       const nanos =
         typeof row.nanoseconds === 'number' ? row.nanoseconds : typeof row._nanoseconds === 'number' ? row._nanoseconds : 0
-      return dayKeyInZone(new Date(seconds * 1000 + Math.floor((Number(nanos) || 0) / 1e6)), zone)
+      return dayOf(seconds * 1000 + Math.floor((Number(nanos) || 0) / 1e6))
     }
     if (typeof row.toDate === 'function') {
       try {
         const date = (row.toDate as () => unknown)()
-        if (date instanceof Date && !Number.isNaN(date.getTime())) return dayKeyInZone(date, zone)
+        if (date instanceof Date) return dayOf(date.getTime())
       } catch {
         return ''
       }

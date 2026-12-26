@@ -17,16 +17,17 @@ export async function readTaxIds(load: () => Promise<SensitiveProfile>): Promise
 }
 
 /**
- * Both numbers for Edit user's save, which writes them whole: what was typed (null = not touched, '' = remove) over
- * the stored ones. Null, so nothing is written, when neither was touched or the stored ones are not known.
+ * What Edit user's save sends: only the number that was typed (null = not touched, '' = remove), so the other one stays
+ * as it is stored when the save is made. Null, so nothing is written, when neither was touched or the stored ones could
+ * not be read.
  */
 export function taxIdsToSave(
   read: TaxIdsRead,
   typed: { utrNumber: string | null; vatNumber: string | null }
-): { utrNumber: string; vatNumber: string } | null {
+): { utrNumber?: string; vatNumber?: string } | null {
   if (read.state !== 'ready' || (typed.utrNumber === null && typed.vatNumber === null)) return null
   return {
-    utrNumber: typed.utrNumber ?? read.saved.utrNumber,
-    vatNumber: typed.vatNumber ?? read.saved.vatNumber,
+    ...(typed.utrNumber === null ? {} : { utrNumber: typed.utrNumber }),
+    ...(typed.vatNumber === null ? {} : { vatNumber: typed.vatNumber }),
   }
 }

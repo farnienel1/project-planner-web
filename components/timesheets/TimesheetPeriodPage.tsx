@@ -55,7 +55,7 @@ import {
 import { BookingsChangedWarning } from '@/components/timesheets/BookingsChangedWarning'
 import { TIMESHEET_ADJUSTMENTS_HEADING, timesheetAdjustmentsSummary, timesheetDecisionsApply, timesheetEntryListTitles, timesheetLineAmountShown, timesheetRateMissingNote, timesheetReviewerChangesForPerson, type TimesheetReviewerChanges } from '@/lib/canonical'
 import { dayKeyInOrganizationZone, TIMESHEET_DOCUMENT_TITLE, TIMESHEET_DOWNLOAD_LABEL, TIMESHEET_GENERATE_LABEL, TIMESHEET_GENERATED_TITLE, TIMESHEET_SHARE_LABEL, TIMESHEET_UTR_BLANK_MESSAGE, SNAPSHOT_BEING_REBUILT_NOTE, SNAPSHOT_BEING_REBUILT_SELF_SIGNED_NOTE, timesheetGenerateButton, organizationOvertimeMultiplier, signedTimesheetActions, SIGNED_TIMESHEET_CHANGED_MESSAGE } from '@/lib/canonical'
-import { moneyFieldValue, typedMoney } from '@/lib/canonical'
+import { moneyFieldValue, recordDatesOffCalendar, timesheetNotSavedMessage, timesheetReviewAmountTyped, typedMoney, type TimesheetNotSaved } from '@/lib/canonical'
 import { staffAccountRole } from '@/lib/permissions'
 import {
   SENSITIVE_EXPORT_OPTION_LABEL,
@@ -68,6 +68,7 @@ import {
 } from '@/lib/canonical'
 import { loadTaxIds } from '@/lib/sensitiveProfile/taxIdsService'
 import {
+  notifyDeclinedEntries,
   notifyTimesheetPendingManagerSignoff,
   notifyTimesheetRevisionToSign,
   notifyTimesheetSignedByManager,
@@ -80,7 +81,6 @@ import {
   draftTotalsShown,
   extrasPendingReview,
   isPayrollLineRemoved,
-  managerAdjustmentCount,
   managerAdjustmentRows,
   draftPayrollLineReview,
   draftStoredExported,
@@ -99,6 +99,7 @@ import {
   sendTimesheetRevisionDraft,
   lateExtrasUnreadAfter,
   loadOwnStoredTimesheets,
+  loadOwnTimesheetDraft,
   loadTimesheetDraft,
   saveTimesheetDraft,
   timesheetDocId,
@@ -161,6 +162,7 @@ import { invoiceLinesForTimesheet, invoiceLinesTotal, invoiceRateChangeNotes } f
 import { emptyDayRateHistory, type OperativeDayRateHistoryCollection } from '@/lib/timesheets/dayRateHistoryStorage'
 import {
   decisionLabel,
+  draftWithReviewerRecords,
   emptyTimesheetDraft,
   reviewSelection,
   type TimesheetDraft,
@@ -182,7 +184,6 @@ import { signaturePngSrc } from '@/lib/signature/signatureImage'
 import { LoadingSpinner } from '@/components/dashboard/PageShell'
 import { formatAbbreviatedDayInZone, formatStampInZone } from '@/lib/orgTime/zoneTime'
 import { formatTimesheetHours, overtimeHoursBeyondPaidStandard, overtimeHoursText, paidBookedHours } from '@/lib/timesheets/timesheetHours'
-import { parseTimesheetManagerAmount } from '@/lib/timesheets/timesheetMoney'
 import { dateFromDayKey, dayKey } from '@/lib/ios-parity/londonTime'
 import { HoursTimelinePicker } from '@/components/scheduling/HoursTimelinePicker'
 import { confirmCustomHoursBreak } from '@/lib/scheduling/bookingSlotRules'
@@ -227,6 +228,7 @@ import {
   timesheetLateExtraLabel,
   timesheetLateExtraSignedAmount,
   timesheetLateExtraReviewable,
+  timesheetLateExtrasDecidable,
   TIMESHEET_LATE_EXTRA_ADD_CONFIRM_MESSAGE,
   TIMESHEET_LATE_EXTRAS_REVIEWER_MESSAGE,
   timesheetSnapshotNeedsRebuild,
@@ -415,6 +417,16 @@ export function TimesheetPeriodPage({
   // What the overtime rate box showed when Edit hours opened (review of #416: never write a rate nobody changed).
   const [hoursOtOpened, setHoursOtOpened] = useState('')
   const [reviewNotice, setReviewNotice] = useState<string | null>(null)
+  // What saves of this sheet could not keep because somebody else changed it meanwhile (`timesheetNotSavedMessage`): said
+  // until the person closes it, or saves that same thing after all.
+  const [notSaved, setNotSaved] = useState<{ sheet: string; list: TimesheetNotSaved[] }>({ sheet: '', list: [] })
+  const notSavedShown = useRef(notSaved)
+  const showNotSaved = useCallback((sheet: string, list: TimesheetNotSaved[]) => {
+    notSavedShown.current = { sheet, list }
+    setNotSaved(notSavedShown.current)
+  }, [])
+  const notSavedSheet = `${subjectUser.id}|${periodStart.getTime()}`
+  const notSavedMessage = notSaved.sheet === notSavedSheet ? timesheetNotSavedMessage(notSaved.list) : null
   // Rulebook 1.76.0 (A1): the reviewer pressed Make changes on a signed-off sheet (nothing is written until they edit).
   // Review of #427 (finding 2): held as the counter-signature it was pressed on, so it ends by itself once that sheet
   // reopens (first change), is signed off again, is exported or another sheet opens.
@@ -653,12 +665,10 @@ export function TimesheetPeriodPage({
   })()
   const canReviewLateExtras =
     canManagerReview ||
-    (mode === 'review' &&
-      Boolean(viewer) &&
-      viewerIsReviewer &&
-      lateExtrasOnlyWaiting &&
-      Boolean(draft.operativeSignedAt) &&
-      timesheetLineReviewActionsAllowed({ exportedAt: draft.exportedAt ?? null }))
+    timesheetLateExtrasDecidable(
+      { managerSignedAt: draft.managerSignedAt ?? null, exportedAt: draft.exportedAt ?? null },
+      { viewerIsReviewer: mode === 'review' && Boolean(viewer) && viewerIsReviewer, waitingFor: bookingChange.waitingFor }
+    )
   const managerHasSigned = Boolean(draft.managerSignedAt)
   // Rulebook 1.76.0 (owner decisions 23 Nov, A1 / B1): what "Make changes" does on this sheet for this viewer.
   const makeChangesSheet = {
@@ -727,7 +737,8 @@ export function TimesheetPeriodPage({
   // Rulebook 1.22.0 (§8): every figure below is `timesheetTotals` — the invoice rows summed — never an app sum.
   const sheetDays = subjectUser ? timesheetDayKeysForPeriod(subjectUser, periodStart, periodEnd, timeZone) : null
   // `timesheetDecisionsApply`: the line manager's decisions count before anyone signs too (1.167.0, P601).
-  const decisions = timesheetDecisionsApply({ ...draft, weeklyReportOverride: figuresDraft.weeklyReportOverride })
+  const shownSheet = { ...draft, weeklyReportOverride: figuresDraft.weeklyReportOverride }
+  const decisions = timesheetDecisionsApply(shownSheet)
   const decisionsApply = decisions.onLines
   const shownTotals = draftTotalsShown({
     managerHasSigned,
@@ -736,7 +747,7 @@ export function TimesheetPeriodPage({
     // Review of #344: a revision is priced in `decided` mode for everyone (its copied entries carry their decisions).
     // Review of #413: a reviewer viewing an exported sheet keeps the decided totals they saw before 1.71.0 hid the
     // line actions (an older self-signed export with review decisions and no snapshot).
-    decided: decisions.inTotals || (mode === 'review' && viewerIsReviewer),
+    decided: timesheetDecisionsApply(shownSheet, { viewerIsReviewer: mode === 'review' && viewerIsReviewer }).inTotals,
     reviewing: canManagerReview,
     timesheetDays: sheetDays,
     timeZone,
@@ -927,6 +938,7 @@ export function TimesheetPeriodPage({
       })
       const signedHere = Boolean(sheetRead.current.base?.operativeSignedAt || sheetRead.current.base?.managerSignedAt)
       let changedElsewhere = false
+      const cancelRecords: { written: Record<string, unknown> | null } = { written: null }
       const [opened, storedId] = [sheetRead.current, sourceDocumentId.current]
       // 1.47.0: the record's server time was written once with this save; later saves never re-stamp it.
       // Third review #325: cleared on the draft as it is now, also when it changed during this save.
@@ -951,8 +963,12 @@ export function TimesheetPeriodPage({
           // They were told before the change unless they signed on another device since this screen loaded.
           onSignatureRemoved: () => setReviewNotice(signedHere ? null : TIMESHEET_SIGNATURE_REMOVED_MESSAGE),
           onChangedElsewhere: () => { changedElsewhere = true },
+          onRecorded: (records) => { cancelRecords.written = records },
+          notSavedShown: notSavedShown.current.sheet === notSavedSheet ? notSavedShown.current.list : [],
+          onNotSaved: (list) => showNotSaved(notSavedSheet, list),
         })
         opened.base = saved
+        if (cancelRecords.written) opened.base = draftWithReviewerRecords(saved, cancelRecords.written)
         if (sheetRead.current !== opened) changedElsewhere = true
         const failed = saveError.current
         saveError.current = null
@@ -964,6 +980,9 @@ export function TimesheetPeriodPage({
           clearSignedBookingsPending(current === withOverride ? { ...saved, extraEntryReviews: reviews } : current, signedInstant)
         )
       }
+      // Cancel changes at once: the save recorded what it undoes, and the listener takes the server's echo as this page's own.
+      const written = cancelRecords.written
+      if (written) setDraft((current) => draftWithReviewerRecords(current, written))
       // 1.171.0: another device's entry was kept in this save, or its change arrived while this one was being made. The copy
       // waiting here does not have this save in it, so the sheet is read again once nothing is open on the page.
       if (changedElsewhere || pendingRemote.current) {
@@ -996,6 +1015,8 @@ export function TimesheetPeriodPage({
       users,
       makingChanges,
       saves,
+      notSavedSheet,
+      showNotSaved,
     ]
   )
 
@@ -1052,7 +1073,8 @@ export function TimesheetPeriodPage({
     if (!organization?.id) return
     let cancelled = false
     // Rulebook 1.45.0: every id the person goes by (`personIdSet`), so evidence on a sheet filed under an older id is kept.
-    loadTimesheetDraft(organization.id, subjectUser.id, periodStart, timeZone, periodEnd, subjectEvidenceOwnerIds(subjectRef.current, usersRef.current), documentId)
+    const load = mode === 'mine' ? loadOwnTimesheetDraft : loadTimesheetDraft
+    load(organization.id, subjectUser.id, periodStart, timeZone, periodEnd, subjectEvidenceOwnerIds(subjectRef.current, usersRef.current), documentId)
       .then((loaded) => {
         if (cancelled) return
         sourceDocumentId.current = timesheetSourceDocumentId(loaded)
@@ -1073,7 +1095,7 @@ export function TimesheetPeriodPage({
     return () => {
       cancelled = true
     }
-  }, [organization?.id, subjectUser.id, periodStart, periodEnd, timeZone, loadAttempt, documentId])
+  }, [organization?.id, subjectUser.id, periodStart, periodEnd, timeZone, loadAttempt, documentId, mode])
 
   // Listen to the open sheet document once it has loaded (its stored id, else the id a new sheet is created at).
   useEffect(() => {
@@ -1088,6 +1110,7 @@ export function TimesheetPeriodPage({
         data.updatedBy === viewer?.id && data.updatedFrom === 'web' && Date.now() - lastPersistAt.current < 10_000
       if (ownEcho) return
       sourceDocumentId.current = docId
+      if (recordDatesOffCalendar('settings', data)) return setLoadFailed(true)
       const parsed = draftFromFirestoreMap(data, { sheetDocId: docId, timeZone, ownerUserIds: subjectEvidenceOwnerIds(subjectRef.current, usersRef.current) })
       // 1.43.0: the first snapshot is no longer skipped (a change saved between the load and the listener starting
       // was lost); a snapshot that equals the sheet as loaded or last saved is simply not news.
@@ -1175,6 +1198,11 @@ export function TimesheetPeriodPage({
       // Only while it is still what the person sees: a newer copy (from the server, or a later edit) stays.
       setDraft((current) => (current === shown ? before : current))
       throw err
+    }
+    if (organization?.id) {
+      afterPrimaryWrite('notifyDeclinedEntries', notifyDeclinedEntries({
+        organizationId: organization.id, subjectUser, users, before, after: changed, weekStart: periodStart, timeZone, currency,
+      }))
     }
     if (organization?.id && viewer?.id) {
       await deleteOwnClaimFiles(
@@ -1377,10 +1405,7 @@ export function TimesheetPeriodPage({
       return
     }
     // The page's copy carries the record at once (the listener may treat the server's echo as this screen's own write).
-    const apply = (current: TimesheetDraft): TimesheetDraft => ({
-      ...current,
-      reviewerBookingEdits: { ...(current.reviewerBookingEdits ?? {}), [recorded.key]: { ...recorded.value } },
-    })
+    const apply = (current: TimesheetDraft): TimesheetDraft => draftWithReviewerRecords(current, { [recorded.key]: { ...recorded.value } })
     setDraft((current) => apply(current))
     if (sheetRead.current.base) sheetRead.current.base = apply(sheetRead.current.base)
     setReviewNotice(TIMESHEET_REVIEW_BOOKING_UPDATED_MESSAGE)
@@ -1557,9 +1582,8 @@ export function TimesheetPeriodPage({
 
   const saveExtraAmount = () => {
     if (!editingExtra) return
-    const amount = parseTimesheetManagerAmount(editAmount)
-    // `typedMoney`: a text that could mean two amounts says so, instead of a Save that does nothing.
-    setEditAmountError(typedMoney(editAmount).error)
+    const { amount, error } = timesheetReviewAmountTyped(editAmount)
+    setEditAmountError(error)
     if (amount == null) return
     const edited = draftAfterAmountEdit(draft, editingExtra, amount, { userId: viewer?.id ?? '', isReviewer: viewerIsReviewer })
     if (edited.refusal) setError(edited.refusal)
@@ -2103,6 +2127,7 @@ export function TimesheetPeriodPage({
             : []),
         ]
   const totalLabel = mode === 'review' && managerHasSigned ? 'Approved total' : 'Total'
+  const adjustmentRows = managerHasSigned ? managerAdjustmentRows(draft, currency, payroll.lineItems, timeZone) : []
 
   return (
     <>
@@ -2212,6 +2237,20 @@ export function TimesheetPeriodPage({
           if (reviewNotice) {
             notices.push({ key: 'review', tone: reviewNotice === TIMESHEET_REVIEW_BOOKING_NOT_RECORDED_MESSAGE || reviewNotice === TIMESHEET_SIGNATURE_REMOVED_MESSAGE ? 'amber' : 'green', content: reviewNotice })
           }
+          if (notSavedMessage) {
+            notices.push({
+              key: 'not-saved',
+              tone: 'amber',
+              content: (
+                <>
+                  {notSavedMessage}{' '}
+                  <button type="button" className="pu-linkbtn" onClick={() => showNotSaved(notSavedSheet, [])}>
+                    Close
+                  </button>
+                </>
+              ),
+            })
+          }
           // Review of #427 (finding 7): while only ⚙ / ✕ are open on a signed-off sheet, say what they do.
           if (makingChanges && makeChangesAction === 'reopenReview') notices.push({ key: 'making', tone: 'amber', content: TIMESHEET_MAKE_CHANGES_ACTIVE_NOTE })
           // 1.76.0 (B1): the reviewer may change an open revision's bookings before the person signs it.
@@ -2273,11 +2312,8 @@ export function TimesheetPeriodPage({
         return earlier ? <section className="pu-card pu-versions" aria-label="Earlier versions">{earlier}</section> : null
       })()}
 
-      {managerHasSigned && managerAdjustmentCount(draft) > 0 ? (
-        <AdjustmentSummaryCard
-          managerName={draft.managerSignedByName}
-          rows={managerAdjustmentRows(draft, currency, payroll.lineItems, timeZone)}
-        />
+      {adjustmentRows.length > 0 ? (
+        <AdjustmentSummaryCard managerName={draft.managerSignedByName} rows={adjustmentRows} />
       ) : null}
 
       <div className="pu-grid2">
@@ -2476,8 +2512,9 @@ export function TimesheetPeriodPage({
               canChangeSigned={makingChanges && !canManagerReview}
               timeZone={timeZone}
               onSave={(next) => void persistOrReport(next)}
-              onEditExtra={(type, id, title, _original, current, late) => {
-                setEditingExtra({ type, id, title, original: current, late: late === true })
+              onEditExtra={(type, id, title, original, current, late) => {
+                // The amount the person entered, also after a line manager changed it.
+                setEditingExtra({ type, id, title, original, late: late === true })
                 setEditAmount(current.toFixed(2))
                 setEditAmountError(null)
               }}
@@ -2944,8 +2981,8 @@ function AdjustmentSummaryCard({
       icon={<IconTile tone="blue" size="sm"><InfoIcon /></IconTile>}
     >
       <div className="pu-list">
-        {rows.map((row) => (
-          <div key={`${row.title}-${row.decision}`} className="pu-item">
+        {rows.map((row, index) => (
+          <div key={`${index}-${row.title}`} className="pu-item">
             <Chip tone={decisionTone(row.decision)}>{decisionLabel(row.decision)}</Chip>
             <span className="grow">
               <b>{row.title}</b>
@@ -3007,11 +3044,12 @@ function LiveReviewExtraAmount({
   revisedAmount?: number | null
 }) {
   const currency = useOrganizationCurrency()
-  if (decision === 'edited' && revisedAmount != null && Math.abs(revisedAmount - amount) >= 0.01) {
+  const edited = decision === 'edited' ? timesheetLineAmountShown({ amount, paidAmount: timesheetEntryEffectiveAmount(decision, revisedAmount, amount), decision, decisionsApply: true }) : null
+  if (edited?.was != null) {
     return (
       <span style={{ display: 'block' }}>
-        <span className="pu-sub" style={{ textDecoration: 'line-through' }}>{money(amount, currency)}</span>
-        <b style={{ color: 'var(--pu-blue)' }}>{money(revisedAmount, currency)}</b>
+        <span className="pu-sub" style={{ textDecoration: 'line-through' }}>{money(edited.was, currency)}</span>
+        <b style={{ color: 'var(--pu-blue)' }}>{money(edited.amount, currency)}</b>
       </span>
     )
   }
@@ -3329,7 +3367,7 @@ function ReviewExtras({
 }: {
   draft: TimesheetDraft
   canReview: boolean
-  /** Late extras' own ✓ ✕ ⚙ — also while only late extras wait (the signed lines are not reviewed then). */
+  /** Late extras' own ✓ ✕ ⚙, decided ones too, until the export (`timesheetLateExtrasDecidable`). */
   canReviewLate?: boolean
   /** 1.167.0: ✓ ✕ ⚙ on a declined entry the person changed since, on a self-signed person's sheet (an admin decides it). */
   canReviewDeclined?: boolean
@@ -3351,11 +3389,12 @@ function ReviewExtras({
   // signed entry's) is never decided (`timesheetLateExtraReviewable`).
   const lateExported = draftStoredExported(draft)
   const lateCanReview = canReviewLate ?? canReview
+  const lateWaits = !lateExported && lateExtras.some((entry) => entry.managerDecision === 'pending' && entry.lateState !== 'ignored')
   if (draft.expenseEntries.length === 0 && draft.priceWorkEntries.length === 0 && lateExtras.length === 0) return null
   return (
     <>
       {lateExtras.length > 0 ? (
-        <Card title={lateCanReview && !lateExported ? 'Added after sign-off — your decision' : 'Added after sign-off'}>
+        <Card title={lateCanReview && lateWaits ? 'Added after sign-off — your decision' : 'Added after sign-off'}>
           {!lateExported ? (
             <div className="pu-card-b" style={{ paddingBottom: 0 }}>
               <Note tone="amber">{TIMESHEET_LATE_EXTRAS_REVIEWER_MESSAGE}</Note>

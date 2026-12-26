@@ -8,7 +8,7 @@ import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtil
 import {
   bookableJobs,
   clientJobs,
-  operativeJobIds,
+  jobReadIds,
   visibleJobs,
   workDocuments,
   worksListMembership,
@@ -120,10 +120,10 @@ export function bookableWorks(
   )
 }
 
-/** Job ids an operative's job documents are read by (`operativeJobIds`: bookings, tasks, deadlines). */
-export function operativeJobDocumentIds(
+/** The jobs whose documents the signed-in user loads one by one (`jobReadIds`); empty for staff, who read them all. */
+export function jobDocumentIdsToRead(
   user: User | null,
   params: Omit<WorkAccessParams, 'projects' | 'catalogue' | 'user'>
 ): string[] {
-  return operativeJobIds(jobAccessViewer(user), worksListContext(params))
+  return jobReadIds(jobAccessViewer(user), worksListContext(params))
 }

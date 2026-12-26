@@ -47,6 +47,7 @@ import { employmentTypeOnDay, type EmploymentTypeUser } from './userProfile'
 import { dateFromDayKeyInZone } from '../orgTime/zoneTime'
 import { reportGeneratedText } from './reportHeader'
 import { isGhostUser } from './userRosterSegment'
+import { doneInstantMs } from './storedInstants'
 
 // MARK: - Constants and copy
 
@@ -420,6 +421,10 @@ export type OvertimeReviewRecord = {
 }
 
 function instantMs(raw: unknown): number | null {
+  return doneInstantMs(readInstantMs(raw))
+}
+
+function readInstantMs(raw: unknown): number | null {
   if (raw == null || raw === '') return null
   if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null
   if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? null : raw.getTime()

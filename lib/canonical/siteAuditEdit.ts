@@ -53,6 +53,8 @@ export function canEditSiteAudit(
 }
 
 export const SITE_AUDIT_EDIT_ITEM_TITLE_MESSAGE = 'Each photo needs a title before the audit can be saved.'
+/** As a new audit is refused without one. */
+export const SITE_AUDIT_EDIT_NO_ITEMS_MESSAGE = 'Add at least one photo.'
 export const SITE_AUDIT_EDIT_DATE_MESSAGE = 'Enter a valid audit date.'
 
 export type SiteAuditEditItem = { id: string; title: string; location: string; comments: string; assignee: string; annotations: string }
@@ -68,11 +70,12 @@ export type SiteAuditEdit = {
 const ITEM_TEXTS = ['title', 'location', 'comments', 'assignee', 'annotations'] as const
 const itemTexts = (item: SiteAuditEditItem): Row => Object.fromEntries(ITEM_TEXTS.map((key) => [key, text(item[key])]))
 
-/** Why the change cannot be saved, or null. A text nobody changed is never refused: not for its length, nor a photo stored without a title. */
+/** Why the change cannot be saved, or null. The last item is never taken off (as on the iPhone). A text nobody changed is never refused: not for its length, nor a photo stored without a title. */
 export function siteAuditEditError(input: { opened: SiteAuditEdit; next: SiteAuditEdit }): string | null {
   const { opened, next } = input
   const day = new Date(`${next.dateKey}T00:00:00Z`)
   if (!/^\d{4}-\d{2}-\d{2}$/.test(next.dateKey) || Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== next.dateKey) return SITE_AUDIT_EDIT_DATE_MESSAGE
+  if (next.items.length === 0 && opened.items.length > 0) return SITE_AUDIT_EDIT_NO_ITEMS_MESSAGE
   const openedItem = (item: SiteAuditEditItem) => opened.items.find((row) => row.id === item.id) ?? null
   if (next.items.some((item) => !text(item.title) && text(openedItem(item)?.title ?? 'new'))) return SITE_AUDIT_EDIT_ITEM_TITLE_MESSAGE
   const title = siteAuditFieldLimitError({ customTitle: next.customTitle }, { customTitle: opened.customTitle })
@@ -109,7 +112,13 @@ export type SiteAuditEditInput = {
 }
 
 /** `droppedItemIds` only with `itemsOpened` and `itemsNow`: the items this person changed that somebody else took off meanwhile. */
-export type SiteAuditEditFields = { fields: Row; dateKey: string | null; droppedItemIds?: string[] }
+export type SiteAuditEditFields = {
+  fields: Row
+  dateKey: string | null
+  droppedItemIds?: string[]
+  /** Why nothing may be written: together with what others took off meanwhile, the audit would be left without a photo. */
+  error?: string
+}
 
 const sameId = (a: unknown, b: unknown): boolean => normalizeDocumentId(a as string) === normalizeDocumentId(b as string)
 /** The texts of one item this person changed. An emptied text is '' (the reader's and the older builds' empty), never removed. */
@@ -131,7 +140,8 @@ function changedPhoto(was: SiteAuditEditPhotoItem | null, item: SiteAuditEditPho
  *
  * With `itemsOpened` and `itemsNow` (P836) `fields.items` is the whole list to store: an item this person added is
  * added, one they took off comes off, a photo they took again wins over the stored one, and everything else stays as it
- * is stored now. The items they changed that a colleague deleted are named in `droppedItemIds`.
+ * is stored now. The items they changed that a colleague deleted are named in `droppedItemIds`. With `error` nothing is
+ * written: two people who each take off a different one of the last photos never leave an audit with none.
  */
 export function siteAuditEditFields(input: SiteAuditEditInput): SiteAuditEditFields {
   const { opened, next } = input
@@ -175,7 +185,8 @@ export function siteAuditEditFields(input: SiteAuditEditInput): SiteAuditEditFie
       },
     })
   }
-  return { fields, dateKey, ...(whole ? { droppedItemIds } : {}) }
+  const emptied = Array.isArray(fields.items) && fields.items.length === 0 && Array.isArray(stored.items) && stored.items.length > 0
+  return { fields, dateKey, ...(whole ? { droppedItemIds } : {}), ...(emptied ? { error: SITE_AUDIT_EDIT_NO_ITEMS_MESSAGE } : {}) }
 }
 
 /** What a page says after the save when a colleague took off items this person changed (`droppedItemIds`); null when none. */

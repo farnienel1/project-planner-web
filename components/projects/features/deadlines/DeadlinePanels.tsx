@@ -29,11 +29,13 @@ import {
   deadlineRescheduleReasonText,
   deadlineSiteAuditTitle,
   deadlineStatusLabel,
+  normalizeDocumentId,
 } from '@/lib/canonical'
 import { DEADLINE_LOCATION_PRESETS } from '@/lib/deadlines/types'
 import { DeadlineChangedError, type DeadlineEdit } from '@/lib/deadlines/deadlineSaver'
 import {
   deadlineFormChange,
+  deadlineFormKept,
   deadlineFormOverNewer,
   deadlineFormValues,
 } from '@/lib/deadlines/editForm'
@@ -382,16 +384,17 @@ function PeopleList({
   onToggle: (id: string) => void
 }) {
   if (people.length === 0) return null
+  const isOn = (id: string) => selected.some((row) => normalizeDocumentId(row) === normalizeDocumentId(id))
   return (
     <div className="card divide-y divide-(--line)">
       {people.map((person) => (
         <button key={person.id} type="button" className="flex w-full items-center gap-3 px-4 py-2.5 text-left" onClick={() => onToggle(person.id)}>
           <span
             className={`grid h-7 w-7 place-items-center rounded-full text-xs font-bold ${
-              selected.includes(person.id) ? 'bg-(--hs) text-white' : 'bg-(--soft2) text-(--ink3)'
+              isOn(person.id) ? 'bg-(--hs) text-white' : 'bg-(--soft2) text-(--ink3)'
             }`}
           >
-            {selected.includes(person.id) ? '✓' : ''}
+            {isOn(person.id) ? '✓' : ''}
           </span>
           <span>
             <span className="block text-sm font-semibold">{person.name}</span>
@@ -406,7 +409,7 @@ function PeopleList({
 export function EditorSheet({
   existing,
   contextKind,
-  people,
+  people: offered,
   audits,
   authorName,
   uploadedURL,
@@ -425,6 +428,9 @@ export function EditorSheet({
   onSave: (edit: DeadlineEdit, file: File | null) => Promise<void>
 }) {
   const [first] = useState(() => deadlineFormValues(existing))
+  // Rulebook §23 `deadlineFormKept`: somebody deactivated, or an audit that cannot be found, stays until it is taken off.
+  const kept = deadlineFormKept(existing, offered, audits)
+  const people = [...kept.people, ...offered]
   // One id for a new deadline however often it is tried, so a save whose answer was lost never adds a second one.
   const [newId] = useState(newUuid)
   const [title, setTitle] = useState(first.title)
@@ -470,7 +476,8 @@ export function EditorSheet({
   }
 
   function toggle(id: string) {
-    setSelected((current) => (current.includes(id) ? current.filter((row) => row !== id) : [...current, id]))
+    const same = (row: string) => normalizeDocumentId(row) === normalizeDocumentId(id)
+    setSelected((current) => (current.some(same) ? current.filter((row) => !same(row)) : [...current, id]))
   }
 
   function show(values: DeadlineFormValues) {
@@ -683,8 +690,13 @@ export function EditorSheet({
             </label>
             <label className="block text-sm font-semibold">
               Site audit
-              <select className="pp-in mt-1 w-full" value={auditId} onChange={(e) => setAuditId(e.target.value)}>
+              <select
+                className="pp-in mt-1 w-full"
+                value={audits.find((audit) => normalizeDocumentId(audit.id) === normalizeDocumentId(auditId))?.id ?? auditId}
+                onChange={(e) => setAuditId(e.target.value)}
+              >
                 <option value="">None — tap to attach one</option>
+                {kept.audit ? <option value={kept.audit.id}>{kept.audit.title || 'Attached site audit'}</option> : null}
                 {audits.map((audit) => (
                   <option key={audit.id} value={audit.id}>
                     {deadlineSiteAuditTitle(audit)} · {formatDay(audit.date)}

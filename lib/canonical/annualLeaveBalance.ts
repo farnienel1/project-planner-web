@@ -11,6 +11,7 @@ import { addDaysInZone, dateFromDayKeyInZone, dayKeyInZone } from '../orgTime/zo
 import { zoneOrLondon } from './dayKeys'
 import { leaveRecordDayKeys } from './leaveRequests'
 import { employmentTypeOnDay, employmentTypeTransition, normalizeEmploymentType, type EmploymentTypeUser } from './userProfile'
+import { calendarInstantMs } from './storedInstants'
 
 export const DEFAULT_ANNUAL_LEAVE_DAYS = 25
 
@@ -641,6 +642,10 @@ export function annualLeaveEmploymentInput(input: {
 }
 
 function documentInstant(value: unknown): number | null {
+  return calendarInstantMs(readDocumentInstant(value))
+}
+
+function readDocumentInstant(value: unknown): number | null {
   if (!value || typeof value !== 'object') return null
   const v = value as { toMillis?: () => number; seconds?: unknown; _seconds?: unknown }
   if (typeof v.toMillis === 'function') {

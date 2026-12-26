@@ -586,10 +586,10 @@ export function AddUserScreen() {
         const write = formerPersonLinkWriteFields({
           person: { id: result.userId },
           formerPeople: formerMatches,
-          roster: [
-            ...(people.users as PersonRosterRow[]),
-            ...(people.rosterDocumentsOrgId === organization.id ? (people.rosterDocuments as PersonRosterRow[]) : []),
-          ],
+          // 1.190.0: with the ids an account stores for others on its email, which the people list does not use.
+          roster: [...people.users, ...(people.rosterDocumentsOrgId === organization.id ? people.rosterDocuments : [])].map(
+            (row) => ({ ...row, sameEmailUserIds: row.storedSameEmailUserIds }) as PersonRosterRow
+          ),
           rosterUnread,
           actorUserId: user.id,
           platform: 'web',

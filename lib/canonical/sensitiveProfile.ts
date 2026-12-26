@@ -110,6 +110,24 @@ export function sensitiveProfileWriteFields(input: {
   return { ok: true, fields: { utrNumber, vatNumber, updatedByUserId } }
 }
 
+/**
+ * The same fields for a page where only one number was changed (point 43): a number left out or null was not touched and
+ * stays as it is stored now, '' takes it off. `privateDoc` and `legacyUser` are read in the transaction that writes.
+ */
+export function sensitiveProfileChangeFields(input: {
+  privateDoc?: Record<string, unknown> | null
+  legacyUser?: Record<string, unknown> | null
+  changed: { utrNumber?: string | null; vatNumber?: string | null }
+  updatedByUserId: string
+}): SensitiveProfileWriteResult {
+  const stored = resolveSensitiveProfile(input)
+  return sensitiveProfileWriteFields({
+    utrNumber: input.changed.utrNumber ?? stored.utrNumber,
+    vatNumber: input.changed.vatNumber ?? stored.vatNumber,
+    updatedByUserId: input.updatedByUserId,
+  })
+}
+
 /** Exports carry tax identifiers only when asked for and the exporter may see them. */
 export function exportIncludesSensitiveFields(input: { requested?: boolean | null; canView: boolean }): boolean {
   return input.requested === true && input.canView === true

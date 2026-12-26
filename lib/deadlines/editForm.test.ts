@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { deadlineFormOverNewer, deadlineFormValues } from './editForm.ts'
+import { deadlineFormChange, deadlineFormKept, deadlineFormOverNewer, deadlineFormValues } from './editForm.ts'
 import type { DeadlineFormValues } from './editForm.ts'
 import type { Deadline } from './types.ts'
 
@@ -46,4 +46,30 @@ test('P793: the page passes the picked file, so one they attached meanwhile is n
   const newer: Deadline = { ...base, fileName: 'theirs.pdf', fileURL: 'orgs/o/deadlines/theirs.pdf' }
   assert.match(deadlineFormOverNewer(base, typed, newer, { name: 'mine.pdf', url: 'orgs/o/deadlines/mine.pdf' }).message, /You both changed: file\. Yours is shown, and saving again replaces theirs\./)
   assert.doesNotMatch(deadlineFormOverNewer(base, typed, newer, null).message, /You both changed/)
+})
+
+test('39, 40: an edit keeps a person who was deactivated and a site audit that cannot be found, until they are taken off', () => {
+  // Kim is no longer offered; the audit is not in the list this person sees. Sam's id is stored in capitals.
+  const stored: Deadline = {
+    ...base, assignees: ['Sam Lee', 'Kim Ash'], assigneeUserIds: ['U-SAM', 'u-kim'], siteAuditId: 'A-9', siteAuditTitle: 'Weekly audit',
+  }
+  const people = [{ id: 'u-ann', name: 'Ann Fox' }, { id: 'u-sam', name: 'Sam Lee' }]
+  const edit = (over: Partial<DeadlineFormValues>, newer: Deadline = stored) =>
+    deadlineFormChange({
+      id: 'D1', opened: stored, values: { ...deadlineFormValues(stored), ...over }, people, audits: [], contextKind: 'Project',
+      pickedFileName: null, by: { author: 'Ann', atMs: 0, newIds: ['1', '2', '3'] },
+    })(newer)
+  const titled = edit({ title: 'Second fix' })
+  assert.deepEqual([titled.assigneeUserIds, titled.assignees], [['U-SAM', 'u-kim'], ['Sam Lee', 'Kim Ash']])
+  assert.deepEqual([titled.siteAuditId, titled.siteAuditTitle], ['A-9', 'Weekly audit'])
+  assert.deepEqual(titled.history, [])
+  const off = edit({ people: ['U-SAM'], auditId: '' })
+  assert.deepEqual([off.assigneeUserIds, off.siteAuditId], [['U-SAM'], null])
+  // A colleague has put somebody else on it meanwhile, who is not offered here either.
+  const theirs = { ...stored, assignees: [...stored.assignees, 'Jo Reed'], assigneeUserIds: [...stored.assigneeUserIds, 'u-jo'] }
+  assert.deepEqual(edit({ title: 'Second fix' }, theirs).assignees, ['Sam Lee', 'Kim Ash', 'Jo Reed'])
+  assert.deepEqual(deadlineFormKept(stored, people, []), {
+    people: [{ id: 'u-kim', name: 'Kim Ash', subtitle: 'Already on this deadline', isLive: false }],
+    audit: { id: 'A-9', title: 'Weekly audit' },
+  })
 })

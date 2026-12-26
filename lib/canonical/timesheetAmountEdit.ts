@@ -4,6 +4,7 @@
  * is another rule: it changes the booking (`timesheetReviewBookingEditWrites`, 1.72.0).
  */
 import { roundPennies } from './payRate'
+import { typedMoney } from './typedMoney'
 import {
   timesheetEntryFingerprintMap,
   timesheetEntryReviewFor,
@@ -16,10 +17,9 @@ import { timesheetLateExtraFingerprintMap, timesheetLateExtraReviewable, timeshe
 import { timesheetLineReviewActionsAllowed, timesheetTimestampMs } from './timesheetPeriod'
 import { timesheetSheetReviewEntries, timesheetSheetStoredExported, type TimesheetSheetInput } from './timesheetSavePlan'
 
-/** An amount closer than this to the entry's own is the same amount (not after a decline, 1.145.0). */
-export const TIMESHEET_ENTRY_AMOUNT_TOLERANCE = 0.01
 /** The most a reviewer may enter. */
 export const TIMESHEET_ENTRY_AMOUNT_MAX = 10_000_000
+export const TIMESHEET_ENTRY_AMOUNT_MAX_MESSAGE = 'Enter an amount of 10,000,000 or less.'
 
 export type TimesheetEntryAmountEdit = {
   managerDecision: TimesheetEntryDecision
@@ -31,7 +31,8 @@ export type TimesheetEntryAmountEdit = {
  * the amount rounded to pennies, whatever was decided before. 1.145.0 (owner 23 Dec, "yes pay £25"): this holds for a
  * declined entry too — before, it became `approved` with the typed amount beside it, and an approved entry pays its OWN
  * amount (`timesheetEntryDecision` reads a revised amount only when `edited`), so £40.00 declined then changed to £25.00
- * paid £40.00.
+ * paid £40.00. Both amounts are compared in whole pennies: one penny is a change (owner 26 Dec, point 6; before, £40.01 on
+ * £40.00 was read as the same amount).
  */
 export function timesheetEntryAmountEdit(input: {
   priorDecision: TimesheetEntryDecision | null | undefined
@@ -40,12 +41,7 @@ export function timesheetEntryAmountEdit(input: {
   revisedAmount: number
 }): TimesheetEntryAmountEdit {
   const revised = roundPennies(input.revisedAmount)
-  // The 1p tolerance (an open owner question) never swallows an amount typed after a decline: it is compared in pennies.
-  const unchanged =
-    input.priorDecision === 'declined'
-      ? revised === roundPennies(input.originalAmount)
-      : Math.abs(input.revisedAmount - input.originalAmount) < TIMESHEET_ENTRY_AMOUNT_TOLERANCE
-  return unchanged ? { managerDecision: 'approved', managerRevisedAmount: null } : { managerDecision: 'edited', managerRevisedAmount: revised }
+  return revised === roundPennies(input.originalAmount) ? { managerDecision: 'approved', managerRevisedAmount: null } : { managerDecision: 'edited', managerRevisedAmount: revised }
 }
 
 export type TimesheetAmountEditList = 'priceWorkEntries' | 'expenseEntries' | 'lateExtras'
@@ -58,6 +54,16 @@ export const TIMESHEET_AMOUNT_EDIT_REFUSAL_MESSAGES: Readonly<Record<TimesheetAm
   notFound: 'This entry is no longer on the timesheet.',
   notReviewable: "This entry can't be reviewed.",
   badAmount: 'Enter an amount of 0 or more.',
+}
+
+/**
+ * What was typed in the ⚙ box, read before `timesheetReviewAmountEdit`: 0 to `TIMESHEET_ENTRY_AMOUNT_MAX`, or the words to
+ * show and nothing saved. An empty box says "Enter an amount of 0 or more."
+ */
+export function timesheetReviewAmountTyped(typed: string | number | null | undefined): { amount: number | null; error: string | null } {
+  const { amount, error } = typedMoney(typed)
+  if (amount == null) return { amount: null, error: error ?? TIMESHEET_AMOUNT_EDIT_REFUSAL_MESSAGES.badAmount }
+  return amount > TIMESHEET_ENTRY_AMOUNT_MAX ? { amount: null, error: TIMESHEET_ENTRY_AMOUNT_MAX_MESSAGE } : { amount, error: null }
 }
 
 export type TimesheetReviewAmountEditInput<S extends TimesheetSheetInput = TimesheetSheetInput> = {

@@ -5,6 +5,7 @@ import { create } from 'zustand'
 import {
   deleteDoc,
   doc,
+  runTransaction,
   serverTimestamp,
   setDoc,
   Timestamp,
@@ -13,8 +14,13 @@ import {
 } from 'firebase/firestore'
 import { auth, db } from '@/lib/firebase/config'
 import {
+  holidayCancellationRefusalWriteFields,
   holidayDecisionWriteFields,
   holidayRequestWriteFields,
+  LEAVE_DECISION_CLOSED_MESSAGE,
+  leaveDecisionState,
+  OFFLINE_ONLINE_ONLY_MESSAGE,
+  type LeaveDecisionAction,
   parseHolidayDecisionNote,
   parseHolidayDocument,
   writeMetadataFields,
@@ -104,6 +110,49 @@ function holidayPayload(booking: HolidayBooking) {
   }
 }
 
+/** The request was decided, changed or withdrawn by somebody else first (`leaveDecisionState`): nothing was written. */
+export class LeaveDecisionClosedError extends Error {
+  constructor() {
+    super(LEAVE_DECISION_CLOSED_MESSAGE)
+    this.name = 'LeaveDecisionClosedError'
+  }
+}
+
+/** The words for a leave decision that was not made, or null for an error of another kind. */
+export function leaveDecisionErrorText(error: unknown): string | null {
+  if (error instanceof LeaveDecisionClosedError) return error.message
+  // `approvals.annual_leave` is online only (rulebook §2).
+  return (error as { code?: unknown } | null)?.code === 'unavailable' ? OFFLINE_ONLINE_ONLY_MESSAGE : null
+}
+
+/**
+ * One decision on a leave record, in one transaction: the record is read from the server and the rulebook says whether it
+ * still waits for this decision (`leaveDecisionState`), so the first of two managers' decisions stands. `booking`: the
+ * record as the screen shows it.
+ * `fields` null: the record is removed (an accepted cancellation).
+ */
+async function writeLeaveDecision(
+  organizationId: string,
+  booking: HolidayBooking,
+  action: LeaveDecisionAction,
+  approverUid: string,
+  fields: Record<string, unknown> | null
+): Promise<void> {
+  const ref = doc(db, 'organizations', organizationId, 'holidayBookings', booking.id)
+  let sentBefore = false
+  await runTransaction(db, async (transaction) => {
+    const snap = await transaction.get(ref)
+    const data = snap.exists() ? (snap.data() as Record<string, unknown>) : null
+    const stored = data && (parseHolidayDocument(booking.id, data, booking.dayKeyTimeZone ?? organizationZoneOr(null)) ?? data)
+    const state = leaveDecisionState({ action, approverUid, stored, sentBefore, seen: booking })
+    if (state === 'closed') throw new LeaveDecisionClosedError()
+    if (state === 'made') return
+    sentBefore = true
+    if (fields) transaction.update(ref, { ...fields, ...holidayWriteMetadata() })
+    else transaction.delete(ref)
+  })
+}
+
 export type HolidayRequestCreate = {
   userId?: string | null
   operativeId?: string | null
@@ -134,6 +183,12 @@ interface HolidayState {
     organizationId: string,
     booking: HolidayBooking,
     decision: { status: 'approved' | 'rejected'; approverUid: string; decisionNote?: string | null }
+  ) => Promise<void>
+  /** A request to cancel approved leave: accepted (the record is removed) or refused (the leave stays). */
+  decideCancellation: (
+    organizationId: string,
+    booking: HolidayBooking,
+    decision: { action: 'approveCancellation' | 'keepBooking'; approverUid: string }
   ) => Promise<void>
 }
 
@@ -327,11 +382,7 @@ export const useHolidayStore = create<HolidayState>((set, get) => ({
 
   deleteBooking: async (organizationId, id) => {
     await deleteDoc(doc(db, 'organizations', organizationId, 'holidayBookings', id))
-    markRowsRemoved(`holidayBookings:${organizationId}`, [id])
-    forgetOrgCollectionDoc(HOLIDAY_LISTENER_KEY, organizationId, id)
-    forgetOrgPlanDoc(HOLIDAY_LISTENER_KEY, organizationId, id)
-    if (!liveResultStillCurrent(organizationId)) return
-    set({ bookings: get().bookings.filter((b) => b.id !== id) })
+    dropRemovedLeave(organizationId, id)
   },
 
   createRequests: async (organizationId, requests, timeZone) => {
@@ -383,11 +434,13 @@ export const useHolidayStore = create<HolidayState>((set, get) => ({
     const fields = holidayDecisionWriteFields(decision)
     if (!fields) throw new Error('That decision is not valid.')
     const now = new Date()
-    await updateDoc(doc(db, 'organizations', organizationId, 'holidayBookings', booking.id), {
-      ...fields,
-      approvedAt: Timestamp.fromDate(now),
-      ...holidayWriteMetadata(),
-    })
+    await writeLeaveDecision(
+      organizationId,
+      booking,
+      decision.status === 'approved' ? 'approve' : 'decline',
+      decision.approverUid,
+      { ...fields, approvedAt: Timestamp.fromDate(now) }
+    )
     if (!liveResultStillCurrent(organizationId)) return
     const updated: HolidayBooking = {
       ...booking,
@@ -398,6 +451,15 @@ export const useHolidayStore = create<HolidayState>((set, get) => ({
       updatedAt: now,
     }
     set({ bookings: get().bookings.map((row) => (row.id === booking.id ? updated : row)) })
+  },
+
+  decideCancellation: async (organizationId, booking, { action, approverUid }) => {
+    const refusal = action === 'keepBooking' ? { ...holidayCancellationRefusalWriteFields().set } : null
+    await writeLeaveDecision(organizationId, booking, action, approverUid, refusal)
+    if (!refusal) return dropRemovedLeave(organizationId, booking.id)
+    if (!liveResultStillCurrent(organizationId)) return
+    const kept = { ...booking, cancellationRequestedAt: undefined, cancellationRequestedByUserId: undefined, updatedAt: new Date() }
+    set({ bookings: get().bookings.map((row) => (row.id === booking.id ? kept : row)) })
   },
 
   requestCancellation: async (organizationId, booking, userId) => {
@@ -412,6 +474,14 @@ export const useHolidayStore = create<HolidayState>((set, get) => ({
   },
 }))
 
+/** A leave record the server has removed leaves the list, and no late snapshot brings it back. */
+function dropRemovedLeave(organizationId: string, id: string): void {
+  markRowsRemoved(`holidayBookings:${organizationId}`, [id])
+  forgetOrgCollectionDoc(HOLIDAY_LISTENER_KEY, organizationId, id)
+  forgetOrgPlanDoc(HOLIDAY_LISTENER_KEY, organizationId, id)
+  if (!liveResultStillCurrent(organizationId)) return
+  useHolidayStore.setState({ bookings: useHolidayStore.getState().bookings.filter((b) => b.id !== id) })
+}
 
 /**
  * Review of #356 (fourth): a superseded load settles when the newest load settles, never earlier, so a caller that

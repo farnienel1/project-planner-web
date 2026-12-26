@@ -100,7 +100,10 @@ export function wallTimeInZone(key: string, hour: number, minute: number, timeZo
   const wall = Date.UTC(y, m - 1, d, hour, minute, 0)
   if (Number.isNaN(wall)) return new Date(NaN)
   const first = wall - zoneOffsetMs(wall, timeZone)
-  return new Date(wall - zoneOffsetMs(first, timeZone))
+  const second = wall - zoneOffsetMs(first, timeZone)
+  if (second + zoneOffsetMs(second, timeZone) === wall) return new Date(second)
+  // Skipped. West of Greenwich the two passes end an hour before the gap (a skipped midnight: the evening before).
+  return new Date(Math.max(first, second))
 }
 
 export function midnightInZone(date: Date, timeZone: string): Date {

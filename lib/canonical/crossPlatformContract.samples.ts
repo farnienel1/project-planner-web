@@ -75,14 +75,17 @@ import { accountsLinksNoticesCases } from './accountsLinksNotices.samples'
 import { listsAndWordsCases } from './listsAndWords.samples'
 import { lostAnswerCases } from './lostAnswer.samples'
 import { noticesAndAccessCases } from './noticesAndAccess.samples'
+import { keepingWorkCases } from './keepingWork.samples'
 import { uploadsAndWordsCases } from './uploadsAndWords.samples'
 import { jobSpellingAndOwnSheetCases } from './jobSpellingsAndOwnSheet.samples'
 import { androidWaitingScreenCases } from './androidWaitingScreens.samples'
 import { androidSignOffAndDeleteCases } from './androidSignOffAndDelete.samples'
 import { ownReminderAndFilterCases } from './ownRemindersAndFilters.samples'
 import { ownCompanyCases } from './ownCompany.samples'
+import { timesheetSmallFaultCases } from './timesheetSmallFaults.samples'
 import { siteAuditEditCases } from './siteAuditEdit.samples'
 import { peopleFilesAuditsCases } from './peopleFilesAudits.samples'
+import { tidyUpCases } from './tidyUps.samples'
 
 export const CONTRACT_TIME_ZONE = 'Europe/London'
 
@@ -1591,14 +1594,14 @@ export function ruleCallCases(): RuleCallCase[] {
   amount140('approved, another amount: edited', 'approved', 25)
   amount140('not decided yet, rounded to pennies', 'pending', 55.555)
   amount140('edited before, back to the original amount: approved', 'edited', 40)
-  amount140('within a penny is the same amount', 'approved', 40.004)
+  amount140('the same pennies are the same amount', 'approved', 40.004)
   amount140('nothing to pay', 'approved', 0)
   amount140('declined, back to the original amount: approved', 'declined', 40)
   // 1.145.0: a declined entry given another amount pays that amount.
   amount140('declined, another amount: edited to it (pays the amount typed)', 'declined', 25)
   amount140('declined, a higher amount: edited to it', 'declined', 55.5)
   amount140('declined, one penny more: still the amount typed', 'declined', 40.01)
-  amount140('approved, one penny more: the same amount (open question)', 'approved', 40.01)
+  amount140('approved, one penny more: edited (26 Dec)', 'approved', 40.01)
   const signed140 = { operativeSignedAtMs: Date.UTC(2026, 10, 30, 17), operativeSignedByName: 'Sam Lee', managerNote: '', payrollLineReviews: {}, extraEntryReviews: {} }
   const priceWork140 = { id: 'PW-1', title: 'Boxing in', details: '', jobNumber: 'C646', agreedManagerName: 'Pat Lee', startMs: Date.UTC(2026, 10, 18), endMs: Date.UTC(2026, 10, 19), amount: 300, managerDecision: 'approved', managerRevisedAmount: null, reviewFingerprint: 'fp-pw-1' }
   const expense140 = { id: 'EXP-1', title: 'Parking', details: '', jobNumber: '', dateMs: Date.UTC(2026, 10, 17), amount: 40, receiptName: '', managerDecision: 'approved', managerRevisedAmount: null, reviewFingerprint: 'fp-exp-1' }
@@ -2797,6 +2800,7 @@ export function ruleCallCases(): RuleCallCase[] {
   for (const sample of listsAndWordsCases()) out.push(sample as RuleCallCase)
   // 1.186.0: a save whose answer was lost.
   for (const sample of lostAnswerCases()) out.push(sample as RuleCallCase)
+  for (const sample of keepingWorkCases()) out.push(sample as RuleCallCase)
   // Android P796.
   for (const sample of ownCompanyCases()) out.push(sample as RuleCallCase)
   // The owner's list of 26 December: notices and access.
@@ -2805,6 +2809,10 @@ export function ruleCallCases(): RuleCallCase[] {
   for (const sample of siteAuditEditCases()) out.push(sample as RuleCallCase)
   // The owner's list of 26 December: people, files and site audits.
   for (const sample of peopleFilesAuditsCases()) out.push(sample as RuleCallCase)
+  // The owner's list of smaller faults, 26 Dec.
+  for (const sample of timesheetSmallFaultCases()) out.push(sample as RuleCallCase)
+  // Points 183, 184 and 189.
+  for (const sample of tidyUpCases()) out.push(sample as RuleCallCase)
 
   // P573 §25: the reopen notice's row id, one per change and person.
   call1123('overtimeReopenedNotifications', 'with a change id: each row carries its id', { ...reopen146, changeId: 'QUEUE-1' }, rule1124.overtimeReopenedNotifications as never)

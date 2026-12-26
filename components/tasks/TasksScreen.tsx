@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { format } from 'date-fns'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useHolidayStore } from '@/lib/stores/holidayStore'
+import { useLeaveDecision } from '@/lib/annualLeave/useLeaveDecision'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import {
@@ -17,6 +18,11 @@ import {
   notifyHolidayRequestDecisionToUser,
 } from '@/lib/annualLeave/notifyHolidayRequestDecision'
 import { hasAdminAccess } from '@/lib/navigation/menuPermissions'
+import { OWN_QUALIFICATION_REMINDERS_HEADING } from '@/lib/canonical'
+import { dateFromDayKeyInZone } from '@/lib/orgTime/zoneTime'
+import { ownQualificationRemindersFor } from '@/lib/qualifications/ownReminders'
+import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
+import { useOrganizationDayKey } from '@/lib/warnings/useOrganizationDayKey'
 import type { HolidayBooking } from '@/types'
 import { TaskList } from '@/components/tasks/upgrade/TaskList'
 import { feedback } from '@/lib/feedbackSounds/feedback'
@@ -94,10 +100,11 @@ function HolidayApprovalCard({
 
 export function TasksScreen() {
   const { user, organization } = useAuthStore()
-  const { bookings, saveBooking, deleteBooking, decideBooking } = useHolidayStore()
-  const { operatives } = useOperativeStore()
+  const { bookings, decideBooking, decideCancellation } = useHolidayStore()
+  const { operatives, managers } = useOperativeStore()
   const { users } = useOrgUserStore()
   const [actionId, setActionId] = useState<string | null>(null)
+  const { decisionError, decide } = useLeaveDecision()
 
   // The Approvals count on the old page was these leave approvals (rulebook §9 `leaveDecisionQueue` through
   // `getPendingHolidayApprovalsForUser`); kept exactly, now a tab shown only while it has items (owner pack F5).
@@ -106,13 +113,21 @@ export function TasksScreen() {
     [bookings, user, users, operatives]
   )
 
+  // An operative's own qualifications that have expired or soon will, above their tasks as on the phones (rulebook §34).
+  const timeZone = useOrganizationTimeZone()
+  const today = useOrganizationDayKey(timeZone)
+  const reminders = useMemo(
+    () => ownQualificationRemindersFor({ user, users, operatives, managers, now: dateFromDayKeyInZone(today, timeZone), timeZone }),
+    [user, users, operatives, managers, today, timeZone]
+  )
+
   const approveHoliday = async (request: HolidayBooking) => {
     if (!organization?.id || !user) return
     setActionId(request.id)
     let saved = false
     try {
       if (isCancellationRequest(request)) {
-        await deleteBooking(organization.id, request.id)
+        await decideCancellation(organization.id, request, { action: 'approveCancellation', approverUid: user.id })
         saved = true
         // The approver's decision: accepting a request or a cancellation request is leaveApproved, played once it is
         // saved (before the notice).
@@ -158,12 +173,7 @@ export function TasksScreen() {
     let saved = false
     try {
       if (isCancellationRequest(request)) {
-        await saveBooking(organization.id, {
-          ...request,
-          cancellationRequestedAt: undefined,
-          cancellationRequestedByUserId: undefined,
-          updatedAt: new Date(),
-        })
+        await decideCancellation(organization.id, request, { action: 'keepBooking', approverUid: user.id })
         saved = true
         // The approver's decision: declining a request or a cancellation request is leaveDeclined, played once it is
         // saved (before the notice).
@@ -218,8 +228,8 @@ export function TasksScreen() {
             key={request.id}
             request={request}
             requesterName={resolvePersonName(request, users, operatives)}
-            onApprove={() => approveHoliday(request)}
-            onDecline={() => declineHoliday(request)}
+            onApprove={() => decide(approveHoliday(request))}
+            onDecline={() => decide(declineHoliday(request))}
             busy={actionId === request.id}
           />
         ))}
@@ -227,5 +237,24 @@ export function TasksScreen() {
     </section>
   )
 
-  return <TaskList mode="main" approvals={{ count: pendingApprovals.length, content: approvalsContent }} />
+  const remindersContent = reminders.length > 0 && (
+    <section className="space-y-3">
+      <h2 className="h2">{OWN_QUALIFICATION_REMINDERS_HEADING}</h2>
+      {reminders.map((reminder) => (
+        <div key={reminder.id} className="card pad" data-hue="warn">
+          <p className="text-sm font-semibold text-slate-900">{reminder.title}</p>
+          <p className="mt-0.5 muted small">{reminder.text}</p>
+        </div>
+      ))}
+    </section>
+  )
+
+  return (
+    <>
+      {decisionError ? (
+        <p role="alert" className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-950">{decisionError}</p>
+      ) : null}
+      <TaskList mode="main" approvals={{ count: pendingApprovals.length, content: approvalsContent }} reminders={remindersContent} />
+    </>
+  )
 }

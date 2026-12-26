@@ -22,6 +22,7 @@ import { isAdminOutsideOperativeMode, lineManagerIds, type LeaveSelfBookUser } f
 import { idKey, idText, personIdSet } from './personIds'
 import type { NotificationRosterMember } from './notificationRecipients'
 import type { PayeClaimItem, PayeClaimKind } from './payeClaims'
+import { doneInstantMs } from './storedInstants'
 
 export const PAYE_CLAIM_REVIEWS_COLLECTION = 'payeClaimReviews'
 export const PAYE_CLAIM_REVIEW_DECISIONS = ['approved', 'rejected'] as const
@@ -53,6 +54,10 @@ function text(value: unknown): string {
 }
 
 function instantMs(raw: unknown): number | null {
+  return doneInstantMs(readInstantMs(raw))
+}
+
+function readInstantMs(raw: unknown): number | null {
   if (raw == null || raw === '') return null
   if (typeof raw === 'number') return Number.isFinite(raw) ? raw : null
   if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? null : raw.getTime()

@@ -1,5 +1,5 @@
 /**
- * Rulebook §34 (Android P791): "Qualification reminders" above an operative's own tasks. Phones only, in the iPhone's words
+ * Rulebook §34 (Android P791): "Qualification reminders" above an operative's own tasks, in the iPhone's words
  * (`TasksDetailView.swift`): the rows' own `message` is worded for a manager reading Warnings.
  */
 

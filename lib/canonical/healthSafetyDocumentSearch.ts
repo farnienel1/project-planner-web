@@ -1,6 +1,6 @@
 /**
  * Rulebook §24 (Android P748): the search on a job's RAMS and Other documents, from the iPhone's
- * `ProjectHealthSafetyView` (`filteredRamsDocuments`, `filteredOtherDocuments`). The website has no such box.
+ * `ProjectHealthSafetyView` (`filteredRamsDocuments`, `filteredOtherDocuments`).
  */
 
 /** A row of `parseHealthSafetyDocument`: `ramsDocuments` or `otherDocuments`. */

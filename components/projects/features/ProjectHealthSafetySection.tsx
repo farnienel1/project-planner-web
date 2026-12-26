@@ -48,6 +48,7 @@ import {
   FeatureScreen,
   FeatureSectionLabel,
   HubCard,
+  StatusPill,
 } from '@/components/projects/features/featureUi'
 import {
   HsChipRow,
@@ -64,11 +65,16 @@ import {
 
 import { loadExportModule } from '@/lib/pdf/loadExportModule'
 import {
+  HEALTH_SAFETY_DOCUMENT_SEARCH_COPY,
+  HEALTH_SAFETY_ISSUABLE_TEXT,
   RAMS_SIGNATURE_COPY,
   TOOLBOX_ISSUE_COPY,
+  TOOLBOX_TALK_UPLOADED_TEXT,
   canonicalTalkCategory,
   filterToolboxTalks,
   groupTalksByCategory,
+  healthSafetyCategoryText,
+  healthSafetyDocumentSearch,
   healthSafetyHubStats,
   personIdSet,
   ramsDocumentStatus,
@@ -78,6 +84,7 @@ import {
   toolboxPublishTimeText,
   toolboxScheduleDefaults,
   toolboxScheduleTime,
+  toolboxTalkPickerRow,
   toolboxTalkRecipientChoices,
   type ToolboxRecipientChoicesInput,
 } from '@/lib/canonical'
@@ -90,6 +97,9 @@ const buildToolboxTalkPdf = (input: import('@/lib/healthSafety/toolboxTalkPdf').
 type ManagerTab = 'hub' | 'library' | 'tracking' | 'rams' | 'other'
 
 const RAMS_TRADES = ['General', ...STAFF_TRADE_PRESETS]
+/** Another H&S document is for its trade or for the whole site (rulebook §24). */
+const TRADE_DOCUMENT = healthSafetyCategoryText('trade')
+const SITE_WIDE_DOCUMENT = healthSafetyCategoryText('site_wide')
 
 function projectIdsMatch(a: string, b: string): boolean {
   return a.trim().toLowerCase() === b.trim().toLowerCase()
@@ -175,7 +185,11 @@ export function ProjectHealthSafetySection({
   const [ramsFile, setRamsFile] = useState<File | null>(null)
   const [otherTitle, setOtherTitle] = useState('')
   const [otherTrade, setOtherTrade] = useState('General')
+  const [otherCategory, setOtherCategory] = useState(TRADE_DOCUMENT)
+  const [otherIssuable, setOtherIssuable] = useState(true)
   const [otherFile, setOtherFile] = useState<File | null>(null)
+  const [ramsSearch, setRamsSearch] = useState('')
+  const [otherSearch, setOtherSearch] = useState('')
   const [uploading, setUploading] = useState(false)
   const [uploadProgress, setUploadProgress] = useState<number | null>(null)
   const onUploadProgress = (fraction: number) => setUploadProgress(fraction)
@@ -287,6 +301,17 @@ export function ProjectHealthSafetySection({
   )
 
   const libraryGroups = useMemo(() => groupTalksByCategory(filteredTalks), [filteredTalks])
+
+  const shownRams = useMemo(() => {
+    const documents = data?.ramsDocuments ?? []
+    const ids = new Set(healthSafetyDocumentSearch({ kind: 'rams', documents, search: ramsSearch }))
+    return documents.filter((doc) => ids.has(doc.id))
+  }, [data?.ramsDocuments, ramsSearch])
+  const shownOther = useMemo(() => {
+    const documents = data?.otherDocuments ?? []
+    const ids = new Set(healthSafetyDocumentSearch({ kind: 'other', documents, search: otherSearch }))
+    return documents.filter((doc) => ids.has(doc.id))
+  }, [data?.otherDocuments, otherSearch])
 
   const tradeFilters = useMemo(() => talkTradeFilters(libraryTalks), [libraryTalks])
 
@@ -583,12 +608,16 @@ export function ProjectHealthSafetySection({
           id: newUuid(),
           title: otherTitle,
           trade: otherTrade,
+          siteWide: otherCategory === SITE_WIDE_DOCUMENT,
+          issuableToClient: otherIssuable,
           nowMs: Date.now(),
           fileURL,
           fileName: otherFile?.name,
         })
       )
       setOtherTitle('')
+      setOtherCategory(TRADE_DOCUMENT)
+      setOtherIssuable(true)
       setOtherFile(null)
       setShowAddOther(false)
       setTab('other')
@@ -915,18 +944,23 @@ export function ProjectHealthSafetySection({
                       </span>
                     </button>
                     {open
-                      ? group.talks.map((talk: HSToolboxTalk) => (
+                      ? group.talks.map((talk) => ({ talk, row: toolboxTalkPickerRow(talk) })).map(({ talk, row }) => (
                           <div
                             key={talk.id}
                             className="flex items-center justify-between gap-2 border-t border-[#EEF1F5] px-4 py-3"
                           >
                             <div className="min-w-0">
                               <p className="text-sm font-semibold text-slate-900">{talk.title}</p>
+                              {row.purpose.trim() ? <p className="text-xs text-slate-600">{row.purpose}</p> : null}
                               <p className="text-xs text-slate-500">
                                 {talk.referenceCode ? `${talk.referenceCode} · ` : ''}
                                 {group.category}
                                 {talk.trades.length > 0 ? ` · ${talk.trades.join(', ')}` : ' · General'}
                               </p>
+                              <span className="mt-1 flex gap-1">
+                                <StatusPill label={row.statusText} tone={row.approved ? 'green' : 'amber'} />
+                                {row.uploaded ? <StatusPill label={TOOLBOX_TALK_UPLOADED_TEXT} tone="purple" /> : null}
+                              </span>
                             </div>
                             <div className="flex shrink-0 items-center gap-2">
                               <button
@@ -1070,6 +1104,7 @@ export function ProjectHealthSafetySection({
 
       {tab === 'rams' && (
         <div className="space-y-4">
+          <HsSearchField value={ramsSearch} onChange={setRamsSearch} placeholder={HEALTH_SAFETY_DOCUMENT_SEARCH_COPY.rams.placeholder} />
           {isManager && (
             <button
               type="button"
@@ -1082,9 +1117,14 @@ export function ProjectHealthSafetySection({
           <FeatureSectionLabel>RAMS documents</FeatureSectionLabel>
           {data.ramsDocuments.length === 0 ? (
             <EmptyState title="No RAMS yet" description="Upload RAMS for this job. You can add more than one copy." />
+          ) : shownRams.length === 0 ? (
+            <EmptyState
+              title={HEALTH_SAFETY_DOCUMENT_SEARCH_COPY.rams.emptyTitle}
+              description={HEALTH_SAFETY_DOCUMENT_SEARCH_COPY.rams.emptyMessage}
+            />
           ) : (
             <FeatureCard>
-              {data.ramsDocuments.map((doc) => (
+              {shownRams.map((doc) => (
                 <DocListRow
                   key={doc.id}
                   title={doc.title}
@@ -1113,6 +1153,7 @@ export function ProjectHealthSafetySection({
 
       {tab === 'other' && (
         <div className="space-y-4">
+          <HsSearchField value={otherSearch} onChange={setOtherSearch} placeholder={HEALTH_SAFETY_DOCUMENT_SEARCH_COPY.other.placeholder} />
           {isManager && (
             <button
               type="button"
@@ -1125,13 +1166,20 @@ export function ProjectHealthSafetySection({
           <FeatureSectionLabel>Other documents</FeatureSectionLabel>
           {data.otherDocuments.length === 0 ? (
             <EmptyState title="No documents yet" description="Upload policies and supporting H&S files." />
+          ) : shownOther.length === 0 ? (
+            <EmptyState
+              title={HEALTH_SAFETY_DOCUMENT_SEARCH_COPY.other.emptyTitle}
+              description={HEALTH_SAFETY_DOCUMENT_SEARCH_COPY.other.emptyMessage}
+            />
           ) : (
             <FeatureCard>
-              {data.otherDocuments.map((doc) => (
+              {shownOther.map((doc) => (
                 <DocListRow
                   key={doc.id}
                   title={doc.title}
-                  meta={`${doc.category}${doc.trade ? ` · ${doc.trade}` : ''} · ${format(doc.uploadedAt, 'd MMM yyyy')}`}
+                  meta={`${healthSafetyCategoryText(doc.category)}${doc.trade ? ` · ${doc.trade}` : ''} · ${format(doc.uploadedAt, 'd MMM yyyy')}`}
+                  status={doc.issuableToClient ? HEALTH_SAFETY_ISSUABLE_TEXT : undefined}
+                  statusTone={doc.issuableToClient ? 'blue' : undefined}
                   fileURL={doc.fileURL}
                   reportParentId={doc.id}
                 />
@@ -1510,6 +1558,8 @@ export function ProjectHealthSafetySection({
           <form id="hs-upload-other-form" onSubmit={addOther} className="space-y-4">
             <HsSectionLabel>Trade</HsSectionLabel>
             <HsChipRow chips={RAMS_TRADES} selected={otherTrade} onSelect={setOtherTrade} />
+            <HsSectionLabel>Category</HsSectionLabel>
+            <HsChipRow chips={[TRADE_DOCUMENT, SITE_WIDE_DOCUMENT]} selected={otherCategory} onSelect={setOtherCategory} />
             <HsSectionLabel extra={<span className="text-[10px] font-medium text-[#A32D2D]">REQUIRED</span>}>
               Title
             </HsSectionLabel>
@@ -1521,6 +1571,15 @@ export function ProjectHealthSafetySection({
                 required
               />
             </HsFieldCard>
+            <label className="flex items-center gap-3 rounded-2xl border border-[#EEF0F3] bg-white px-4 py-3">
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-[#0fae9e]"
+                checked={otherIssuable}
+                onChange={(event) => setOtherIssuable(event.target.checked)}
+              />
+              <span className="text-sm font-semibold text-slate-900">{HEALTH_SAFETY_ISSUABLE_TEXT}</span>
+            </label>
             <HsFileButton file={otherFile} onChange={setOtherFile} />
           </form>
         </HsSheet>

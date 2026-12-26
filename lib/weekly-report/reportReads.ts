@@ -3,8 +3,15 @@
  * that finds nothing, and `reportReadsCheck` (rulebook §7) stops the report. Failures are reported to Errors.
  */
 import { collection, getDocsFromServer, query, where } from 'firebase/firestore'
+import { employmentTypeChangeUnread, recordDatesOffCalendar, weeklyReportPersonName } from '@/lib/canonical'
 import { reportClientError } from '@/lib/clientErrors/reportClientError'
 import { db } from '@/lib/firebase/config'
+import type { User } from '@/types'
+
+/** Who has a stored change of employment type whose day is on no calendar: their pay cannot be worked out. */
+export function employmentTypeUnreadNames(users: ReadonlyArray<User>): string[] {
+  return users.filter(employmentTypeChangeUnread).map((user) => weeklyReportPersonName(user, null))
+}
 
 export type StoredDocument = { id: string; data: Record<string, unknown> }
 
@@ -29,7 +36,10 @@ export async function readOrNull<T>(read: () => Promise<T>): Promise<T | null> {
   return (await readOrRefused(read)).value
 }
 
-/** Every document of the given people (once each), and the names of the people whose timesheets could not all be read. */
+/**
+ * Every document of the given people (once each), and the names of the people whose timesheets could not all be read: a
+ * sheet with a day no calendar has counts as not read.
+ */
 export async function readTimesheetsOf(
   people: ReadonlyArray<{ name: string; userIds: ReadonlyArray<string> }>,
   read: (userId: string) => Promise<StoredDocument[]>
@@ -38,6 +48,8 @@ export async function readTimesheetsOf(
   const answers = new Map(await Promise.all(userIds.map(async (userId) => [userId, await readOrNull(() => read(userId))] as const)))
   return {
     documents: [...new Map([...answers.values()].flatMap((rows) => rows ?? []).map((row) => [row.id, row])).values()],
-    failedNames: people.filter((person) => person.userIds.some((userId) => !answers.get(userId))).map((person) => person.name),
+    failedNames: people
+      .filter((person) => person.userIds.some((userId) => !answers.get(userId) || answers.get(userId)!.some((row) => recordDatesOffCalendar('settings', row.data))))
+      .map((person) => person.name),
   }
 }

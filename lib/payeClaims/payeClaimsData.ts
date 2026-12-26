@@ -69,6 +69,8 @@ import {
   type PriceWorkDraft,
   type PriceWorkItem,
   type TimesheetEntriesDocument,
+  recordDatesOffCalendar,
+  STORED_DATE_UNREAD_MESSAGE,
 } from '@/lib/canonical'
 import { auth, db, storage } from '@/lib/firebase/config'
 import { saveOwnReport } from '@/lib/firebase/newRecordWrite'
@@ -86,6 +88,10 @@ function metadata(): Record<string, unknown> {
 
 const COLLECTION: Record<PayeClaimKind, string> = { priceWork: PRICE_WORK_ITEMS_COLLECTION, expense: EXPENSE_ITEMS_COLLECTION }
 
+/** An item whose day is on no calendar: the screen adds up and reports these, so it says so instead of leaving it out. */
+const unreadDates = (kind: PayeClaimKind, docs: ReadonlyArray<{ data: () => Record<string, unknown> }>) =>
+  docs.some((row) => recordDatesOffCalendar(COLLECTION[kind], row.data()))
+
 /** Live items of one person (`userId ==`, the query the read rules allow for the person, their line managers and admins). */
 export function listenPayeClaims(
   organizationId: string,
@@ -98,14 +104,16 @@ export function listenPayeClaims(
   const q = query(collection(db, 'organizations', organizationId, COLLECTION[kind]), where('userId', '==', userId))
   return onSnapshot(
     q,
-    (snap) =>
+    (snap) => {
+      if (unreadDates(kind, snap.docs)) return onError?.(new Error(STORED_DATE_UNREAD_MESSAGE))
       onChange(
         snap.docs.map((row) =>
           kind === 'priceWork'
             ? parsePriceWorkDocument(row.id, row.data(), { timeZone, organizationId })
             : parseExpenseDocument(row.id, row.data(), { timeZone, organizationId })
         )
-      ),
+      )
+    },
     (error) => onError?.(error)
   )
 }
@@ -160,6 +168,7 @@ export function listenPersonPayeClaims(
       onSnapshot(
         query(collection(db, 'organizations', organizationId, COLLECTION[kind]), where('personUserId', '==', personUserId)),
         (snap) => {
+          if (unreadDates(kind, snap.docs)) return onError?.(new Error(STORED_DATE_UNREAD_MESSAGE))
           byId.set(
             key,
             snap.docs.map((row) =>
@@ -411,6 +420,7 @@ export async function loadTimesheetClaimSheets(
       }
     })
   )
+  if (reads.flat().some((row) => recordDatesOffCalendar('settings', row.data))) throw new Error(STORED_DATE_UNREAD_MESSAGE)
   return timesheetClaimSheetsFromDocs(reads.flat(), ids, timeZone)
 }
 

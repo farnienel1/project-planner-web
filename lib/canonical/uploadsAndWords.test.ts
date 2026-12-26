@@ -26,6 +26,7 @@ import {
   dailyOverviewMayPublish,
   healthSafetyDocumentWriteFields,
   newCompanyToolboxTalk,
+  healthSafetyCategoryText,
   newOtherHealthSafetyDocument,
   newRamsDocument,
   orgComplianceShareLinkRowText,
@@ -109,6 +110,7 @@ test('P709: an H&S document and a company talk, and how each reads back', () => 
   const site = newOtherHealthSafetyDocument(DOCUMENT_UPLOADS['for the whole site, for the client too'])!.row
   assert.deepEqual([trade.category, trade.issuableToClient, site.category, site.issuableToClient], ['Trade', false, 'site_wide', true])
   assert.equal(newOtherHealthSafetyDocument(DOCUMENT_UPLOADS['stored already']), null)
+  assert.deepEqual(['site_wide', 'Trade', 'trade', null].map(healthSafetyCategoryText), ['Site Wide', 'Trade', 'Trade', ''])
 
   const talk = newCompanyToolboxTalk(TALK_UPLOADS['for two trades'])!.row
   assert.deepEqual([talk.category, talk.isGeneral, talk.trades, talk.purpose, talk.keyPoints], ['Working at height', false, ['Roofing', 'Electrician'], 'Why', ['One']])

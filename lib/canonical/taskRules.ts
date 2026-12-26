@@ -26,6 +26,7 @@ import {
 } from './operationsDocuments'
 import { isStaffAccount, type StaffAccountRole } from './staffAccess'
 import { permissionLevelOf } from './permissionLevels'
+import { calendarInstantMs } from './storedInstants'
 
 /** The version of the pack's `tasks.rules.json` these rules carry (its `rulebookVersion`). */
 export const TASK_RULES_PACK_VERSION = 1
@@ -248,6 +249,10 @@ export function taskTabCounts(
 export type TaskSortInput = TaskDueInput & { id?: unknown; title?: unknown; priority?: unknown; updatedAt?: unknown }
 
 function instantMs(raw: unknown): number {
+  return calendarInstantMs(readInstantMs(raw)) ?? 0
+}
+
+function readInstantMs(raw: unknown): number {
   if (raw == null) return 0
   if (raw instanceof Date) return raw.getTime() || 0
   if (typeof raw === 'number') return raw > 10_000_000_000 ? raw : raw * 1000
@@ -797,6 +802,7 @@ export const TASK_COPY = {
     saveFailed: 'The task wasn’t saved. Check your connection and try again.',
     noAccess: 'You don’t have access to this task.',
     deleteRefused: 'Only an admin can delete a task.',
+    checklistChanged: 'The checklist changed while you had this task open. Tick what is left, then complete it.',
   },
 } as const
 

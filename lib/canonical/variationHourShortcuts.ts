@@ -24,3 +24,8 @@ export function variationHourShortcuts(input: {
     { label: 'Day + 2', hours: full + 2 },
   ]
 }
+
+/** The hours each a new labour line starts with (owner 26 Dec, point 25): a full day of those buttons, else 0, to be typed. */
+export function variationNewLabourHours(shortcuts: ReadonlyArray<VariationHourShortcut> | null | undefined): number {
+  return (shortcuts ?? []).find((shortcut) => shortcut.label === 'Full day')?.hours ?? 0
+}

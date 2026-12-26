@@ -286,6 +286,20 @@ test('P709: what the website stores for a new RAMS, a document and a talk, as be
   }
 })
 
+test('a document for the whole site that the client may have is stored so, read so, and kept so by the next save', () => {
+  const to = jobStore()
+  const file = { nowMs: NOW, fileURL: 'https://f/new', fileName: 'new.pdf' }
+  to.save(withOtherDocument({ id: 'doc-2', title: 'Site rules', trade: 'Roofing', siteWide: true, issuableToClient: true, ...file }))
+  to.save(withOtherDocument({ id: 'doc-3', title: 'Plan', trade: 'Roofing', issuableToClient: false, ...file }))
+  const shown = (id: string) => to.data().otherDocuments.find((doc) => doc.id === id)!
+  assert.deepEqual([shown('doc-2').category, shown('doc-2').issuableToClient], ['site_wide', true])
+  assert.deepEqual([shown('doc-3').category, shown('doc-3').issuableToClient], ['Trade', false])
+  for (const doc of to.docs) {
+    const stored = rowsIn(doc, 'otherDocuments').find((row) => row.id === 'doc-2')!
+    assert.deepEqual([stored.category, stored.issuableToClient], ['site_wide', true])
+  }
+})
+
 test('nothing is written for a talk somebody else removed meanwhile, or for a save that changes nothing', () => {
   const to = jobStore()
   const nothing = [{ set: {}, remove: [] }, { set: {}, remove: [] }]
@@ -308,4 +322,16 @@ test('a save waits for the connection, or for others to finish writing; any othe
   assert.deepEqual([saved, tries], [data, 4])
   assert.equal(await untilSaved(() => Promise.reject(new NothingToSave(data)), 1), data)
   await assert.rejects(untilSaved(() => Promise.reject(Object.assign(new Error('no'), { code: 'permission-denied' })), 1), /no/)
+})
+
+test('55: a RAMS keeps its review date and attached titles in both copies', () => {
+  // Uploaded on a phone, so only the phones' copy has it: the save that sends it for signatures writes it into the website's.
+  const phones = before()
+  phones.ramsDocuments = [{ ...rowsIn(phones, 'ramsDocuments')[0], id: 'R2', reviewDate: NOW + 864e5, attachedDocTitles: ['Method'] }]
+  const plan = planHealthSafetySave([before(), phones], JOB, (copy, all) => ({ ...copy, ramsDocuments: all.ramsDocuments }))
+  const written = rowsIn(plan.writes[0].set, 'ramsDocuments').find((row) => row.id === 'R2')
+  assert.deepEqual(JSON.parse(JSON.stringify([written?.reviewDate, written?.attachedDocTitles])), JSON.parse(JSON.stringify([Timestamp.fromMillis(NOW + 864e5), ['Method']])))
+  assert.deepEqual(plan.data.ramsDocuments.find((row) => row.id === 'R2')?.attachedDocTitles, ['Method'])
+  // The phones' own row keeps what it had.
+  assert.deepEqual(rowsIn({ ...phones, ...plan.writes[1].set }, 'ramsDocuments').find((row) => row.id === 'R2'), rowsIn(phones, 'ramsDocuments')[0])
 })

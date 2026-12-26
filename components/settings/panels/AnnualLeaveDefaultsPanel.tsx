@@ -62,6 +62,20 @@ function leaveYearSummary(startMonth: number, endMonth: number): string {
   return `1 ${start} – end of ${end}`
 }
 
+type LeaveForm = Pick<OrgAnnualLeaveDefaults, 'startMonth' | 'endMonth' | 'carriesOver'> & { daysText: string; maxCarryText: string; bankHolidayRegion: string }
+
+/** The settings the form showed when it was opened (its snapshot), as Save compares them. */
+function openedDefaults(snapshot: string | null): { defaults: OrgAnnualLeaveDefaults; bankHolidayRegionId: string } | null {
+  if (!snapshot) return null
+  const { daysText, startMonth, endMonth, carriesOver, maxCarryText, bankHolidayRegion } = JSON.parse(snapshot) as LeaveForm
+  const daysPerYear = annualLeaveDaysPerYearCheck(daysText).days
+  if (daysPerYear == null) return null
+  return {
+    defaults: { daysPerYear, startMonth, endMonth, carriesOver, maxCarryOverDays: carriesOver ? parseMaxCarryOverDays(maxCarryText.replace(',', '.')) : null },
+    bankHolidayRegionId: bankHolidaySelectionFromStored(bankHolidayRegion),
+  }
+}
+
 export function AnnualLeaveDefaultsPanel({ onBack }: { onBack: () => void }) {
   const { organization, user } = useAuthStore()
   const requestLeave = useSettingsLeave()
@@ -74,7 +88,7 @@ export function AnnualLeaveDefaultsPanel({ onBack }: { onBack: () => void }) {
   // Rulebook 1.13.0 §4.4 (Q4): blank = no cap; the field suggests SUGGESTED_MAX_CARRY_OVER_DAYS.
   const [maxCarryText, setMaxCarryText] = useState('')
   const [bankHolidayRegion, setBankHolidayRegion] = useState('GB-ENG-WLS')
-  const { state: loadState, markLoaded, markFailed, isDirty } = useSettingsBaseline<string>()
+  const { state: loadState, opened, markLoaded, markFailed, isDirty } = useSettingsBaseline<string>()
 
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
@@ -135,7 +149,8 @@ export function AnnualLeaveDefaultsPanel({ onBack }: { onBack: () => void }) {
         defaults,
         // Rulebook 1.121.5: the picked region as listed, so "United Kingdom (all nations)" is saved as GB.
         bankHolidaySelectionFromStored(bankHolidayRegion),
-        user?.id
+        user?.id,
+        openedDefaults(opened)
       )
       markLoaded(snapshot)
       setSaved(true)

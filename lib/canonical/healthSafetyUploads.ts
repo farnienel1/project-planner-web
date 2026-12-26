@@ -66,7 +66,18 @@ export function newRamsDocument(
   )
 }
 
-/** Another H&S document: for the trade, or for the whole site (`siteWide`, the phones). `stored`: the job's `otherDocuments`. */
+/** The switch on another H&S document, and the label on one it is set for. */
+export const HEALTH_SAFETY_ISSUABLE_TEXT = 'Issuable to client'
+
+/** What the page of an H&S document says of `category`: "site_wide" reads "Site Wide", "trade" reads "Trade". */
+export function healthSafetyCategoryText(category: unknown): string {
+  return text(category)
+    .split(/[_\s]+/)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(' ')
+}
+
+/** Another H&S document: for the trade, or for the whole site (`siteWide`). `stored`: the job's `otherDocuments`. */
 export function newOtherHealthSafetyDocument(
   input: Upload & {
     stored: ReadonlyArray<StoredRow>

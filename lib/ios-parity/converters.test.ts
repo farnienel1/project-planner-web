@@ -5,7 +5,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseAppUserDocument, parseBooking, parseOperative, serializeBooking, serializeManager, serializeOperative, serializeProject } from './converters.ts'
+import { parseAppUserDocument, parseBooking, parseOperative, serializeBooking, serializeManager, serializeOperative, serializeProject, serializeUser } from './converters.ts'
 import { IosWriteValidationError } from './firestoreCodec.ts'
 import { normalizeBookingStatus, normalizeEmploymentType } from './enums.ts'
 
@@ -416,4 +416,15 @@ test('serializeBooking keeps group and overtime multiplier and does not delete t
   })
   assert.equal('bookingGroupId' in unread, false)
   assert.equal('otMultiplierOverride' in unread, false)
+})
+
+test('1.190.0 the ids an account stores for others on its email are kept beside the list’s own, for linking a former person', () => {
+  const read = (sameEmailUserIds: unknown) => {
+    const parsed = parseAppUserDocument('u-kim', { email: 'kim@site.example', organizationId: 'org', firstName: 'Kim', surname: 'Roe', sameEmailUserIds })
+    assert.ok(parsed.ok)
+    return parsed.value
+  }
+  assert.deepEqual(read(['old-kim', ' ', 7]).storedSameEmailUserIds, ['old-kim'])
+  for (const none of [undefined, null, [], 'old-kim']) assert.equal(read(none).storedSameEmailUserIds, undefined)
+  assert.equal('storedSameEmailUserIds' in serializeUser(read(['old-kim'])), false)
 })

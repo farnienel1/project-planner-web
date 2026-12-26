@@ -13,11 +13,13 @@
 import type { Operative, User } from '@/types'
 import {
   bookingDeleteSignedTimesheetWarning,
+  bookingReplaceSignedTimesheetQuestion,
   parsePayrunSnapshotSheet,
   personIdSet,
   resolveBookingPerson,
   rosterAliasIdsFor,
   timesheetDocumentSubjectId,
+  type BookingReplaceSignedTimesheetQuestion,
   type SignedTimesheetCandidate,
 } from '@/lib/canonical'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
@@ -95,20 +97,20 @@ export function signedTimesheetDeleteWarningFromDocs(
 export type SignedTimesheetBookingRef = { personId: string | null | undefined; dayKey: string | null | undefined }
 
 /**
- * The warning for removing several bookings at once (Replace, rulebook 1.41.0 §5 with 1.33.0 §2), or null: for each
+ * The question before a Replace removes these bookings (rulebook 1.41.0 §5 with 1.33.0 §2), or null: for each
  * booking, every users id the person goes by (`bookedPersonTimesheetUserIds`) and their timesheet documents
  * (`loadDocs` — `personTimesheetDocs`, which also finds sheets stored without `userId`), then the rulebook's
- * `bookingDeleteSignedTimesheetWarning`. The same inputs as the delete notice, so Replace and Delete never disagree.
- * A load that fails gives no sheets for that booking (no warning), never an error.
+ * `bookingReplaceSignedTimesheetQuestion`. The same inputs as the delete notice, so Replace and Delete never disagree.
+ * A load that fails gives no sheets for that booking (no question), never an error.
  */
-export async function signedTimesheetWarningForBookings(input: {
+export async function signedTimesheetQuestionForReplace(input: {
   bookings: ReadonlyArray<SignedTimesheetBookingRef>
   users: ReadonlyArray<User>
   operatives: ReadonlyArray<Pick<Operative, 'id' | 'email'>>
   userIdAliases?: Readonly<Record<string, string>> | null
   timeZone: string
   loadDocs: (userIds: string[]) => Promise<ReadonlyArray<{ id: string; data: Record<string, unknown> | null | undefined }>>
-}): Promise<string | null> {
+}): Promise<BookingReplaceSignedTimesheetQuestion | null> {
   for (const booking of input.bookings || []) {
     const dayKey = String(booking.dayKey ?? '').trim()
     if (!dayKey) continue
@@ -120,8 +122,8 @@ export async function signedTimesheetWarningForBookings(input: {
     } catch {
       docs = []
     }
-    const warning = signedTimesheetDeleteWarningFromDocs(dayKey, docs, input.timeZone)
-    if (warning) return warning
+    const question = bookingReplaceSignedTimesheetQuestion({ dayKeys: [dayKey], sheets: signedTimesheetCandidatesFromDocs(docs, input.timeZone) })
+    if (question) return question
   }
   return null
 }

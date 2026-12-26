@@ -5,9 +5,8 @@ import { useAuthStore } from '@/lib/stores/authStore'
 import { FormInput, FormLabel, FormTextarea } from '@/components/forms/FormShell'
 import { SITE_AUDIT_TYPES } from '@/components/projects/features/featureUi'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
-import { prepareAuditPhoto } from '@/lib/siteAudit/prepareAuditPhoto'
+import { pickSiteAuditPhotos } from '@/lib/siteAudit/pickSiteAuditPhoto'
 import type { Project } from '@/types'
-import { uploadLimitError, uploadPickError } from '@/lib/security/uploadLimits'
 import { sendSiteAudit, useSiteAuditOutbox } from '@/lib/siteAudit/siteAuditSender'
 import {
   SITE_AUDIT_FIELD_LABELS,
@@ -30,7 +29,7 @@ import {
   personalSiteAuditOutboxRecord,
   type SiteAuditDraftItem,
 } from '@/lib/siteAudit/siteAuditCreateDraft'
-import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
+import { useOrganizationDocument, useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import { SiteAuditSteps } from '@/components/site-audit/SiteAuditSteps'
 import { useUnsavedChangesGuard } from '@/lib/navigation/useUnsavedChangesGuard'
 
@@ -62,6 +61,8 @@ export function SiteAuditCreateFlow({ project, personal, onClose, onCreated, onC
   const [auditType, setAuditType] = useState('General')
   const [customTitle, setCustomTitle] = useState('')
   const timeZone = useOrganizationTimeZone()
+  /** Until the company's document is read, `timeZone` is only the default. */
+  const zoneKnown = useOrganizationDocument().data != null
   // Today in the organisation zone (guardrail 2), stored as yyyy-MM-dd as before.
   const [auditDate, setAuditDate] = useState(() => siteAuditDefaultDate(Date.now(), timeZone))
   const [visibleToOperatives, setVisibleToOperatives] = useState(true)
@@ -133,22 +134,9 @@ export function SiteAuditCreateFlow({ project, personal, onClose, onCreated, onC
     setError(null)
     try {
       const next: DraftItem[] = []
-      for (const file of Array.from(list)) {
-        if (!file.type.startsWith('image/')) {
-          setError('Choose a photo. PDF and other documents cannot be added as an audit image.')
-          return
-        }
-        const sizeError = uploadPickError(file, 'siteAudit')
-        if (sizeError) {
-          setError(sizeError)
-          return
-        }
-        const prepared = await prepareAuditPhoto(file, timeZone)
-        const afterError = uploadLimitError(prepared.file, 'siteAudit')
-        if (afterError) {
-          setError(afterError)
-          return
-        }
+      const { photos, error: refused } = await pickSiteAuditPhotos(list, timeZone)
+      setError(refused)
+      for (const prepared of photos) {
         next.push({
           id: newUuid(),
           title: '',
@@ -169,8 +157,6 @@ export function SiteAuditCreateFlow({ project, personal, onClose, onCreated, onC
           cardRefs.current[firstId]?.scrollIntoView({ behavior: 'smooth', block: 'start' })
         }, 60)
       }
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Could not prepare those photos.')
     } finally {
       setPreparing(false)
     }
@@ -253,7 +239,7 @@ export function SiteAuditCreateFlow({ project, personal, onClose, onCreated, onC
     if (personal) {
       record = personalSiteAuditOutboxRecord({ ...base, jobNumber: personal.jobNumber, jobName: personal.jobName })
     } else if (project) {
-      record = siteAuditOutboxRecord({ ...base, project, visibleToOperatives: siteAuditVisibilityToSave({ user, chosen: visibleToOperatives }) })
+      record = siteAuditOutboxRecord({ ...base, timeZone: zoneKnown ? timeZone : null, project, visibleToOperatives: siteAuditVisibilityToSave({ user, chosen: visibleToOperatives }) })
     } else {
       setSaving(false)
       return

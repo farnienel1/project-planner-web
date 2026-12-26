@@ -1,9 +1,9 @@
 import { NextRequest } from 'next/server'
 import { randomUUID } from 'node:crypto'
 import { bearerToken, firestoreGet, restFieldsToPlain } from '@/lib/owner/firestoreRest'
-import { safeExternalUrl, TIMESHEET_EXPORT_MAX_ATTACHMENT_BASE64_CHARS, TIMESHEET_EXPORT_MAX_ATTACHMENTS } from '@/lib/canonical'
+import { safeExternalUrl, timesheetExportEmailRetry, TIMESHEET_EXPORT_MAX_ATTACHMENT_BASE64_CHARS, TIMESHEET_EXPORT_MAX_ATTACHMENTS } from '@/lib/canonical'
 import { timesheetExportRecipientCheck } from '@/lib/timesheets/exportEmailRecipients'
-import { EXPORT_EMAIL_RATE_LIMIT, EXPORT_EMAIL_RATE_WINDOW_MS } from '@/lib/timesheets/exportEmailSend'
+import { EXPORT_EMAIL_MAX_BODY_BYTES, EXPORT_EMAIL_RATE_LIMIT, EXPORT_EMAIL_RATE_WINDOW_MS } from '@/lib/timesheets/exportEmailSend'
 import { sendProjectPlannerEmail, type ProjectPlannerEmailAttachment } from '@/lib/email/resendClient'
 import { managerExportEmailHTML } from '@/lib/timesheets/timesheetExport'
 import {
@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
   const limited = enforceRateLimit(request, 'timesheet-export-email', EXPORT_EMAIL_RATE_LIMIT, EXPORT_EMAIL_RATE_WINDOW_MS)
   if (limited) return limited
 
-  const body = await readJsonBody<ExportBody>(request, 8_000_000)
+  const body = await readJsonBody<ExportBody>(request, EXPORT_EMAIL_MAX_BODY_BYTES)
   if (!body.ok) return body.response
 
   const access = await requireOrgAccess(request, body.value.organizationId, 'staff')
@@ -109,9 +109,10 @@ export async function POST(request: NextRequest) {
         })
         .filter((link): link is { fileName: string; url: string } => Boolean(link))
     : []
+  // Over the attachment limit the files are links, so the count may be higher than what one email attaches.
   const timesheetCount =
     typeof body.value.timesheetCount === 'number' && Number.isFinite(body.value.timesheetCount)
-      ? Math.max(1, Math.min(Math.round(body.value.timesheetCount), TIMESHEET_EXPORT_MAX_ATTACHMENTS))
+      ? Math.max(1, Math.min(Math.round(body.value.timesheetCount), Math.max(TIMESHEET_EXPORT_MAX_ATTACHMENTS, names.length)))
       : Math.max(1, attachments.length || downloadLinks.length || names.length)
 
   if (names.length === 0 && downloadLinks.length === 0 && attachments.length === 0) {
@@ -126,6 +127,7 @@ export async function POST(request: NextRequest) {
     attachmentNames: names.length > 0 ? names : downloadLinks.map((link) => link.fileName),
     downloadLinks,
     timesheetCount,
+    attached: attachments.length > 0 || downloadLinks.length === 0,
   })
   const mail = {
     to: recipientEmail.toLowerCase(),
@@ -137,14 +139,15 @@ export async function POST(request: NextRequest) {
     requestId: randomUUID(),
   }
 
-  try {
-    await sendProjectPlannerEmail({ ...mail, attachments })
-  } catch (error) {
+  for (let sends = 1; ; sends += 1) {
     try {
       await sendProjectPlannerEmail({ ...mail, attachments })
-    } catch (retryError) {
-      console.error('[timesheets/export-email]', retryError || error)
-      return jsonError(clientSafeMessage(retryError, 'Failed to send timesheet export email'), 500)
+      break
+    } catch (error) {
+      // The email service gives no status here, so every failure is asked again once, at once.
+      if (timesheetExportEmailRetry({ status: null, sends, nowMs: Date.now() }).askAgain) continue
+      console.error('[timesheets/export-email]', error)
+      return jsonError(clientSafeMessage(error, 'Failed to send timesheet export email'), 500)
     }
   }
 

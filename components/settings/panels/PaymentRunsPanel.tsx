@@ -28,7 +28,6 @@ import {
 } from '@/components/settings/SettingsDirty'
 import {
   DAY_OF_MONTH_OPTIONS,
-  paymentRunSettingsAfterModeChange,
   validateInvoicingSettings,
 } from '@/lib/settings/invoicingValidation'
 import { ordinalDay, settingsHeader } from '@/lib/settings/settingsHeader'
@@ -55,6 +54,7 @@ import {
   withPaymentDateAt,
   withRecurringPaymentDay,
 } from '@/lib/settings/timesheetSubmissionDraft'
+import { usePaymentRunMode } from '@/lib/settings/usePaymentRunMode'
 
 type DateMode = OrgInvoicingSettings['paymentDateMode']
 
@@ -119,7 +119,7 @@ export function PaymentRunsPanel({ onBack }: { onBack: () => void }) {
   const requestLeave = useSettingsLeave()
   const header = settingsHeader('payment-runs')
   const [draft, setDraft] = useState<OrgInvoicingSettings>(DEFAULT_INVOICING)
-  const { state: loadState, markLoaded, markFailed, isDirty } = useSettingsBaseline<OrgInvoicingSettings>()
+  const { state: loadState, opened, markLoaded, markFailed, isDirty } = useSettingsBaseline<OrgInvoicingSettings>()
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
@@ -148,11 +148,8 @@ export function PaymentRunsPanel({ onBack }: { onBack: () => void }) {
     setDraft((current) => ({ ...current, ...partial }))
   }
 
-  function setPaymentRunMode(mode: OrgInvoicingSettings['paymentRunMode']) {
-    if (mode === draft.paymentRunMode) return
-    // Rulebook 1.146.0: `draft` keeps the reminders while editing; `source` and Save rebuild them for the mode.
-    setDraft((current) => paymentRunSettingsAfterModeChange(current, mode).draft)
-  }
+  // Rulebook 1.146.0: `draft` keeps the reminders while editing; `source` and Save rebuild them for the mode.
+  const setPaymentRunMode = usePaymentRunMode(draft, setDraft)
 
   const ranges =
     draft.paymentRunDateRanges.length >= 2
@@ -179,22 +176,18 @@ export function PaymentRunsPanel({ onBack }: { onBack: () => void }) {
     }
     setSaving(true)
     try {
-      await saveInvoicingSettings(
+      const saved = await saveInvoicingSettings(
         organization.id,
         {
           ...draft,
           timesheetSubmission: syncedTimesheetSubmission(draft),
         },
         user?.id,
-        paydayPick
+        paydayPick,
+        opened
       )
       setPaydayPick(null)
-      const savedDraft = {
-        ...draft,
-        timesheetSubmission: syncedTimesheetSubmission(draft),
-      }
-      setDraft(savedDraft)
-      markLoaded(savedDraft)
+      apply(saved)
       setSaved(true)
       window.setTimeout(() => setSaved(false), 3000)
     } catch (saveError) {

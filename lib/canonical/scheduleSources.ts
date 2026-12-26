@@ -159,8 +159,9 @@ export function rosterPeople<T extends RosterDocument>(docs: readonly T[]): Rost
     const aliases: unknown[] = []
     const former: unknown[] = []
     for (const doc of group) {
-      aliases.push(...(doc.sameEmailUserIds || []))
-      former.push(...(doc.formerUserIds || []))
+      // A stored value that is not a list names nobody; the rest of the roster is still read.
+      aliases.push(...(Array.isArray(doc.sameEmailUserIds) ? doc.sameEmailUserIds : []))
+      former.push(...(Array.isArray(doc.formerUserIds) ? doc.formerUserIds : []))
       if (doc !== kept) {
         aliases.push(doc.id)
         userIdAliases[idText(doc.id)] = keptId

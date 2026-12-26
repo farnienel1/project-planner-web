@@ -12,11 +12,12 @@
  * passes `OrganizationRulebookContext.timeZoneIdentifier`. No `Intl`, no `toLocale*`: every text is fixed English.
  */
 
-import { idsMatch } from './dailyOverviewPeople'
+import { idsMatch, normalizeRecordId } from './dailyOverviewPeople'
 import { calendarDaysBetween } from './dueDates'
-import { jobManagerAssignments, type JobManagerAssignment, type JobManagerRosterPerson } from './jobManagers'
+import { jobManagerAssignmentsFor, type JobManagerAssignment, type JobManagerRosterPerson } from './jobManagers'
 import { canonicalJobTypeName, stringFromJobTypeField } from './operationsDocuments'
 import { stableManagerId } from './staffAccess'
+import type { WorkStatusOnDay } from './scheduleSources'
 import { jobDayKeys, jobWorkStatus, worksTodayKey, type WorksListJob } from './worksLists'
 
 // MARK: - Progress ring
@@ -184,51 +185,89 @@ function sameOrganisation(user: JobManagerCardAccount, organizationId: string): 
   return user.organizationId === organizationId
 }
 
+/** What the manager rules read of a roster, worked out once for every job. */
+type ReadRoster = {
+  /** The first loaded row a stored manager id names: `managerIdsMatch`, or that of the row's iOS `stableManagerId`. */
+  rowOf: (id: string) => string | undefined
+  managers: Map<string, JobManagerCardCatalogueRow>
+  usersLoaded: boolean
+  assignments: (job: JobManagerCardJob | null | undefined) => JobManagerAssignment[]
+}
+
+/** The keys two ids share exactly when `managerIdsMatch` says they name one row. */
+function matchKeys(id: string): string[] {
+  const whole = normalizeRecordId(id)
+  const bare = normalizeRecordId(bareId(id))
+  return [...(whole ? [`whole ${whole}`] : []), ...(bare ? [`bare ${bare}`] : [])]
+}
+
+function readRoster(roster: JobManagerRoster | null | undefined): ReadRoster {
+  const managers = (roster?.managers || []).filter((row) => row && clean(row.id))
+  const users = (roster?.users || []).filter((row) => row && clean(row.id))
+  const organizationId = clean(roster?.organizationId)
+  const known = [...managers.map((row) => row.id), ...users.map((row) => row.id)]
+  let placeByKey: Map<string, number> | null = null
+  const rowOf = (id: string) => {
+    if (!placeByKey) {
+      placeByKey = new Map()
+      for (const [place, rowId] of known.entries()) {
+        for (const key of [...matchKeys(clean(rowId)), ...matchKeys(stableManagerId(rowId))]) if (!placeByKey.has(key)) placeByKey.set(key, place)
+      }
+    }
+    const places = matchKeys(id).flatMap((key) => placeByKey!.get(key) ?? [])
+    return places.length > 0 ? known[Math.min(...places)] : undefined
+  }
+  let assignmentsOf: ReturnType<typeof jobManagerAssignmentsFor> | null = null
+  const assignments = (job: JobManagerCardJob | null | undefined): JobManagerAssignment[] => {
+    const original = new Map<string, string>()
+    const normalise = (id: string) => {
+      const bare = clean(id)
+      const next = rowOf(bare) || bare
+      if (!original.has(next)) original.set(next, id)
+      return next
+    }
+    const ids = [...(job?.managerIds || [])].map(normalise)
+    const primary = job?.managerId ? normalise(job.managerId) : null
+    assignmentsOf ??= jobManagerAssignmentsFor(
+      users
+        .filter((user) => sameOrganisation(user, organizationId))
+        .map((user): JobManagerRosterPerson => ({
+          id: user.id,
+          email: user.email ?? '',
+          firstName: user.firstName ?? '',
+          surname: user.surname ?? '',
+          isActive: user.isActive ?? undefined,
+          passwordSet: user.passwordSet ?? undefined,
+          status: user.status ?? null,
+          role: user.role ?? null,
+          isSuperAdmin: user.isSuperAdmin ?? null,
+          permissions: (user.permissions ?? null) as Record<string, unknown> | null,
+        })),
+      managers.map((row) => ({
+        id: row.id,
+        email: row.email ?? '',
+        firstName: row.firstName ?? '',
+        lastName: row.lastName ?? '',
+        isActive: row.isActive ?? undefined,
+      }))
+    )
+    return assignmentsOf({ managerIds: ids, managerId: primary }).map((row) => ({
+      ...row,
+      storedId: original.get(row.storedId) ?? row.storedId,
+    }))
+  }
+  const managersById = new Map<string, JobManagerCardCatalogueRow>()
+  for (const row of managers) if (!managersById.has(row.id)) managersById.set(row.id, row)
+  return { rowOf, managers: managersById, usersLoaded: (roster?.users || []).length > 0, assignments }
+}
+
 /**
  * Each manager stored on the job (`managerIds`, then `managerId`) as it reads now (`jobManagerAssignments`), with ids
  * matched loosely to the loaded rows first (`managerIdsMatch`, or a catalogue row's iOS `stableManagerId`) and the
  * stored id given back. Users documents of another organisation are left out.
  */
 export function jobManagerAssignmentsOnRoster(job: JobManagerCardJob | null | undefined, roster: JobManagerRoster | null | undefined): JobManagerAssignment[] {
-  const managers = (roster?.managers || []).filter((row) => row && clean(row.id))
-  const users = (roster?.users || []).filter((row) => row && clean(row.id))
-  const organizationId = clean(roster?.organizationId)
-  const original = new Map<string, string>()
-  const known = [...managers.map((row) => row.id), ...users.map((row) => row.id)]
-  const normalise = (id: string) => {
-    const bare = clean(id)
-    const match = known.find((rowId) => managerIdsMatch(rowId, bare) || managerIdsMatch(stableManagerId(rowId), bare))
-    const next = match || bare
-    if (!original.has(next)) original.set(next, id)
-    return next
-  }
-  const ids = [...(job?.managerIds || [])].map(normalise)
-  const primary = job?.managerId ? normalise(job.managerId) : null
-  const people: JobManagerRosterPerson[] = users
-    .filter((user) => sameOrganisation(user, organizationId))
-    .map((user) => ({
-      id: user.id,
-      email: user.email ?? '',
-      firstName: user.firstName ?? '',
-      surname: user.surname ?? '',
-      isActive: user.isActive ?? undefined,
-      passwordSet: user.passwordSet ?? undefined,
-      status: user.status ?? null,
-      role: user.role ?? null,
-      isSuperAdmin: user.isSuperAdmin ?? null,
-      permissions: (user.permissions ?? null) as Record<string, unknown> | null,
-    }))
-  const catalogue = managers.map((row) => ({
-    id: row.id,
-    email: row.email ?? '',
-    firstName: row.firstName ?? '',
-    lastName: row.lastName ?? '',
-    isActive: row.isActive ?? undefined,
-  }))
-  return jobManagerAssignments({ managerIds: ids, managerId: primary }, people, catalogue).map((row) => ({
-    ...row,
-    storedId: original.get(row.storedId) ?? row.storedId,
-  }))
+  return readRoster(roster).assignments(job)
 }
 
 const PLACEHOLDER_MANAGER_NAMES = new Set(['custom', 'project manager', 'n/a', 'na', 'none', 'other'])
@@ -243,6 +282,10 @@ const PLACEHOLDER_MANAGER_NAMES = new Set(['custom', 'project manager', 'n/a', '
  * "None", "Other") are never a name.
  */
 export function jobManagerDisplayNames(job: JobManagerCardJob | null | undefined, roster: JobManagerRoster | null | undefined): string[] {
+  return managerNamesOn(job, readRoster(roster))
+}
+
+function managerNamesOn(job: JobManagerCardJob | null | undefined, roster: ReadRoster): string[] {
   const ids: string[] = []
   for (const id of job?.managerIds || []) {
     const value = clean(id)
@@ -261,16 +304,14 @@ export function jobManagerDisplayNames(job: JobManagerCardJob | null | undefined
     names.push(value)
   }
 
-  const managers = (roster?.managers || []).filter((row) => row && clean(row.id))
-  const users = roster?.users || []
   let hidFormer = false
-  if (users.length === 0) {
+  if (!roster.usersLoaded) {
     for (const id of ids) {
-      const row = managers.find((entry) => managerIdsMatch(entry.id, id) || managerIdsMatch(stableManagerId(entry.id), id))
+      const row = roster.managers.get(roster.rowOf(id) ?? '')
       if (row) push(`${clean(row.firstName)} ${clean(row.lastName)}`.trim() || clean(row.email))
     }
   } else {
-    for (const assignment of jobManagerAssignmentsOnRoster({ managerIds: ids }, roster)) {
+    for (const assignment of roster.assignments({ managerIds: ids })) {
       if (assignment.state === 'former' && assignment.reason === 'no_account') {
         push(assignment.name)
         continue
@@ -290,6 +331,48 @@ export function jobManagerDisplayNames(job: JobManagerCardJob | null | undefined
 /** The card's manager line: `jobManagerDisplayNames` joined with ", ", or '' when nobody is named (web shows "—"). */
 export function jobManagerDisplayName(job: JobManagerCardJob | null | undefined, roster: JobManagerRoster | null | undefined): string {
   return jobManagerDisplayNames(job, roster).join(', ')
+}
+
+// MARK: - A whole list
+
+export type WorksCard = {
+  /** `jobWorkStatus`. */
+  status: WorkStatusOnDay
+  /** `worksCardProgress`. */
+  progress: number
+  /** `worksCardDeadline`. */
+  deadline: WorksCardDeadline
+  /** `jobTypeDisplay`. */
+  type: JobTypeDisplay
+  /** `jobManagerDisplayName`. */
+  managerName: string
+}
+
+/**
+ * Every card of a list in one go, in the order of `jobs`: exactly what `jobWorkStatus`, `worksCardProgress`,
+ * `worksCardDeadline`, `jobTypeDisplay` and `jobManagerDisplayName` answer for each job. The people and the day are read
+ * once, not once per job, so a long list is quick.
+ */
+export function worksCards(input: {
+  jobs: ReadonlyArray<(WorksListJob & JobManagerCardJob & { jobType?: unknown; customJobType?: unknown }) | null | undefined> | null | undefined
+  roster: JobManagerRoster | null | undefined
+  /** As `worksTodayKey`: epoch ms, an ISO string or a day key. */
+  now: unknown
+  timeZone: string
+}): WorksCard[] {
+  const { timeZone } = input
+  const roster = readRoster(input.roster)
+  const today = worksTodayKey(input.now, timeZone)
+  return (input.jobs || []).map((job) => {
+    const days = { isLive: job?.isLive ?? null, ...jobDayKeys(job, timeZone) } as WorksListJob
+    return {
+      status: jobWorkStatus(days, today, timeZone),
+      progress: worksCardProgress(days, today, timeZone),
+      deadline: worksCardDeadline(days, today, timeZone),
+      type: jobTypeDisplay(job),
+      managerName: managerNamesOn(job, roster).join(', '),
+    }
+  })
 }
 
 // MARK: - Search

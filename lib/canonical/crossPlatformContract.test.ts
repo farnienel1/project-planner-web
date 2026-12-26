@@ -453,6 +453,9 @@ test('1.120.1 (review of #551, item 4): the packed script reproduces every direc
     'variationWorkbookText',
     'materialStatusLabel',
     'operativeJobIds',
+    'employmentTypeChangeUnread',
+    'jobReadIds',
+    'recordDatesOffCalendar',
     'resolveWarningDetectionRaw',
     'signInEmailMessage',
     'signInFormMessages',
@@ -531,6 +534,7 @@ test('1.120.1 (review of #551, item 4): the packed script reproduces every direc
     'variationLabourMergedLine',
     'variationMaterialQuantityTyped',
     'variationMaterialUnitFor',
+    'variationMaterialSuggestions',
     'siteAuditPhotosNotLoadedText',
     'timesheetEntryAdjustmentRows',
     'timesheetAdjustmentsSummary',
@@ -538,6 +542,17 @@ test('1.120.1 (review of #551, item 4): the packed script reproduces every direc
     'ownQualificationReminders',
     'pruneTaskFilters',
     'ownTimesheetPerPeriod',
+    'timesheetIsEmpty',
+    'timesheetReviewAmountTyped',
+    'timesheetExportEmailRetry',
+    'timesheetExportTaxNumbersUnreadText',
+    'timesheetDayAdjustmentRows',
+    'timesheetLateExtrasDecidable',
+    'timesheetDeclinedEntryNotices',
+    'payRunListStartDayKey',
+    'variationNewLabourHours',
+    'variationHoursText',
+    'bookingReplaceSignedTimesheetQuestion',
     'ownCompanyIsAnother',
     'superAdminChangeQuestion',
     'parseRemovedQualification',
@@ -595,6 +610,7 @@ test('1.120.1 (review of #551, item 4): the packed script reproduces every direc
     'nextRamsVersion',
     'newRamsDocument',
     'newOtherHealthSafetyDocument',
+    'healthSafetyCategoryText',
     'newCompanyToolboxTalk',
     'ramsDocumentStatus',
     'ramsRecipientChoices',
@@ -628,7 +644,7 @@ test('1.122.0 §21 (P19): the packed job card functions give every worksCards fi
   runInContext(source, createContext(sandbox))
   const bundle = sandbox.ProjectPlannerCanonical!
   const calls = new Set(onDisk.worksCards.map((entry) => entry.call))
-  for (const call of ['worksCardProgress', 'worksCardDeadline', 'jobTypeDisplay', 'jobManagerDisplayName', 'jobManagerDisplayNames', 'worksListSearch']) {
+  for (const call of ['worksCardProgress', 'worksCardDeadline', 'jobTypeDisplay', 'jobManagerDisplayName', 'jobManagerDisplayNames', 'worksListSearch', 'worksCards']) {
     assert.equal(typeof bundle[call], 'function', `${call} is packed`)
     assert.ok(calls.has(call as never), `${call} has fixtures`)
   }

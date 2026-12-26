@@ -25,7 +25,7 @@ export class FakeTimestamp {
 
 const sentinel = (name: string) => ({ _methodName: name })
 export const store = new Map<string, Data>()
-export const writes: Array<{ op: 'set' | 'merge' | 'update'; path: string; data: unknown }> = []
+export const writes: Array<{ op: 'set' | 'merge' | 'update' | 'delete'; path: string; data: unknown }> = []
 /** The live queries asked for. */
 export const listened: Query[] = []
 /** What the last live query of a path hands its answers to. */
@@ -152,8 +152,10 @@ const firestore = {
       if (blocked) throw new Error(`refused ${blocked[1]}`)
       if (staged.some(([, path, data]) => outgrows(path, data))) throw sizeError()
       for (const [op, path, data] of staged) {
-        if (op === 'delete') store.delete(path)
-        else write(op, path, data)
+        if (op === 'delete') {
+          store.delete(path)
+          writes.push({ op, path, data })
+        } else write(op, path, data)
       }
       if (trouble.lostAnswers > 0) {
         trouble.lostAnswers -= 1
@@ -189,15 +191,27 @@ const firestore = {
 
 const config = { db: { fake: true }, auth: { currentUser: { uid: 'u-actor' } }, storage: null }
 
+/** `partialWrite` may already be loaded with the real SDK, by something a test imports at its top. */
+let realPartialWriteDropped = false
+function dropRealPartialWrite() {
+  if (realPartialWriteDropped) return
+  realPartialWriteDropped = true
+  const { cache } = createRequire(import.meta.url)
+  for (const id of Object.keys(cache)) if (/lib[\\/]firebase[\\/]partialWrite\.ts/.test(id)) delete cache[id]
+}
+
 /** Loads one of web's own modules with the stand-ins in place. */
 export function loadWithFakeFirestore<T>(path: string): T {
+  dropRealPartialWrite()
   const loader = Module as unknown as { _load: (request: string, ...rest: unknown[]) => unknown }
   const real = loader._load
   loader._load = function (request: string, ...rest: unknown[]) {
     if (request === 'firebase/firestore') return firestore
     if (request.replace(/\.tsx?$/, '').endsWith('lib/firebase/config')) return config
-    // The other way web's own modules ask for the database.
-    if (request.replace(/\.tsx?$/, '').endsWith('lib/firebase/ensureFirebase')) return { ...(real.call(this, request, ...rest) as object), getFirebaseDb: () => config.db }
+    // The other way web's own modules ask for the database and the signed-in person.
+    if (request.replace(/\.tsx?$/, '').endsWith('lib/firebase/ensureFirebase')) {
+      return { ...(real.call(this, request, ...rest) as object), getFirebaseDb: () => config.db, getFirebaseAuth: () => config.auth }
+    }
     return real.call(this, request, ...rest)
   }
   try {

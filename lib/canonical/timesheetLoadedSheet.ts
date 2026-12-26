@@ -10,7 +10,8 @@ import { zoneOrLondon } from './dayKeys'
 import { documentInstantMs } from './peopleDocuments'
 import { parseTimesheetEntryReviews } from './timesheetEntryReviews'
 import { TIMESHEET_LATE_EXTRAS_FIELD, parseTimesheetLateExtras } from './timesheetLateExtras'
-import { parseTimesheetRevisionDocId, parseTimesheetStatusFields } from './timesheetPeriod'
+import { recordDatesOffCalendar } from './figureDates'
+import { parseTimesheetRevisionDocId, parseTimesheetStatusFields, timesheetTimestampMs } from './timesheetPeriod'
 import { timesheetExportedFieldSet } from './timesheetSnapshot'
 import { lateExtrasStoredLayout, payrollLineEditFieldsOf, unreadLateExtraRows } from './timesheetSavePlan'
 import { parseTimesheetEntries, type TimesheetExpenseEntryDocument, type TimesheetPriceWorkEntryDocument } from './workDocumentReaders'
@@ -106,6 +107,8 @@ export type TimesheetLoadedSheet = {
   managerSignedByUserId: string | null
   managerSignatureImageBase64: string | null
   exportedAt: string | null
+  /** The sheet's days, or one of its price work, expenses or late extras, are on no calendar: no figure from it (`recordDatesOffCalendar`). */
+  datesUnread?: true
   /** Something is stored in `exportedAt` (`timesheetExportedFieldSet`), whatever `exportedAt` above resolved to. */
   exportedAtStored: boolean
   expenseEntries: LoadedSheetExpense[]
@@ -329,14 +332,15 @@ export function timesheetLoadedSheet(data: Row, options: TimesheetLoadedSheetOpt
   }
 
   return {
+    ...(recordDatesOffCalendar('settings', data) ? { datesUnread: true as const } : {}),
     managerNote: textOf(data.managerNote),
     operativeSignedAt: iso(status.operativeSignedAtMs || null),
     operativeSignedByName: status.operativeSignedByName || null,
     operativeSignatureImageBase64: signatures ? status.operativeSignatureImageBase64 || null : null,
     // Rulebook 1.47.0 §8: what the person signed (missing before 1.47.0).
     operativeSignedBookings: signedBookingsOf(data.operativeSignedBookings),
-    operativeSignedBookingsAt: iso(documentInstantMs(data.operativeSignedBookingsAt)),
-    operativeSignedBookingsSignedAt: iso(documentInstantMs(data.operativeSignedBookingsSignedAt)),
+    operativeSignedBookingsAt: iso(timesheetTimestampMs(data.operativeSignedBookingsAt)),
+    operativeSignedBookingsSignedAt: iso(timesheetTimestampMs(data.operativeSignedBookingsSignedAt)),
     // Rulebook 1.74.0: the reviewer's own booking edits (read only; never written by a draft save).
     ...(isMap(data.reviewerBookingEdits) ? { reviewerBookingEdits: reviewerBookingEditsOf(data.reviewerBookingEdits) } : {}),
     // Rulebook 1.99.0: the server's pay-change marker (read only; never written by a draft save).

@@ -58,6 +58,7 @@ import { isTimesheetFullySigned, timesheetRequiresManagerCounterSign, timesheetT
 import { timesheetSnapshotNeedsRebuild } from './timesheetSnapshot'
 import { employmentTypeOnDay } from './userProfile'
 import { bookingOccupiesDay } from './warningRows'
+import { calendarInstantMs } from './storedInstants'
 
 /**
  * Overtime a booking needs before it gets its own overtime line (web and iOS collectors). Kept as it is in 1.46.0:
@@ -75,6 +76,10 @@ export type TimesheetPayrollBasis = 'dayRate' | 'hourly'
 
 /** An instant as epoch ms: a Date, epoch ms, an ISO string or a Timestamp-like (`toDate()` / `seconds`); else null. */
 function toMs(value: unknown): number | null {
+  return calendarInstantMs(readToMs(value))
+}
+
+function readToMs(value: unknown): number | null {
   if (value == null || value === '') return null
   if (value instanceof Date) {
     const ms = value.getTime()

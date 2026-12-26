@@ -52,6 +52,8 @@ import {
   type OvertimeRequestLine,
   type OvertimeRequestRecord,
   type OvertimeReviewRecord,
+  recordDatesOffCalendar,
+  STORED_DATE_UNREAD_MESSAGE,
 } from '@/lib/canonical'
 import { auth, db } from '@/lib/firebase/config'
 import { saveOwnReport } from '@/lib/firebase/newRecordWrite'
@@ -568,6 +570,8 @@ export function listenPersonOvertimeBookings(input: {
       onSnapshot(
         query(collection(db, 'organizations', input.organizationId, collectionName), where(field, '==', value)),
         (snap) => {
+          // The screen adds these up and reports them: one whose day is on no calendar is said, never left out.
+          if (snap.docs.some((row) => recordDatesOffCalendar(collectionName, row.data()))) return input.onError?.(new Error(STORED_DATE_UNREAD_MESSAGE))
           parts.set(
             key,
             snap.docs

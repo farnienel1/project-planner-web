@@ -26,7 +26,10 @@ import {
   draftToFirestoreMap,
 } from '@/lib/timesheets/timesheetStorage'
 import { exportedVersionRows, timesheetRevisionCopy } from '@/lib/timesheets/timesheetRevisionCopy'
-import { timesheetListHoursText, timesheetRevisionLabel, personSignatureName } from '@/lib/canonical'
+import { timesheetListHoursText, timesheetRevisionLabel, personSignatureName,
+  payRunListStartDayKey,
+  TIMESHEET_EXPORT_TOO_LARGE_REASON,
+} from '@/lib/canonical'
 import { emptyTimesheetDraft, type TimesheetDraft } from '@/lib/timesheets/timesheetDraft'
 import { draftTimesheetTotals } from '@/lib/timesheets/timesheetAdjustments'
 import { SIGNED_OFF_EDIT_NOTE, userTimesheetSelfSigned } from '@/lib/timesheets/timesheetApprovalPolicy'
@@ -45,6 +48,7 @@ import {
   timesheetExportEmailData,
   timesheetExportRunGroups,
   timesheetExportPayWait,
+  timesheetExportTaxNumbersUnreadText,
 } from '@/lib/canonical'
 import { isOperativeMode, staffAccountRole } from '@/lib/permissions'
 import { loadTaxIds } from '@/lib/sensitiveProfile/taxIdsService'
@@ -62,9 +66,9 @@ import {
   type TimesheetQueueBucketRow,
   type TimesheetQueueRow,
 } from '@/lib/timesheets/timesheetQueue'
-import { exportReadySheet, type ExportSheetLeftOut } from '@/lib/timesheets/exportReadySheet'
+import { exportLeftOutAs, exportReadySheet } from '@/lib/timesheets/exportReadySheet'
 import { exportedTimesheetRosterGroups, subjectForUser, timesheetRosterGroups, userIdsSharingEmail } from '@/lib/timesheets/timesheetWeekUtils'
-import { formatPaymentPeriodLine, listSelectablePayPeriods, organizationCreatedAt, payRunListStartDayKey, periodStartKey } from '@/lib/timesheets/paymentRunCopy'
+import { formatPaymentPeriodLine, listSelectablePayPeriods, organizationCreatedAt, periodStartKey } from '@/lib/timesheets/paymentRunCopy'
 import { collectTimesheetPayroll } from '@/lib/timesheets/timesheetPayrollCollector'
 import { payrollAsSigned, periodBookingChanges, type BookingChangeCatalogue } from '@/lib/timesheets/timesheetBookingChanges'
 import {
@@ -111,7 +115,7 @@ import {
   WarnIcon,
   type DataColumn,
 } from '@/components/ui/page'
-import { EXPORT_STOPPED_MESSAGE, type TimesheetInputsState } from '@/lib/timesheets/timesheetInputs'
+import { EXPORT_STOPPED_MESSAGE, sheetPayStatus, type TimesheetInputsState } from '@/lib/timesheets/timesheetInputs'
 import type { PayProfilesStatus } from '@/lib/pay/payProfileOverlay'
 import { PAY_DETAILS_NOT_LOADED_LABEL } from '@/components/pay/PayStatusNotice'
 import { EXPORT_PAY_UNKNOWN_SKIPPED_MESSAGE, exportedPdfPayRefusal } from '@/lib/timesheets/exportPayGate'
@@ -125,7 +129,7 @@ import {
   mapWithConcurrency,
   runTimesheetExport,
 } from '@/lib/timesheets/timesheetExportRun'
-import { sendExportEmailWithRetry } from '@/lib/timesheets/exportEmailSend'
+import { EXPORT_EMAIL_ATTACH_LIMITS, sendExportEmailWithRetry } from '@/lib/timesheets/exportEmailSend'
 import { EXPORT_DELIVERY_TAB_ID, exportDeliveryLiveElsewhere, exportDeliveryNotice, exportDeliveryPending, useExportDeliveryStore } from '@/lib/timesheets/exportDelivery'
 
 /** Review of #363: PDFs built and backed up at once during an export's delivery. */
@@ -473,6 +477,7 @@ export function TimesheetsScreen({
   // while rendering (its `payKey`): declared after it, the first render with a loaded sheet threw "Cannot access
   // 'payStatusFor' before initialization" and took the whole User Timesheets screen into the error boundary (17 Nov).
   const payStatusFor = (member: User): PayProfilesStatus => (payStatusOf ? payStatusOf(member) : 'ready')
+  const rowPayStatus = (row: TimesheetQueueRow): PayProfilesStatus => sheetPayStatus(row.draft, payStatusFor(row.member))
 
   // Owner item 5 (17 Nov follow-up): every sheet of the loaded pay runs whose snapshot was frozen with no labour lines is
   // rebuilt in the background (`useSnapshotAutoRepair`; signatures kept, never an exported sheet), once the bookings and
@@ -560,10 +565,13 @@ export function TimesheetsScreen({
       inputsReady: payInputsRef.current.ready && changeCatalogueRef.current.liveLoaded,
       payLoaded: payInputsRef.current.ready && !payUnknownFor(member),
     })
-  /** Names who was left out, and why, for the message after the export (third review #325: never silently). */
-  const nameLeftOut = (member: User, leftOut: ExportSheetLeftOut) => {
-    if (leftOut.why === 'inputsLoading') inputsSkippedRef.current.push(personSignatureName(member))
-    if (leftOut.why === 'changed') changeSkippedRef.current.push({ name: personSignatureName(member), reason: leftOut.reason })
+  /** Names who was left out, and why, for the message after the export (never silently); a sheet already exported is named by the run. */
+  const nameLeftOut = (member: User, stamp: Parameters<typeof exportLeftOutAs>[0]): { skip: 'exported' } | null => {
+    const as = exportLeftOutAs(stamp)
+    if (as === 'exported') return { skip: 'exported' }
+    if (as === 'inputsLoading') inputsSkippedRef.current.push(personSignatureName(member))
+    else changeSkippedRef.current.push({ name: personSignatureName(member), reason: as.reason })
+    return null
   }
   const prepareExport = async (row: TimesheetQueueRow, exportedAt: Date): Promise<PreparedSheet | { skip: 'exported' } | null> => {
     if (!organization?.id || !user) return null
@@ -576,11 +584,7 @@ export function TimesheetsScreen({
       (listedId ? await loadTimesheetDraftAt(organization.id, listedId, timeZone, ownerIds) : null) ??
       (await loadTimesheetDraft(organization.id, member.id, period.start, timeZone, period.end, ownerIds))
     const ready = readyToExport(full, member, period, user)
-    if (ready.leftOut) {
-      if (ready.leftOut.why === 'exported') return { skip: 'exported' }
-      nameLeftOut(member, ready.leftOut)
-      return null
-    }
+    if (ready.leftOut) return nameLeftOut(member, { result: 'left-out', leftOut: ready.leftOut })
     return { draft: { ...ready.draft, exportedAt }, documentId: timesheetSourceDocumentId(full) ?? listedId, member, period }
   }
 
@@ -601,11 +605,7 @@ export function TimesheetsScreen({
       build: (stored) => readyToExport(stored, sheet.member, sheet.period, user),
     })
     if (stamp.result === 'stamped') return { sheet: { ...sheet, draft: stamp.draft } }
-    // A newer version took its place (as the iPhone does): named with the sheets already exported.
-    if (stamp.result === 'superseded') return { skip: 'exported' }
-    if (stamp.result === 'left-out') nameLeftOut(sheet.member, stamp.leftOut)
-    if (stamp.result === 'late-extras-waiting') changeSkippedRef.current.push({ name: personSignatureName(sheet.member), reason: 'lateExtras' })
-    return false
+    return nameLeftOut(sheet.member, stamp) ?? false
   }
 
   /**
@@ -672,6 +672,7 @@ export function TimesheetsScreen({
       ),
     })
     const taxIds = includeTaxIds ? await loadTaxIds(member.id, member).catch(() => null) : null
+    const taxIdsUnread = includeTaxIds && taxIds == null
     const pdf = buildTimesheetInvoicePdf({
       organizationName: organization?.name || 'Organisation',
       subject: subjectForUser(member, operatives),
@@ -705,7 +706,7 @@ export function TimesheetsScreen({
         return { invoiceNumber: copy.invoiceNumber, revisionNote: copy.note }
       })(),
     })
-    return { pdf, fileName: timesheetExportFileName(personSignatureName(member), paymentRunDateStamp(start, end, timeZone)) }
+    return { pdf, fileName: timesheetExportFileName(personSignatureName(member), paymentRunDateStamp(start, end, timeZone)), taxIdsUnread }
   }
 
   /** Exported tab → Download PDF: rebuilds the PDF from the stored, exported sheet (never re-stamps it). */
@@ -740,9 +741,10 @@ export function TimesheetsScreen({
       }
       if (rebuilt && typeof window !== 'undefined' && !window.confirm(EXPORT_REBUILT_CONFIRM)) return
       const extraNotes = rebuilt ? [exportRebuiltPdfNote(formatStampInZone(new Date(), timeZone))] : []
-      const { pdf, fileName } = await buildExportPdf(row.user, sheet, period.start, period.end, extraNotes, sheet === full ? null : row.documentId)
+      const { pdf, fileName, taxIdsUnread } = await buildExportPdf(row.user, sheet, period.start, period.end, extraNotes, sheet === full ? null : row.documentId)
       // Download PDF saves the file (no share sheet): the PDF is built after an await, so a share sheet could not open.
       downloadPdf(pdf, fileName)
+      if (taxIdsUnread) setExportMessage(timesheetExportTaxNumbersUnreadText([personSignatureName(row.user)]))
     } catch (error) {
       setExportMessage(`Couldn't build the PDF for ${personSignatureName(row.user)}${error instanceof Error ? ` (${error.message})` : ''}.`)
     }
@@ -772,6 +774,7 @@ export function TimesheetsScreen({
     const pdfAttachments: Array<{ fileName: string; content: string }> = []
     const backupSkipped: string[] = []
     const notSent: string[] = []
+    const taxNumbersUnread: string[] = []
     let emailProblem: string | null = null
     // Review of #576: one result per pay run's email, so the message lists what was sent and what failed apart.
     const emailRuns: ExportEmailRunResult[] = []
@@ -783,7 +786,7 @@ export function TimesheetsScreen({
     inputsSkippedRef.current = []
     // Review #342 item 1: a person whose pay could not be read is never exported on a stripped record; named below.
     const payUnknownSkipped = visible
-      .filter((row) => payStatusFor(row.member) === 'failed')
+      .filter((row) => rowPayStatus(row) === 'failed')
       .map((row) => personSignatureName(row.member))
     const reasonOf = (error: unknown) => (error instanceof Error && error.message ? error.message : 'unknown error')
     // 17 Nov (owner: "Sending timesheets…" stayed on long after the export was done): the button finishes as soon as
@@ -803,6 +806,7 @@ export function TimesheetsScreen({
               backupSkipped,
               skipped: run.skipped,
               stampError: run.stopped?.reason === 'stamp' ? reasonOf(run.stopped.error) : null,
+              taxNumbersUnread,
             }),
         sending && run.skipped.length > 0 ? `Already exported, left as it was: ${run.skipped.join(', ')}.` : '',
         ...exportSkipSummaryLines(changeSkippedRef.current),
@@ -813,7 +817,7 @@ export function TimesheetsScreen({
         .join(' ')
     try {
       const run = await runTimesheetExport({
-        members: visible.filter((row) => !payUnknownFor(row.member)),
+        members: visible.filter((row) => rowPayStatus(row) === 'ready'),
         memberId: (row) => row.key,
         memberName: (row) => (exportRuns.length > 1 ? `${personSignatureName(row.member)} (${formatPaymentPeriodLine(row.period.start, row.period.end, timeZone)})` : personSignatureName(row.member)),
         // Rulebook 1.43.0 (review r318): every person is prepared (and the gate checked) before anyone is stamped.
@@ -830,7 +834,7 @@ export function TimesheetsScreen({
           // follows the order of the people exported, never the order the uploads finished.
           const built = await mapWithConcurrency(rows, EXPORT_DELIVERY_CONCURRENCY, async (row) => {
             try {
-              const { pdf, fileName } = await buildExportPdf(row.sheet.member, row.sheet.draft, row.sheet.period.start, row.sheet.period.end, [], row.sheet.documentId)
+              const { pdf, fileName, taxIdsUnread } = await buildExportPdf(row.sheet.member, row.sheet.draft, row.sheet.period.start, row.sheet.period.end, [], row.sheet.documentId)
               let link: { fileName: string; url: string } | null = null
               try {
                 const url = await uploadFile(timesheetExportPath(organization.id, fileName), timesheetPdfBlob(pdf), 'application/pdf')
@@ -838,9 +842,9 @@ export function TimesheetsScreen({
               } catch {
                 link = null
               }
-              return { name: row.name, link, attachment: { fileName, content: pdfBytesToBase64(pdf) }, error: null as string | null }
+              return { name: row.name, link, attachment: { fileName, content: pdfBytesToBase64(pdf) }, byteLength: pdf.byteLength, taxIdsUnread, error: null as string | null }
             } catch (error) {
-              return { name: row.name, link: null, attachment: null, error: reasonOf(error) }
+              return { name: row.name, link: null, attachment: null, byteLength: 0, taxIdsUnread: false, error: reasonOf(error) }
             }
           })
           for (const result of built) {
@@ -848,6 +852,7 @@ export function TimesheetsScreen({
             else if (!result.link) backupSkipped.push(result.name)
             if (result.link) downloadLinks.push(result.link)
             if (result.attachment) pdfAttachments.push(result.attachment)
+            if (result.taxIdsUnread) taxNumbersUnread.push(result.name)
           }
           if (!recipientEmail) {
             emailProblem = 'no email address on your account'
@@ -864,9 +869,14 @@ export function TimesheetsScreen({
             const runBuilt = group.indexes.map((index) => built[index])
             const email = timesheetExportEmailData({
               run: group,
-              files: runBuilt.map((result) => (result.attachment ? { fileName: result.attachment.fileName, downloadUrl: result.link?.url } : null)),
+              files: runBuilt.map((result) => (result.attachment ? { fileName: result.attachment.fileName, downloadUrl: result.link?.url, byteLength: result.byteLength } : null)),
+              limits: EXPORT_EMAIL_ATTACH_LIMITS,
             })
             if (!email) continue
+            if (email.delivery === 'tooLarge') {
+              emailRuns.push({ run: email.weekTitle, sent: false, count: email.timesheetCount, reason: TIMESHEET_EXPORT_TOO_LARGE_REASON })
+              continue
+            }
             const body = JSON.stringify({
               organizationId: organization.id,
               recipientEmail,
@@ -877,7 +887,8 @@ export function TimesheetsScreen({
               timesheetCount: email.timesheetCount,
               attachmentNames: email.attachmentNames,
               downloadLinks: email.downloadLinks,
-              pdfAttachments: email.fileIndexes.map((index) => runBuilt[index].attachment),
+              // Over the limit the email has the download links only, as on the iPhone.
+              pdfAttachments: email.delivery === 'attach' ? email.fileIndexes.map((index) => runBuilt[index].attachment) : [],
             })
             try {
               // Review of #576: a 429 (too many requests) is waited out once — the sheets are already exported.
@@ -1055,7 +1066,7 @@ export function TimesheetsScreen({
               pillHue={teamTab === 'signed' ? 'green' : 'warn'}
               revisionLabel={timesheetRevisionLabel(draft?.revision ?? 0)}
               summary={summary}
-              payStatus={payStatusFor(member)}
+              payStatus={rowPayStatus(row)}
               onClick={() =>
                 router.push(
                   timesheetsTeamHref({
@@ -1492,7 +1503,7 @@ function ExportedTimesheetsList({
                 onClick={() => onOpen(row, period)}
                 onDownload={onDownload ? () => onDownload(row, period) : undefined}
                 revisionLabel={timesheetRevisionLabel(row.draft.revision ?? 0)}
-                payStatus={payStatusOf ? payStatusOf(row.user) : 'ready'}
+                payStatus={sheetPayStatus(row.draft, payStatusOf ? payStatusOf(row.user) : 'ready')}
                 unresolved={isUnresolvedTimesheetPerson(row.user)}
               />
             )
@@ -1513,7 +1524,7 @@ function ExportedTimesheetsList({
               currency,
             })
             // Re-review #342 item 1: a person whose pay is not known shows no figures (as the main row's "—").
-            const payKnown = (payStatusOf ? payStatusOf(row.user) : 'ready') === 'ready'
+            const payKnown = [row.draft, ...earlier.map((version) => version.draft)].every((draft) => sheetPayStatus(draft, payStatusOf ? payStatusOf(row.user) : 'ready') === 'ready')
             const downloadVersion = (documentId: string, revision: number) => {
               if (!onDownload) return
               if (documentId === (row.documentId ?? '') && revision === (row.draft.revision ?? 0)) return onDownload(row, period)

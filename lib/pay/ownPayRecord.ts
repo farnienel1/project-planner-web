@@ -22,6 +22,7 @@ import {
   payEditorStartingValues,
   personPayProfileIds,
   type PayProfileDocument,
+  employmentTypeChangeUnread,
 } from '@/lib/canonical'
 import { isOfAnotherCompany, organizationPayUser } from '@/lib/pay/organizationPayUser'
 import type { User } from '@/types'
@@ -87,8 +88,16 @@ function ownPayWhileVisiting(
   return parsed && parsed.timesheetsEnabledStored == null ? { ...here, timesheetsEnabled: parsed.timesheetsEnabled } : here
 }
 
-/** The state a screen reads for the signed-in person (see `OwnPayState`). */
-export function ownPayState(input: {
+/**
+ * The state a screen reads for the signed-in person (see `OwnPayState`). `failed` too when their change of employment type
+ * has a day no calendar has (`employmentTypeChangeUnread`): their pay cannot be worked out.
+ */
+export function ownPayState(input: OwnPayInput): OwnPayState {
+  const state = readOwnPayState(input)
+  return state.status === 'ready' && employmentTypeChangeUnread(state.user) ? { ...state, status: 'failed' } : state
+}
+
+type OwnPayInput = {
   user: User | null
   rawDocument: Record<string, unknown> | null
   switchesLoaded: boolean
@@ -99,7 +108,9 @@ export function ownPayState(input: {
   organizationId?: string | null
   /** The own pay-profile read for this person and organisation, or null while it has not answered. */
   read: OwnPayRead | null
-}): OwnPayState {
+}
+
+function readOwnPayState(input: OwnPayInput): OwnPayState {
   const { user } = input
   if (!user) return { user: null, status: 'loading', overlaid: false }
   if (!input.switchesLoaded) return { user, status: input.switchesFailed ? 'failed' : 'loading', overlaid: false }

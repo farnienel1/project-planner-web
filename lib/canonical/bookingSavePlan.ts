@@ -145,6 +145,23 @@ function text(value: unknown): string {
 }
 
 /**
+ * The `bookingGroupId` every labour booking of one save carries, what "Edit group" opens together: the group being edited
+ * while some of its bookings are kept, else `newGroupId` (a new upper-case UUID the app made) when more than one person is
+ * booked, else none. `personIds`: the people this save writes a labour booking for; a manager schedule booking has none.
+ */
+export function bookingGroupIdForSave(input: {
+  personIds: ReadonlyArray<string | null | undefined>
+  newGroupId?: string | null
+  editingGroupId?: string | null
+  keptGroupCount?: number | null
+}): string | null {
+  const editing = text(input?.editingGroupId)
+  if (editing && (Number(input?.keptGroupCount) || 0) > 0) return editing
+  const people = new Set((input?.personIds ?? []).map(idKey).filter(Boolean))
+  return people.size > 1 ? text(input?.newGroupId) || null : null
+}
+
+/**
  * Rulebook 1.123.0 §2 (owner decision 14 Dec): what a new booking stores as `bookedBy` on every app — the booker's
  * "First Surname", else their email, else "Unknown User" (iOS). Old bookings keep what they store.
  */
@@ -278,10 +295,7 @@ export function bookingSavePlan(input: BookingSavePlanInput): BookingSavePlan {
       .map(idKey)
       .filter(Boolean)
   )
-  const editingGroupId = text(input?.editingGroupId)
-  const kept = Number(input?.keptGroupCount) || 0
-  const bookingGroupId =
-    kept > 0 && editingGroupId ? editingGroupId : bookedPeople.size > 1 ? text(input?.newGroupId) || null : null
+  const bookingGroupId = bookingGroupIdForSave({ ...input, personIds: [...bookedPeople] })
 
   return {
     canBook: unresolvedRequestIds.length === 0 && blocks.length === 0 && create.length + replace.length > 0,

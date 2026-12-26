@@ -6,7 +6,7 @@
  *     says whether the Replace goes on (`onlineReplaceDecision`: gone, changed since it was shown, or already saved by an
  *     earlier run whose answer was lost); a ref with no shown fingerprint refuses with
  *     `BOOKING_REPLACE_NOT_SHOWN_MESSAGE`; a server refusal and a dropped signal read `onlineReplaceFailureMessage`.
- *   - #2 a replaced booking on a signed or exported timesheet asks first (`bookingDeleteSignedTimesheetWarning`).
+ *   - #2 a replaced booking on a signed or exported timesheet asks first (`bookingReplaceSignedTimesheetQuestion`).
  *   - rulebook 1.138.0: each replaced booking was cancelled, so its booker and job managers are told.
  *   - #1 each replaced booking sends the PAYE overtime reopen notice, as a normal delete does.
  */
@@ -31,12 +31,11 @@ import {
   onlineReplaceDecision,
   onlineReplaceFailureMessage,
   type BookingReplaceRef,
+  type BookingReplaceSignedTimesheetQuestion,
   type BookingReplaceWritePlan,
   type OnlineReplaceTarget,
 } from '@/lib/canonical'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
-
-export const BOOKING_REPLACE_CANCELLED_MESSAGE = 'Not replaced — nothing was saved.'
 
 export class BookingReplaceError extends Error {}
 
@@ -94,20 +93,24 @@ async function replacedCopies(organizationId: string, refs: ReadonlyArray<Bookin
 }
 
 /**
- * Rulebook 1.33.0 `bookingDeleteSignedTimesheetWarning` for the replaced bookings, on exactly the inputs the delete
+ * `bookingReplaceSignedTimesheetQuestion` for the replaced bookings, on exactly the inputs the delete
  * notice uses (platform guardrail 1): every id the booked person goes by (`bookedPersonTimesheetUserIds`) and their
  * `settings/timesheet_*` documents, sheets stored without `userId` included (`personTimesheetDocs`). A sheet this
- * viewer cannot read gives no warning. The text, or null.
+ * viewer cannot read asks nothing. The question, or null.
  */
-async function signedTimesheetWarning(db: Firestore, organizationId: string, copies: ReadonlyArray<ReplacedCopy>): Promise<string | null> {
-  const [{ useOrgUserStore }, { useOperativeStore }, { personTimesheetDocs }, { signedTimesheetWarningForBookings }] = await Promise.all([
+async function signedTimesheetQuestion(
+  db: Firestore,
+  organizationId: string,
+  copies: ReadonlyArray<ReplacedCopy>
+): Promise<BookingReplaceSignedTimesheetQuestion | null> {
+  const [{ useOrgUserStore }, { useOperativeStore }, { personTimesheetDocs }, { signedTimesheetQuestionForReplace }] = await Promise.all([
     import('@/lib/stores/siteAuditStore'),
     import('@/lib/stores/operativeStore'),
     import('@/lib/bookings/signedTimesheetDeleteNotice'),
     import('@/lib/bookings/signedTimesheetDeleteWarning'),
   ])
   const { users, userIdAliases } = useOrgUserStore.getState()
-  return signedTimesheetWarningForBookings({
+  return signedTimesheetQuestionForReplace({
     bookings: copies,
     users,
     operatives: useOperativeStore.getState().operatives,
@@ -290,9 +293,9 @@ export async function commitBookingReplace(
     input.organizationId,
     plan.deletes.map((d) => ({ collection: d.collection, bookingId: d.bookingId }))
   )
-  const warning = await signedTimesheetWarning(db, input.organizationId, copies)
-  if (warning && typeof window !== 'undefined' && !window.confirm(`${warning}\n\nReplace the booking anyway?`)) {
-    throw new BookingReplaceError(BOOKING_REPLACE_CANCELLED_MESSAGE)
+  const question = await signedTimesheetQuestion(db, input.organizationId, copies)
+  if (question && typeof window !== 'undefined' && !window.confirm(question.message)) {
+    throw new BookingReplaceError(question.nothingSavedMessage)
   }
   try {
     await runBookingReplaceTransaction(db, {

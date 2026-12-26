@@ -15,6 +15,8 @@ import { personalSiteAuditSavedOnServer, savePersonalSiteAudit } from '@/lib/pay
 import { useSiteAuditStore } from '@/lib/stores/siteAuditStore'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { siteAuditVisibilityToSave } from '@/lib/canonical'
+import { runPhotoUploads, type PhotoUpload } from '@/lib/siteAudit/auditPhotoUploads'
+import { siteAuditEditPhotoRecord, type SiteAuditEditPhotos } from '@/lib/siteAudit/siteAuditEditPhotos'
 import {
   indexedDbOutboxStore,
   memoryOutboxStore,
@@ -38,7 +40,7 @@ const controllers = new Map<string, AbortController>()
 const listeners = new Set<() => void>()
 const notify = () => listeners.forEach((listener) => listener())
 
-async function uploadPhoto(record: SiteAuditOutboxRecord, item: SiteAuditOutboxRecord['items'][number], onProgress: (f: number) => void) {
+async function uploadPhoto(record: Pick<SiteAuditOutboxRecord, 'id' | 'kind' | 'organizationId' | 'userId' | 'createdAtMs' | 'items'>, item: SiteAuditOutboxRecord['items'][number], onProgress: (f: number) => void) {
   const signedIn = auth?.currentUser?.uid
   if (!signedIn || signedIn !== record.userId) {
     throw Object.assign(new Error(SITE_AUDIT_WRONG_PERSON_MESSAGE), { code: 'storage/unauthenticated' })
@@ -109,8 +111,9 @@ async function save(record: SiteAuditOutboxRecord): Promise<void> {
   }
   const project = record.project
   if (!project) throw new Error('This audit has no job.')
-  // The day as entered, at midnight in the organisation's time zone (never the browser's).
-  const date = dateFromDayKeyInZone(record.meta.date, organizationZoneOr())
+  // The day as entered, at midnight in the time zone of the audit's own company (never the browser's, or that of a
+  // company opened while it was still uploading).
+  const date = dateFromDayKeyInZone(record.meta.date, organizationZoneOr(record.meta.timeZone))
   const saving = useSiteAuditStore.getState().saveAudit(record.organizationId, {
     id: record.id,
     projectId: project.id,
@@ -137,6 +140,29 @@ async function save(record: SiteAuditOutboxRecord): Promise<void> {
   await saving.catch((error: unknown) => {
     // The server's refusal in the words of a refused photo (`classifyUploadError`); the audit waits under "Not sent".
     throw siteAuditCheckRefused(error) ? new Error('Ask an admin to check your access.') : error
+  })
+}
+
+/**
+ * Uploads the photos picked while changing a saved audit (P836), by item id. One already uploaded is not sent again, so
+ * a second press of Save sends only what failed. The caller saves the audit when every photo is `done`.
+ */
+export async function uploadSiteAuditEditPhotos(input: {
+  organizationId: string
+  auditId: string
+  userId: string
+  openedAtMs: number
+  photos: SiteAuditEditPhotos
+  onChange?: (uploads: PhotoUpload[]) => void
+}): Promise<PhotoUpload[]> {
+  const { photos, onChange, ...form } = input
+  return runPhotoUploads({
+    photos: Object.values(photos).map((photo) => photo.upload),
+    onChange,
+    upload: (itemId, { onProgress }) => {
+      const record = siteAuditEditPhotoRecord({ ...form, itemId, photo: photos[itemId] })
+      return uploadPhoto(record, record.items[0], onProgress)
+    },
   })
 }
 

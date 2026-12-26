@@ -6,6 +6,7 @@
 import { bookingPersonResolver, type BookingPersonInput } from './bookingPerson'
 import { normalizeBookingStatus } from './bookings'
 import { compareNameThenId } from './nameOrder'
+import { NOTICE_PERSON_UNKNOWN_NAME } from './notificationRecipients'
 import { permissionLevelOf } from './permissionLevels'
 import { normalizeDocumentId } from './scheduleSources'
 import { staffTradeLabel } from './staffTrade'
@@ -91,4 +92,30 @@ export function deadlinePeopleForJob(input: DeadlinePeopleInput): DeadlinePerson
       }
     })
     .sort((a, b) => Number(b.isLive) - Number(a.isLive) || compareNameThenId(a, b))
+}
+
+export const DEADLINE_KEPT_PERSON_SUBTITLE = 'Already on this deadline'
+
+/**
+ * What a deadline holds that its form has no row for (owner's list, points 39 and 40), so an edit keeps it until somebody
+ * takes it off: the people on it who are no longer offered (deactivated, or gone), by the name stored with them, and its
+ * site audit when that is not in the list (deleted, or hidden from this person). A form shows these rows before its own,
+ * chosen, and saves them like any other. Ids compare without case (§1).
+ */
+export function deadlineFormKept(input: {
+  item: { assigneeUserIds?: ReadonlyArray<string> | null; assignees?: ReadonlyArray<string> | null; siteAuditId?: string | null; siteAuditTitle?: string | null } | null
+  /** The rows the form offers (`deadlinePeopleForJob`). */
+  people: ReadonlyArray<{ id: string }>
+  audits: ReadonlyArray<{ id: string }>
+}): { people: DeadlinePersonRow[]; audit: { id: string; title: string } | null } {
+  const { item } = input ?? {}
+  const offered = (rows: ReadonlyArray<{ id: string }> | null | undefined, id: string) =>
+    (rows ?? []).some((row) => normalizeDocumentId(row.id) === normalizeDocumentId(id))
+  const people = (item?.assigneeUserIds ?? []).flatMap((id, at) =>
+    offered(input.people, id)
+      ? []
+      : [{ id, name: String(item?.assignees?.[at] ?? '').trim() || NOTICE_PERSON_UNKNOWN_NAME, subtitle: DEADLINE_KEPT_PERSON_SUBTITLE, isLive: false }]
+  )
+  const auditId = String(item?.siteAuditId ?? '').trim()
+  return { people, audit: auditId && !offered(input.audits, auditId) ? { id: auditId, title: String(item?.siteAuditTitle ?? '').trim() } : null }
 }

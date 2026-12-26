@@ -13,10 +13,12 @@ import { bookingIdsForAccount } from './bookingPerson'
 import { zoneOrLondon } from './dayKeys'
 import { workDocuments, workStatusOn, type WorkStatusOnDay } from './scheduleSources'
 import {
+  bookingJobId,
   canSeeJob,
   canWriteBooking,
   isJobManager,
   jobKind,
+  readsEveryBooking,
   stableManagerId,
   type BookingPermissionCollection,
   type JobAccessViewer,
@@ -26,6 +28,7 @@ import {
 } from './staffAccess'
 import { bookingOccupiesDay } from './warningRows'
 import { isPlaceholderOperativeRosterRow } from './rosterPlaceholders'
+import { calendarInstantMs } from './storedInstants'
 
 /** A job as the list rules read it. Extra fields are kept and returned untouched. */
 export type WorksListJob = JobManagerFields & {
@@ -106,8 +109,8 @@ function instantDayKey(value: unknown, timeZone: string): string | null {
   else if (typeof value === 'object' && value && typeof (value as { getTime?: unknown }).getTime === 'function') {
     ms = Number((value as { getTime: () => number }).getTime())
   }
-  if (ms == null || !Number.isFinite(ms)) return null
-  return dayKeyInZone(new Date(ms), timeZone)
+  const read = calendarInstantMs(ms)
+  return read == null ? null : dayKeyInZone(new Date(read), timeZone)
 }
 
 /** A job's start and end day in the organisation zone (`startDayKey`, else `startMs`, else `startDate`). */
@@ -262,7 +265,7 @@ function taskAssigneeIds(task: WorksListTask): string[] {
 /**
  * The jobs an operative sees (§17): the jobs of their own labour bookings (a status that occupies the day,
  * `bookingOccupiesDay`), of tasks assigned to them, and of their deadlines. Ids as stored, de-duplicated without
- * case. Also the `documentIds` of their `jobQueryPlan`.
+ * case. Which job documents they load is `jobReadIds`.
  */
 export function operativeJobIds(viewer: JobAccessViewer | null | undefined, context?: WorksListContext | null): string[] {
   if (!viewer) return []
@@ -286,6 +289,26 @@ export function operativeJobIds(viewer: JobAccessViewer | null | undefined, cont
   }
   for (const id of context?.deadlineJobIds || []) add(id)
   return out
+}
+
+/**
+ * Every job id whose document this person loads: the `documentIds` of `jobQueryPlan`, one answer for every app (§17).
+ * Give it the lists the app holds for them:
+ *   - `bookings`: their own labour bookings (`bookingQueryPlan`), the job of every one, whatever its status, so an old
+ *     line keeps its job's name;
+ *   - `managerSiteBookings`: their own days as a manager, those on a job (`bookingJobId`);
+ *   - `tasks` and `deadlineJobIds`: the jobs they have a task or a deadline on (`operativeJobIds`).
+ * Which of these jobs a list shows is `visibleJobs`. Ids as stored, each once, in a fixed order, so an app asks again
+ * only when the answer changed. Empty for staff: they read both collections whole.
+ */
+export function jobReadIds(viewer: JobAccessViewer | null | undefined, context?: WorksListContext | null): string[] {
+  if (!viewer || !viewer.role || readsEveryBooking(viewer)) return []
+  const ids = [
+    ...(context?.bookings || []).map((booking) => bookingJobId(booking ? { collection: 'bookings', projectId: booking.projectId } : null)),
+    ...(context?.managerSiteBookings || []).map((booking) => bookingJobId(booking ? { collection: 'managerSiteBookings', locationType: booking.locationType, locationId: booking.locationId } : null)),
+    ...operativeJobIds(viewer, { ...context, bookings: [] }),
+  ]
+  return [...new Set(ids.filter((id): id is string => Boolean(id)))].sort()
 }
 
 function hiddenFrom(list: ReadonlyArray<string> | null | undefined, viewerIds: ReadonlySet<string>): boolean {

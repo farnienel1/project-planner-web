@@ -3,9 +3,13 @@
  * amount, one for the totals under the lines, and their words. Moved from web (`showsTimesheetAdjustment`, the totals
  * block of `TimesheetPeriodPage`); when the note shows is the iPhone's rule (owner decision 23 Dec).
  */
+import { zoneOrLondon } from './dayKeys'
+import { englishInstantDayText } from './englishText'
 import { formatMoney } from './money'
+import { documentInstantMs } from './peopleDocuments'
 import { normalizeDocumentId } from './scheduleSources'
-import type { TimesheetEntryDecision } from './timesheetEntryReviews'
+import { payrollLineReview, timesheetEntryEffectiveAmount, type PayrollLineLiveBooking, type TimesheetEntryDecision } from './timesheetEntryReviews'
+import { timesheetLineDisplay } from './timesheetLineDisplay'
 import { parseTimesheetStatusFields } from './timesheetPeriod'
 import { timesheetSheetIsRevision } from './timesheetSnapshot'
 import { timesheetTotals, type TimesheetTotals, type TimesheetTotalsInput, type TimesheetTotalsLine } from './timesheetTotals'
@@ -35,13 +39,16 @@ export type TimesheetDecisionsApply = {
  * person's own timesheet. They do as soon as they are made, before anybody signs too, as in the copy a signature makes
  * (1.167.0). An exported sheet keeps the figures it was exported with: the decided ones when a line manager had signed it or
  * it holds a signed copy, the submitted ones when neither. A revision's entries carry the decisions they were copied with,
- * so its total is always the decided one.
+ * so its total is always the decided one. For whoever reviews the sheet (`viewerIsReviewer`) the total always is.
  */
-export function timesheetDecisionsApply(sheet: Record<string, unknown> | null | undefined): TimesheetDecisionsApply {
+export function timesheetDecisionsApply(
+  sheet: Record<string, unknown> | null | undefined,
+  viewer?: { viewerIsReviewer?: boolean | null } | null
+): TimesheetDecisionsApply {
   const { managerSignedAtMs, exportedAtMs } = parseTimesheetStatusFields(sheet)
   const copy = sheet?.weeklyReportOverride
   const onLines = managerSignedAtMs != null || exportedAtMs == null || (Boolean(copy) && typeof copy === 'object')
-  return { onLines, inTotals: onLines || timesheetSheetIsRevision(sheet) }
+  return { onLines, inTotals: onLines || timesheetSheetIsRevision(sheet) || viewer?.viewerIsReviewer === true }
 }
 
 /** The headings over the person's price work and expenses. */
@@ -156,8 +163,8 @@ export type TimesheetEntryAdjustmentRow = {
 
 /**
  * 1.178.0 (Android P759; moved from web and iPhone): the card's rows for price work and expenses, the expenses first. Only
- * the declined and the edited ones; one that waits for a review is not listed. The rows for days are not here: the website
- * and the iPhone list different days and say it differently, each as it was; the owner decides.
+ * the declined and the edited ones; one that waits for a review is not listed. The days follow them:
+ * `timesheetDayAdjustmentRows`.
  */
 export function timesheetEntryAdjustmentRows(input: {
   expenseEntries?: ReadonlyArray<AdjustedEntry> | null
@@ -172,4 +179,39 @@ export function timesheetEntryAdjustmentRows(input: {
       return [{ title: `${kind}: ${title}`, decision: managerDecision, detail }]
     })
   return [...rows('Expense', input.expenseEntries), ...rows('Price work', input.priceWorkEntries)]
+}
+
+/** A payroll line of the sheet as it is now: its day, its job, what it pays unreviewed, and what a review is checked against. */
+export type TimesheetDayAdjustmentLine = PayrollLineLiveBooking & {
+  id: string
+  /** The day: an instant, or its epoch milliseconds. */
+  date?: unknown
+  amount?: number | null
+  jobNumber?: string | null
+  projectName?: string | null
+}
+
+/**
+ * Owner 26 Dec, point 20 (the iPhone's card): its rows for days, after the entries, in the lines' order. Only a day still
+ * on the timesheet, whose decision still counts (`payrollLineReview`: not one made before the booking changed):
+ * "Day adjusted · Mon 23 Nov · J-1042 · Station Road" with "£255.00 → £200.00", or "Day removed · …" without an amount.
+ */
+export function timesheetDayAdjustmentRows(input: {
+  /** The sheet, for its `payrollLineReviews`. */
+  sheet: Record<string, unknown> | null | undefined
+  lines: ReadonlyArray<TimesheetDayAdjustmentLine> | null | undefined
+  timeZone?: string | null
+  currency?: unknown
+}): TimesheetEntryAdjustmentRow[] {
+  const money = (amount: number) => formatMoney(amount, input.currency)
+  return (input.lines ?? []).flatMap((line): TimesheetEntryAdjustmentRow[] => {
+    const review = payrollLineReview(input.sheet, line.id, line)
+    if (review?.decision !== 'declined' && review?.decision !== 'edited') return []
+    const at = documentInstantMs(line.date)
+    const day = at == null ? '' : englishInstantDayText(new Date(at), zoneOrLondon(input.timeZone), 'shortWeekdayDayShortMonth')
+    const words = [review.decision === 'declined' ? 'Day removed' : 'Day adjusted', day, timesheetLineDisplay(line).title]
+    const paid = timesheetEntryEffectiveAmount(review.decision, review.revisedAmount, num(line.amount))
+    const detail = review.decision === 'edited' ? `${money(num(line.amount))} → ${money(paid)}` : null
+    return [{ title: words.filter(Boolean).join(' · '), decision: review.decision, detail }]
+  })
 }

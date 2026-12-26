@@ -31,7 +31,7 @@ import type { ApprovedTimesheetWeek } from '@/lib/weekly-report/timesheetFeed'
 import type { WeeklyReportWarningDecisions } from '@/lib/weekly-report/weeklyReportData'
 import type { WeeklyReportLists } from '@/lib/weekly-report/reportLists'
 import type { ReportPeople } from '@/lib/weekly-report/reportPeople'
-import { readOrNull, readOrRefused, readTimesheetsOf } from '@/lib/weekly-report/reportReads'
+import { employmentTypeUnreadNames, readOrNull, readOrRefused, readTimesheetsOf } from '@/lib/weekly-report/reportReads'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 
 /** Rulebook 1.51.0: the approved-timesheet feed and the payment runs behind each self-employed person's check line. */
@@ -195,7 +195,7 @@ export async function loadWeeklyReportInputs(
     subcontractorsFailed: lists.subcontractorsFailed,
     leaveFailed: lists.leaveFailed,
     bankHolidaysFailed: !bankHolidaysKnown,
-    payFailedNames: weeklyReportUnreadNames(unreadPeople),
+    payFailedNames: [...weeklyReportUnreadNames(unreadPeople), ...employmentTypeUnreadNames(users)],
     timesheetsFailedNames: timesheets.failedNames,
     payRateHistoryFailed: !history,
     clashApprovalsFailed: !warningDecisions,

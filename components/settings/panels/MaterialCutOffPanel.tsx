@@ -40,7 +40,7 @@ export function MaterialCutOffPanel({ onBack }: { onBack: () => void }) {
   const { user, organization } = useAuthStore()
   const requestLeave = useSettingsLeave()
   const [prefs, setPrefs] = useState<NotificationPreferences>(DEFAULT_NOTIFICATION_PREFERENCES)
-  const { state: loadState, markLoaded, markFailed, isDirty } = useSettingsBaseline<NotificationPreferences>()
+  const { state: loadState, opened, markLoaded, markFailed, isDirty } = useSettingsBaseline<NotificationPreferences>()
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [feedback, setFeedback] = useState<{ kind: 'success' | 'error'; msg: string } | null>(null)
@@ -77,8 +77,7 @@ export function MaterialCutOffPanel({ onBack }: { onBack: () => void }) {
     setFeedback(null)
     try {
       // Organisation only — the clock is not copied into users/{uid}.notificationPreferences.
-      await saveMaterialCutOffSettings(organization.id, prefs, user?.id)
-      markLoaded(prefs)
+      apply(await saveMaterialCutOffSettings(organization.id, prefs, user?.id, opened))
       setSaved(true)
       setFeedback({ kind: 'success', msg: 'Settings saved' })
       window.setTimeout(() => {

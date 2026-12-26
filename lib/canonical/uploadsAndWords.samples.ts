@@ -6,7 +6,7 @@
 import { SHARE_LINK } from './accountsLinksNotices.samples'
 import { companyMapCentre, companyMapCentreQuery, companyMapCentreStays, companyMapDefaultText } from './companyMapCentre'
 import { dailyOverviewMayPublish } from './dailyOverview'
-import { newCompanyToolboxTalk, newOtherHealthSafetyDocument, newRamsDocument, nextRamsVersion, ramsDocumentStatus } from './healthSafetyUploads'
+import { healthSafetyCategoryText, newCompanyToolboxTalk, newOtherHealthSafetyDocument, newRamsDocument, nextRamsVersion, ramsDocumentStatus } from './healthSafetyUploads'
 import { orgComplianceShareLinkRowText } from './orgComplianceShareLinks'
 import { ramsRecipientChoices, ramsSignatureRequest, ramsSignatureRows, ramsSignatureWrite } from './toolboxTalkIssuing'
 
@@ -111,6 +111,7 @@ export function uploadsAndWordsCases(): Sample[] {
   for (const title of ['ROOF rams', 'Lift plan', 'Scaffold']) push('nextRamsVersion', title, [STORED_RAMS, title], nextRamsVersion as never)
   for (const [name, input] of Object.entries(RAMS_UPLOADS)) push('newRamsDocument', name, [input], newRamsDocument as never)
   for (const [name, input] of Object.entries(DOCUMENT_UPLOADS)) push('newOtherHealthSafetyDocument', name, [input], newOtherHealthSafetyDocument as never)
+  for (const category of ['site_wide', 'Trade', 'trade', '']) push('healthSafetyCategoryText', category || 'no category', [category], healthSafetyCategoryText as never)
   for (const [name, input] of Object.entries(TALK_UPLOADS)) push('newCompanyToolboxTalk', name, [input], newCompanyToolboxTalk as never)
   for (const status of ['Active', 'live', 'draft']) push('ramsDocumentStatus', status, [status], ramsDocumentStatus as never)
   // P710.

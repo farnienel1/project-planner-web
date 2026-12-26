@@ -143,6 +143,11 @@ function msDate(ms: number | null | undefined): Date | undefined {
   return typeof ms === 'number' && Number.isFinite(ms) ? new Date(ms) : undefined
 }
 
+const storedIds = (value: unknown): string[] | undefined => {
+  const ids = Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string' && id.trim() !== '') : []
+  return ids.length > 0 ? ids : undefined
+}
+
 /**
  * `users/{uid}` through the rulebook reader `parseUserDocument` (rulebook 1.6.0, §1 "Document readers").
  * Web still requires an organisation and an email (or an anonymised deleted profile) to list a document.
@@ -212,6 +217,7 @@ export function parseAppUserDocument(userId: string, data: Record<string, unknow
     assignedManagerUserId: managerIds[0],
     hasNoLineManager: doc.hasNoLineManager,
     formerUserIds: doc.formerUserIds.length > 0 ? doc.formerUserIds : undefined,
+    storedSameEmailUserIds: storedIds(data.sameEmailUserIds),
     payBasis: doc.payBasis ?? undefined,
     dayRate: doc.dayRate ?? undefined,
     hourlyRate: doc.hourlyRate ?? undefined,

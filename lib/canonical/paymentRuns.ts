@@ -11,8 +11,11 @@
  * When no date-range run contains today, `invoicingPeriod` falls back to the run with the latest
  * end day; that is the canonical answer (iOS used to show "Not configured" there).
  */
+import { zoneOrLondon } from './dayKeys'
 import { invoicingPeriod, normalizePaymentRunRange, type DayWindow } from './engine'
 import { capitalizeWeekday, parseInvoicing, type OrgInvoicingSettings } from './organizationSettings'
+import { documentInstantMs } from './peopleDocuments'
+import { dayKeyInZone } from '../orgTime/zoneTime'
 import { monthDayOrdinal, paymentDateAfterPeriodEnd, paymentWeekdayAfterPeriodEnd } from './timesheetSubmission'
 
 const DEFAULT_ZONE = 'Europe/London'
@@ -182,4 +185,21 @@ export function paymentRunScheduleRows(settings: PaymentRunInvoicing | null | un
     if (!start || !end) return []
     return [{ label: `Period ${index + 1}`, text: `${start} – ${end} of ${range.startDay <= range.endDay ? 'each' : 'the following'} month` }]
   })
+}
+
+/**
+ * Moved from the website (its item 6, 17 Nov): the first day a list of pay runs goes back to, the organisation's creation
+ * day (`organizations/{orgId}.createdAt` as stored, in its zone); without one, the earliest stored timesheet or booking
+ * day given; else null (no bound). A run with a stored sheet is always listed whatever this says (guardrail 3).
+ */
+export function payRunListStartDayKey(input: {
+  createdAt?: unknown
+  storedDayKeys?: ReadonlyArray<string | null | undefined> | null
+  timeZone?: string | null
+}): string | null {
+  const created = documentInstantMs(input.createdAt)
+  // A missing or placeholder creation time (the epoch) is no bound.
+  if (created != null && created > Date.UTC(2000, 0, 1)) return dayKeyInZone(new Date(created), zoneOrLondon(input.timeZone))
+  const stored = (input.storedDayKeys ?? []).filter((key): key is string => typeof key === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(key))
+  return stored.length > 0 ? stored.reduce((earliest, key) => (key < earliest ? key : earliest)) : null
 }

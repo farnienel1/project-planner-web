@@ -116,25 +116,6 @@ export function organizationCreatedAt(data: Record<string, unknown> | null | und
   return null
 }
 
-/**
- * Owner item 6 (17 Nov follow-up): the first day a payment-run picker lists — the organisation's creation day
- * (`organizations/{orgId}.createdAt`, organisation zone); without one, the earliest stored timesheet or booking day
- * given; else null (no bound). A run with a stored sheet is always listed whatever this says (guardrail 3).
- */
-export function payRunListStartDayKey(input: {
-  createdAt?: Date | null
-  storedDayKeys?: ReadonlyArray<string | null | undefined>
-  timeZone: string
-}): string | null {
-  const created = input.createdAt
-  // A missing or placeholder creation time (the epoch) is no bound.
-  if (created instanceof Date && Number.isFinite(created.getTime()) && created.getTime() > Date.UTC(2000, 0, 1)) {
-    return dayKey(created, input.timeZone)
-  }
-  const stored = (input.storedDayKeys ?? []).filter((key): key is string => typeof key === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(key))
-  return stored.length > 0 ? stored.reduce((earliest, key) => (key < earliest ? key : earliest)) : null
-}
-
 export function listSelectablePayPeriods(
   invoicing: OrgInvoicingSettings,
   referenceDate: Date = new Date(),

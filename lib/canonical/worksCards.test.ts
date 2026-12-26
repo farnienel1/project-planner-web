@@ -4,8 +4,9 @@
  */
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { jobTypeDisplay, jobTypeSwatch, worksCardDeadline, worksCardProgress, worksListSearch } from './worksCards.ts'
+import { jobManagerDisplayName, jobTypeDisplay, jobTypeSwatch, worksCardDeadline, worksCardProgress, worksCards, worksListSearch } from './worksCards.ts'
 import { worksCardContractCases } from './worksCards.samples.ts'
+import { jobWorkStatus } from './worksLists.ts'
 
 const LONDON = 'Europe/London'
 const NOW = Date.parse('2026-12-08T10:00:00.000Z')
@@ -76,4 +77,35 @@ test('1.122.0: every contract case is JSON (what iOS passes) and gives the same 
   const first = JSON.stringify(worksCardContractCases())
   assert.equal(JSON.stringify(worksCardContractCases()), first)
   for (const entry of JSON.parse(first) as Array<{ args: unknown[] }>) assert.ok(Array.isArray(entry.args))
+})
+
+test('worksCards: a whole list in one go shows what each card shows on its own', () => {
+  const cases = worksCardContractCases()
+  const lists = cases.filter((entry) => entry.call === 'worksCards')
+  assert.equal(lists.length, 3)
+  for (const { name, args, expected } of lists) {
+    const { jobs, roster, now, timeZone } = args[0] as { jobs: Array<Record<string, unknown> | null>; roster: object; now: string; timeZone: string }
+    assert.equal((expected as unknown[]).length, jobs.length)
+    for (const zone of [timeZone, 'America/New_York']) {
+      const cards = worksCards({ jobs, roster, now, timeZone: zone } as never)
+      jobs.forEach((job, at) =>
+        assert.deepEqual(cards[at], {
+          status: jobWorkStatus(job as never, now, zone), progress: worksCardProgress(job as never, now, zone), deadline: worksCardDeadline(job as never, now, zone),
+          type: jobTypeDisplay(job), managerName: jobManagerDisplayName(job, roster),
+        }, `${name}, card ${at + 1}, ${zone}`))
+    }
+  }
+  assert.deepEqual(worksCards({ jobs: null, roster: null, now: '2026-12-09', timeZone: 'Europe/London' }), [])
+})
+
+test('worksCards: the people are read once, not once per job', () => {
+  let reads = 0
+  const person = (id: string) => ({ id, firstName: 'Ada', surname: id, isActive: true, passwordSet: true, permissions: { manager: true }, get email() { reads += 1; return `${id}@example.test` } })
+  const roster = () => ({ managers: [], users: [person('U1'), person('U2')], organizationId: null })
+  const readsFor = (count: number) => {
+    reads = 0
+    worksCards({ jobs: Array.from({ length: count }, () => ({ managerIds: ['U2'] })), roster: roster(), now: '2026-12-09', timeZone: 'Europe/London' } as never)
+    return reads
+  }
+  assert.equal(readsFor(200), readsFor(1))
 })

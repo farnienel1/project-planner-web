@@ -14,8 +14,9 @@ const [FIRST, SECOND] = TASK_OPENED.items as { id: string; title: string }[]
 const TEST = { id: 'I3', title: 'Test', description: '' }
 
 test('a task: only what this person changed is written, over what is stored now', () => {
-  const expected: Record<string, [fields: Record<string, unknown>, message?: string]> = {
+  const expected: Record<string, [fields: Record<string, unknown>, message?: string, refusal?: string]> = {
     'the due date moved meanwhile, completed here: both stay': [{ status: 'Completed', completedBy: 'Ben', completedAt: 1766490000000, completionImages: ['https://f/done.jpg'] }],
+    'a checklist line added meanwhile, completed here: refused': [{ status: 'Completed', completedBy: 'Ben', completedAt: 1766490000000 }, undefined, TASK_COPY.errors.checklistChanged],
     'nothing changed here: nothing to write': [{}],
     'a photo added on each phone: both photos': [{ attachedImageURLs: [ONE, MIA, MAX] }],
     'a photo taken off here, another added meanwhile': [{ attachedImageURLs: [MIA] }],
@@ -34,10 +35,10 @@ test('a task: only what this person changed is written, over what is stored now'
     'each took a different person off: never nobody': [{ assignedOperativeIds: ['OP1'], assignedOperativeId: 'OP1' }],
   }
   assert.deepEqual(Object.keys(expected), Object.keys(TASK_EDITS))
-  for (const [name, [fields, message]] of Object.entries(expected)) {
+  for (const [name, [fields, message, refusal]] of Object.entries(expected)) {
     const input = taskEdit(TASK_EDITS[name])
     const before = structuredClone(input)
-    assert.deepEqual(taskEditFields(input), { fields, message: message ?? null }, name)
+    assert.deepEqual(taskEditFields(input), { fields, message: message ?? null, ...(refusal ? { refusal } : {}) }, name)
     assert.deepEqual(input, before, `${name}: nothing given is changed`)
   }
 })

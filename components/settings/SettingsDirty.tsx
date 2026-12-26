@@ -118,7 +118,9 @@ export function useSettingsBaseline<T>() {
   const markLoaded = useCallback((baseline: T) => setState({ status: 'ready', baseline }), [])
   const markFailed = useCallback(() => setState({ status: 'failed' }), [])
   const isDirty = (draft: T) => settingsFormIsDirty(state, draft)
-  return { state, ready: state.status === 'ready', markLoaded, markFailed, isDirty }
+  // What the form showed before anything was changed: Save writes only what differs from it (`settingsWithMyChanges`).
+  const opened = state.status === 'ready' ? state.baseline : null
+  return { state, opened, ready: state.status === 'ready', markLoaded, markFailed, isDirty }
 }
 
 /** Locks the form until the saved values are in, and says so when they could not be read. */

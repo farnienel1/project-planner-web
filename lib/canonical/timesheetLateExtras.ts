@@ -34,7 +34,7 @@ import {
   type TimesheetEntryDecision,
 } from './timesheetEntryReviews'
 import { timesheetExportedFieldSet } from './timesheetSnapshot'
-import { timesheetTimestampMs } from './timesheetPeriod'
+import { timesheetLineReviewActionsAllowed, timesheetTimestampMs } from './timesheetPeriod'
 import {
   parseTimesheetEntries,
   timesheetEntryId,
@@ -607,4 +607,18 @@ export function timesheetLateExtraReviewable(
 ): boolean {
   if (options.exported === true) return false
   return decision != null && decision.state !== 'ignored'
+}
+
+/**
+ * Owner 26 Dec, point 29 (the phones' rule): whether this sheet's late extras show the reviewer ✓ ✕ ⚙, decided ones too:
+ * from the line manager's signature until the export, but not while the person must sign changed bookings again. Each row
+ * still answers for itself (`timesheetLateExtraReviewable`).
+ */
+export function timesheetLateExtrasDecidable(
+  sheet: Record<string, unknown> | null | undefined,
+  viewer: { viewerIsReviewer: boolean; /** `signedTimesheetBookingChanges(…).waitingFor`. */ waitingFor?: string | null }
+): boolean {
+  if (!sheet || !viewer?.viewerIsReviewer || viewer.waitingFor === 'person') return false
+  const signedOff = timesheetTimestampMs(sheet.managerSignedAt) != null || timesheetTimestampMs(sheet.approvedAt) != null
+  return signedOff && timesheetLineReviewActionsAllowed(sheet)
 }
