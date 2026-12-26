@@ -5302,6 +5302,9 @@ test('pay access: a person never changes their own pay; admins and operatives ma
   assert.equal(canChangePersonPay({ userId: 'mgr', isManager: true }, operative), false)
   assert.equal(canChangePersonPay({ userId: 'mgr', isManager: true, hasOperativesAccess: true }, { userId: 'mgr2', isOperative: false }), false)
   assert.equal(canChangePersonPay({ userId: 'mgr', isManager: true, hasOperativesAccess: true }, { userId: 'mgr', isOperative: true }), false)
+  // 26 Dec: somebody whose own company is another one: only an admin here (firestore.rules `managerMayChangePayOf`).
+  assert.equal(canChangePersonPay({ userId: 'mgr', isManager: true, hasOperativesAccess: true }, { ...operative, otherCompanyPerson: true }), false)
+  assert.equal(canChangePersonPay({ userId: 'admin', isAdmin: true }, { ...operative, otherCompanyPerson: true }), true)
   assert.equal(canChangePersonPay({ userId: 'admin', isAdmin: true }, { userId: 'admin' }), true)
   assert.equal(canChangePersonPay({ userId: '' , isAdmin: true }, operative), false)
 })
@@ -11619,8 +11622,8 @@ test('1.181.0 payEditorStartingValues: another company\'s rate is never a starti
   // Sam's account belongs to company A (£180 a day); company B has private pay on and no rate for Sam yet.
   const sam = { organizationId: 'company-a', firstName: 'Sam', payBasis: 'day', dayRate: 180, employmentType: 'paye' }
   const inB = r1261PayEditorStart(sam, null, { privatePay: true, organizationId: 'company-b' })
-  assert.deepEqual([inB.rate, inB.pay.payBasis, inB.pay.dayRate, inB.employmentType, inB.source], [null, null, null, 'paye', 'users'])
-  assert.deepEqual(inB.record, { organizationId: 'company-a', firstName: 'Sam', employmentType: 'paye' })
+  assert.deepEqual([inB.rate, inB.pay.payBasis, inB.pay.dayRate, inB.employmentType, inB.source], [null, null, null, null, 'users'])
+  assert.deepEqual(inB.record, { organizationId: 'company-a', firstName: 'Sam' })
   const first = { nextProfile: { rate: 150, payBasis: 'day' as const }, history: [], effectiveDayKey: '2026-12-25', seedEffective: '2026-01-05T09:00:00.000Z', timeZone: 'Europe/London', userId: 'sam' }
   const rows = (rate: number | null) => {
     const answer = r1261PayRateChangeWrites({ ...first, previousProfile: { rate, payBasis: rate == null ? undefined : 'day' } })

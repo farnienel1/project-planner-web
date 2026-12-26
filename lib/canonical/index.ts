@@ -797,6 +797,7 @@ export {
   overlappingBookingIds,
   timesheetLeaveLabel,
   timesheetLeaveLines,
+  timesheetRateMissingNote,
 } from './timesheetLines'
 export { timesheetLineDisplay, timesheetLineDisplayOrder, timesheetLineIsEmptyStandardPart, timesheetLineShownDeclined } from './timesheetLineDisplay'
 export {
@@ -1578,7 +1579,7 @@ export {
 } from './lineManagers'
 export type { LineManagerCandidate, LineManagerPicks, LineManagerRosterPerson, LineManagerSubject } from './lineManagers'
 export { PAY_BASIS_DAY_HELP, PAY_BASIS_HOURLY_HELP, PAY_BASIS_SAVE_NOTE } from './payRate'
-export { PAY_RATE_REQUIRED_MESSAGE, payRateRequiredError, usersMissingPayRate } from './payRate'
+export { EMPLOYMENT_TYPE_NOT_SET_LABEL, EMPLOYMENT_TYPE_REQUIRED_MESSAGE, PAY_NOT_READ_MESSAGE, PAY_RATE_REQUIRED_MESSAGE, employmentTypeNotChosen, payRateRequiredError, usersMissingPayRate } from './payRate'
 export type { PayRateRequiredInput } from './payRate'
 export {
   ACCOUNT_TYPE_OTHER_COMPANY_NOTE,
@@ -1723,6 +1724,7 @@ export {
   payProfilePath,
   payProfileWriteFieldsFromProfileWrite,
   payEditorStartingValues,
+  payKeptInCompanyProfile,
   payProfileReadPlan,
   rateHistoryQueryPlan,
   catalogueOperativePaySubjects,
@@ -2347,6 +2349,7 @@ export {
   signedTimesheetBookingPlace,
   signedTimesheetBookingRecord,
   signedTimesheetBookingRecordsDiffer,
+  timesheetLinesAsSigned,
   timesheetReviewerBookingEditRecord,
   timesheetReviewerBookingFingerprint,
   timesheetReviewerEditStillAsLeft,
@@ -2368,6 +2371,7 @@ export type {
   SignedTimesheetBooking,
   SignedTimesheetBookingChanges,
   SignedTimesheetBookingDocument,
+  SignedPayLine,
   TimesheetReviewerBookingEdit,
   SignedTimesheetLine,
   SignedTimesheetSheet,

@@ -53,6 +53,7 @@ import {
 import { payeClaimsInRange, type ExpenseItem, type PayeClaimKind, type PriceWorkItem } from './payeClaims'
 import { PAYE_PAYDAY_NOT_SET_MESSAGE, payeCustomRange, payePayrunLabel, payePayrunPeriod } from './payePayrun'
 import { activePaymentRunSummary, formatPaymentRunDay } from './paymentRuns'
+import { EMPLOYMENT_TYPE_NOT_SET_LABEL } from './payRate'
 import { permissionLevelOf, type PermissionLevel } from './permissionLevels'
 import { idKey, personIdSet } from './personIds'
 import {
@@ -173,6 +174,8 @@ export type PayrunSnapshotPerson = LeaveSelfBookUser & {
   employmentType?: string | null
   employmentTypeTransitionFrom?: string | null
   employmentTypeEffectiveAt?: unknown
+  /** `employmentTypeNotChosen`: their type and the cells of a self-employed person then read "Not set". */
+  employmentTypeNotChosen?: boolean | null
   formerUserIds?: ReadonlyArray<string> | null
   sameEmailUserIds?: ReadonlyArray<string> | null
   /** 1.34.0: a ghost operative (no app login): its Timesheet cell is grey "No app login". */
@@ -674,6 +677,8 @@ export function payrunSnapshotRows(input: PayrunSnapshotInput): PayrunSnapshotRo
     const level = permissionLevelOf(person)
     const levelLabel = userLevelLabel(person)
     const theirSheets = sheets.filter((sheet) => ids.has(idKey(sheet.userId)))
+    const notChosen = !paye && person.employmentTypeNotChosen === true
+    const selfEmployedCell = notChosen ? EMPLOYMENT_TYPE_NOT_SET_LABEL : PAYRUN_SNAPSHOT_SELF_EMPLOYED_CELL
     const blocked = (label: string): PayrunSnapshotCell => cell('notApplicable', label, 'blocked', null)
     const built = paye
       ? {
@@ -688,9 +693,9 @@ export function payrunSnapshotRows(input: PayrunSnapshotInput): PayrunSnapshotRo
           timesheet: isGhostUser(person)
             ? cell('notApplicable', PAYRUN_SNAPSHOT_GHOST_CELL, 'neutral', null)
             : timesheetCell(person, ids, roster, theirSheets, payRunsInPeriod(input.organization, period, theirSheets, zone), period),
-          overtime: blocked(PAYRUN_SNAPSHOT_SELF_EMPLOYED_CELL),
-          expenses: blocked(PAYRUN_SNAPSHOT_SELF_EMPLOYED_CELL),
-          priceWork: blocked(PAYRUN_SNAPSHOT_SELF_EMPLOYED_CELL),
+          overtime: blocked(selfEmployedCell),
+          expenses: blocked(selfEmployedCell),
+          priceWork: blocked(selfEmployedCell),
         }
     const viewed = (value: PayrunSnapshotCell): PayrunSnapshotCell => ({ ...value, link: linkForViewer(value.link, idList, access) })
     const cells = { timesheet: viewed(built.timesheet), overtime: viewed(built.overtime), expenses: viewed(built.expenses), priceWork: viewed(built.priceWork) }
@@ -700,7 +705,7 @@ export function payrunSnapshotRows(input: PayrunSnapshotInput): PayrunSnapshotRo
       level,
       levelLabel,
       employment: paye ? 'paye' : 'selfEmployed',
-      employmentLabel: paye ? PAYRUN_SNAPSHOT_EMPLOYMENT_LABELS.paye : PAYRUN_SNAPSHOT_EMPLOYMENT_LABELS.selfEmployed,
+      employmentLabel: paye ? PAYRUN_SNAPSHOT_EMPLOYMENT_LABELS.paye : notChosen ? EMPLOYMENT_TYPE_NOT_SET_LABEL : PAYRUN_SNAPSHOT_EMPLOYMENT_LABELS.selfEmployed,
       employmentNote:
         paye === payeAtStart ? '' : `${payeAtStart ? PAYRUN_SNAPSHOT_EMPLOYMENT_LABELS.paye : PAYRUN_SNAPSHOT_EMPLOYMENT_LABELS.selfEmployed} at the start of the period`,
       active,

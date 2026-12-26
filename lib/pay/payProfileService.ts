@@ -13,23 +13,12 @@ import {
   type PayProfileDocument,
 } from '@/lib/canonical'
 
-/** The pay profile, or null when it does not exist or this viewer may not read it (the rules decide). */
-export async function loadPayProfile(organizationId: string, subjectId: string): Promise<PayProfileDocument | null> {
-  if (!organizationId || !subjectId) return null
-  try {
-    const snap = await getDoc(doc(getFirebaseDb(), 'organizations', organizationId, PAY_PROFILES_COLLECTION, subjectId))
-    return snap.exists() ? parsePayProfileDocument(snap.id, snap.data() as Record<string, unknown>) : null
-  } catch {
-    return null
-  }
-}
-
 export type PayProfileReadResult = {
   status: 'found' | 'missing' | 'refused' | 'failed'
   profile: PayProfileDocument | null
 }
 
-/** As `loadPayProfile`, but says whether the document is missing, the read was refused, or it failed (offline). */
+/** The pay profile, and whether the document is missing, the rules refused the read, or it failed (offline). */
 export async function readPayProfile(organizationId: string, subjectId: string): Promise<PayProfileReadResult> {
   if (!organizationId || !subjectId) return { status: 'missing', profile: null }
   try {

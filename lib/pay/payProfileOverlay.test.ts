@@ -47,7 +47,7 @@ test('1.26.0 people profile: privatePay off — a stale pay profile is ignored f
 
   // Off (on for another organisation only): no profile read, and the profile is never laid over.
   setSecuritySwitchConfigForTests({ privatePayOrganizationIds: ['org-other'] })
-  assert.equal(readsPersonPayProfile('org-a'), false)
+  assert.equal(readsPersonPayProfile('org-a', usersDoc), false)
   const summary = personPayRecord('org-a', usersDoc, stale)
   assert.deepEqual(summary, usersDoc)
   // The edit form starts from the users document (`getUser` → `parseOrgUser`); it matches what the summary shows.
@@ -61,10 +61,10 @@ test('1.26.0 people profile: privatePay off — a stale pay profile is ignored f
 
   // On for this organisation: the profile is read and wins.
   setSecuritySwitchConfigForTests({ privatePayOrganizationIds: ['org-a'] })
-  assert.equal(readsPersonPayProfile('org-a'), true)
+  assert.equal(readsPersonPayProfile('org-a', usersDoc), true)
   assert.deepEqual(personPayRecord('org-a', usersDoc, stale), { ...usersDoc, dayRate: 150, employmentType: 'paye' })
   assert.deepEqual(personPayRecord('org-a', usersDoc, null), usersDoc)
-  assert.equal(readsPersonPayProfile(''), false)
+  assert.equal(readsPersonPayProfile('', usersDoc), false)
   setSecuritySwitchConfigForTests(null)
 })
 
@@ -130,6 +130,35 @@ test('1.26.1 payEditorRecord: privatePay on — the editor starts from the same 
     throw new Error('permission-denied')
   })
   assert.equal(refused, stored)
+  setSecuritySwitchConfigForTests(null)
+})
+
+test('26 Dec payEditorRead: failed, refused and nothing stored are three answers for a person of another company', async () => {
+  const { payEditorRead, payEditorRecord, startPayEditorProfileRead } = await import('./payProfileOverlay.ts')
+  const { PAY_NOT_READ_MESSAGE } = await import('../canonical/index.ts')
+  const sam = { organizationId: 'org-a', payBasis: 'day', dayRate: 180, firstName: 'Sam' }
+  const ann = { ...sam, organizationId: 'org-b' }
+  const fails = (code: string) => async () => {
+    throw Object.assign(new Error(code), { code })
+  }
+  for (const privatePay of [false, true]) {
+    setSecuritySwitchConfigForTests({ privatePayOrganizationIds: [privatePay ? 'org-b' : 'org-other'] })
+    for (const load of [fails('unavailable'), startPayEditorProfileRead('org-b', 'sam', fails('unavailable'))]) {
+      await assert.rejects(payEditorRecord('org-b', 'sam', sam, load), { message: PAY_NOT_READ_MESSAGE })
+      assert.deepEqual(await payEditorRecord('org-b', 'ann', ann, load), ann, 'a person of this company: as before')
+    }
+    // Refused (the viewer may not see it) and nothing stored are two more answers, each without the other company's pay.
+    const record = { organizationId: 'org-a', firstName: 'Sam' }
+    for (const load of [fails('permission-denied'), startPayEditorProfileRead('org-b', 'sam', fails('permission-denied'))]) {
+      assert.deepEqual(await payEditorRead('org-b', 'sam', sam, load), { record, payRefused: true })
+      assert.deepEqual(await payEditorRead('org-b', 'ann', ann, load), { record: ann, payRefused: false }, 'a person of this company: as before')
+    }
+    assert.deepEqual(await payEditorRead('org-b', 'sam', sam, async () => null), { record, payRefused: false })
+    // Their own document says there is nothing: a former id's that is refused changes nothing.
+    const former = { ...sam, formerUserIds: ['OLD'] }
+    const formerRefused = async (_org: string, id: string) => (id === 'sam' ? null : fails('permission-denied')())
+    assert.equal((await payEditorRead('org-b', 'sam', former, formerRefused)).payRefused, false)
+  }
   setSecuritySwitchConfigForTests(null)
 })
 

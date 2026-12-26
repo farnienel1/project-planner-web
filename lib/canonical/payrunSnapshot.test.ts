@@ -255,3 +255,14 @@ test('1.79.0 timesheetRevisionWaitingForLabel: an open revision names whose sign
   assert.equal(timesheetRevisionWaitingForLabel(1, null, 'Sam'), 'REV 1 waiting for signature')
   assert.equal(timesheetRevisionWaitingForLabel(0, 'person', 'Sam'), '')
 })
+
+test('26 Dec: a person of another company whose type nobody has chosen reads "Not set", and nothing else changes', () => {
+  const of = (extra: Record<string, unknown>) =>
+    payrunSnapshotRows({ roster: [person('sam', { employmentType: null, assignedManagerUserIds: ['lee'], ...extra }), person('lee', { role: 'manager', operativeMode: false, manager: true })], organization: ORGANIZATION, period: PERIOD, timeZone: TZ }).find((row) => row.personId === 'sam')!
+  const [before, now] = [of({}), of({ employmentTypeNotChosen: true })]
+  assert.deepEqual([before.employmentLabel, before.cells.overtime.label], ['Self-employed', 'Self Employed'])
+  assert.deepEqual([now.employmentLabel, now.cells.overtime.label, now.cells.expenses.label, now.cells.priceWork.label], ['Not set', 'Not set', 'Not set', 'Not set'])
+  const words = (row: PayrunSnapshotRow) => JSON.parse(JSON.stringify(row).replaceAll('Self-employed', 'Not set').replaceAll('Self Employed', 'Not set'))
+  assert.deepEqual(now, words(before))
+  assert.equal(of({ employmentType: 'paye', employmentTypeNotChosen: false }).employmentLabel, 'PAYE')
+})

@@ -15,7 +15,7 @@ import { PayBasisFields, payChoiceFromProfile, payChoiceToRates, typedPayRateErr
 import { usePaySaveGate } from '@/components/users/PayRateChangeDialogs'
 import { ErrorBanner } from '@/components/dashboard/PageShell'
 import { isPlausibleDayKey } from '@/lib/security/boundedValue'
-import { linkedAccountToSave, linkedPayBaseline } from '@/lib/pay/linkedPayBaseline'
+import { linkedAccountToSave, linkedPayBaseline, linkedPayLocked } from '@/lib/pay/linkedPayBaseline'
 import { watchPayEditorPrivatePay, withPayFieldsFrom } from '@/lib/pay/payEditorSwitchReload'
 
 export function OperativeForm({
@@ -102,6 +102,12 @@ export function OperativeForm({
     }
   }, [organization?.id, loadOperatives, loadUsers])
 
+  // Somebody of another company: what this company pays them is changed by its admins only, so anybody else sees the
+  // entry's own rate as it is and saves the rest.
+  const linkedNow = users.find((row) => row.email.trim().toLowerCase() === form.email.trim().toLowerCase())
+  const payLocked = linkedPayLocked(signedInUser, organization?.id, linkedNow)
+  const payShown = payLocked ? payChoiceFromProfile(payStart) : { payBasis: form.payBasis, amount: form.rateAmount }
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
     if (!organization?.id || payReloadingRef.current) return
@@ -132,17 +138,16 @@ export function OperativeForm({
       return
     }
     const openedRate = Number(payChoiceFromProfile(payStart).amount)
-    const typedPayMessage = typedPayRateError(form.rateAmount, openedRate)
+    const typedPayMessage = typedPayRateError(payShown.amount, openedRate)
     if (typedPayMessage) {
       setError(typedPayMessage)
       return
     }
-    const rates = payChoiceToRates(form.payBasis, form.rateAmount, openedRate)
-    const linkedPreview = users.find((row) => row.email.trim().toLowerCase() === form.email.trim().toLowerCase())
+    const rates = payChoiceToRates(payShown.payBasis, payShown.amount, openedRate)
     const createdAt = initial?.createdAt || new Date()
     const decision = await requestPaySave({
       existing: Boolean(initial),
-      employmentType: linkedPreview?.employmentType,
+      employmentType: linkedNow?.employmentType,
       previous: payStart,
       next: rates,
       createdAt,
@@ -178,7 +183,7 @@ export function OperativeForm({
       const { loadOperativeDayRateHistoryOrNull, payHistoryBatchRows } = await import('@/lib/timesheets/dayRateHistoryStorage')
       const linked = users.find((row) => row.email.trim().toLowerCase() === operative.email.trim().toLowerCase())
       const nextAmount = rates.payBasis === 'hourly' ? rates.hourlyRate ?? null : rates.dayRate ?? null
-      const payChanged = (previousAmount ?? null) !== nextAmount || (previousBasis ?? null) !== (rates.payBasis ?? null)
+      const payChanged = !payLocked && ((previousAmount ?? null) !== nextAmount || (previousBasis ?? null) !== (rates.payBasis ?? null))
       const historyRowsFor = async (operativeId: string) =>
         payChanged
           ? payHistoryBatchRows({
@@ -195,7 +200,7 @@ export function OperativeForm({
       const preflightRows = initial?.id ? await historyRowsFor(initial.id) : []
       // 1.179.0: a save of the account that is refused (`homeCompanyEditRefusal`) is refused before the entry is saved.
       const baseline = linked && (await linkedPayBaseline(linked, organization.id, getUser))
-      const account = baseline && linkedAccountToSave(baseline, rates, { payChanged, emailBefore: initial?.email })
+      const account = baseline && linkedAccountToSave(baseline, rates, { payChanged, payLocked, emailBefore: initial?.email })
       if (account) await prepareSaveUser(account, organization.id, undefined, { baseline, payHistoryRows: preflightRows })
       const id = await saveOperative(organization.id, operative)
       const historyRows = initial?.id ? preflightRows : await historyRowsFor(id)
@@ -284,11 +289,13 @@ export function OperativeForm({
             />
           </div>
         ) : null}
-        <PayBasisFields
-          payBasis={form.payBasis}
-          amount={form.rateAmount}
-          onChange={(next) => setForm({ ...form, payBasis: next.payBasis, rateAmount: next.amount })}
-        />
+        {payLocked && !payShown.amount ? null : (
+          <PayBasisFields
+            {...payShown}
+            disabled={payLocked}
+            onChange={(next) => setForm({ ...form, payBasis: next.payBasis, rateAmount: next.amount })}
+          />
+        )}
         <div>
           <FormLabel>Start date</FormLabel>
           <FormInput type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />

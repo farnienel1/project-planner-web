@@ -7,40 +7,26 @@
  */
 import { doc, getDocFromServer } from 'firebase/firestore'
 import type { User } from '@/types'
-import { organizationPayPerson, parseUserDocument, rosterMembersForOrganization, type PayProfileDocument } from '@/lib/canonical'
+import { rosterMembersForOrganization, type PayProfileDocument } from '@/lib/canonical'
 import { db } from '@/lib/firebase/config'
 import { parseOrgUser } from '@/lib/firebase/parseUser'
-import { cachedPayProfileFor, readsPersonPayProfile, whenPayProfilesSettled } from '@/lib/pay/payProfileOverlay'
+import { organizationPayUser } from '@/lib/pay/organizationPayUser'
+import { companyPayProfileOf, whenPayProfilesSettled } from '@/lib/pay/payProfileOverlay'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { readOrNull, readOrRefused } from '@/lib/weekly-report/reportReads'
-
-/** This company's pay profile of a person, only while pay is read from the pay profiles (`privatePay`). */
-function payProfileHere(organizationId: string, user: User): PayProfileDocument | null {
-  return readsPersonPayProfile(organizationId) ? cachedPayProfileFor(organizationId, user) : null
-}
 
 /** The roster with this company's pay on everyone. The same list back when nobody's document names another company. */
 export function reportUsersWithOwnPay(
   organizationId: string | null | undefined,
   users: User[],
-  payProfileOf: (organizationId: string, user: User) => PayProfileDocument | null = payProfileHere
+  payProfileOf: (organizationId: string, user: User) => PayProfileDocument | null = companyPayProfileOf
 ): User[] {
   if (!organizationId) return users
   let changed = false
   const rows = users.map((user) => {
-    const person = organizationPayPerson({ organizationId, person: user as unknown as Record<string, unknown>, payProfile: payProfileOf(organizationId, user) })
-    if (person === (user as unknown)) return user
-    changed = true
-    const pay = parseUserDocument(user.id, person)
-    return {
-      ...user,
-      payBasis: pay?.payBasis ?? undefined,
-      dayRate: pay?.dayRate ?? undefined,
-      hourlyRate: pay?.hourlyRate ?? undefined,
-      employmentType: pay?.employmentType,
-      employmentTypeTransitionFrom: pay?.employmentTypeTransitionFrom ?? undefined,
-      employmentTypeEffectiveAt: pay?.employmentTypeEffectiveAtMs != null ? new Date(pay.employmentTypeEffectiveAtMs) : undefined,
-    } as User
+    const row = organizationPayUser(organizationId, user, payProfileOf(organizationId, user))
+    if (row !== user) changed = true
+    return row
   })
   return changed ? rows : users
 }

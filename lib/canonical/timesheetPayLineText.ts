@@ -187,7 +187,12 @@ export type TimesheetPayLineInput = {
   isPayeDay: boolean
   isOvertimeLine: boolean
   hasRate: boolean
+  /** `TimesheetPayrollLine.rateMissing`: a person of another company who has no rate here on the day. */
+  rateMissing?: boolean
 }
+
+/** What a line of a person of another company says while this company has no rate for them, as the Weekly report does. */
+export const TIMESHEET_RATE_NOT_SET_TEXT = 'Rate not set'
 
 export function timesheetRateAnnotation(line: TimesheetPayLineInput, currencyCode?: string): string {
   if (line.isPayeDay) return 'PAYE'
@@ -202,7 +207,7 @@ export function timesheetHoursRateLine(line: TimesheetPayLineInput, currencyCode
   if (line.isPayeDay) return `${payLineQuantityText(line.paidHours, 'hours')} = ${formatMoney(0, currencyCode)}`
   const hourly = line.payrollBasis === 'hourly'
   const rate = !line.hasRate ? null : hourly ? (line.hourlyRate ?? 0) : line.dayRate
-  return payLineDisplay({
+  const shown = payLineDisplay({
     payBasis: hourly ? 'hourly' : 'day',
     paidHours: line.paidHours,
     standardDayHours: standard,
@@ -214,7 +219,9 @@ export function timesheetHoursRateLine(line: TimesheetPayLineInput, currencyCode
     clockHours: line.otClockHours ?? null,
     breakHours: line.otBreakHours ?? null,
     baseRate: line.otBaseRate ?? null,
-  }).equation
+  })
+  // Owner, 26 Dec: "1.00 day · Rate not set".
+  return line.rateMissing === true ? `${shown.quantityText} · ${TIMESHEET_RATE_NOT_SET_TEXT}` : shown.equation
 }
 
 /** Clock span may sit beside the equation. A slot name such as FULL DAY is not the quantity. */

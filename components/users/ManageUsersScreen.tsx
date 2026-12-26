@@ -10,6 +10,7 @@ import { useAuthStore } from '@/lib/stores/authStore'
 import { resendInvitationEmail } from '@/lib/orgSetup/resendInvitation'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useUserStore } from '@/lib/stores/userStore'
+import { typeNotChosen } from '@/lib/pay/organizationPayUser'
 import { usePayStatusOf } from '@/lib/pay/usePayProfilesStatus'
 import { canManageUsers, getAddUserLabel, getManageUsersLabel, manageUsersAddButtonShown } from '@/lib/navigation/menuPermissions'
 import {
@@ -484,9 +485,14 @@ export function ManageUsersScreen({ scope = 'all' }: { scope?: ManageUsersScope 
       {missingPayRate.length > 0 ? (
         <PeopleNotice
           title={
-            missingPayRate.length === 1
-              ? '1 self-employed person needs a pay rate'
-              : `${missingPayRate.length} self-employed people need a pay rate`
+            // Somebody whose type nobody has chosen here is not called self-employed (`typeNotChosen`).
+            missingPayRate.some((row) => typeNotChosen(organization?.id, row))
+              ? missingPayRate.length === 1
+                ? '1 person needs a pay rate'
+                : `${missingPayRate.length} people need a pay rate`
+              : missingPayRate.length === 1
+                ? '1 self-employed person needs a pay rate'
+                : `${missingPayRate.length} self-employed people need a pay rate`
           }
           detail={PAY_RATE_REQUIRED_MESSAGE}
           people={missingPayRate}

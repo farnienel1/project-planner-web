@@ -19,6 +19,7 @@ import { canAccessOrganisationSettingsHub, hasAdminAccess } from '@/lib/navigati
 import { staffAccountRole } from '@/lib/permissions'
 import {
   canReviewFileReports,
+  EMPLOYMENT_TYPE_NOT_SET_LABEL,
   employmentTypeLabel,
   employmentTypeOnDay,
   formatMoney,
@@ -36,6 +37,7 @@ import {
   memberNameWriteFields,
   profileSaveStepFailedText,
 } from '@/lib/canonical'
+import { typeNotChosen } from '@/lib/pay/organizationPayUser'
 import { useOwnPayUser } from '@/lib/pay/useOwnPayUser'
 import { loadTaxIds, saveTaxIds } from '@/lib/sensitiveProfile/taxIdsService'
 import { TAX_IDS_NOT_LOADED_MESSAGE } from '@/lib/sensitiveProfile/taxIdsForm'
@@ -186,7 +188,11 @@ function ProfilePanel({ onBack }: { onBack: () => void }) {
         : rates.hourlyRate != null
           ? { label: 'Hourly rate', value: formatMoney(rates.hourlyRate, currencyCode) }
           : null
-  const employmentToday = payUser ? employmentTypeLabel(employmentTypeOnDay(payUser, new Date(), timeZone)) : ''
+  const employmentToday = !payUser
+    ? ''
+    : typeNotChosen(organization?.id, payUser)
+      ? EMPLOYMENT_TYPE_NOT_SET_LABEL
+      : employmentTypeLabel(employmentTypeOnDay(payUser, new Date(), timeZone))
   useSettingsDirty(dirty)
   const orgName = displayOrganizationName(organization?.name)
 

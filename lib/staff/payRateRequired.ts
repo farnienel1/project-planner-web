@@ -3,14 +3,15 @@
  * `payRateRequiredError` / `organizationUsersMissingPayRate`; this file only maps web `User` rows onto its inputs and resolves
  * who may set pay (`canChangePersonPay`) from the signed-in user.
  */
-import { canChangePersonPay, homeCompanyEditRefusal, organizationUsersMissingPayRate, payRateRequiredError } from '@/lib/canonical'
-import { cachedPayProfileFor, readsPersonPayProfile } from '@/lib/pay/payProfileOverlay'
+import { canChangePersonPay, organizationUsersMissingPayRate, payRateRequiredError } from '@/lib/canonical'
+import { privatePayFor } from '@/lib/access/securitySwitches'
+import { companyPayProfileOf } from '@/lib/pay/payProfileOverlay'
 import type { User } from '@/types'
 
 /** Whether `saver` may set the pay of the subject (`canChangePersonPay`). A new person (Add User) has no id yet. */
 export function maySetPayOf(
   saver: User | null | undefined,
-  subject: { id?: string | null; isOperative: boolean }
+  subject: { id?: string | null; isOperative: boolean; otherCompanyPerson?: boolean }
 ): boolean {
   if (!saver?.id) return false
   const operativeMode = Boolean(saver.permissions?.operativeMode)
@@ -22,25 +23,8 @@ export function maySetPayOf(
       hasOperativesAccess: Boolean(saver.permissions?.operatives),
       isOperativeMode: operativeMode,
     },
-    { userId: subject.id ?? '', isOperative: subject.isOperative }
+    { userId: subject.id ?? '', isOperative: subject.isOperative, otherCompanyPerson: subject.otherCompanyPerson }
   )
-}
-
-/**
- * Where the rate of somebody of another company is changed, when it is not in the open one ("Change this in Sam's own
- * company.", `homeCompanyEditRefusal`); null when it is changed here. A page with this sentence shows no rate.
- */
-export function payChangedElsewhereText(
-  user: Pick<User, 'firstName' | 'organizationId' | 'homeOrganizationId'>,
-  organizationId: string | null | undefined
-): string | null {
-  return homeCompanyEditRefusal({
-    organizationId: organizationId ?? '',
-    homeOrganizationId: organizationId ? user.homeOrganizationId || user.organizationId : null,
-    changedFields: ['payBasis', 'dayRate', 'hourlyRate'],
-    firstName: user.firstName,
-    privatePay: readsPersonPayProfile(organizationId),
-  })
 }
 
 /** `payRateRequiredError` on a web profile as it will be saved. */
@@ -68,7 +52,8 @@ export function usersWithoutPayRate(users: ReadonlyArray<User>, organizationId =
   const ids = new Set(
     organizationUsersMissingPayRate({
       organizationId,
-      privatePay: readsPersonPayProfile(organizationId),
+      privatePay: Boolean(organizationId) && privatePayFor(organizationId),
+      otherCompanyPayRead: true,
       roster: rows.map((user) => ({
         id: user.id,
         organizationId: user.organizationId,
@@ -83,7 +68,7 @@ export function usersWithoutPayRate(users: ReadonlyArray<User>, organizationId =
         firstName: user.firstName,
         surname: user.surname,
       })),
-      payProfiles: rows.map((user) => cachedPayProfileFor(organizationId, user)),
+      payProfiles: rows.map((user) => companyPayProfileOf(organizationId, user)),
     })
   )
   return rows.filter((user) => ids.has(user.id))

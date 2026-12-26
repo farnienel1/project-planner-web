@@ -17,6 +17,7 @@ import { useOrgUserStore, useRosterDocuments } from '@/lib/stores/siteAuditStore
 import { ownNewEmailRefusal, useUserStore } from '@/lib/stores/userStore'
 import { loadSentInvitation, type SentInvitation } from '@/lib/orgSetup/openInvitation'
 import { findOperativeForUser, operativeRecordForUser, qualificationRowPlanForUser } from '@/lib/operatives/operativeRosterUtils'
+import { isOfAnotherCompany, typeNotChosen } from '@/lib/pay/organizationPayUser'
 import { personRateHistoryIds } from '@/lib/pay/personRateHistoryIds'
 import { displayTradeType, STAFF_TRADE_TYPES } from '@/lib/staff/staffTradeTypes'
 import {
@@ -33,8 +34,7 @@ import { userLineManagerRequiredError, userMayHaveNoLineManager } from '@/lib/an
 import { UserAvatar } from '@/components/users/UserAvatar'
 import { setupSectionIcon } from '@/lib/users/profileUi'
 import { PayBasisFields, payChoiceToRates, shownPayChoice, typedPayRateError } from '@/components/users/PayBasisFields'
-import { maySetPayOf, payChangedElsewhereText, userPayRateRequiredError } from '@/lib/staff/payRateRequired'
-import { savedUserForRoster } from '@/lib/pay/linkedPayBaseline'
+import { maySetPayOf, userPayRateRequiredError } from '@/lib/staff/payRateRequired'
 import { editUserAnnualLeaveSection, editUserEmploymentTypeSection, editUserStartDateEditable, editUserTaxIdsSectionShown } from '@/lib/staff/editUserSections'
 import { PreviousRatesList, usePaySaveGate } from '@/components/users/PayRateChangeDialogs'
 import {
@@ -50,6 +50,7 @@ import {
   employmentEffectiveLabel,
   normalizeEmploymentType,
 } from '@/lib/canonical/userProfile'
+import { EMPLOYMENT_TYPE_NOT_SET_LABEL, EMPLOYMENT_TYPE_REQUIRED_MESSAGE, PAY_NOT_READ_MESSAGE } from '@/lib/canonical'
 import {
   ANNUAL_LEAVE_ALLOWANCE_COPY,
   SENSITIVE_HELD_BY_ADMIN_COPY,
@@ -359,6 +360,9 @@ export function EditUserProfile({
   // over (the record can arrive after the form loaded; see the effect below).
   const loadedAccount = useRef<User | null>(null)
   const [loading, setLoading] = useState(true)
+  // What this company pays somebody of another company could not be read: nothing is edited or saved until it is.
+  const [payNotRead, setPayNotRead] = useState(false)
+  const [openAttempt, setOpenAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
   // Owner answer 17 Nov (#371): a save the server has not confirmed within 15 s keeps this page open with an amber note
   // (red after `WRITE_UNCONFIRMED_AFTER_MS`); it returns to the list once the server confirms. The note lives in
@@ -476,6 +480,7 @@ export function EditUserProfile({
     getUser(userId, { payEditor: true })
       .then((loaded) => {
         if (generation !== profileLoadGen.current) return
+        setPayNotRead(false)
         // Rulebook 1.88.0: a member whose home is another company is edited with THIS company's line manager (its
         // `memberLineManagers` record); the save writes it back there (`orgLineManagerEditTarget`).
         const orgId = useAuthStore.getState().organization?.id
@@ -492,10 +497,18 @@ export function EditUserProfile({
         setOriginalEmploymentType(row?.employmentType)
         if (row) setBaseline(profileSnapshot(row, null, null))
       })
+      .catch((err: unknown) => {
+        if (!(err instanceof Error) || err.message !== PAY_NOT_READ_MESSAGE) throw err
+        if (generation !== profileLoadGen.current) return
+        setTarget(null)
+        savedUser.current = null
+        setBaseline(null)
+        setPayNotRead(true)
+      })
       .finally(() => {
         if (generation === profileLoadGen.current) setLoading(false)
       })
-  }, [organization?.id, userId, getUser, loadUsers, loadOperatives, loadHolidays])
+  }, [organization?.id, userId, getUser, loadUsers, loadOperatives, loadHolidays, openAttempt])
 
   // Rulebook 1.88.0 (review of #455, finding 2): this company's line-manager record for a visiting member may arrive
   // (or change) after the form loaded. Lay it over again — the form, the save baseline and the dirty snapshot — unless
@@ -556,12 +569,6 @@ export function EditUserProfile({
       setReloading(false)
     }
   }, [organization?.id, userId, getUser])
-
-  // 1.184.0: the rate of somebody of another company is not shown; while it cannot be changed here, the page says where.
-  const payChangedElsewhere = target ? payChangedElsewhereText(target, organization?.id) : null
-  // The roster row as it is now: a save that leaves the pay alone leaves the roster's pay alone (`savedUserForRoster`).
-  const patchRoster = (person: User, opened: User | null) =>
-    patchListedUser(savedUserForRoster(person, opened, users.find((row) => row.id === person.id) ?? rosterDocs?.find((row) => row.id === person.id), organization?.id))
 
   const linkedOperative = target ? operativeRecordForUser(target, operatives, organization?.id, rosterDocs) : undefined
   // Rulebook 1.35.0 §12: the person's leave under every id they go by (`leaveRecordsForAccount`: former and same-email
@@ -1021,11 +1028,10 @@ export function EditUserProfile({
     // signed-in user may set this person's pay (`canChangePersonPay`).
     const payMessage =
       typedPayMessage ??
-      // 1.184.0: a rate that is changed in another company is not asked for here; the save itself says where.
-      (!payChangedElsewhere &&
-      maySetPayOf(currentUser, {
+      (maySetPayOf(currentUser, {
         id: asSaved.id,
         isOperative: Boolean(asSaved.permissions?.operativeMode || asSaved.role === 'operative'),
+        otherCompanyPerson: isOfAnotherCompany(organization.id, asSaved),
       })
         ? // 1.181.0: somebody of another company with no rate here can still have their name or line manager changed.
           userPayRateRequiredError(asSaved, {
@@ -1036,7 +1042,7 @@ export function EditUserProfile({
         : null)
     setRateError(payMessage)
     if (payMessage) {
-      if (!showSetupCard) setError(payMessage)
+      if (!showSetupCard || payMessage === EMPLOYMENT_TYPE_REQUIRED_MESSAGE) setError(payMessage)
       return
     }
 
@@ -1106,6 +1112,8 @@ export function EditUserProfile({
       toSave = applyAccountType(toSave, draftAccountType)
       toSave = { ...toSave, permissions: draftTypePermissions }
     }
+    // Nobody has chosen their type here and neither did this save: it stays "Not set" (`typeNotChosen`).
+    const typeStaysNotChosen = typeNotChosen(organization.id, toSave)
     const employment = applyEmploymentTypeChange({
       previousType: originalEmploymentType,
       nextType: toSave.employmentType,
@@ -1117,7 +1125,7 @@ export function EditUserProfile({
     })
     toSave = {
       ...toSave,
-      employmentType: employment.employmentType,
+      employmentType: typeStaysNotChosen ? undefined : employment.employmentType,
       employmentTypeTransitionFrom: employment.employmentTypeTransitionFrom || undefined,
       employmentTypeEffectiveAt: employment.employmentTypeEffectiveAt || undefined,
     }
@@ -1144,7 +1152,7 @@ export function EditUserProfile({
     const restoreBeforeSave = () => {
       savedUser.current = storedBefore
       if (storedBefore) {
-        patchRoster(storedBefore, storedBefore)
+        patchListedUser(storedBefore)
         setListedUserActive(storedBefore.id, storedBefore.isActive)
       }
       setTarget(previous)
@@ -1268,7 +1276,7 @@ export function EditUserProfile({
         setTaxIdsRead({ state: 'ready', saved: { ...taxNext, source: 'private' } })
         setTaxDraft({ utrNumber: null, vatNumber: null })
       }
-      patchRoster(toSave, storedBefore)
+      patchListedUser(toSave)
       setListedUserActive(toSave.id, toSave.isActive)
       setTarget(toSave)
       setDraftAccountType(null)
@@ -1662,7 +1670,7 @@ export function EditUserProfile({
       const confirmed = await confirmPersonWrite(noticeTarget, write, {
         refused: (message) => {
           savedUser.current = storedBefore
-          if (storedBefore) patchRoster(storedBefore, storedBefore)
+          if (storedBefore) patchListedUser(storedBefore)
           setTarget(previous)
           // As `restoreBeforeSave`: the chooser comes back as it was, so the same change can be sent again.
           setDraftAccountType(draftTypeBefore)
@@ -1674,7 +1682,7 @@ export function EditUserProfile({
         },
       })
       savedUser.current = next
-      patchRoster(next, storedBefore)
+      patchListedUser(next)
       setTarget(next)
       setDraftAccountType(null)
       setDraftTypePermissions(null)
@@ -1695,7 +1703,24 @@ export function EditUserProfile({
   if (!target) {
     return (
       <div className="mx-auto max-w-2xl card p-8 text-center">
-        <p className="text-slate-600">User not found.</p>
+        {payNotRead ? (
+          <div role="alert">
+            <p className="text-slate-600">{PAY_NOT_READ_MESSAGE}</p>
+            <button
+              type="button"
+              className="mt-4 text-blue-600 hover:underline"
+              onClick={() => {
+                setPayNotRead(false)
+                setLoading(true)
+                setOpenAttempt((attempt) => attempt + 1)
+              }}
+            >
+              Try again
+            </button>
+          </div>
+        ) : (
+          <p className="text-slate-600">User not found.</p>
+        )}
         <Link href={backHref} className="mt-4 inline-block text-blue-600 hover:underline">
           Go back
         </Link>
@@ -1846,13 +1871,17 @@ export function EditUserProfile({
             <>
               <Field label="Employment type" hint={employmentTypeSection.note ?? undefined}>
                 <Select
-                  value={normalizeEmploymentType(target.employmentType)}
+                  value={typeNotChosen(organization?.id, target) ? '' : normalizeEmploymentType(target.employmentType)}
                   disabled={!employmentTypeSection.editable}
                   onChange={(e) => {
                     setRateError(null)
-                    setTarget({ ...target, employmentType: e.target.value })
+                    setTarget({ ...target, employmentType: e.target.value || undefined })
                   }}
                 >
+                  {/* Somebody of another company nobody has chosen a type for here: one is chosen, never assumed. */}
+                  {typeNotChosen(organization?.id, { ...target, employmentType: originalEmploymentType }) ? (
+                    <option value="">{EMPLOYMENT_TYPE_NOT_SET_LABEL}</option>
+                  ) : null}
                   <option value="self_employed">Self-Employed</option>
                   <option value="paye">PAYE</option>
                 </Select>
@@ -1866,7 +1895,9 @@ export function EditUserProfile({
                     normalizeEmploymentType(target.employmentType) !==
                     normalizeEmploymentType(originalEmploymentType)
                       ? 'Asked when you save'
-                      : employmentEffectiveLabel(target)
+                      : typeNotChosen(organization?.id, target)
+                        ? EMPLOYMENT_TYPE_NOT_SET_LABEL
+                        : employmentEffectiveLabel(target)
                   }
                   disabled
                 />
@@ -1927,18 +1958,8 @@ export function EditUserProfile({
               )}
 
               {/* Rulebook 1.32.0 §8: the rate and its history only for viewers `canViewPersonPay` allows (profile context). */}
-              {canViewPersonPay(currentUser as never, target as never, users as never) ? (
+              {!target.payRefused && canViewPersonPay(currentUser as never, target as never, users as never) ? (
               <>
-                {payChangedElsewhere ? (
-                <div className="up-f wide">
-                  <div className="pu-note info">
-                    <ProfileIcon name="info" />
-                    <div>
-                      <b>Pay rate</b> {payChangedElsewhere}
-                    </div>
-                  </div>
-                </div>
-                ) : (
                 <PayBasisFields
                   variant="profile"
                   {...shownPayChoice(typedPay, target, originalDayRate)}
@@ -1951,7 +1972,6 @@ export function EditUserProfile({
                     if (!typedPayRateError(next.amount, originalDayRate)) setTarget({ ...target, ...payChoiceToRates(next.payBasis, next.amount, originalDayRate) })
                   }}
                 />
-                )}
                 {previousRateEntries.length > 0 ? (
                   <div className="up-f wide">
                     <PreviousRatesList entries={previousRateEntries} />

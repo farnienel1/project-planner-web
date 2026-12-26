@@ -57,6 +57,10 @@ export type TimesheetPayrollLineItem = {
   isPayeDay: boolean
   isOvertimeLine: boolean
   hasRate: boolean
+  /** Never stored: the rulebook's `rateMissing` (a person of another company with no rate here: "Rate not set"). */
+  rateMissing?: true
+  /** Never stored: the rulebook's `payNotCompared` (a person of another company whose rate this company did not set). */
+  payNotCompared?: true
   /** The booking (operative or manager) this line comes from. */
   bookingId?: string
   /**
@@ -170,6 +174,7 @@ export function rulebookPayrollLinesInput({
   }
   return {
     person: user as unknown as TimesheetPayrollPerson,
+    ...(user.accountEmployment ? { otherCompanyPerson: true } : {}),
     aliasUserIds,
     bookings: bookings as unknown as TimesheetPayrollBooking[],
     managerSiteBookings: managerSiteBookings as unknown as TimesheetPayrollManagerBooking[],

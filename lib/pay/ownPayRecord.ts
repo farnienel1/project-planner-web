@@ -5,8 +5,11 @@
  * self-employed with no rate. Every screen that reads the signed-in person's own employment type or rate (My
  * Timesheets, My Profile, My Overtime, timesheet reminders) reads this record instead.
  *
- * While `privatePay` is off for the organisation the session user is returned unchanged (the same object), exactly as
- * before (1.26.1: a pay profile can be stale then and is never read into what is shown). While it is on, the pay
+ * Somebody whose own company is another one has the open company's pay only (`organizationPayPerson`), with `privatePay`
+ * on or off: the rate and employment type on their account are the other company's.
+ *
+ * For anybody else, while `privatePay` is off for the organisation the session user is returned unchanged (the same
+ * object), exactly as before (1.26.1: a pay profile can be stale then and is never read into what is shown). While it is on, the pay
  * profile of the person's own id, else of one of their `formerUserIds`, is laid over (`overlayPayProfile`, the
  * `payEditorStartingValues` rule) and the pay fields are read back through the rulebook reader (`parseUserDocument`),
  * so a missing `timesheetsEnabled` follows the real employment type (`defaultTimesheetsEnabled`).
@@ -20,6 +23,7 @@ import {
   personPayProfileIds,
   type PayProfileDocument,
 } from '@/lib/canonical'
+import { isOfAnotherCompany, organizationPayUser } from '@/lib/pay/organizationPayUser'
 import type { User } from '@/types'
 
 /** The user fields the pay profile decides (the pay fields, and `timesheetsEnabled` when it is not stored). */
@@ -37,7 +41,7 @@ export type OwnPayState = {
   user: User | null
   /** `ready` once the switches were read and, while `privatePay` is on, the own pay profile read answered. */
   status: OwnPayStatus
-  /** True only when a pay profile was laid over (privatePay on and found). */
+  /** True when `user` is not the session user: a pay profile was laid over, or another company's pay was left out. */
   overlaid: boolean
 }
 
@@ -71,6 +75,18 @@ export function userWithPayProfile(
   return out as unknown as User
 }
 
+/** `userWithPayProfile` for a person of another company; a `timesheetsEnabled` not stored follows the type they have here. */
+function ownPayWhileVisiting(
+  organizationId: string | null | undefined,
+  user: User,
+  profile: PayProfileDocument | null,
+  rawDocument: Record<string, unknown> | null
+): User {
+  const here = organizationPayUser(organizationId, user, profile)
+  const parsed = rawDocument && parseUserDocument(user.id, { ...rawDocument, employmentType: here.employmentType })
+  return parsed && parsed.timesheetsEnabledStored == null ? { ...here, timesheetsEnabled: parsed.timesheetsEnabled } : here
+}
+
 /** The state a screen reads for the signed-in person (see `OwnPayState`). */
 export function ownPayState(input: {
   user: User | null
@@ -79,16 +95,20 @@ export function ownPayState(input: {
   /** Re-review #342 item 4: the switches were not read in time — `failed` (Retry), never decided as "off". */
   switchesFailed?: boolean
   privatePay: boolean
+  /** The open company. */
+  organizationId?: string | null
   /** The own pay-profile read for this person and organisation, or null while it has not answered. */
   read: OwnPayRead | null
 }): OwnPayState {
   const { user } = input
   if (!user) return { user: null, status: 'loading', overlaid: false }
   if (!input.switchesLoaded) return { user, status: input.switchesFailed ? 'failed' : 'loading', overlaid: false }
-  if (!input.privatePay) return { user, status: 'ready', overlaid: false }
+  const visiting = isOfAnotherCompany(input.organizationId, user)
+  if (!input.privatePay && !visiting) return { user, status: 'ready', overlaid: false }
   if (!input.read) return { user, status: 'loading', overlaid: false }
   // Never decide from the stripped users document: a read that did not answer is `failed`.
   if (input.read.status === 'failed' || input.read.status === 'refused') return { user, status: 'failed', overlaid: false }
+  if (visiting) return { user: ownPayWhileVisiting(input.organizationId, user, input.read.profile, input.rawDocument), status: 'ready', overlaid: true }
   if (input.read.status === 'missing' || !input.read.profile) return { user, status: 'ready', overlaid: false }
   return {
     user: userWithPayProfile(user, input.read.profile, { privatePay: true, rawDocument: input.rawDocument }),
@@ -137,5 +157,6 @@ export function withOwnPay(row: User, own: OwnPayState): User {
   const out = { ...row } as unknown as Record<string, unknown>
   const source = own.user as unknown as Record<string, unknown>
   for (const key of OWN_PAY_USER_FIELDS) out[key] = source[key]
+  if (own.user.accountEmployment) out.accountEmployment = own.user.accountEmployment
   return out as unknown as User
 }

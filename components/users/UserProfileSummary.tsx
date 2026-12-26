@@ -18,6 +18,7 @@ import { UserAvatar } from '@/components/users/UserAvatar'
 import { Chip, IconTile } from '@/components/ui/page'
 import { ProfileBack, ProfileBand, ProfileIcon, ProfilePage, SaveState } from '@/components/users/profile-ui'
 import {
+  EMPLOYMENT_TYPE_NOT_SET_LABEL,
   GHOST_UPGRADE_HELP,
   GHOST_UPGRADE_LABEL,
   canUpgradeGhost,
@@ -30,18 +31,20 @@ import {
 import { useMemberLineManagerRecord } from '@/lib/staff/memberLineManagersLive'
 import { GhostAppAccessCard } from '@/components/users/GhostAppAccessCard'
 import { profileRateRow, qualificationExpiryTone } from '@/lib/users/profileUi'
-import { loadPayProfile } from '@/lib/pay/payProfileService'
+import { typeNotChosen } from '@/lib/pay/organizationPayUser'
+import { readPayProfile, type PayProfileReadResult } from '@/lib/pay/payProfileService'
+import { PAY_DETAILS_NOT_LOADED_LABEL } from '@/components/pay/PayStatusNotice'
 import { personPayRecord, readsPersonPayProfile } from '@/lib/pay/payProfileOverlay'
-import { payChangedElsewhereText } from '@/lib/staff/payRateRequired'
 import { onSecuritySwitchChange } from '@/lib/access/securitySwitches'
 import { isPlatformOwnerEmail } from '@/lib/platform/owner'
-import type { PayProfileDocument } from '@/lib/canonical'
 import { useOrganizationCurrency, useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import { normalizeEmploymentType } from '@/lib/ios-parity/enums'
 import { personQualificationRows } from '@/lib/qualifications/personQualifications'
 import { safeExternalUrl } from '@/lib/canonical/uploadPolicy'
 
-function employmentLabel(value?: string) {
+/** `notChosen`: nobody has chosen their type here, which is known only once this company's pay for them was read. */
+function employmentLabel(value: string | undefined, notChosen: boolean, read: PayProfileReadResult | null) {
+  if (notChosen) return !read ? 'Loading…' : read.status === 'found' || read.status === 'missing' ? EMPLOYMENT_TYPE_NOT_SET_LABEL : PAY_DETAILS_NOT_LOADED_LABEL
   return normalizeEmploymentType(value) === 'paye' ? 'PAYE' : 'Self-employed'
 }
 
@@ -63,7 +66,8 @@ export function UserProfileSummary({
   const { getUser } = useUserStore()
   const [loading, setLoading] = useState(true)
   const [target, setTarget] = useState<Awaited<ReturnType<typeof getUser>>>(null)
-  const [payProfile, setPayProfile] = useState<PayProfileDocument | null>(null)
+  const [payRead, setPayRead] = useState<PayProfileReadResult | null>(null)
+  const payProfile = payRead?.profile ?? null
   // Re-read when `privatePay` changes for the open organisation (the gate below reads it).
   const [switchTick, setSwitchTick] = useState(0)
   useEffect(
@@ -85,7 +89,8 @@ export function UserProfileSummary({
 
   // Rulebook 1.13.0 §8 (Q1, `canViewPersonPay`): pay, pay basis and employment type only for the person, their
   // active line managers, admins and operatives managers (for operatives). Rulebook 1.26.0 §8: pay comes from the
-  // private pay profile (`overlayPayProfile`) only while `privatePay` is on for this organisation; off, older iOS builds
+  // private pay profile (`overlayPayProfile`) while `privatePay` is on for this organisation, and always for somebody
+  // whose own company is another one (their account's pay is that company's); off, for anybody else, older iOS builds
   // still write pay only to users / operatives / managers, so the profile can be stale and the users document is shown,
   // exactly as the roster (`overlayRosterPay`).
   const payVisible = useMemo(
@@ -102,18 +107,18 @@ export function UserProfileSummary({
     [currentUser, target, users]
   )
   // No pay profile is read (or kept) while the gate is shut; cleared during render, not in an effect.
-  const payProfileGateShut = !organization?.id || !target?.id || !payVisible || !readsPersonPayProfile(organization.id)
-  if (payProfileGateShut && payProfile !== null) setPayProfile(null)
+  const payProfileGateShut = !organization?.id || !target?.id || !payVisible || !readsPersonPayProfile(organization.id, target)
+  if (payProfileGateShut && payRead !== null) setPayRead(null)
   useEffect(() => {
-    if (!organization?.id || !target?.id || !payVisible || !readsPersonPayProfile(organization.id)) return
+    if (!organization?.id || !target?.id || !payVisible || !readsPersonPayProfile(organization.id, target)) return
     let cancelled = false
-    void loadPayProfile(organization.id, target.id).then((profile) => {
-      if (!cancelled) setPayProfile(profile)
+    void readPayProfile(organization.id, target.id).then((read) => {
+      if (!cancelled) setPayRead(read)
     })
     return () => {
       cancelled = true
     }
-  }, [organization?.id, target?.id, payVisible, switchTick])
+  }, [organization?.id, target, payVisible, switchTick])
   const pay = useMemo(
     () => (target ? personPayRecord(organization?.id, target as unknown as Record<string, unknown>, payProfile) : null),
     // switchTick: the gate is re-read when `privatePay` changes.
@@ -170,9 +175,8 @@ export function UserProfileSummary({
   const tradeText = displayTradeType(target.tradeTypePreset, target.tradeTypeCustom)
   const lineManagerText = lineManager?.label ?? 'Not set'
   const lineManagerNames = lineManager && lineManager.ids.length > 0 ? lineManager.ids.map((entry) => entry.name).join(', ') : lineManagerText
+  const employmentText = employmentLabel(pay?.employmentType, typeNotChosen(organization?.id, { ...target, employmentType: pay?.employmentType }), payRead)
   const rate = payVisible ? profileRateRow(pay, currencyCode) : null
-  // 1.184.0: a rate of another company is not shown; this page then says where it is changed, as Edit user does.
-  const payChangedElsewhere = payVisible ? payChangedElsewhereText(target, organization?.id) : null
 
   return (
     <ProfilePage>
@@ -209,7 +213,7 @@ export function UserProfileSummary({
         }
         stats={[
           // Display only (spec §1): the same values as the Details card, pay behind the same `canViewPersonPay` gate.
-          ...(payVisible ? [{ value: employmentLabel(pay?.employmentType), label: 'Employment' }] : []),
+          ...(payVisible ? [{ value: employmentText, label: 'Employment' }] : []),
           ...(rate ? [{ value: rate.value, label: rate.label }] : []),
           { value: tradeText, label: 'Trade' },
           { value: lineManagerText, label: 'Line manager' },
@@ -236,10 +240,9 @@ export function UserProfileSummary({
               />
             ) : null}
             <SummaryRow label="Trade" value={tradeText} />
-            {payVisible ? <SummaryRow label="Employment" value={employmentLabel(pay?.employmentType)} /> : null}
+            {payVisible ? <SummaryRow label="Employment" value={employmentText} /> : null}
             <SummaryRow label="Line manager" value={lineManagerNames} />
             {rate ? <SummaryRow label={rate.label} value={rate.value} /> : null}
-            {payChangedElsewhere ? <SummaryRow label="Pay rate" value={payChangedElsewhere} /> : null}
           </dl>
         </section>
 

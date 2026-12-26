@@ -16,8 +16,8 @@ import {
   type OvertimeReviewRecord,
   type PayProfileDocument,
 } from '@/lib/canonical'
-import { privatePayFor, securitySwitchesLoaded } from '@/lib/access/securitySwitches'
-import { cachedPayProfileFor } from '@/lib/pay/payProfileOverlay'
+import { securitySwitchesLoaded } from '@/lib/access/securitySwitches'
+import { cachedPayProfileFor, readsPersonPayProfile } from '@/lib/pay/payProfileOverlay'
 import { auth, db } from '@/lib/firebase/config'
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
 import { rulebookRoster } from '@/lib/staff/rulebookPeople'
@@ -29,7 +29,8 @@ import type { User } from '@/types'
  * profile, that profile's employment type decides; when they could not (a manager who is not the person's line
  * manager, after the strip) the row reads self-employed whatever the truth, so the check is left to
  * `overtimeReopenedNotifications` (`unknown`). Before the switches are read the caller passes `privatePay: true` (unknown is not
- * off), so the check is never skipped on a stripped row.
+ * off), so the check is never skipped on a stripped row. Somebody whose own company is another one is read as with the
+ * switch on, whatever it says: their type on the row is this company's pay profile.
  */
 export function reopenPayePreCheck(input: {
   privatePay: boolean
@@ -67,7 +68,7 @@ export async function notifyOvertimeLineReopened(input: {
   if (!accountId) return
   const person = input.users.find((row) => row.id === accountId)
   if (!person) return
-  if (reopenPayePreCheck({ privatePay: !securitySwitchesLoaded() || privatePayFor(input.organizationId), person, profile: cachedPayProfileFor(input.organizationId, person) }) === 'notPaye') return
+  if (reopenPayePreCheck({ privatePay: !securitySwitchesLoaded() || readsPersonPayProfile(input.organizationId, person), person, profile: cachedPayProfileFor(input.organizationId, person) }) === 'notPaye') return
   const orgId = input.organizationId
   const reviews = await readOrNull<OvertimeReviewRecord[]>(async () => {
     const snap = await getDocs(query(collection(db, 'organizations', orgId, 'overtimeReviews'), where('userId', '==', accountId)))

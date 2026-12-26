@@ -38,6 +38,23 @@ export function overlappingBookingNote(input: { reviewing?: boolean | null } | n
   return input?.reviewing === true ? OVERLAPPING_BOOKING_REVIEWER_NOTE : OVERLAPPING_BOOKING_NOTE
 }
 
+/**
+ * §8 (owner, 26 Dec): what somebody whose own company is another one, and their line manager, read before they sign a
+ * timesheet with work on a day that has no rate here (`rateMissing` on a live labour line, never a PAYE day), or null for
+ * everybody else. It never blocks the signature.
+ * `lines` are the live labour lines (`timesheetPayrollLines`), each with its `dayKey`.
+ */
+export function timesheetRateMissingNote(
+  lines: ReadonlyArray<{ dayKey?: string | null; rateMissing?: boolean | null } | null | undefined> | null | undefined
+): string | null {
+  const days = new Set<string>()
+  for (const line of lines ?? []) if (line?.rateMissing === true) days.add(String(line.dayKey ?? ''))
+  if (days.size === 0) return null
+  return days.size === 1
+    ? 'Rate not set for 1 day, so the total does not include it.'
+    : `Rate not set for ${days.size} days, so the total does not include them.`
+}
+
 export type OverlapBookingInput = {
   id: string
   /** Bookings are compared within the same day key. Missing → all are one day. */

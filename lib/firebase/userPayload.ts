@@ -113,7 +113,8 @@ export function buildSaveUserPayload(user: User): Record<string, unknown> {
     passwordSet: user.passwordSet,
     isSuperAdmin: isSuperAdminToSave,
     policyAccepted: user.policyAccepted,
-    employmentType: user.employmentType || 'self_employed',
+    // Left out while nobody has chosen one here (`employmentTypeNotChosen`): never a type the admin did not pick.
+    ...(user.employmentType ? { employmentType: user.employmentType } : {}),
     updatedAt: Timestamp.now(),
     permissions,
     ...permissions,

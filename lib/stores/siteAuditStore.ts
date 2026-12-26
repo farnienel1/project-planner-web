@@ -49,17 +49,19 @@ import {
 } from '@/lib/stores/orgLoadCache'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { mergeStoredRows, parseSiteAuditDocument, parseUserEmailClaim, siteAuditEditFields, siteAuditWriteFields, type SiteAuditEdit } from '@/lib/canonical'
-import { organizationLevelFor } from '@/lib/canonical/orgRoster'
-import { effectivePermissions } from '@/lib/canonical/permissionLevels'
 import { documentAfterWrite, savePartialDocument } from '@/lib/firebase/partialWrite'
 import { dateFromDayKeyInZone } from '@/lib/orgTime/zoneTime'
 import { inboxActorUserId } from '@/lib/firebase/notifyInbox'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
+import { employmentOf, homeOf, isOfAnotherCompany, withTypeAsStored } from '@/lib/pay/organizationPayUser'
 import { rerunWhenViewerArrives } from '@/lib/pay/rosterViewerWait'
+import { companyMemberList, withCompanyLevel, type CompanyMemberList } from '@/lib/staff/rosterLevel'
+import { useOrganizationDocumentStore } from '@/lib/stores/organizationDocumentStore'
 import {
   notePayRosterLoadFailed,
   notePayRosterOverlaid,
   onPayProfileCacheChange,
+  overlayListedUserPay,
   overlayRosterPay,
   payProfileCacheVersion,
   payProfileUncoveredIds,
@@ -235,33 +237,10 @@ function userForThisOrganisation(id: string, data: Record<string, unknown>, orga
   // Rulebook 1.26.0 §8: pay is read pay profile first (`overlayPayProfile`), the users document second.
   const prepared = rosterParseRecord(overlayRosterPay(organizationId, id, data), organizationId, { allowNamedOrg })
   if (!prepared) return null
-  return mapOrgUser(id, prepared)
+  const user = mapOrgUser(id, prepared)
+  // Their pay fields are this company's; the leave balance still reads the type on the account (`accountEmployment`).
+  return user && isOfAnotherCompany(organizationId, user) ? { ...withTypeAsStored(organizationId, user, prepared), accountEmployment: employmentOf(mapOrgUser(id, data)) } : user
 }
-
-/**
- * Rulebook 1.11.0 `organizationLevelFor`: a member whose users document names another company gets their level in
- * THIS organisation from its members entry (the creator is super admin), never from the other company's flags.
- */
-function withOrganizationLevel(
-  user: User,
-  data: Record<string, unknown>,
-  organizationId: string,
-  members: Record<string, unknown>,
-  creatorUserId: string
-): User {
-  const level = organizationLevelFor({
-    organizationId,
-    userId: user.id,
-    user: data,
-    membersRole: members[user.id],
-    creatorUserId,
-  })
-  if (level.source === 'users') return user
-  const permissions = effectivePermissions({ role: level.level, isSuperAdmin: level.isSuperAdmin }, level.level)
-  const role = level.level === 'admin' ? UserRole.ADMIN : level.level === 'operative' ? UserRole.OPERATIVE : UserRole.MANAGER
-  return { ...user, role, isSuperAdmin: level.isSuperAdmin, permissions: { ...user.permissions, ...permissions } }
-}
-
 
 async function fetchOrganisationRoster(
   organizationId: string,
@@ -275,6 +254,7 @@ async function fetchOrganisationRoster(
   claimedEmails: string[] | null
   /** People the `users where organizationId ==` query did not return (members of another current company). */
   fallbackIds: string[]
+  memberList: CompanyMemberList
 }> {
   const collected: User[] = []
   const queriedIds = new Set<string>()
@@ -449,14 +429,10 @@ async function fetchOrganisationRoster(
   }
 
   const memberIds: string[] = []
-  let orgMembers: Record<string, unknown> = {}
-  let orgCreatorUserId = ''
+  const memberList = companyMemberList(organizationId, orgResult.status === 'fulfilled' ? orgResult.value.data() : null)
   if (orgResult.status === 'fulfilled') {
-    const members = (orgResult.value.data()?.members ?? {}) as Record<string, unknown>
-    orgMembers = members
-    orgCreatorUserId = text(orgResult.value.data()?.creatorUserId)
     // Rulebook 1.11.0 `rosterMembersForOrganization`: the anchored people are the members keys and the creator.
-    const listedIds = [...Object.keys(members), orgCreatorUserId].filter((id, index, all) => Boolean(id) && all.indexOf(id) === index)
+    const listedIds = [...Object.keys(memberList.members), memberList.creatorUserId].filter((id, index, all) => Boolean(id) && all.indexOf(id) === index)
     listedMemberCount = listedIds.length
     for (const id of listedIds) {
       if (!presentIds.has(id)) memberIds.push(id)
@@ -512,7 +488,8 @@ async function fetchOrganisationRoster(
         const data = snap.data() as Record<string, unknown>
         const patch = missingOrganizationIdPatch(data, organizationId, true)
         const row = userForThisOrganisation(snap.id, patch ? { ...data, ...patch } : data, organizationId, true)
-        memberRows[index] = row ? withOrganizationLevel(row, patch ? { ...data, ...patch } : data, organizationId, orgMembers, orgCreatorUserId) : row
+        // The document as stored: an account that names no company has its level from this company's list too.
+        memberRows[index] = row ? withCompanyLevel(row, data, memberList) : row
       } catch (error) {
         if (memberReadFailure == null) memberReadFailure = error
         memberRows[index] = 'failed'
@@ -579,6 +556,7 @@ async function fetchOrganisationRoster(
     presentEmails,
     claimedEmails,
     fallbackIds: collected.map((user) => user.id).filter((id) => !queriedIds.has(id)),
+    memberList,
   }
 }
 
@@ -619,6 +597,8 @@ async function confirmMissingUserDocuments(
 // applied in place; anything that can change who is listed (a removed document, a new email
 // claim) schedules one forced reload of the full roster.
 let liveRosterOrgId = ''
+/** The company's own list as the last full load read it, for a live row that arrives before the company's document. */
+let liveRosterMemberList: CompanyMemberList | null = null
 let liveRosterUnsubs: Unsubscribe[] = []
 let liveFallbackKey = ''
 /**
@@ -736,6 +716,13 @@ function applyLiveRosterRows(organizationId: string, rows: User[]): void {
   }
 }
 
+/** This company's list of its people: the live document while it is open, else the last full load's. */
+function liveMemberList(organizationId: string): CompanyMemberList | null {
+  const open = useOrganizationDocumentStore.getState()
+  if (open.organizationId === organizationId && open.data) return companyMemberList(organizationId, open.data)
+  return liveRosterMemberList?.organizationId === organizationId ? liveRosterMemberList : null
+}
+
 function startLiveRoster(organizationId: string, fallbackIds: string[]): void {
   if (!db || typeof window === 'undefined') return
   const fallback = [...new Set(fallbackIds.filter(Boolean))].slice(0, LIVE_FALLBACK_LIMIT).sort()
@@ -802,7 +789,10 @@ function startLiveRoster(organizationId: string, fallbackIds: string[]): void {
             if (!snap.metadata.fromCache) scheduleLiveRosterReload(organizationId)
             return
           }
-          const user = userForThisOrganisation(snap.id, snap.data() as Record<string, unknown>, organizationId, true)
+          const data = snap.data() as Record<string, unknown>
+          const row = userForThisOrganisation(snap.id, data, organizationId, true)
+          // Their level here, as the full load gives it: the document's own is their level in another company.
+          const user = row && withCompanyLevel(row, data, liveMemberList(organizationId))
           if (user) applyLiveRosterRows(organizationId, [user.organizationId ? user : { ...user, organizationId }])
         },
         () => undefined
@@ -915,16 +905,20 @@ function readStoredRoster(organizationId: string): User[] {
         return Number.isNaN(parsed.getTime()) ? undefined : parsed
       }
       return [
-        {
+        // Kept from before the pay of this company was read, or by an older version: the same rule as a row just read.
+        overlayListedUserPay(organizationId, {
           ...row,
           createdAt,
           updatedAt,
           employmentTypeEffectiveAt: revive(row.employmentTypeEffectiveAt),
+          ...(row.accountEmployment
+            ? { accountEmployment: { ...row.accountEmployment, employmentTypeEffectiveAt: revive(row.accountEmployment.employmentTypeEffectiveAt) } }
+            : {}),
           lastSeenAt: revive(row.lastSeenAt),
           policyAcceptedAt: revive(row.policyAcceptedAt),
           permissions,
           role: admin && row.role === UserRole.OPERATIVE ? UserRole.ADMIN : row.role,
-        },
+        }),
       ]
     })
   } catch {
@@ -1040,6 +1034,7 @@ export const useOrgUserStore = create<OrgUserState>((set, get) => ({
             rosterLoadedOrgId: organizationId,
             rosterServerOrgId: loaded.complete ? organizationId : (get().rosterServerOrgId ?? null),
           })
+          if (loaded.memberList.creatorUserId || Object.keys(loaded.memberList.members).length > 0) liveRosterMemberList = loaded.memberList
           startLiveRoster(organizationId, loaded.fallbackIds)
           // Rulebook 1.26.0 §8: read the pay profiles this viewer may read; when they changed, read the roster again
           // so every person's pay is laid over (`payProfileReadPlan`, `overlayPayProfile`).
@@ -1056,7 +1051,10 @@ export const useOrgUserStore = create<OrgUserState>((set, get) => ({
                 stillListed: () => listedRosterOrgId === organizationId,
                 reload: () => void useOrgUserStore.getState().loadUsers(organizationId, { force: true }).catch(() => undefined),
               })
-              return refreshPayProfiles(organizationId, useAuthStore.getState().user as never, users as never)
+              // 1.189.0: the list as it stands in the store, so this company's own line managers
+              // (`memberLineManagers`, laid over there) decide whose pay is read, never those of the other company.
+              const planned = listedRosterOrgId === organizationId ? get().users : users
+              return refreshPayProfiles(organizationId, useAuthStore.getState().user as never, planned as never)
             })
             .then(() => {
               if (listedRosterOrgId !== organizationId || generation !== rosterLoadGeneration) return undefined
@@ -1125,7 +1123,10 @@ export const useOrgUserStore = create<OrgUserState>((set, get) => ({
     }
   },
 
-  patchListedUser: (user) => {
+  patchListedUser: (saved) => {
+    // Edit user opens the account itself: somebody of another company keeps the level and the list they have here.
+    const visiting = Boolean(listedRosterOrgId) && isOfAnotherCompany(listedRosterOrgId, saved)
+    const user = visiting ? withCompanyLevel(saved, { organizationId: homeOf(saved) }, liveMemberList(listedRosterOrgId)) : saved
     listedUserRevision += 1
     invalidateOrgLoad(ORG_USER_LOAD_KEY)
     const email = user.email.trim().toLowerCase()
@@ -1137,7 +1138,7 @@ export const useOrgUserStore = create<OrgUserState>((set, get) => ({
     const documents = get().rosterDocuments
     set({
       users,
-      rosterLoadedOrgId: user.organizationId || get().rosterLoadedOrgId,
+      rosterLoadedOrgId: (visiting ? listedRosterOrgId : user.organizationId) || get().rosterLoadedOrgId,
       rosterDocuments: documents.some((row) => row.id === user.id)
         ? documents.map((row) => (row.id === user.id ? user : row))
         : documents.length > 0

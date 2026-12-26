@@ -1,16 +1,21 @@
 /**
  * Contract fixtures for a person whose own company is another one (1.179.0, Android P796): their pay, mobile number and
  * photo, Delete user, what a save copies onto their Operatives entry or starts it with, and who may be chosen as Super
- * Admin; and (1.184.0, Android P811) the rate a pay page of this company starts from, and who has none here.
+ * Admin; (Android P811) the rate a pay page of this company starts from, and who has none here; and (owner, 26 Dec) their
+ * timesheet here, before and after it is signed.
  * Plain JSON in; the expected answers are the rulebook's.
  */
 import { linkedRosterRowProfileFields } from './linkedRosterRow'
 import { ownCompanyIsAnother } from './orgLineManagers'
+import { DEFAULT_PAYROLL_POLICY } from './organizationSettings'
 import { homeCompanyEditRefusal } from './orgSession'
-import { organizationUsersMissingPayRate, parsePayProfileDocument, payEditorStartingValues } from './payProfile'
-import { payRateChangeWrites } from './payRate'
+import { organizationPayPerson, organizationUsersMissingPayRate, parsePayProfileDocument, payEditorStartingValues, payKeptInCompanyProfile } from './payProfile'
+import { employmentTypeNotChosen, payRateChangeWrites, payRateRequiredError } from './payRate'
 import { qualificationRowCreateDocument } from './qualificationLibrary'
 import { superAdminSuccessors } from './superAdminChange'
+import { signedTimesheetBookingRecord, timesheetLinesAsSigned } from './timesheetBookingChanges'
+import { timesheetRateMissingNote } from './timesheetLines'
+import { signedTimesheetChangeForPeriod, timesheetBookingDocuments, timesheetPayrollLines, timesheetSignedLiveLines, timesheetSignedSnapshot, type TimesheetPayrollLinesInput } from './timesheetPayrollLines'
 import { userDeleteRefusal, userDeleteRefusalText } from './userDelete'
 
 /** Sam's own company is A; B is open. */
@@ -113,6 +118,7 @@ export const OTHER_COMPANY_PAY: Record<string, PayArgs> = {
   'another company, no record here, privatePay off': [PAID_AT_A, null, inCompany('B', false)],
   'another company, a record of 200, privatePay off': [PAID_AT_A, RECORD_200, inCompany('B', false)],
   'another company, a record with the employment type only, privatePay off': [PAID_AT_A, TYPE_ONLY, inCompany('B', false)],
+  'PAYE at another company, no record here': [{ ...PAID_AT_A, employmentType: 'paye' }, null, inCompany('B', false)],
   'their own company, privatePay on': [PAID_AT_A, null, inCompany('A', true)],
   'their own company in another letter case, privatePay off': [PAID_AT_A, null, inCompany('a', false)],
   'an account that names no company': [{ ...PAID_AT_A, organizationId: null }, null, inCompany('B', false)],
@@ -128,10 +134,114 @@ const ROSTER_OF_B = [
 ]
 type MissingInput = Parameters<typeof organizationUsersMissingPayRate>[0]
 export const MISSING_RATES: Record<string, MissingInput> = {
-  "privatePay off: Sam's rate is changed at A only, so he is not listed": { organizationId: 'B', privatePay: false, roster: ROSTER_OF_B },
+  'privatePay off, an app that does not read pay profiles then: Sam is not listed': { organizationId: 'B', privatePay: false, roster: ROSTER_OF_B },
+  'privatePay off, his pay here read: Sam has none here': { organizationId: 'B', privatePay: false, otherCompanyPayRead: true, roster: ROSTER_OF_B, payProfiles: [] },
+  'privatePay off, his pay here read: B gave Sam a rate': { organizationId: 'B', privatePay: false, otherCompanyPayRead: true, roster: ROSTER_OF_B, payProfiles: [RECORD_200] },
   'privatePay on: Sam has a rate at A and none here': { organizationId: 'B', privatePay: true, roster: ROSTER_OF_B, payProfiles: [] },
   'privatePay on: B gave Sam a rate': { organizationId: 'B', privatePay: true, roster: ROSTER_OF_B, payProfiles: [RECORD_200] },
   'in A, where the rate is': { organizationId: 'A', privatePay: false, roster: ROSTER_OF_B.slice(0, 1) },
+}
+
+type KeptInput = Parameters<typeof payKeptInCompanyProfile>[0]
+export const PAY_KEPT_HERE: Record<string, KeptInput> = {
+  'another company, privatePay off': HERE,
+  'another company, privatePay on': { ...HERE, privatePay: true },
+  'their own company, privatePay off': { ...AT_HOME, privatePay: false },
+  'their own company, privatePay on': { ...AT_HOME, privatePay: true },
+  'an account that names no company, privatePay off': NOT_KNOWN,
+}
+
+/** Sam's sheet at B for two booked days: `person` is what `organizationPayPerson` answers for him there. */
+const POLICY = { ...DEFAULT_PAYROLL_POLICY, standardDayStart: '07:30', standardDayEnd: '16:00', unpaidBreakMinutes: 30, breakWindowStart: '12:00', breakWindowEnd: '12:30', weekdayOutsideStandardMultiplier: 1.5, paidHoursDerived: true }
+const SIGNED_AT = '2026-12-11T17:00:00.000Z'
+export function sheetAtB(over: { person?: Record<string, unknown>; history?: object[] } = {}): TimesheetPayrollLinesInput {
+  return {
+    person: { email: 'sam@x.test', ...(over.person ?? organizationPayPerson({ organizationId: 'B', person: PAID_AT_A })), id: 'SAM' },
+    otherCompanyPerson: true,
+    aliasUserIds: [],
+    bookings: [7, 8].map((day) => ({ id: `BK-${day}`, operativeId: 'SAM', projectId: 'JOB', date: `2026-12-0${day}T00:00:00.000Z`, timeSlot: 'FULL DAY', status: 'Confirmed' })),
+    managerSiteBookings: [], operatives: [], jobs: [{ id: 'JOB', jobNumber: 'J-1', siteName: 'Station Rd' }],
+    payRateHistory: (over.history ?? []) as never,
+    policyState: { current: POLICY, prior: null, effectiveFrom: null, scheduled: null },
+    period: { startDayKey: '2026-12-01', endDayKey: '2026-12-15' },
+    timeZone: 'Europe/London',
+  }
+}
+/** That sheet as Sam signed it while his lines still read `person`'s pay. */
+export function signedAtB(person?: Record<string, unknown>) {
+  const input = { ...sheetAtB(person ? { person } : {}), otherCompanyPerson: null }
+  const record = signedTimesheetBookingRecord(timesheetSignedLiveLines(timesheetPayrollLines(input).lines), timesheetBookingDocuments(input.bookings, [], input.timeZone))
+  return { operativeSignedAt: SIGNED_AT, operativeSignedByName: 'Sam Lee', operativeSignedBookings: record, operativeSignedBookingsAt: SIGNED_AT, operativeSignedBookingsSignedAt: SIGNED_AT, payrollLineReviews: {}, extraEntryReviews: {}, priceWorkEntries: [], expenseEntries: [] }
+}
+/** £200 a day, set by B from 1 December. */
+export const RATE_OF_B = { id: 'H-1', userId: 'SAM', dayRate: 200, payBasis: 'day', effectiveAt: '2026-12-01T00:00:00.000Z', createdAt: '2026-12-12T09:00:00.000Z' }
+type ChangeInput = Parameters<typeof signedTimesheetChangeForPeriod>[0]
+const change = (sheet: object, live: TimesheetPayrollLinesInput): ChangeInput => ({ ...live, sheet: sheet as never, liveLoaded: true, payLoaded: true, selfSigned: false })
+/** The same rate, set on 12 December, after the two days: every day before the first change of this company reads it. */
+export const RATE_LATER = { ...RATE_OF_B, effectiveAt: '2026-12-12T00:00:00.000Z' }
+const ratedSam = organizationPayPerson({ organizationId: 'B', person: PAID_AT_A, payProfile: RECORD_200 })
+/** B's rate, set after the two days were signed. */
+export const ratedLater = () => sheetAtB({ person: ratedSam, history: [RATE_LATER] })
+/** `sheet` counter-signed the next day: the signed copy holds the lines as the line manager saw them. */
+export function counterSignedAtB(person?: Record<string, unknown>) {
+  const input = { ...sheetAtB(person ? { person } : {}), otherCompanyPerson: null }
+  const sheet = { ...signedAtB(person), managerSignedAt: '2026-12-12T09:00:00.000Z', managerSignedByName: 'Lee Fox', managerSignedByUserId: 'LEE' }
+  const copy = timesheetSignedSnapshot({ sheet, lines: timesheetPayrollLines(input).lines, approver: { userId: 'LEE', name: 'Lee Fox' }, person: { id: 'SAM', name: 'Sam Lee' }, approvedAtMs: Date.UTC(2026, 11, 12, 9), selfSigned: false, policyState: input.policyState, timeZone: input.timeZone })!
+  return { ...sheet, weeklyReportOverride: { ...copy.override, approvedAt: '2026-12-12T09:00:00.000Z' } }
+}
+export const SIGNED_AT_B: Record<string, ChangeInput> = {
+  "signed while A's £250 was read, no rate here: not sent back": change(signedAtB(PAID_AT_A), sheetAtB()),
+  'signed with no rate, still none': change(signedAtB(), sheetAtB()),
+  'signed with no rate, then B sets one: back with Sam': change(signedAtB(), sheetAtB({ history: [RATE_OF_B] })),
+  'signed with no rate, then B sets one dated after the days: back with Sam': change(signedAtB(), ratedLater()),
+  'signed off with no rate, then B sets one: back with the line manager': change(counterSignedAtB(), ratedLater()),
+  "signed at A's £250, then B sets £200 dated after the days: not sent back": change(signedAtB(PAID_AT_A), ratedLater()),
+  "signed off at A's £250, then B sets £200 dated after the days: not sent back": change(counterSignedAtB(PAID_AT_A), ratedLater()),
+}
+type AsSignedInput = Parameters<typeof timesheetLinesAsSigned>[0]
+const asSigned = (sheet: object, live: TimesheetPayrollLinesInput, waitingFor: 'person' | null = null): AsSignedInput => ({ sheet: sheet as never, lines: timesheetPayrollLines(live).lines, change: { waitingFor } })
+export const LINES_AS_SIGNED: Record<string, AsSignedInput> = {
+  "signed at A's £250, no rate here: kept": asSigned(signedAtB(PAID_AT_A), sheetAtB()),
+  "signed off at A's £250, B's rate dated after the days: kept": asSigned(counterSignedAtB(PAID_AT_A), ratedLater()),
+  "signed at A's £250, back with Sam: today's": asSigned(signedAtB(PAID_AT_A), ratedLater(), 'person'),
+  "signed at A's £250, B's rate on the days: today's": asSigned(signedAtB(PAID_AT_A), sheetAtB({ history: [RATE_OF_B] })),
+  "signed with no rate: today's": asSigned(signedAtB(), sheetAtB()),
+}
+type RateNoteLines = Parameters<typeof timesheetRateMissingNote>[0]
+export const RATE_NOTES: Record<string, RateNoteLines> = {
+  'one day, its overtime line too': [{ dayKey: '2026-12-07', rateMissing: true }, { dayKey: '2026-12-07', rateMissing: true }, { dayKey: '2026-12-08' }],
+  'two days': [{ dayKey: '2026-12-07', rateMissing: true }, { dayKey: '2026-12-08', rateMissing: true }],
+  'every day has a rate': [{ dayKey: '2026-12-07' }],
+  'no lines': [],
+}
+
+export const TYPES_HERE: Record<string, Parameters<typeof employmentTypeNotChosen>[0]> = {
+  'another company, none stored here': { ...HERE, employmentType: null },
+  'another company, a blank one': { ...HERE, employmentType: ' ' },
+  'another company, self-employed here': { ...HERE, employmentType: 'self_employed' },
+  'another company, PAYE here': { ...HERE, employmentType: 'paye' },
+  'their own company, none stored': { ...AT_HOME, employmentType: null },
+  'an account that names no company, none stored': { ...NOT_KNOWN, employmentType: null },
+}
+
+const savedInB = (person: object, opened: object = {}): Parameters<typeof payRateRequiredError> => [person, { ...HERE, opened }]
+const DAY_RATE = { payBasis: 'day', dayRate: 200 }
+/** What Edit user in B asks for: the first rate goes with a type somebody chose; a type may go alone. */
+export const RATE_WITH_TYPE: Record<string, Parameters<typeof payRateRequiredError>> = {
+  'a rate, no type chosen': savedInB(DAY_RATE),
+  'a rate of 0, no type chosen': savedInB({ payBasis: 'day', dayRate: 0 }),
+  'a rate and self-employed': savedInB({ ...DAY_RATE, employmentType: 'self_employed' }),
+  'a rate and PAYE': savedInB({ ...DAY_RATE, employmentType: 'paye' }),
+  'self-employed, no rate': savedInB({ employmentType: 'self_employed' }),
+  'self-employed, a rate typed and taken out again': savedInB({ employmentType: 'self_employed', payBasis: 'day', dayRate: null }),
+  'PAYE, no rate': savedInB({ employmentType: 'paye' }),
+  'neither, only the name changed': savedInB({}),
+  'a rate stored here without a type, only the name changed': savedInB(DAY_RATE, DAY_RATE),
+  'a rate stored here without a type, changed': savedInB({ ...DAY_RATE, dayRate: 220 }, DAY_RATE),
+  'a rate stored here without a type, taken out': savedInB({ payBasis: 'day', dayRate: null, employmentType: 'self_employed' }, DAY_RATE),
+  'a type stored here, its rate taken out': savedInB({ employmentType: 'self_employed' }, { ...DAY_RATE, employmentType: 'self_employed' }),
+  'their own company, self-employed, no rate': [{ employmentType: 'self_employed' }, { ...AT_HOME, opened: {} }],
+  'their own company, a rate and no type': [DAY_RATE, { ...AT_HOME, opened: {} }],
 }
 
 export function ownCompanyCases() {
@@ -148,6 +258,14 @@ export function ownCompanyCases() {
   for (const [name, input] of Object.entries(OWN_COMPANY_ENTRIES)) push('qualificationRowCreateDocument', `1.179.0: ${name}`, [input], qualificationRowCreateDocument as never)
   for (const [name, args] of Object.entries(OTHER_COMPANY_PAY)) push('payEditorStartingValues', name, args, payEditorStartingValues as never)
   for (const [name, input] of Object.entries(MISSING_RATES)) push('organizationUsersMissingPayRate', name, [input], organizationUsersMissingPayRate as never)
+  for (const [name, input] of Object.entries(PAY_KEPT_HERE)) push('payKeptInCompanyProfile', name, [input], payKeptInCompanyProfile as never)
+  push('timesheetPayrollLines', 'another company, no rate here', [sheetAtB()], timesheetPayrollLines as never)
+  push('timesheetPayrollLines', 'another company, a rate this company set', [sheetAtB({ history: [RATE_OF_B] })], timesheetPayrollLines as never)
+  for (const [name, input] of Object.entries(SIGNED_AT_B)) push('signedTimesheetChangeForPeriod', name, [input], signedTimesheetChangeForPeriod as never)
+  for (const [name, input] of Object.entries(LINES_AS_SIGNED)) push('timesheetLinesAsSigned', name, [input], timesheetLinesAsSigned as never)
+  for (const [name, input] of Object.entries(TYPES_HERE)) push('employmentTypeNotChosen', name, [input], employmentTypeNotChosen as never)
+  for (const [name, args] of Object.entries(RATE_WITH_TYPE)) push('payRateRequiredError', name, args, payRateRequiredError as never)
+  for (const [name, input] of Object.entries(RATE_NOTES)) push('timesheetRateMissingNote', name, [input], timesheetRateMissingNote as never)
   push('payRateChangeWrites', 'P811: the first rate of somebody who had none here is one row', [{ previousProfile: { rate: null }, nextProfile: { rate: 200, payBasis: 'day' }, history: [], effectiveDayKey: '2026-12-25', seedEffective: '2026-01-05T09:00:00.000Z', timeZone: 'Europe/London', userId: 'SAM' }], payRateChangeWrites as never)
   push('superAdminSuccessors', '1.179.0: nobody whose own company is another one', [ADMINS, 'me', { organizationId: 'B' }], superAdminSuccessors as never)
   push('superAdminSuccessors', '1.179.0: the open company not given, as before', [ADMINS, 'me'], superAdminSuccessors as never)

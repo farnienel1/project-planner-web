@@ -49,10 +49,11 @@ import {
   draftForFigures,
   draftForFiguresWithRebuild,
   draftSignedBookingRecord,
+  payrollAsSigned,
   timesheetPersonIds,
 } from '@/lib/timesheets/timesheetBookingChanges'
 import { BookingsChangedWarning } from '@/components/timesheets/BookingsChangedWarning'
-import { TIMESHEET_ADJUSTMENTS_HEADING, timesheetAdjustmentsSummary, timesheetDecisionsApply, timesheetEntryListTitles, timesheetLineAmountShown, timesheetReviewerChangesForPerson, type TimesheetReviewerChanges } from '@/lib/canonical'
+import { TIMESHEET_ADJUSTMENTS_HEADING, timesheetAdjustmentsSummary, timesheetDecisionsApply, timesheetEntryListTitles, timesheetLineAmountShown, timesheetRateMissingNote, timesheetReviewerChangesForPerson, type TimesheetReviewerChanges } from '@/lib/canonical'
 import { dayKeyInOrganizationZone, TIMESHEET_DOCUMENT_TITLE, TIMESHEET_DOWNLOAD_LABEL, TIMESHEET_GENERATE_LABEL, TIMESHEET_GENERATED_TITLE, TIMESHEET_SHARE_LABEL, TIMESHEET_UTR_BLANK_MESSAGE, SNAPSHOT_BEING_REBUILT_NOTE, SNAPSHOT_BEING_REBUILT_SELF_SIGNED_NOTE, timesheetGenerateButton, organizationOvertimeMultiplier, signedTimesheetActions, SIGNED_TIMESHEET_CHANGED_MESSAGE } from '@/lib/canonical'
 import { moneyFieldValue, typedMoney } from '@/lib/canonical'
 import { staffAccountRole } from '@/lib/permissions'
@@ -544,10 +545,13 @@ export function TimesheetPeriodPage({
         : managerSiteBookings,
     [ownManagerDays, ownSheets, ownSheetsKey, openSheetId, subjectUser.id, draft, waitingForPerson, managerSiteBookings]
   )
-  /** The lines on this sheet: shown, totalled, signed and invoiced. */
+  /** The lines on this sheet: shown, totalled, signed and invoiced (what was signed stands: `payrollAsSigned`). */
   const payroll = useMemo(
-    () => (sheetManagerBookings === managerSiteBookings ? livePayroll : payrollOf(sheetManagerBookings)),
-    [sheetManagerBookings, managerSiteBookings, livePayroll, payrollOf]
+    () =>
+      payrollAsSigned(sheetManagerBookings === managerSiteBookings ? livePayroll : payrollOf(sheetManagerBookings), draft, {
+        waitingFor: waitingForPerson ? 'person' : null,
+      }),
+    [sheetManagerBookings, managerSiteBookings, livePayroll, payrollOf, draft, waitingForPerson]
   )
 
   // Approved annual leave in this period: information rows, no hours or pay, never invoiced.
@@ -2032,6 +2036,7 @@ export function TimesheetPeriodPage({
         hoursAmount={hoursAmount}
         priceWorkAmount={priceWorkAmount}
         expensesAmount={expenses}
+        rateNote={timesheetRateMissingNote(payroll.lineItems)}
         signerName={signerName}
         signature={signature}
         onSignature={setSignature}
@@ -3614,6 +3619,7 @@ function SignSheet({
   hoursAmount,
   priceWorkAmount,
   expensesAmount,
+  rateNote,
   signerName,
   signature,
   onSignature,
@@ -3638,6 +3644,8 @@ function SignSheet({
   hoursAmount: number
   priceWorkAmount: number
   expensesAmount: number
+  /** Read before either signature (`timesheetRateMissingNote`): days without a rate here; null for anybody whose own company is this one. */
+  rateNote: string | null
   signerName: string
   signature: string | null
   onSignature: (value: string | null) => void
@@ -3674,6 +3682,7 @@ function SignSheet({
       <>
         <PageBand back={bandBack} eyebrow={heading} title="Sign Off" subtitle={periodTitle} actions={bandActions} />
         <Note tone="info">Sign as {signerName} to finalise this timesheet.</Note>
+        {rateNote ? <Note tone="amber">{rateNote}</Note> : null}
         {signatureCard}
         {confirm}
       </>
@@ -3731,6 +3740,7 @@ function SignSheet({
           </div>
         </Card>
         <div className="pu-col">
+          {rateNote ? <Note tone="amber">{rateNote}</Note> : null}
           {signatureCard}
           <Note tone="red">By signing you confirm these hours match the work you carried out.</Note>
           {confirm}

@@ -18,11 +18,12 @@ import { rulebookPerson } from '@/lib/staff/rulebookPeople'
 import { overtimeHref } from '@/components/overtime/overtimeUi'
 import { timesheetsMineHref, timesheetsTeamHref } from '@/lib/timesheets/timesheetRoutes'
 import { userTimesheetSubjectIds } from '@/lib/permissions'
+import { typeNotChosen } from '@/lib/pay/organizationPayUser'
 import type { User } from '@/types'
 import type { TimesheetDraft } from '@/lib/timesheets/timesheetDraft'
 
 /** The web `User` as the Snapshot reads it: the rulebook person plus the name and effective-dated employment fields. */
-export function payrunSnapshotPerson(user: User, users: ReadonlyArray<User>): PayrunSnapshotPerson {
+export function payrunSnapshotPerson(user: User, users: ReadonlyArray<User>, organizationId: string | null = null): PayrunSnapshotPerson {
   return {
     ...rulebookPerson(user, users),
     firstName: user.firstName ?? null,
@@ -32,6 +33,7 @@ export function payrunSnapshotPerson(user: User, users: ReadonlyArray<User>): Pa
     employmentType: user.employmentType ?? null,
     employmentTypeTransitionFrom: user.employmentTypeTransitionFrom ?? null,
     employmentTypeEffectiveAt: user.employmentTypeEffectiveAt ?? null,
+    employmentTypeNotChosen: typeNotChosen(organizationId, user),
   } as PayrunSnapshotPerson
 }
 
@@ -40,6 +42,8 @@ export function payrunSnapshotRowsFor(input: {
   loaded: PayrunSnapshotLoaded
   users: ReadonlyArray<User>
   organization: unknown
+  /** The open company: whose own company is another one (`employmentTypeNotChosen`). */
+  organizationId?: string | null
   period: { start: string; end: string }
   timeZone: string
   /** Every booking of the company as overtime inputs (`overtimeBookingInputs`), for the reports' out-of-date check. */
@@ -63,7 +67,7 @@ export function payrunSnapshotRowsFor(input: {
   return payrunSnapshotRows({
     ...input.loaded,
     sheets,
-    roster: list.map((user) => payrunSnapshotPerson(user, list)),
+    roster: list.map((user) => payrunSnapshotPerson(user, list, input.organizationId)),
     organization: input.organization,
     period: input.period,
     timeZone: input.timeZone,

@@ -18,6 +18,7 @@ import {
   PayStatusNotice,
   personPayFailedMessage,
 } from '@/components/pay/PayStatusNotice'
+import { typeNotChosen } from '@/lib/pay/organizationPayUser'
 import { withOwnPay } from '@/lib/pay/ownPayRecord'
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
@@ -89,6 +90,7 @@ import {
   type OvertimeRequestLine,
   type OvertimeRequestRecord,
   type OvertimeReviewRecord,
+  EMPLOYMENT_TYPE_NOT_SET_LABEL,
 } from '@/lib/canonical'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
@@ -112,7 +114,7 @@ import {
   withdrawOvertimeRequest,
 } from '@/lib/overtime/overtimeData'
 import { Modal } from '@/components/ui'
-import { CustomRangeForm, ListTile, NavBar, OVERTIME_PATH, Tile, isPaye, orgLogo, overtimeHref, personName } from '@/components/overtime/overtimeUi'
+import { CustomRangeForm, ListTile, NavBar, OVERTIME_PATH, Tile, isPaye, orgLogo, overtimeHref, personName, selfEmployedText } from '@/components/overtime/overtimeUi'
 import { BriefcaseIcon, ChevronRightIcon, ClockIcon, MagnifyingGlassIcon, ReceiptPercentIcon, UserGroupIcon } from '@heroicons/react/24/solid'
 import { Card, Chip, DataTable, EmptyState, IconTile, Note, PageShell, SegmentedTabs, initialsOf } from '@/components/ui/page'
 import { PayeClaimsSection } from '@/components/overtime/PayeClaimsScreen'
@@ -305,7 +307,7 @@ export function OvertimeScreen() {
       <PageShell>
         <NavBar title="Overtime" back={sectionBack} />
         <Note tone="info">
-          {personName(subject)} is self-employed: their overtime is on their timesheet.{' '}
+          {selfEmployedText(organization?.id, subject)}: their overtime is on their timesheet.{' '}
           <a className="pu-link" href={timesheetsTeamHref({ user: subject.id })}>Open User Timesheets</a>
         </Note>
       </PageShell>
@@ -486,8 +488,11 @@ function UsersList({
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState<'all' | 'paye' | 'self'>('all')
   // Review #342 item 7: a person whose pay is not known is in neither the PAYE nor the self-employed filter.
+  // Nor is one whose type nobody has chosen here (`typeNotChosen`): their chip reads "Not set".
+  const organizationId = useAuthStore((state) => state.organization?.id)
+  const notChosen = (row: User) => typeNotChosen(organizationId, row)
   const rows = users
-    .filter((row) => (filter === 'all' ? true : payStatusOf(row) !== 'ready' ? false : filter === 'paye' ? isPaye(row) : !isPaye(row)))
+    .filter((row) => (filter === 'all' ? true : payStatusOf(row) !== 'ready' ? false : filter === 'paye' ? isPaye(row) : !isPaye(row) && !notChosen(row)))
     .filter((row) => personName(row).toLowerCase().includes(search.trim().toLowerCase()))
     .sort((a, b) => personName(a).localeCompare(personName(b)))
   return (
@@ -540,7 +545,9 @@ function UsersList({
               </td>
               <td>
                 {payStatusOf(row) === 'ready' ? (
-                  <Chip tone={isPaye(row) ? 'slate' : 'amber'}>{isPaye(row) ? 'PAYE' : 'Self-employed'}</Chip>
+                  <Chip tone={isPaye(row) || notChosen(row) ? 'slate' : 'amber'}>
+                    {isPaye(row) ? 'PAYE' : notChosen(row) ? EMPLOYMENT_TYPE_NOT_SET_LABEL : 'Self-employed'}
+                  </Chip>
                 ) : payStatusOf(row) === 'loading' ? (
                   <Chip tone="slate">Loading…</Chip>
                 ) : (
