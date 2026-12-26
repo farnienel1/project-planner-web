@@ -35,6 +35,7 @@ const canonical = require('./loadCanonical')
 const { pruneDeadPushTokens, sendFailureSummaries } = require('./prunePushTokens')
 const { skipPushForActor } = require('./pushActorGuard')
 const { recipientMayReceivePush } = require('./pushRecipientGuard')
+const { pushUnreadNumber } = require('./pushUnreadNumber')
 const { removeTokenFromOtherAccounts } = require('./pushTokenOwner')
 const { onRequest } = require('firebase-functions/v2/https')
 const { defineSecret } = require('firebase-functions/params')
@@ -184,14 +185,7 @@ exports.sendDevicePushOnNotificationCreate = onDocumentCreated(
         },
         // 1.16.0: one payload shape for every platform (`pushPayloadFields`), so a tapped push routes like the row.
         data: canonical.pushPayloadFields({ ...data, notificationId, type, userId, organizationId: orgId }),
-        apns: {
-          payload: {
-            aps: {
-              badge,
-              sound: 'default',
-            },
-          },
-        },
+        ...pushUnreadNumber(badge),
       })
       const failures = sendFailureSummaries(tokens, batch.responses)
       const summary = {

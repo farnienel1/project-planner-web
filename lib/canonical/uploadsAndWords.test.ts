@@ -13,10 +13,17 @@ import {
   uploadsAndWordsCases,
 } from './uploadsAndWords.samples'
 import {
+  APP_CHECK_HEADER,
+  APP_CHECK_PHONE_ROUTES,
+  APP_UPDATE_REQUIRED_MESSAGE,
+  APP_UPDATE_REQUIRED_TITLE,
+  COUNTRY_CAPITAL_POINTS,
   ORG_COMPLIANCE_SHARE_CREATED_CARD,
   companyMapCentre,
   companyMapCentreQuery,
   companyMapCentreStays,
+  companyMapDefaultText,
+  dailyOverviewMayPublish,
   healthSafetyDocumentWriteFields,
   newCompanyToolboxTalk,
   newOtherHealthSafetyDocument,
@@ -165,4 +172,31 @@ test('P710: an empty request is never stored, nor one for a RAMS that is gone', 
   assert.deepEqual(refusal('nobody chosen'), ['noRecipients', {}])
   assert.deepEqual(refusal('a RAMS that is not there'), ['missingIssue', {}])
   assert.deepEqual(refusal('a job with nothing stored'), ['missingIssue', {}])
+})
+
+// MARK: - 1.185.0
+
+test('P837: where the map opens without an address, in the iPhone\'s words, for every capital in the list', () => {
+  assert.equal(companyMapDefaultText('GB'), 'Map default: London, UK')
+  assert.equal(companyMapDefaultText('ie'), 'Map default: Dublin, Ireland')
+  assert.equal(companyMapDefaultText('US'), 'Map default: Washington, DC, United States')
+  for (const unknown of ['ZA', '', null, undefined]) assert.equal(companyMapDefaultText(unknown), 'Map default: country capital')
+  for (const code of Object.keys(COUNTRY_CAPITAL_POINTS)) assert.notEqual(companyMapDefaultText(code), 'Map default: country capital', code)
+})
+
+test('P817 b: nobody is unbooked while a booking list is still loading and empty', () => {
+  const may = (bookingsLoading: boolean, bookingCount: number, managerLoading: boolean, managerBookingCount: number) =>
+    dailyOverviewMayPublish({ bookingsLoading, bookingCount, managerLoading, managerBookingCount })
+  assert.equal(may(true, 0, true, 0), false)
+  assert.equal(may(false, 4, true, 0), false)
+  assert.equal(may(true, 0, false, 3), false)
+  assert.equal(may(true, 2, true, 1), true, 'rows of both are on screen')
+  assert.equal(may(false, 0, false, 0), true, 'both have come and are empty')
+})
+
+test('P148, P149: the update screen\'s words and the App Check header', () => {
+  assert.equal(APP_UPDATE_REQUIRED_TITLE, 'Update required')
+  assert.equal(APP_UPDATE_REQUIRED_MESSAGE, 'This version of Project Planner is no longer supported. Update the app to keep using it.')
+  assert.equal(APP_CHECK_HEADER, 'X-Firebase-AppCheck')
+  assert.deepEqual(APP_CHECK_PHONE_ROUTES, ['sendEmail', '/api/account/delete'])
 })

@@ -1594,7 +1594,8 @@ export { isVerifiedPlatformOwner } from './passwordPolicy'
 export { invitationIsOperativeOnly } from './inviteAccept'
 export { invitePayProfileCopyWrite } from './inviteAccept'
 export { organizationMemberActive } from './orgMembership'
-export { PLATFORM_CONFIG_APP_PATH, appUpdateRequired, compareAppVersions } from './platformConfig'
+export { APP_UPDATE_REQUIRED_MESSAGE, APP_UPDATE_REQUIRED_TITLE, PLATFORM_CONFIG_APP_PATH, appUpdateRequired, compareAppVersions } from './platformConfig'
+export { APP_CHECK_HEADER, APP_CHECK_PHONE_ROUTES } from './appCheck'
 export {
   SECURITY_SWITCHES,
   SECURITY_SWITCH_ORGANIZATION_FIELDS,
@@ -3063,6 +3064,7 @@ export {
   findWorkById,
   initialsFrom,
   normalizeWorkId,
+  dailyOverviewMayPublish,
 } from './dailyOverview'
 export type {
   DailyOverviewDay,

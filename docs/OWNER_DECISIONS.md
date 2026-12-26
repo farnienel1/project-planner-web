@@ -3005,3 +3005,13 @@ The owner, 25 Dec: "Yes to all five, for the website, iPhone and Android. RAMS a
 | 25 Dec | **To ask, three more new texts.** An entry of a colleague on a shared email: "The entry on the Operatives list with this email belongs to somebody else. Give each person their own email, then try again." On "Send for signatures": "Nobody who can sign is booked on this job. Choose the people under "All"." and "Everybody booked on this job who can sign has been asked already." | with the owner |
 | 25 Dec | **To ask, people asked to sign a RAMS:** they get no notice, on the iPhone and now on the website too; a toolbox talk does send one. Recommended: a notice, as for a talk. | with the owner |
 | 25 Dec | **To ask, the heading above the share links:** website "Active links", iPhone "Active share links · 2". Recommended: the iPhone's. | with the owner |
+
+## 26 Dec: small shared parts for Android (1.185.0)
+
+| Date | Decision / choice | Status |
+|---|---|---|
+| 26 Dec | **P5. The unread number on Android when a push arrives**, the same number as the iPhone's icon. Needs the owner to publish one Cloud Function. | built web + rulebook (1.185.0); the owner's step |
+| 26 Dec | **Moved into the rulebook as they are, nothing to decide:** when unbooked people may be named (P817 b), the iPhone's line "Map default: …" (P837), the update screen's words (P148), the App Check header (P149). | built (1.185.0); Android follows, iPhone after launch |
+| 26 Dec | **After launch:** one shared viewer for the read plans (P15), which of two accounts on one email is kept (P817 a, with a question), all job cards in one call (P29, speed), one list of the data the apps collect (P146). | after launch |
+| 26 Dec | **To ask, the website's menu for a company's founder who has no Super Admin mark stored** (P29): the iPhone and Android show every page, the website fewer. Recommended: every page. | with the owner, after launch |
+| 26 Dec | **To ask, a Super Admin's badge in lists of people** (P21): "Super Admin" on the website, "Administrator" on the iPhone and Android. Recommended: "Super Admin" everywhere. | with the owner, after launch |

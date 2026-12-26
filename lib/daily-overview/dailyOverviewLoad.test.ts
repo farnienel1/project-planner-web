@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { dailyOverviewMayPublish } from './buildDailyOverview.ts'
+import { dailyOverviewMayPublish } from '../canonical/dailyOverview.ts'
 
 test('an empty booking read still in flight is not an unbooked team', () => {
   assert.equal(
