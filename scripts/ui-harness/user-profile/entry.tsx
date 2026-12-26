@@ -152,7 +152,7 @@ useUserStore.setState({
   getUser: async (id: string) => clone(byId[id]),
   saveUser: record('saveUser', realUserStore.saveUser),
   setUserActive: record('setUserActive', realUserStore.setUserActive),
-  deleteUser: record('deleteUser'),
+  deleteUser: record('deleteUser', async () => ({ formerRecordSkipped: false, gone: true, goneNow: true, left: null })),
   sendPasswordReset: record('sendPasswordReset'),
   changeAccountType: record('changeAccountType', realUserStore.changeAccountType),
   // Edit user Save reads first, then queues the batch (review of #371): recorded as the same calls as before.

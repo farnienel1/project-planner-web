@@ -59,6 +59,7 @@ import {
   PRICE_WORK_JOB_NUMBER_MAX,
   priceWorkValidationError,
   timesheetClaimRows,
+  CLAIM_REPORT_NOT_SAVED_MESSAGE,
   PAYE_CLAIM_REPORT_PDF_FAILED_MESSAGE,
   type PayeClaimEvidence,
   type PayeClaimItem,
@@ -381,7 +382,7 @@ function ClaimList(props: Omit<Props, 'range'> & { range: { start: string; end: 
       }
       feedback('timesheetSaved')
     } catch (e: unknown) {
-      setNotice(e instanceof Error ? e.message : 'The report could not be made.')
+      setNotice(e instanceof Error ? e.message : CLAIM_REPORT_NOT_SAVED_MESSAGE)
       feedback('actionRefused')
     } finally {
       setBusy(false)

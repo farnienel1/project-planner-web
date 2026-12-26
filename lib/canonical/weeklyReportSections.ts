@@ -361,14 +361,24 @@ export type ReportReadsCheck = {
 
 /**
  * The Weekly report and the Payrun Snapshot are built only from complete reads (owner, 23 Dec): when anyone's
- * timesheets or pay details, the bookings, jobs or annual leave, the bank holidays, the pay-rate history, the approved
- * clashes or the Snapshot's own records could not be loaded, nothing is shown but why, naming the people. The app says a
- * read failed only when it did: a person with no timesheet, a company with no leave, history or clashes, or a country with
- * no bank holiday list (`bankHolidayServiceAnswer`), is a complete read of nothing.
+ * timesheets or pay details, the bookings, jobs or annual leave, the company settings, the operatives list, the sub
+ * contractor names, the bank holidays, the pay-rate history, the approved clashes or the Snapshot's own records could not
+ * be loaded, nothing is shown but why, naming the people. The app says a read failed only when it did: a person with no
+ * timesheet, a company with no operatives, sub contractors, leave, history or clashes, or a country with no bank holiday
+ * list (`bankHolidayServiceAnswer`), is a complete read of nothing. Each report passes only the lists it is made from.
  */
 export function reportReadsCheck(input: {
   /** The bookings (manager and sub contractor ones too) or the jobs did not load from the server. Named first. */
   bookingsFailed?: boolean | null
+  /**
+   * 1.186.0: the company's settings (its payment runs, working hours, payday and country) did not load. Remembered or
+   * default settings never stand in: the hours and pay would be another company's rules.
+   */
+  settingsFailed?: boolean | null
+  /** 1.186.0: the operatives list (`organizations/{orgId}/operatives`), which names people and joins their ids. */
+  operativesFailed?: boolean | null
+  /** 1.186.0: the sub contractors (`organizations/{orgId}/subcontractors`), whose names the bookings do not hold. */
+  subcontractorsFailed?: boolean | null
   leaveFailed?: boolean | null
   /** The bank holidays of the company's region, or which region it is. */
   bankHolidaysFailed?: boolean | null
@@ -387,6 +397,9 @@ export function reportReadsCheck(input: {
   const failedNames = [...new Set([...payFailedNames, ...timesheetsFailedNames])]
   const missing = [
     ...(input.bookingsFailed ? ['bookings and jobs'] : []),
+    ...(input.settingsFailed ? ['company settings'] : []),
+    ...(input.operativesFailed ? ['the operatives list'] : []),
+    ...(input.subcontractorsFailed ? ['sub contractor names'] : []),
     ...(input.leaveFailed ? ['annual leave'] : []),
     ...(input.bankHolidaysFailed ? ['bank holidays'] : []),
     ...(input.payRateHistoryFailed ? ['pay-rate history'] : []),

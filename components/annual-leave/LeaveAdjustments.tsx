@@ -6,10 +6,12 @@
  * `LeaveAdjustmentsList` — the person sees each adjustment (amount, reason, date) on My leave; admins and their line
  * managers see the history with who made it on the person's annual leave page. `LeaveAdjustmentForm` — add or take
  * off days for this leave year with a reason (online only; admins and the person's line managers, never the person).
- * Every rule is the rulebook's: `annualLeaveAdjustmentValidationError`, `annualLeaveAdjustmentLabel`, `canAdjustAnnualLeave`.
+ * Every rule is the rulebook's: `annualLeaveAdjustmentValidationError`, `annualLeaveAdjustmentLabel`, `canAdjustAnnualLeave`,
+ * and what a save whose answer was lost is told (`annualLeaveAdjustmentSaveMessage`, through `leaveAdjustmentAnswer`).
  */
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { leaveAdjustmentAnswer, type AnnualLeaveAdjustmentSave, type LeaveAdjustmentFormState } from '@/lib/annualLeave/leaveAdjustments'
 import { format } from 'date-fns'
 import {
   ANNUAL_LEAVE_ADJUSTMENT_COPY,
@@ -82,7 +84,8 @@ export function LeaveAdjustmentForm({
   personName: string
   /** Remaining now (`annualLeaveBalance.remaining`), to show what it becomes. */
   remaining: number | null
-  onSave: (days: number, reason: string) => Promise<void>
+  /** `onLater`: the server answered after the wait (the form said it is not known yet). True when the form showed it. */
+  onSave: (days: number, reason: string, onLater: (save: AnnualLeaveAdjustmentSave) => boolean) => Promise<AnnualLeaveAdjustmentSave>
 }) {
   const [open, setOpen] = useState(false)
   const [days, setDays] = useState(1)
@@ -90,19 +93,53 @@ export function LeaveAdjustmentForm({
   const [reason, setReason] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** Not a failure: it is not known yet, or an earlier press was saved. */
+  const [note, setNote] = useState<string | null>(null)
   const signed = direction === 'add' ? days : -days
   const preview = remaining == null ? null : annualLeaveAdjustmentPreview({ remaining, days: signed })
+  /** What the form holds when an answer comes; null once the page is left. */
+  const now = useRef<LeaveAdjustmentFormState | null>(null)
+  useEffect(() => {
+    now.current = { open, saving, days: signed, reason }
+  }, [open, saving, signed, reason])
+  useEffect(
+    () => () => {
+      now.current = null
+    },
+    []
+  )
 
   if (!open) {
     return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="w-full rounded-2xl border border-slate-200 bg-white py-3 text-sm font-semibold text-slate-800 hover:bg-slate-50"
-      >
-        {ANNUAL_LEAVE_ADJUSTMENT_COPY.heading}
-      </button>
+      <>
+        <button
+          type="button"
+          onClick={() => {
+            setNote(null)
+            setOpen(true)
+          }}
+          className="w-full rounded-2xl border border-slate-200 bg-white py-3 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+        >
+          {ANNUAL_LEAVE_ADJUSTMENT_COPY.heading}
+        </button>
+        {note ? <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">{note}</p> : null}
+      </>
     )
+  }
+
+  /** True when the form showed it. */
+  const show = (save: AnnualLeaveAdjustmentSave, sent: { days: number; reason: string }, late = false): boolean => {
+    const answer = now.current && leaveAdjustmentAnswer({ save, sent, now: now.current, late })
+    if (!answer) return false
+    setError(answer.error)
+    setNote(answer.note)
+    if (answer.closes) {
+      setOpen(false)
+      setReason('')
+      setDays(1)
+      setDirection('add')
+    }
+    return true
   }
 
   const save = async () => {
@@ -113,12 +150,10 @@ export function LeaveAdjustmentForm({
     }
     setSaving(true)
     setError(null)
+    setNote(null)
     try {
-      await onSave(signed, reason)
-      setOpen(false)
-      setReason('')
-      setDays(1)
-      setDirection('add')
+      const sent = { days: signed, reason }
+      show(await onSave(signed, reason, (late) => show(late, sent, true)), sent)
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : ANNUAL_LEAVE_ADJUSTMENT_COPY.failed)
     } finally {
@@ -180,7 +215,8 @@ export function LeaveAdjustmentForm({
       {preview ? (
         <p className={`mt-2 text-xs ${preview.belowZero ? 'font-semibold text-(--red)' : 'text-slate-500'}`}>{preview.text}</p>
       ) : null}
-      {error ? <p className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p> : null}
+      {error ? <p role="alert" className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">{error}</p> : null}
+      {note ? <p role="status" className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">{note}</p> : null}
       <div className="mt-3 grid grid-cols-2 gap-2">
         <button type="button" className="rounded-xl border border-slate-200 py-2.5 text-sm font-semibold" onClick={() => setOpen(false)}>
           Cancel

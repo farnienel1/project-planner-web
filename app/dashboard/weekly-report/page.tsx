@@ -7,6 +7,7 @@ import { useBookingStore } from '@/lib/stores/bookingStore'
 import { useManagerScheduleStore } from '@/lib/stores/managerScheduleStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
+import { retryOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
 import { useProjectStore } from '@/lib/stores/projectStore'
 import { useHolidayStore } from '@/lib/stores/holidayStore'
 import { useSubcontractorStore } from '@/lib/stores/subcontractorStore'
@@ -36,6 +37,9 @@ export default function WeeklyReportPage() {
   const { bookings: holidayBookings, loadBookings: loadHolidayBookings } = useHolidayStore()
   const { subcontractors, loadSubcontractors } = useSubcontractorStore()
   const [orgDetails, setOrgDetails] = useState<OrganizationDetails | null>(null)
+  const [settingsFailed, setSettingsFailed] = useState(false)
+  // Retry reads the company's settings again.
+  const [settingsAttempt, setSettingsAttempt] = useState(0)
   const [rememberedInvoicing, setRememberedInvoicing] = useState<OrgInvoicingSettings | null>(null)
   const [invoicingReadFinished, setInvoicingReadFinished] = useState(false)
   const [subcontractorBookings, setSubcontractorBookings] = useState<SubcontractorBookingRow[]>([])
@@ -65,6 +69,9 @@ export default function WeeklyReportPage() {
       setInvoicingReadFinished(Boolean(remembered))
       setSubsLoading(true)
       setSubcontractorBookings([])
+      // Never the settings of the company that was open before.
+      setOrgDetails(null)
+      setSettingsFailed(false)
     }
   }
 
@@ -78,27 +85,6 @@ export default function WeeklyReportPage() {
     loadSmallWorks(organization.id)
     loadHolidayBookings(organization.id)
     loadSubcontractors(organization.id)
-    let cancelled = false
-    const cap = window.setTimeout(() => {
-      if (cancelled) return
-      const known = readRememberedInvoicing(organization.id)
-      if (known) {
-        setRememberedInvoicing(known)
-        setInvoicingReadFinished(true)
-      }
-    }, INVOICING_READ_CAP_MS)
-    loadOrganizationDetails(organization.id)
-      .then((details) => {
-        if (cancelled) return
-        if (!details) return
-        rememberInvoicingSettings(organization.id, details.invoicing)
-        setRememberedInvoicing(details.invoicing)
-        setOrgDetails((current) => current?.invoicing ? { ...details, invoicing: details.invoicing } : details)
-        setInvoicingReadFinished(true)
-      })
-      .catch(() => {
-        if (!cancelled && readRememberedInvoicing(organization.id)) setInvoicingReadFinished(true)
-      })
     // Rulebook 1.10.0 (1.9.0 leftover): subcontractor bookings are live while the weekly report is open.
     const stopSubs = watchReportSubcontractorBookings(
       organization.id,
@@ -108,11 +94,7 @@ export default function WeeklyReportPage() {
       },
       () => setSubsLoading(false)
     )
-    return () => {
-      cancelled = true
-      window.clearTimeout(cap)
-      stopSubs()
-    }
+    return stopSubs
   }, [
     organization?.id,
     loadBookings,
@@ -125,6 +107,42 @@ export default function WeeklyReportPage() {
     loadSubcontractors,
     allowed,
   ])
+
+  // The company's settings. What this browser remembers of the invoicing only fills the period buttons meanwhile: no
+  // report is made until these are in (rulebook §7, `reportReadsCheck` `settingsFailed`).
+  useEffect(() => {
+    if (!openReportOrgId) return
+    let cancelled = false
+    const cap = window.setTimeout(() => {
+      if (cancelled) return
+      const known = readRememberedInvoicing(openReportOrgId)
+      if (known) {
+        setRememberedInvoicing(known)
+        setInvoicingReadFinished(true)
+      }
+    }, INVOICING_READ_CAP_MS)
+    loadOrganizationDetails(openReportOrgId)
+      .then((details) => {
+        if (cancelled) return
+        if (!details) {
+          setSettingsFailed(true)
+          return
+        }
+        rememberInvoicingSettings(openReportOrgId, details.invoicing)
+        setRememberedInvoicing(details.invoicing)
+        setOrgDetails(details)
+        setInvoicingReadFinished(true)
+      })
+      .catch(() => {
+        if (cancelled) return
+        setSettingsFailed(true)
+        if (readRememberedInvoicing(openReportOrgId)) setInvoicingReadFinished(true)
+      })
+    return () => {
+      cancelled = true
+      window.clearTimeout(cap)
+    }
+  }, [openReportOrgId, settingsAttempt])
 
   if (loading || !user || !allowed) return null
 
@@ -148,6 +166,12 @@ export default function WeeklyReportPage() {
       smallWorks={smallWorks}
       holidays={holidayBookings}
       orgDetails={orgDetails}
+      settingsFailed={settingsFailed}
+      onRetrySettings={() => {
+        setSettingsFailed(false)
+        setSettingsAttempt((attempt) => attempt + 1)
+        retryOrganizationDocument()
+      }}
       fallbackInvoicing={orgDetails?.invoicing ? null : rememberedInvoicing}
       invoicingReadFinished={invoicingReadFinished || Boolean(rememberedInvoicing)}
       loading={bookingsLoading || managerLoading || subsLoading}

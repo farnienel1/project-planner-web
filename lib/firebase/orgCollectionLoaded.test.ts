@@ -33,7 +33,7 @@ loader._load = function (this: unknown, request: string, ...rest: unknown[]) {
   if (/waitForAuthToken(\.ts)?$/.test(request)) return { waitForAuthToken: async () => undefined }
   return load.call(this, request, ...rest)
 }
-const { orgCollectionLoaded, reloadOrgCollectionFromServer, subscribeOrgCollection, unsubscribeOrgCollection } =
+const { orgCollectionAnswered, orgCollectionLoaded, reloadOrgCollectionFromServer, subscribeOrgCollection, unsubscribeOrgCollection } =
   requireHere('./subscribeOrgCollection.ts') as typeof import('./subscribeOrgCollection.ts')
 loader._load = load
 
@@ -54,12 +54,14 @@ test("only the server's answer counts, and a refused list can be read again", as
   assert.equal(orgCollectionLoaded('jobs', 'org'), false, 'still loading')
   snapshot(['a'], true)
   assert.equal(orgCollectionLoaded('jobs', 'org'), false, "the browser's own copy")
+  assert.equal(orgCollectionAnswered('jobs', 'org'), false, 'still waited for')
   snapshot(['a', 'b'], false)
   assert.equal(orgCollectionLoaded('jobs', 'org'), true)
   assert.equal(orgCollectionLoaded('jobs', 'other'), false)
 
   listener!.error(Object.assign(new Error('refused'), { code: 'failed-precondition' }))
   assert.equal(orgCollectionLoaded('jobs', 'org'), false, 'refused since')
+  assert.equal(orgCollectionAnswered('jobs', 'org'), true, 'a refusal is an answer: nothing more to wait for')
   server = null
   assert.equal(await reloadOrgCollectionFromServer('jobs', 'org'), false)
   server = ['a', 'b', 'c']

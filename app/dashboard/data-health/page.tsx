@@ -22,6 +22,7 @@ import { QualificationsMissingOwnExpiry } from '@/components/dataHealth/Qualific
 import { LeaveNotLinkedToPerson } from '@/components/dataHealth/LeaveNotLinkedToPerson'
 import { BookingsNotLinkedToPerson } from '@/components/dataHealth/BookingsNotLinkedToPerson'
 import { UsersMissingLevel } from '@/components/dataHealth/UsersMissingLevel'
+import { UsersOnOneEmail } from '@/components/dataHealth/UsersOnOneEmail'
 import { UsersMissingEmploymentType } from '@/components/dataHealth/UsersMissingEmploymentType'
 import { UsersMissingLineManager } from '@/components/dataHealth/UsersMissingLineManager'
 import { TimesheetsHalfSigned } from '@/components/dataHealth/TimesheetsHalfSigned'
@@ -147,6 +148,8 @@ export default function DataHealthPage() {
         {/* Rulebook 1.34.0 §11: ghost operatives to check (`ghostsToCheck`). */}
         <GhostsToCheck organizationId={organization.id} />
         <CatalogueRowsWithoutPerson organizationId={organization.id} />
+        {/* Rulebook 1.186.0 §11: one email, more than one user (`usersOnOneEmail`). */}
+        <UsersOnOneEmail organizationId={organization.id} />
         <DuplicateOperativeRows organizationId={organization.id} />
         {/* Rulebook 1.75.0 §5 (owner 23 Nov, C12): a library end date but no expiry of their own (`qualificationsMissingOwnExpiry`). */}
         <QualificationsMissingOwnExpiry organizationId={organization.id} />

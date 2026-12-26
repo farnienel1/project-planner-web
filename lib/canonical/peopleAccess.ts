@@ -22,6 +22,8 @@ import { canonicalJobTypeName } from './operationsDocuments'
 import { canManageOperatives, permissionLevelOf, storedPermissionFlag, type PermissionLevel } from './permissionLevels'
 import { idKey, idText, personIdSet, rosterMemberActive } from './personIds'
 import { jobManagerIds, stableManagerId, type JobManagerRosterRow } from './staffAccess'
+import { accountIdKeys, otherPeopleOnEmail, type CompanyAccount, type StoredPersonName } from './sameEmailAccounts'
+import { personRosterRowBelongs } from './userDelete'
 import { isAnonymisedDeletedProfile } from './userRosterSegment'
 import { hasActiveLineManager } from './leaveRequests'
 
@@ -215,6 +217,8 @@ export function jobManagerRemovedNoticeText(name: string, jobCount: number): { t
  * — is taken out of each job's `managerIds`, `managerId`, `managerUserIds` and `assignedManagerUserIds`, without
  * case. A list left empty is removed; `managerId` moves to the first manager left, else is removed. The job stays,
  * with no manager when none is left. Jobs that do not name the person are not written. Empty for admin ↔ manager.
+ * 1.186.0 (P812): with `accounts`, somebody else on the same email and their `managers` row keep their jobs. A delete
+ * passes it, as `userDeleteWrites` got it.
  */
 export function jobManagerRemovalWrites(input: {
   organizationId: string
@@ -222,14 +226,21 @@ export function jobManagerRemovalWrites(input: {
   change: PersonAccessChange | null | undefined
   jobs: ReadonlyArray<JobManagerRemovalJob> | null | undefined
   roster?: ReadonlyArray<LineManagerRosterPerson> | null
-  managers?: ReadonlyArray<JobManagerRosterRow> | null
+  /** 1.186.0: with the name, and in `userId` the account the row names (`personRosterRowLink`), for `personRosterRowBelongs`. */
+  managers?: ReadonlyArray<JobManagerRosterRow & StoredPersonName & { userId?: string | null }> | null
+  accounts?: ReadonlyArray<CompanyAccount> | null
+  emailClaimUserId?: string | null
 }): JobManagerRemovalWrite[] {
   const org = text(input?.organizationId)
   const person = input?.person
   if (!org || !person || !text(person.id) || !changeRemovesJobManager(person, input.change)) return []
   const rows = (input.roster || []).filter((row) => row && text(row.id))
   const keys = new Set<string>()
-  for (const id of personIdSet(person as never, rows)) {
+  const onEmail = { accounts: input.accounts, emailClaimUserId: input.emailClaimUserId }
+  const others = otherPeopleOnEmail({ person, email: person.email, ...onEmail })
+  const theirs = accountIdKeys(others)
+  const ids = personIdSet(person as never, rows).filter((id) => !theirs.has(idKey(id)))
+  for (const id of ids) {
     keys.add(idKey(id))
     keys.add(idKey(`user:${id}`))
   }
@@ -238,6 +249,7 @@ export function jobManagerRemovalWrites(input: {
   for (const row of rows) if (keys.has(idKey(row.id)) && idKey(row.email)) emails.add(idKey(row.email))
   for (const row of input.managers || []) {
     if (!row || !text(row.id) || !emails.has(idKey(row.email))) continue
+    if (others.length > 0 && !personRosterRowBelongs({ id: row.id, data: { ...row } }, { ids, email: text(person.email), ...onEmail })) continue
     keys.add(idKey(row.id))
     keys.add(idKey(stableManagerId(row.id)))
   }

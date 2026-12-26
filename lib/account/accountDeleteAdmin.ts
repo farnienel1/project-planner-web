@@ -1,5 +1,11 @@
 import { restFieldsToPlain } from '@/lib/owner/firestoreRest'
 import { DELETED_PEOPLE_COLLECTION, formerPersonRecordFields } from '@/lib/canonical/formerPeople'
+import { parseUserEmailClaim } from '@/lib/canonical/inviteEmailClaim'
+import { memberNameFor, memberNamePath, parseMemberNameDocuments } from '@/lib/canonical/memberNames'
+import { idKey } from '@/lib/canonical/personIds'
+import { accountIdKeys, type CompanyAccount } from '@/lib/canonical/sameEmailAccounts'
+import { emailClaimGoesWithPerson, personRosterRowBelongs, type PersonRosterRowOwner } from '@/lib/canonical/userDelete'
+import { parseFormerUserIds } from '@/lib/canonical/userProfile'
 import {
   adminDeleteAuthUser,
   adminGoogleAccessToken,
@@ -317,12 +323,70 @@ async function discoverOrgIds(session: AdminSession, uid: string, userOrganizati
   })
 }
 
+const emailClaimPath = (orgId: string, email: string) => `organizations/${orgId}/userEmails/${encodeURIComponent(email)}`
+
+/** Who is deleted. `profile`: their users document as it was when this run began; the name is gone when it is tried again. */
+type DeletedPerson = { id: string; formerUserIds?: string[]; profile?: Record<string, unknown> }
+
+const companyAccount = (id: string, email: string, plain: Record<string, unknown>): CompanyAccount => {
+  const { firstName, surname, lastName, name, displayName } = plain as CompanyAccount
+  const passwordSet = typeof plain.passwordSet === 'boolean' ? plain.passwordSet : null
+  return { id, email, firstName, surname, lastName, name, displayName, passwordSet, formerUserIds: parseFormerUserIds(plain) }
+}
+
+/** Everybody else of the company on this email, as stored now. */
+async function othersOnEmail(session: AdminSession, orgId: string, personId: string, email: string): Promise<CompanyAccount[]> {
+  const sharing = email ? (await adminQueryEqual(session, '', 'users', 'email', email)).filter((row) => idFromName(row.path) !== personId) : []
+  if (sharing.length === 0) return []
+  const org = (await adminGet(session, `organizations/${orgId}`))?.plain ?? {}
+  const members = membersMap(org)
+  return sharing
+    .filter((row) => row.plain.organizationId === orgId || idFromName(row.path) in members || idFromName(row.path) === org.creatorUserId)
+    .map((row) => companyAccount(idFromName(row.path), email, row.plain))
+}
+
+/**
+ * Rulebook 1.186.0 §11 (P812): the company's claim on the email goes with the account, unless it names somebody else who
+ * still has an account: two people of one company can have one email. An old id of the person that a colleague on the email
+ * took over is the colleague's.
+ */
+async function deleteEmailClaim(session: AdminSession, orgId: string, person: DeletedPerson, email: string): Promise<void> {
+  const path = emailClaimPath(orgId, email)
+  const claimUserId = parseUserEmailClaim((await adminGet(session, path))?.plain)
+  const byOldId = claimUserId && idKey(claimUserId) !== idKey(person.id) && emailClaimGoesWithPerson({ person, claimUserId })
+  if (byOldId && accountIdKeys(await othersOnEmail(session, orgId, person.id, email)).has(idKey(claimUserId))) return
+  if (!emailClaimGoesWithPerson({ person, claimUserId })) {
+    const named = await adminGet(session, `users/${encodeURIComponent(claimUserId ?? '')}`)
+    if (named && typeof named.plain.email === 'string' && named.plain.email.trim()) return
+  }
+  await adminDelete(session, path)
+}
+
+/** The person as `personRosterRowBelongs` asks for them, with everybody else of the company on their email. */
+async function rosterRowOwner(session: AdminSession, orgId: string, person: DeletedPerson, email: string): Promise<PersonRosterRowOwner> {
+  const owner = { ids: [person.id, ...(person.formerUserIds ?? [])], email }
+  const others = await othersOnEmail(session, orgId, person.id, email)
+  if (others.length === 0) return owner
+  const accounts = [companyAccount(person.id, email, person.profile ?? {}), ...others]
+  const names = parseMemberNameDocuments(
+    await Promise.all(accounts.map(async ({ id }) => ({ id, data: (await adminGet(session, memberNamePath(orgId, id)))?.plain })))
+  )
+  return {
+    ...owner,
+    ownAccountDelete: true,
+    accounts: accounts.map((account) => ({ ...account, companyName: memberNameFor(account, names) })),
+    emailClaimUserId: parseUserEmailClaim((await adminGet(session, emailClaimPath(orgId, email)))?.plain),
+  }
+}
+
 async function anonymiseRosterDocs(
   session: AdminSession,
   orgId: string,
-  uid: string,
+  person: DeletedPerson,
   email: string
 ): Promise<void> {
+  const uid = person.id
+  const owner = await rosterRowOwner(session, orgId, person, email)
   const collections = ['operatives', 'managers'] as const
   for (const collectionId of collections) {
     const seen = new Set<string>()
@@ -331,7 +395,7 @@ async function anonymiseRosterDocs(
     if (byId) candidates.push(byId)
     if (email) {
       for (const row of await adminQueryEqual(session, `organizations/${orgId}`, collectionId, 'email', email)) {
-        candidates.push(row)
+        if (personRosterRowBelongs({ id: idFromName(row.path), data: row.plain }, owner)) candidates.push(row)
       }
     }
     for (const row of await adminQueryEqual(session, `organizations/${orgId}`, collectionId, 'userId', uid)) {
@@ -409,15 +473,16 @@ async function leaveOrganisation(
   uid: string,
   email: string,
   snapshot: OrgDeleteSnapshot,
-  formerUserIds: unknown = []
+  profile: Record<string, unknown>
 ): Promise<void> {
   const { orgId } = snapshot
-  await writeAnonymousFormerPerson(session, orgId, uid, uid, formerUserIds)
-  await anonymiseRosterDocs(session, orgId, uid, email)
+  const person = { id: uid, formerUserIds: parseFormerUserIds(profile), profile }
+  await writeAnonymousFormerPerson(session, orgId, uid, uid, profile.formerUserIds)
+  await anonymiseRosterDocs(session, orgId, person, email)
   await anonymiseUnsignedTimesheets(session, orgId, uid)
   await anonymiseVariations(session, orgId, uid)
   await deleteQueryMatches(session, `organizations/${orgId}`, 'notifications', 'userId', uid)
-  if (email) await adminDelete(session, `organizations/${orgId}/userEmails/${encodeURIComponent(email)}`)
+  if (email) await deleteEmailClaim(session, orgId, person, email)
   await adminDelete(session, `organizations/${orgId}/operativeProfiles/${uid}`)
   await adminDelete(session, `organizations/${orgId}/dashboardLayouts/${uid}`)
   // Rulebook 1.82.0 §11: the person's own name in this organisation goes with them; self-delete keeps no name (1.59.0).
@@ -460,11 +525,12 @@ async function scrubInvitePlaceholder(
   session: AdminSession,
   placeholderId: string,
   email: string,
-  orgId: string
+  orgId: string,
+  profile: Record<string, unknown>
 ): Promise<void> {
   if (orgId) {
     await writeAnonymousFormerPerson(session, orgId, placeholderId, placeholderId)
-    await anonymiseRosterDocs(session, orgId, placeholderId, email)
+    await anonymiseRosterDocs(session, orgId, { id: placeholderId, profile }, email)
     await anonymiseUnsignedTimesheets(session, orgId, placeholderId)
     await anonymiseVariations(session, orgId, placeholderId)
     await deleteQueryMatches(session, `organizations/${orgId}`, 'notifications', 'userId', placeholderId)
@@ -513,11 +579,11 @@ async function deleteUnusedInvitesAndPlaceholders(
     }
     const orgId = typeof row.plain.organizationId === 'string' ? row.plain.organizationId.trim() : ''
     if (orgId) seenOrgs.add(orgId)
-    await scrubInvitePlaceholder(session, placeholderId, email, orgId)
+    await scrubInvitePlaceholder(session, placeholderId, email, orgId, row.plain)
   }
   for (const orgId of inviteOrgIds) {
     if (!orgId || seenOrgs.has(orgId)) continue
-    await adminDelete(session, `organizations/${orgId}/userEmails/${encodeURIComponent(email)}`)
+    await deleteEmailClaim(session, orgId, { id: uid }, email)
   }
 }
 
@@ -600,9 +666,7 @@ async function unlinkScrubbedOrg(session: AdminSession, uid: string, email: stri
     anonymiseRosterDocById(session, orgId, 'managers', uid),
     deleteStorageObject(`organizations/${orgId}/userProfiles/${uid}/profile.jpg`),
   ]
-  if (email) {
-    tasks.push(adminDelete(session, `organizations/${orgId}/userEmails/${encodeURIComponent(email)}`))
-  }
+  if (email) tasks.push(deleteEmailClaim(session, orgId, { id: uid }, email))
   if (org && membersMap(org.plain)[uid] != null) {
     tasks.push(adminPatch(session, `organizations/${orgId}`, {}, [`members.${uid}`]))
   }
@@ -757,7 +821,7 @@ export async function executeAccountDelete(input: {
   }
 
   for (const snapshot of input.snapshots) {
-    await leaveOrganisation(session, input.uid, email, snapshot, user?.plain.formerUserIds)
+    await leaveOrganisation(session, input.uid, email, snapshot, user?.plain ?? {})
   }
   await deleteUnusedInvitesAndPlaceholders(session, input.uid, email)
   await anonymiseProductFeedback(session, input.uid)

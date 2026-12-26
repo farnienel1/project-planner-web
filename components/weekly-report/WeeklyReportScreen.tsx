@@ -169,6 +169,8 @@ export function WeeklyReportScreen({
   smallWorks,
   holidays,
   orgDetails,
+  settingsFailed = false,
+  onRetrySettings,
   loading,
   invoicingReadFinished = true,
   fallbackInvoicing = null,
@@ -187,7 +189,11 @@ export function WeeklyReportScreen({
   projects: Project[]
   smallWorks: Project[]
   holidays: HolidayBooking[]
+  /** The company's settings; null until they are read. No report is made without them. */
   orgDetails: OrganizationDetails | null
+  /** The settings could not be read; `onRetrySettings` reads them again. */
+  settingsFailed?: boolean
+  onRetrySettings?: () => void
   loading?: boolean
   /** False while the organisation invoicing read has not finished and nothing remembered is available. */
   invoicingReadFinished?: boolean
@@ -221,7 +227,11 @@ export function WeeklyReportScreen({
     const frame = window.requestAnimationFrame(() => snapshotRef.current?.scrollIntoView({ block: 'start' }))
     return () => window.cancelAnimationFrame(frame)
   }, [openSnapshotFromLink, snapshotShown])
-  const { data: organizationDocument } = useOrganizationDocument()
+  const { data: organizationDocument, loaded: organizationDocumentRead } = useOrganizationDocument()
+  // Rulebook §7 (`reportReadsCheck`): the payment runs, working hours, payday and country. Remembered or default ones never
+  // stand in for them, in the report or in the Snapshot (which reads the live document too).
+  const settingsMessage = reportReadsCheck({ settingsFailed: !orgDetails && settingsFailed }).message
+  const snapshotSettingsMessage = settingsMessage ?? reportReadsCheck({ settingsFailed: organizationDocumentRead && !organizationDocument }).message
   const invoicingOptions = useMemo(
     () => (invoicing ? listInvoicingPeriodOptions(invoicing, new Date(), undefined, timeZone) : []),
     [invoicing, timeZone]
@@ -312,7 +322,7 @@ export function WeeklyReportScreen({
   // Owner 7 Dec: a report that cannot be built for this period says so on this page (and is reported to Errors), never
   // replacing the whole screen with the error screen.
   const candidateBuild = useMemo(() => {
-    if (!period || !bank.loaded || !orgPayReady) return { value: null, error: null }
+    if (!orgDetails || !period || !bank.loaded || !orgPayReady) return { value: null, error: null }
     return guardedReportBuild(() => {
       const built = buildWeeklyReportData({
         bankHolidayDayKeys,
@@ -463,29 +473,23 @@ export function WeeklyReportScreen({
     if (!period) return
     setDownloadError('')
     setReadError('')
-    if (!organizationId || !invoicing) {
-      // Without the payment runs nobody's timesheets can be looked up. No older report stays open beside the error.
-      setGenerated(false)
-      setDownloadError(WEEKLY_REPORT_GENERATE_FAILED_MESSAGE)
-      return
-    }
+    if (!organizationId || !orgDetails) return
     setGenerating(true)
     await runReportRequest(
       requests,
       () =>
         loadWeeklyReportInputs(
           {
-            operatives,
             memberNames: currentMemberNames(organizationId),
             formerPeople,
             rangeStart: period.start,
             rangeEnd: period.end,
-            invoicing,
-            payrollPolicy: orgDetails?.payrollTimePolicy,
-            payrollPolicyPrior: orgDetails?.payrollTimePolicyPrior,
-            payrollPolicyEffectiveFrom: orgDetails?.payrollTimePolicyEffectiveFrom,
-            payrollPolicyState: orgDetails?.payrollTimePolicyState ?? null,
-            scheduleOptions: orgDetails?.myScheduleOptions,
+            invoicing: orgDetails.invoicing,
+            payrollPolicy: orgDetails.payrollTimePolicy,
+            payrollPolicyPrior: orgDetails.payrollTimePolicyPrior,
+            payrollPolicyEffectiveFrom: orgDetails.payrollTimePolicyEffectiveFrom,
+            payrollPolicyState: orgDetails.payrollTimePolicyState ?? null,
+            scheduleOptions: orgDetails.myScheduleOptions,
             timeZone,
           },
           {
@@ -608,7 +612,22 @@ export function WeeklyReportScreen({
       </div>
 
       <div ref={snapshotRef} style={{ scrollMarginTop: 16 }} />
-      {snapshotOpen && canOpenSnapshot && organizationId ? (
+      {snapshotShown && !(orgDetails && organizationDocument) ? (
+        <section className="card pad" data-hue="rep">
+          <h2 className="h2">{PAYRUN_SNAPSHOT_LABEL}</h2>
+          {snapshotSettingsMessage ? (
+            <p className="banner" data-hue="red" role="alert" style={{ marginTop: 8 }}>
+              {snapshotSettingsMessage}{' '}
+              <button type="button" className="btn" onClick={onRetrySettings}>
+                Retry
+              </button>
+            </p>
+          ) : (
+            <p className="muted small" style={{ marginTop: 8 }}>Loading…</p>
+          )}
+        </section>
+      ) : null}
+      {snapshotShown && organizationId && orgDetails && organizationDocument ? (
         <PayrunSnapshot
           organizationId={organizationId}
           organization={organizationDocument}
@@ -621,11 +640,11 @@ export function WeeklyReportScreen({
           operatives={operatives}
           // Rulebook 1.47.0 (review #325 item 3): Timesheet cells follow a sheet reopened by a booking change.
           changeInputs={{
-            payrollPolicy: orgDetails?.payrollTimePolicy ?? null,
-            payrollPolicyState: orgDetails?.payrollTimePolicyState ?? null,
-            scheduleOptions: orgDetails?.myScheduleOptions ?? null,
+            payrollPolicy: orgDetails.payrollTimePolicy ?? null,
+            payrollPolicyState: orgDetails.payrollTimePolicyState ?? null,
+            scheduleOptions: orgDetails.myScheduleOptions ?? null,
             history: rateHistory ?? null,
-            invoicing: invoicing ?? null,
+            invoicing: orgDetails.invoicing ?? null,
             coversFrom: (startDayKey) =>
               bookingCoverageCoversDay(bookingCoverage, organizationId, startDayKey) &&
               bookingCoverageCoversDay(managerCoverage, organizationId, startDayKey),
@@ -810,6 +829,16 @@ export function WeeklyReportScreen({
               <p role="alert" className="small" style={{ marginTop: 8, color: 'var(--red, #b91c1c)' }}>
                 {WEEKLY_REPORT_BUILD_FAILED_MESSAGE}
               </p>
+            ) : null}
+            {settingsMessage ? (
+              <p role="alert" className="small" style={{ marginTop: 8, color: 'var(--red, #b91c1c)' }}>
+                {settingsMessage}{' '}
+                <button type="button" className="btn" onClick={onRetrySettings}>
+                  Retry
+                </button>
+              </p>
+            ) : !orgDetails ? (
+              <p className="muted small" style={{ marginTop: 8 }}>Loading…</p>
             ) : null}
             {readError && !generating ? (
               <p role="alert" className="small" style={{ marginTop: 8, color: 'var(--red, #b91c1c)' }}>

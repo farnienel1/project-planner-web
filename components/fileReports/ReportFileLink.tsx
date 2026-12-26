@@ -14,8 +14,10 @@ import { useAuthStore } from '@/lib/stores/authStore'
 import {
   FILE_REPORT_DETAILS_MAX,
   FILE_REPORT_LINK_LABEL,
+  FILE_REPORT_NOT_SENT_MESSAGE,
   FILE_REPORT_REASONS,
   FILE_REPORT_SENT_COPY,
+  FILE_REPORT_UNKNOWN_MESSAGE,
   fileReportReasonCopy,
   fileReportStoragePath,
   type FileReportReason,
@@ -44,6 +46,8 @@ export function ReportFileLink({
   const [details, setDetails] = useState('')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
+  /** Not a failure: it is not known whether it was sent. */
+  const [note, setNote] = useState('')
 
   const storagePath = fileReportStoragePath(fileRef)
   const organizationId = organization?.id || user?.organizationId || ''
@@ -55,6 +59,7 @@ export function ReportFileLink({
     setReason('')
     setDetails('')
     setError('')
+    setNote('')
   }
 
   const send = async () => {
@@ -64,8 +69,9 @@ export function ReportFileLink({
     }
     setSending(true)
     setError('')
+    setNote('')
     try {
-      await submitFileReport({
+      const outcome = await submitFileReport({
         organizationId,
         storagePath,
         surface,
@@ -76,11 +82,19 @@ export function ReportFileLink({
         reportedByUserId: user.id,
       })
       setSending(false)
+      if (outcome === 'unknown') {
+        setNote(FILE_REPORT_UNKNOWN_MESSAGE)
+        return
+      }
+      if (outcome === 'notSent') {
+        setError(FILE_REPORT_NOT_SENT_MESSAGE)
+        return
+      }
       close()
       toast(FILE_REPORT_SENT_COPY)
     } catch {
       setSending(false)
-      setError('The report could not be sent. Try again.')
+      setError(FILE_REPORT_NOT_SENT_MESSAGE)
     }
   }
 
@@ -137,7 +151,8 @@ export function ReportFileLink({
               onChange={(event) => setDetails(event.target.value)}
             />
           </Field>
-          {error ? <p className="text-sm text-(--red)">{error}</p> : null}
+          {error ? <p role="alert" className="text-sm text-(--red)">{error}</p> : null}
+          {note ? <p role="status" className="text-sm text-(--ink2)">{note}</p> : null}
         </div>
       </Modal>
     </>
