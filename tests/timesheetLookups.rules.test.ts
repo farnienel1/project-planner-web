@@ -5,10 +5,9 @@
  * `userId`. No rules change: this suite records what is allowed today.
  *
  *   - admins and managers (privatePay off): every one of those queries;
- *   - an operative: only `userId ==` their own uid. Their former-id and no-userId queries are REFUSED (known limit —
- *     the read rule's own-query clause tests `resource.data.userId == request.auth.uid` only). The apps skip a refused
- *     query and keep the own sheets, so nothing an operative saw before disappears; the extra sheets come back into
- *     view for them only after a rules change (proposed in the PR, not made here).
+ *   - an operative: `userId ==` their own uid and, since 1.194.0, a login from before that no longer exists
+ *     (`tests/ownFormerLogin.rules.test.ts`). Their no-userId query is REFUSED (known limit). The apps skip a refused
+ *     query and keep the own sheets, so nothing an operative saw before disappears.
  *
  *   npm run test:rules
  */
@@ -102,12 +101,12 @@ test('admins and line managers run every per-person timesheet query', async () =
   }
 })
 
-test('an operative: own userId query allowed; former-id and document-id queries refused (known limit)', async () => {
+test('an operative: own userId and former-id queries allowed; the document-id query refused (known limit)', async () => {
   const fs = await db(OP)
   const settings = collection(fs, 'organizations', ORG, 'settings')
   await assertSucceeds(getDocs(query(settings, where('userId', '==', OP))))
-  await assertFails(getDocs(query(settings, where('userId', 'in', [OP_INVITE]))))
-  await assertFails(getDocs(query(settings, where('userId', '==', OP_INVITE))))
+  await assertSucceeds(getDocs(query(settings, where('userId', 'in', [OP_INVITE]))))
+  await assertSucceeds(getDocs(query(settings, where('userId', '==', OP_INVITE))))
   await assertFails(getDocs(prefixQuery(fs, OP)))
 })
 

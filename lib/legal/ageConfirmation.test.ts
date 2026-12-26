@@ -140,7 +140,8 @@ test('age confirmation is create-time only; existing profiles load without those
   assert.match(
     rules,
     // 1.64.0: the organisation create is the exact `organizationCreateFields` shape (never age fields).
-    /allow create: if request\.auth != null && orgCreateShape\(request\.resource\.data\);/
+    // 1.194.1: the new company's id is asked for first (a UUID that no company has yet); the shape still has to hold as well.
+    /allow create: if request\.auth != null && orgId\.matches\('[^']+'\) &&\s+!exists\([^;|]+&&\s*orgCreateShape\(request\.resource\.data\);/
   )
   // 1.31.1 (S1): the bootstrap create is ternary-gated, `isOrgBootstrapAdminProfileCreate(userId) ? (selfCreateHasAgeConfirmation() && …) : false`.
   // 1.31.3: isOrgBootstrapAdminProfileCreate is written out inside the users create (compile cost); its last test is the members-map admin entry.

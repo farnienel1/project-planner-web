@@ -3204,6 +3204,14 @@ The owner, 25 Dec: "Yes to all five, for the website, iPhone and Android. RAMS a
 | 26 Dec | **To confirm:** the record of a deleted account is two entries, one with the email address and one with the IP address; both go after 12 months. A deletion that never finished is kept, because the next try needs its email address. | built so |
 | 26 Dec | **To confirm:** with a company also go its requests to change a sign-in email, its account confirmations and its insurance share links. The log of opened links stays (24 Nov, 2 years). | built so |
 | 26 Dec | **To confirm:** the clean-up also deletes a company's member details of somebody whose account is gone, under the same switch. | built so |
-| 26 Dec | **Sam opens his own timesheets saved under a login that was deleted since**, with private pay on, on My Timesheets and in the timesheet itself. Not when somebody goes by that login, and never a colleague's. Owner: "Go with all recomendations", and yes to the security rule change. | ✓ web (1.194.0); the security rules follow in their own version; phones follow |
-| 26 Dec | **In a second company Sam sees his own bookings under a login from before**, so his timesheet there is complete. The proof is that company's own record: it invited both logins to the same email address. His first company's word alone is not enough. Same two answers of the owner. | ✓ web (1.194.0); the security rules follow in their own version; phones follow |
+| 26 Dec | **Sam opens his own timesheets saved under a login that was deleted since**, with private pay on, on My Timesheets and in the timesheet itself. Not when somebody goes by that login, and never a colleague's. Owner: "Go with all recomendations", and yes to the security rule change. | ✓ web (1.194.0) + security rules (1.194.1); phones follow |
+| 26 Dec | **In a second company Sam sees his own bookings under a login from before**, so his timesheet there is complete. The proof is that company's own record: it invited both logins to the same email address. His first company's word alone is not enough. Same two answers of the owner. | ✓ web (1.194.0) + security rules (1.194.1); phones follow |
 | 26 Dec | **To confirm:** when the second company holds no invitation for one of the two logins (joined before invitations were linked, or removed there), nothing changes for that person: the days stay with the office. | built so |
+
+## 26 Dec: security rules (1.194.1)
+
+| Date | Decision | Status |
+|---|---|---|
+| 26 Dec | Owner: "Publish the secruity fix" (company ids, rulebook §16): merge and publish the Firestore rules once GitHub's tests pass. | ✓ rules 1.194.1; published by the workflow right after the merge |
+| 26 Dec | Four older tests make a company under a made-up short id; owner: yes to giving them an id like the apps make. | ✓ in this version |
+| 26 Dec | **A company keeps its own details of a person whose own company is another one** (owner: yes, with its security rule change). The rules go first, the website uses them from its next version. | ✓ security rules (1.194.1); website next |

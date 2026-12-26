@@ -1,10 +1,7 @@
 rules_version = '2';
 service cloud.firestore {
   function orgIdsMatch(a, b) {
-    return a is string && b is string && (
-      a.lower() == b.lower() ||
-      a.lower().matches('^\\s*' + b.lower() + '\\s*$')
-    );
+    return a is string && b is string && a.trim().lower() == b.trim().lower();
   }
 
   function truthyBool(v) {
@@ -90,22 +87,22 @@ service cloud.firestore {
     let np = next.get('permissions', {});
     return [next.get('isSuperAdmin', null), next.get('adminAccess', null), next.get('manager', null), next.get('operatives', null), next.get('operativeMode', null), next.get('annualLeaveSelfBook', null), next.get('timesheetSelfSign', null)].toSet().difference([true, false, null].toSet()).size() == 0 &&
       (!('permissions' in next) || np is map && [np.get('isSuperAdmin', null), np.get('adminAccess', null), np.get('manager', null), np.get('operatives', null), np.get('operativeMode', null), np.get('annualLeaveSelfBook', null), np.get('timesheetSelfSign', null)].toSet().difference([true, false, null].toSet()).size() == 0) &&
-      (!checkRole || next.get('role', null) in [null, 'admin', 'manager', 'operative', 'member', 'basic', 'viewer']);
+      (!checkRole || next.get('role', null) in [null, 'admin','manager','operative','member','basic','viewer']);
   }
   function privilegeWriteTyped(next, prev, checkRole) {
-    return next.diff(prev).affectedKeys().hasAny(['isSuperAdmin', 'adminAccess', 'manager', 'operatives', 'operativeMode',
-        'annualLeaveSelfBook', 'timesheetSelfSign', 'permissions', 'role'])
+    return next.diff(prev).affectedKeys().hasAny(['isSuperAdmin','adminAccess','manager','operatives','operativeMode',
+        'annualLeaveSelfBook','timesheetSelfSign','permissions','role'])
       ? privilegeKeysTyped(next, prev) &&
       (next.get('permissions', null) == prev.get('permissions', null) || next.get('permissions', {}) is map &&
         privilegeKeysTyped(next.get('permissions', {}), prev.get('permissions', {}) is map ? prev.get('permissions', {}) : {})) &&
       (!checkRole || next.get('role', null) == prev.get('role', null) ||
-        next.get('role', null) in [null, 'admin', 'manager', 'operative', 'member', 'basic', 'viewer']) : true;
+        next.get('role', null) in [null, 'admin','manager','operative','member','basic','viewer']) : true;
   }
 
   function membersValuesTyped(next, prev) {
     let nm = next.get('members', {}) is map ? next.get('members', {}).values() : ['-'];
     let pm = prev.get('members', {}) is map ? prev.get('members', {}).values() : [];
-    let ok = ['admin', 'manager', 'operative', 'member'];
+    let ok = ['admin','manager','operative','member'];
     return !next.diff(prev).affectedKeys().hasAny(['members']) ? true :
       nm.removeAll(ok).size() <= pm.removeAll(ok).size() && nm.toSet().difference(pm.toSet()).hasOnly(ok);
   }
@@ -176,7 +173,7 @@ service cloud.firestore {
   function selfCreateKeepsManagedFields(listed) {
     return listed == 'admin' ||
       !request.resource.data.keys().hasAny([
-        'dayRate', 'hourlyRate', 'payBasis', 'employmentType', 'employmentTypeTransitionFrom', 'employmentTypeEffectiveAt',
+        'dayRate','hourlyRate','payBasis','employmentType','employmentTypeTransitionFrom','employmentTypeEffectiveAt',
         'hasNoLineManager', 'assignedManagerUserId', 'assignedManagerUserIds'
       ]) &&
       (listed != 'operative' || isOperativeProfile(request.resource.data))
@@ -196,10 +193,10 @@ service cloud.firestore {
     let np = next.get('permissions', {}) is map ? next.get('permissions', {}) : {};
     let sp = placeholder.get('permissions', {}) is map ? placeholder.get('permissions', {}) : {};
     let pd = np.diff(sp);
-    let pay = ['dayRate', 'hourlyRate', 'payBasis', 'employmentType', 'employmentTypeTransitionFrom', 'employmentTypeEffectiveAt'];
-    return !d.affectedKeys().hasAny(['assignedManagerUserId', 'assignedManagerUserIds', 'hasNoLineManager', 'role',
-        'isSuperAdmin', 'adminAccess', 'manager', 'operatives', 'operativeMode', 'annualLeaveSelfBook', 'timesheetSelfSign']) &&
-      !pd.affectedKeys().hasAny(['isSuperAdmin', 'adminAccess', 'manager', 'operatives', 'operativeMode',
+    let pay = ['dayRate','hourlyRate','payBasis','employmentType','employmentTypeTransitionFrom','employmentTypeEffectiveAt'];
+    return !d.affectedKeys().hasAny(['assignedManagerUserId','assignedManagerUserIds','hasNoLineManager','role',
+        'isSuperAdmin','adminAccess','manager','operatives','operativeMode','annualLeaveSelfBook','timesheetSelfSign']) &&
+      !pd.affectedKeys().hasAny(['isSuperAdmin','adminAccess','manager','operatives','operativeMode',
         'annualLeaveSelfBook', 'timesheetSelfSign']) &&
       !d.changedKeys().union(d.addedKeys()).hasAny(pay) &&
       (d.removedKeys().hasAny(pay) ? privatePayOn(next.get('organizationId', '')) : true) &&
@@ -222,7 +219,8 @@ service cloud.firestore {
 
   function privatePayOn(orgId) {
     let config = /databases/(default)/documents/platformConfig/app;
-    let data = exists(config) ? get(config).data : {};
+    let app = get(config);
+    let data = app == null ? {} : app.data;
     return data.get('privatePay', false) == true ||
       data.get('privatePayOrganizationIds', []) is list && orgId in data.get('privatePayOrganizationIds', []);
   }
@@ -241,7 +239,7 @@ service cloud.firestore {
   function payStaysPrivate(orgId) {
     return privatePayOn(orgId) ? (
       request.resource.data.diff(resource == null ? {} : resource.data).affectedKeys().hasAny(['dayRate', 'hourlyRate',
-        'payBasis', 'employmentType', 'employmentTypeTransitionFrom', 'employmentTypeEffectiveAt'])
+        'payBasis','employmentType','employmentTypeTransitionFrom','employmentTypeEffectiveAt'])
         ? !payValueWritten() : true) : true;
   }
 
@@ -285,6 +283,9 @@ service cloud.firestore {
   function callerListedRole(orgId) {
     return callerOrg(orgId)[1];
   }
+  function userPath(id) {
+    return /databases/(default)/documents/users/$(id);
+  }
   function callerHomeData() {
     let p = /databases/(default)/documents/users/$(request.auth.uid);
     return exists(p) ? get(p).data : {};
@@ -300,7 +301,7 @@ service cloud.firestore {
   }
   function invitationRole(inv) {
     let perms = inv.get('permissions', {});
-    return inv.get('role', '') in ['admin', 'manager', 'operative', 'member'] ? inv.get('role', '') : (
+    return inv.get('role','') in ['admin','manager','operative','member'] ? inv.get('role','') : (
       !(perms is map) || perms.size() == 0 ? 'member' : (
         perms.get('adminAccess', false) == true ? 'admin' : (perms.get('operativeMode', false) == true ? 'operative' : 'manager')
       )
@@ -340,6 +341,10 @@ service cloud.firestore {
     return request.auth != null && 'E' in callerOrg(orgId) && orgBillingOpen(orgId);
   }
 
+  function adminOrOwner(orgId) {
+    return orgAdminEither(orgId) || isPlatformOwner();
+  }
+
   function isManagerWithOperativesAccess() {
     let p = /databases/(default)/documents/users/$(request.auth.uid);
     let u = get(p).data;
@@ -369,7 +374,7 @@ service cloud.firestore {
     );
   }
   function opsManagerClaimTarget(uid) {
-    let hp0 = /databases/(default)/documents/users/$(uid);
+    let hp0 = userPath(uid);
     return (uid is string && uid != '' && !uid.matches('.*/.*') &&
             existsAfter(hp0)) ?
       managerMayManageOperative(uid, getAfter(hp0).data) : false;
@@ -414,7 +419,7 @@ service cloud.firestore {
              request.auth.token.email is string &&
              request.resource.data.email.trim().lower() == request.auth.token.email.lower()
            ) &&
-           !changed.hasAny(['formerUserIds', 'sameEmailUserIds', 'ghost', 'inviteEmailHint']);
+           !changed.hasAny(['formerUserIds','sameEmailUserIds','ghost','inviteEmailHint']);
   }
 
   function selfCreateAliasesWithin(next, source, placeholderId) {
@@ -475,6 +480,10 @@ service cloud.firestore {
       (!('updatedAt' in written) || d.updatedAt is timestamp);
   }
 
+  function metadataKept() {
+    return writeMetadataKeysValid(writtenKeys());
+  }
+
   function sameLooseValue(a, b) {
     return a == b || (a == null || a == '') && (b == null || b == '');
   }
@@ -488,22 +497,22 @@ service cloud.firestore {
         next.email.trim().lower() == request.auth.token.email.lower()) &&
       next.get('isActive', true) == prev.get('isActive', true) &&
       next.get('hasNoLineManager', false) == prev.get('hasNoLineManager', false) &&
-      (admin ? toggles && !changed.hasAny(['formerUserIds', 'sameEmailUserIds', 'ghost', 'inviteEmailHint']) : ((changed.hasOnly(['firstName', 'surname', 'lastName', 'name', 'displayName', 'mobileNumber',
-      'email', 'profilePhotoURL', 'profilePhotoUpdatedAt', 'notificationPreferences', 'pushTokens', 'pushTokenUpdatedAt',
-      'lastSeenAt', 'updatedAt', 'updatedBy', 'updatedFrom', 'policyAccepted', 'policyAcceptedAt', 'legalPackVersion',
-      'legalPackAcceptedAt', 'legalAcceptances', 'accountConfirmed', 'accountConfirmedAt', 'webNavigateSidebar',
-      'webDashboardLayouts', 'webDashboardLayout', 'ppIdeaBoard', 'ppIdeas', 'ppIdeaVotes', 'ppIdeaComments',
-      'ppIdeaHistory', 'utrNumber', 'vatNumber', 'tradeTypePreset', 'tradeTypeCustom', 'passwordSet', 'skills',
-      'organizationId', 'role', 'isSuperAdmin', 'adminAccess', 'manager', 'operatives', 'annualLeaveSelfBook',
-      'timesheetSelfSign', 'employmentType', 'employmentTypeTransitionFrom', 'employmentTypeEffectiveAt',
-      'employmentStartDate', 'dayRate', 'hourlyRate', 'payBasis', 'isActive', 'hasNoLineManager', 'assignedManagerUserId',
-      'assignedManagerUserIds', 'permissions', 'qualifications', 'projects', 'smallWorks', 'weeklyReports',
-      'subContractors', 'dailyOverview', 'wholesalersOrderHistory', 'materials', 'siteAudit', 'operativeMode']) &&
+      (admin ? toggles && !changed.hasAny(['formerUserIds','sameEmailUserIds','ghost','inviteEmailHint']) : ((changed.hasOnly(['firstName','surname','lastName','name','displayName','mobileNumber',
+      'email','profilePhotoURL','profilePhotoUpdatedAt','notificationPreferences','pushTokens','pushTokenUpdatedAt',
+      'lastSeenAt','updatedAt','updatedBy','updatedFrom','policyAccepted','policyAcceptedAt','legalPackVersion',
+      'legalPackAcceptedAt','legalAcceptances','accountConfirmed','accountConfirmedAt','webNavigateSidebar',
+      'webDashboardLayouts','webDashboardLayout','ppIdeaBoard','ppIdeas','ppIdeaVotes','ppIdeaComments',
+      'ppIdeaHistory','utrNumber','vatNumber','tradeTypePreset','tradeTypeCustom','passwordSet','skills',
+      'organizationId','role','isSuperAdmin','adminAccess','manager','operatives','annualLeaveSelfBook',
+      'timesheetSelfSign','employmentType','employmentTypeTransitionFrom','employmentTypeEffectiveAt',
+      'employmentStartDate','dayRate','hourlyRate','payBasis','isActive','hasNoLineManager','assignedManagerUserId',
+      'assignedManagerUserIds','permissions','qualifications','projects','smallWorks','weeklyReports',
+      'subContractors','dailyOverview','wholesalersOrderHistory','materials','siteAudit','operativeMode']) &&
       (!('passwordSet' in changed) || next.get('passwordSet', false) == true) &&
       (!('accountConfirmed' in changed) || next.get('accountConfirmed', false) == true)) ? (
-      (d.removedKeys().union(d.changedKeys()).hasAny(['isSuperAdmin', 'manager', 'operatives', 'annualLeaveSelfBook',
+      (d.removedKeys().union(d.changedKeys()).hasAny(['isSuperAdmin','manager','operatives','annualLeaveSelfBook',
           'timesheetSelfSign', 'employmentType'])
-        ? (!d.removedKeys().hasAny(['isSuperAdmin', 'manager', 'operatives', 'annualLeaveSelfBook', 'timesheetSelfSign',
+        ? (!d.removedKeys().hasAny(['isSuperAdmin','manager','operatives','annualLeaveSelfBook','timesheetSelfSign',
         'employmentType']) &&
       !(null in [next.get('isSuperAdmin', 0), next.get('manager', 0), next.get('operatives', 0),
         next.get('annualLeaveSelfBook', 0), next.get('timesheetSelfSign', 0), next.get('employmentType', 0)])) : true) ? (
@@ -520,9 +529,9 @@ service cloud.firestore {
       ) : true) ? (
       (('employmentStartDate' in changed) ?
         sameLooseValue(next.get('employmentStartDate', null), prev.get('employmentStartDate', null)) : true) ? (
-      changed.hasAny(['permissions', 'manager', 'operatives', 'qualifications', 'projects', 'smallWorks',
-                      'annualLeaveSelfBook', 'timesheetSelfSign', 'weeklyReports', 'subContractors', 'dailyOverview',
-                      'wholesalersOrderHistory', 'materials', 'siteAudit', 'operativeMode', 'role'])
+      changed.hasAny(['permissions','manager','operatives','qualifications','projects','smallWorks',
+                      'annualLeaveSelfBook','timesheetSelfSign','weeklyReports','subContractors','dailyOverview',
+                      'wholesalersOrderHistory','materials','siteAudit','operativeMode','role'])
         ? (selfPermissionsNotRaised(next, prev, changed) && selfManageFlagsEqual(next, prev)) : true
       ) : false) : false) : false) : false) : false) : false
     ));
@@ -573,8 +582,8 @@ service cloud.firestore {
       truthyBool(nested.get(key, false)) : truthyBool(m.get(key, false));
   }
   function membershipSelfManageFlag(m, key, adminOnly) {
-    let role = m.get('role', '') is string ? m.get('role', '').lower().replace('[ -]', '_') : '';
-    let admin = role in ['admin', 'super_admin', 'superadmin'] || !(role in ['manager', 'operative']) &&
+    let role = m.get('role','') is string ? m.get('role','').lower().replace('[ -]','_') : '';
+    let admin = role in ['admin','super_admin','superadmin'] || !(role in ['manager','operative']) &&
       (truthyBool(m.get('isSuperAdmin', false)) || membershipFlag(m, 'adminAccess'));
     let operative = !admin && (role == 'operative' || role != 'manager' && membershipFlag(m, 'operativeMode'));
     return m.get('accountActive', m.get('isActive', true)) != false && membershipFlag(m, key) &&
@@ -599,8 +608,8 @@ service cloud.firestore {
     let org = docOrganizationId(prev);
     return (
       privilegeFlag(next, 'isSuperAdmin') == privilegeFlag(prev, 'isSuperAdmin') ? (
-        next.diff(prev).affectedKeys().hasAny(['isSuperAdmin', 'adminAccess', 'role', 'permissions', 'operativeMode',
-          'manager', 'operatives', 'isActive', 'organizationId'])
+        next.diff(prev).affectedKeys().hasAny(['isSuperAdmin','adminAccess','role','permissions','operativeMode',
+          'manager','operatives','isActive','organizationId'])
           ? !(privilegeFlag(prev, 'isSuperAdmin') || orgCreatorIs(org, userId)) : true
       ) : false
     ) ? true : callerIsSuperAdminOf(org);
@@ -641,7 +650,7 @@ service cloud.firestore {
       let next = request.resource.data;
       return request.method == 'list' ? invitationSentByCaller(resource.data) : (
         request.method == 'delete' || request.method == 'update' && !next.diff(resource.data).affectedKeys().hasAny(['role', 'permissions',
-              'adminAccess', 'isSuperAdmin', 'manager', 'operatives', 'operativeMode'])
+              'adminAccess','isSuperAdmin','manager','operatives','operativeMode'])
           ? invitationSentByCaller(resource.data) && invitationIsOperativeOnly(resource.data) && (request.method == 'delete' ||
               invitationSentByCaller(next) && (resource.data.get('isUsed', false) != true ||
                !next.diff(resource.data).affectedKeys().hasAny(['assignedManagerUserId', 'assignedManagerUserIds', 'hasNoLineManager'])))
@@ -684,7 +693,7 @@ service cloud.firestore {
   match /accountConfirmations/{token} {
     allow get: if true;
     allow create: if request.auth != null && request.resource.data.get('userId', '') == request.auth.uid &&
-                  request.resource.data.keys().hasOnly(['userId', 'email', 'organizationId', 'isUsed', 'createdAt']) &&
+                  request.resource.data.keys().hasOnly(['userId','email','organizationId','isUsed','createdAt']) &&
                   request.resource.data.get('isUsed', false) == false && request.auth.token.email is string &&
                   string(request.resource.data.get('email', '')).lower() == request.auth.token.email.lower();
     allow update: if request.auth != null
@@ -815,7 +824,7 @@ service cloud.firestore {
        lineManagersUnchanged(nx, rd) &&
         nx.get('hasNoLineManager', false) == rd.get('hasNoLineManager', false)) &&
       plainOperative(nx) &&
-      (writeMetadataKeysValid(writtenKeys()))
+      metadataKept()
     ) : false)
   ) : false)
           ) : false) ||
@@ -904,7 +913,7 @@ service cloud.firestore {
           (subjectUserData().get('passwordSet', false) == true || callerAcceptedPlaceholder(userId, subjectUserData().get('organizationId', '')))
       );
       allow get: if request.auth != null && privateDocId == 'authClaims' && request.auth.uid == userId;
-      allow create, update: if request.auth != null && privateDocId == 'taxIds' && (request.resource.data.keys().hasOnly(['utrNumber', 'vatNumber', 'updatedByUserId', 'updatedAt']) &&
+      allow create, update: if request.auth != null && privateDocId == 'taxIds' && (request.resource.data.keys().hasOnly(['utrNumber','vatNumber','updatedByUserId','updatedAt']) &&
         request.resource.data.utrNumber is string && request.resource.data.utrNumber.size() <= 20 &&
         request.resource.data.vatNumber is string && request.resource.data.vatNumber.size() <= 20 &&
         request.resource.data.updatedByUserId == request.auth.uid &&
@@ -931,8 +940,8 @@ service cloud.firestore {
         let next = request.resource.data;
         let inv = get(/databases/(default)/documents/invitations/$(next.get('invitationId', ''))).data;
         return resource == null && request.auth.uid == userId &&
-          next.keys().hasOnly(['organizationId', 'role', 'status', 'isSuperAdmin', 'accountActive', 'permissions',
-            'invitationId', 'invitedBy', 'invitedAt', 'acceptedAt', 'updatedAt']) &&
+          next.keys().hasOnly(['organizationId','role','status','isSuperAdmin','accountActive','permissions',
+            'invitationId','invitedBy','invitedAt','acceptedAt','updatedAt']) &&
           inviteBeingAccepted(next.get('invitationId', ''), membershipOrgId) &&
           next.get('organizationId', membershipOrgId) == membershipOrgId &&
           next.get('role', '') == invitationRole(inv) &&
@@ -955,8 +964,8 @@ service cloud.firestore {
          ((privilegeFlag(request.resource.data, 'isSuperAdmin') ==
            (resource == null ? false : privilegeFlag(resource.data, 'isSuperAdmin'))) || callerIsSuperAdminOf(membershipOrgId))) ||
         request.auth.uid == userId && (writtenKeys().hasOnly([
-            'status', 'acceptedAt', 'invitedAt', 'updatedAt', 'updatedBy', 'updatedFrom', 'role',
-            'organizationId', 'email', 'firstName', 'surname', 'lastName', 'mobileNumber', 'passwordSet',
+            'status','acceptedAt','invitedAt','updatedAt','updatedBy','updatedFrom','role',
+            'organizationId','email','firstName','surname','lastName','mobileNumber','passwordSet',
             'profilePhotoURL'
           ]) &&
           (!('role' in writtenKeys()) ||
@@ -965,13 +974,13 @@ service cloud.firestore {
               : '') ||
             request.resource.data.role == 'admin' && isOrgCreatorViaParentGet(membershipOrgId)) &&
           (!('status' in writtenKeys()) || request.resource.data.status == 'active') &&
-          (writeMetadataKeysValid(writtenKeys()))))
+          metadataKept()))
       );
       allow delete: if request.auth != null && (
         request.auth.uid == userId ||
         orgAdminEither(membershipOrgId) ||
-        exists(/databases/(default)/documents/users/$(userId)) &&
-         managerMayManageOperative(userId, get(/databases/(default)/documents/users/$(userId)).data)
+        exists(userPath(userId)) &&
+         managerMayManageOperative(userId, get(userPath(userId)).data)
       );
     }
   }
@@ -980,7 +989,7 @@ service cloud.firestore {
     match /userEmails/{emailKey} {
       function userEmailClaimerTied() {
         let me = request.auth.uid;
-        let u = /databases/(default)/documents/users/$(me);
+        let u = userPath(me);
         return 'c' in callerOrg(orgId) ||
           get(/databases/(default)/documents/organizations/$(orgId)).data.get('members', {}).get(me, null) != null ||
           existsAfter(/databases/(default)/documents/users/$(me)/orgMemberships/$(orgId)) ||
@@ -1001,7 +1010,7 @@ service cloud.firestore {
            resource.data.userId == request.auth.uid ||
            inviteClaimIsPendingPlaceholder(orgId, emailKey) &&
             callerAcceptedPlaceholder(resource.data.userId, orgId) ||
-           !exists(/databases/(default)/documents/users/$(resource.data.userId))
+           !exists(userPath(resource.data.userId))
          )) || isPlatformOwner() || (orgId is string &&
            orgAdminEither(orgId))) :
         isPlatformOwner() ||
@@ -1018,9 +1027,9 @@ service cloud.firestore {
         ((isManagerWithOperativesAccess() && userOrgIdMatchesPath(orgId)) ? (
          resource.data.get('userId','') is string && resource.data.get('userId','') != request.auth.uid &&
          !string(resource.data.get('userId','')).matches('(|.*/.*)') &&
-         exists(/databases/(default)/documents/users/$(resource.data.userId)) &&
-         isOperativeProfile(get(/databases/(default)/documents/users/$(resource.data.userId)).data) &&
-         manageableOperative(get(/databases/(default)/documents/users/$(resource.data.userId)).data)) : false) ||
+         exists(userPath(resource.data.userId)) &&
+         isOperativeProfile(get(userPath(resource.data.userId)).data) &&
+         manageableOperative(get(userPath(resource.data.userId)).data)) : false) ||
           resource.data.get('userId','') == request.auth.uid &&
           request.auth.token.email is string &&
           request.auth.token.email_verified == true &&
@@ -1042,7 +1051,8 @@ service cloud.firestore {
       resource.data.creatorUserId == request.auth.uid
     );
 
-    allow create: if request.auth != null && orgCreateShape(request.resource.data);
+    allow create: if request.auth != null && orgId.matches('[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}') &&
+      !exists(/databases/(default)/documents/organizations/$(orgId.lower())) && !exists(/databases/(default)/documents/organizations/$(orgId.upper())) && orgCreateShape(request.resource.data);
     function orgCreateShape(d) {
       let b = d.get('billing', {'status': 'pending'});
       let sub = d.get('subscription', {'status': 'pending'});
@@ -1200,7 +1210,7 @@ service cloud.firestore {
         : affected().hasAny(['userId', 'linkedUserId', 'uid']);
     }
     function rosterRowLinkTargetOk(uid) {
-      let path = /databases/(default)/documents/users/$(uid);
+      let path = userPath(uid);
       return (!(uid is string) || uid == '') ? true : (uid.matches('.*/.*') ? false : (
         !exists(path) ? true : (uid != request.auth.uid &&
           orgIdsMatch(get(path).data.get('organizationId', ''), orgId) &&
@@ -1222,14 +1232,14 @@ service cloud.firestore {
         string(request.resource.data.get('email','')).lower() == request.auth.token.email.lower() ||
         resource != null && string(resource.data.get('email','')).lower() == request.auth.token.email.lower()))) ? ((!rosterRowLinkChanged() || rosterRowLinkTargetOk(request.resource.data.get('userId','')) &&
         rosterRowLinkTargetOk(request.resource.data.get('linkedUserId','')) &&
-        rosterRowLinkTargetOk(request.resource.data.get('uid',''))) ? true : (orgAdminEither(orgId) || isPlatformOwner())) : (orgAdminEither(orgId) || isPlatformOwner()))
+        rosterRowLinkTargetOk(request.resource.data.get('uid',''))) ? true : adminOrOwner(orgId)) : adminOrOwner(orgId))
           : true) &&
         (isPlatformOwner() || isOrgManagerOrAdmin(orgId) || resource != null && canAccessOrganization(orgId) &&
           request.auth.token.email is string &&
           string(resource.data.get('email','')).lower() == request.auth.token.email.lower() &&
           affected().hasOnly(['qualifications','qualificationExpiryDates','qualificationCertificateURLs','firstName',
             'lastName','name','phone','tradeTypePreset','tradeTypeCustom','updatedAt','updatedBy','updatedFrom'])) &&
-        payStaysPrivate(orgId) && (writeMetadataKeysValid(writtenKeys()));
+        payStaysPrivate(orgId) && metadataKept();
       allow delete: if isOrganizationAdmin(orgId) ||
         isManagerWithOperativesAccess() && userOrgIdMatchesPath(orgId) &&
         !(request.auth.token.email is string &&
@@ -1319,13 +1329,32 @@ service cloud.firestore {
       return 'q' in callerHomeFlags() && 'h' in callerOrg(orgId) &&
         data.get('date', null) is timestamp && data.date > request.time &&
         opId is string && opId.size() > 0 && !opId.matches('.*/.*') &&
-        !exists(/databases/(default)/documents/users/$(opId));
+        !exists(userPath(opId));
     }
 
     function callerRecordId(personId) {
       let home = callerHomeData();
       return personId == request.auth.uid || homeOrgIs(home, orgId) && (
         personId in home.get('formerUserIds', []) || personId in home.get('sameEmailUserIds', []));
+    }
+    function staffHere() {
+      let c = callerOrg(orgId);
+      return isPlatformOwner() || request.auth != null && ('E' in c || c[0] in ['admin', 'manager']) && orgBillingOpen(orgId);
+    }
+    function invitationHere(personId) {
+      return get(/databases/(default)/documents/invitations/$(get(/databases/(default)/documents/users/$(personId)/orgMemberships/$(orgId)).data.invitationId)).data;
+    }
+    function invitedHereAs(personId) {
+      let now = invitationHere(request.auth.uid);
+      let old = invitationHere(personId);
+      return now.organizationId == orgId && old.organizationId == orgId && now.email.lower() == old.email.lower();
+    }
+    function callerFormerId(personId) {
+      let me = get(/databases/(default)/documents/users/$(request.auth.uid));
+      let f = me == null ? [] : me.data.get('formerUserIds', []);
+      return !(f is list && personId in f) ? false :
+        !(personId is string && personId.matches('[A-Za-z0-9][^/]*')) || exists(/databases/(default)/documents/users/$(personId)) ? false :
+        homeOrgIs(me.data, orgId) ? true : invitedHereAs(personId);
     }
     function callerOwnsBookingId(personId) {
       let row = /databases/(default)/documents/organizations/$(orgId)/operatives/$(personId);
@@ -1355,12 +1384,11 @@ service cloud.firestore {
             request.resource.data.collection in ['bookings','managerSiteBookings'] &&
               exists(/databases/(default)/documents/organizations/$(orgId)/$(request.resource.data.collection)/$(bookingId)) &&
               !existsAfter(/databases/(default)/documents/organizations/$(orgId)/$(request.resource.data.collection)/$(bookingId)))
-          : (request.resource.data.collection == 'bookings' && ((orgAdminEither(orgId) ||
-      isPlatformOwner())
+          : (request.resource.data.collection == 'bookings' && (adminOrOwner(orgId)
             ? overtimeReturnFor(bookingId, request.resource.data.overtimeRequestId, 'deletedBookingIds','', true)
             : (overtimeCallerIsStaffHere() && overtimeReturnFor(bookingId, request.resource.data.overtimeRequestId, 'deletedBookingIds',
               get(/databases/(default)/documents/organizations/$(orgId)/bookings/$(bookingId)).data.get('operativeId',''), false)))));
-      allow delete: if orgAdminEither(orgId) || isPlatformOwner();
+      allow delete: if adminOrOwner(orgId);
     }
 
     function lmData(uid, u) {
@@ -1368,7 +1396,7 @@ service cloud.firestore {
       return homeOrgIs(u, orgId) || u.get('organizationId','') in ['', null] ? u : exists(mp) ? get(mp).data : {};
     }
     function callerLineManagesUser(uid) {
-      let path = /databases/(default)/documents/users/$(uid);
+      let path = userPath(uid);
       let d = lmData(uid, get(path).data);
       return uid is string && uid.size() > 0 && !uid.matches('.*/.*') && uid != request.auth.uid &&
         d.get('hasNoLineManager', false) != true &&
@@ -1391,9 +1419,9 @@ service cloud.firestore {
         ]) ? (('overtimeReturnRequestId' in affected
           ? overtimeReturnFor(bookingId, nd.overtimeReturnRequestId, 'appliedBookingIds', person, false)
           : collection != 'bookings' || person is string && person.size() > 0 && !person.matches('.*/.*') &&
-            exists(/databases/(default)/documents/users/$(person))
+            exists(userPath(person))
             ? callerLineManagesUser(person) && (collection != 'bookings' ||
-              get(/databases/(default)/documents/users/$(person)).data.get('ghost', false) != true)
+              get(userPath(person)).data.get('ghost', false) != true)
             : collection == 'bookings' && person is string && person.size() > 0 && !person.matches('.*/.*') &&
               callerLineManagesRowPerson(person)) ? (
         (!('workStartTime' in affected) || nd['workStartTime'] is string && nd['workStartTime'].size() <= 8) &&
@@ -1404,7 +1432,7 @@ service cloud.firestore {
           nd.get('status', null) == 'Cancelled') &&
         (omwvM == null || omwvM == resource.data.get('otMultiplierOverride', null) ||
           omwvM is number && omwvM >= 1 && omwvM <= 3 && omwvM * 4 == math.floor(omwvM * 4)) &&
-        (writeMetadataKeysValid(writtenKeys())) &&
+        metadataKept() &&
         overtimeCallerIsStaffHere()) : false) : false;
     }
     function lineManagerTombstoneNew(bookingId) {
@@ -1416,7 +1444,7 @@ service cloud.firestore {
       let email = string(get(/databases/(default)/documents/organizations/$(orgId)/operatives/$(personId)).data.get('email','')).lower();
       let rplmUid = get(/databases/(default)/documents/organizations/$(orgId)/userEmails/$(email)).data.get('userId','');
       let rplmMe = request.auth.uid;
-      let rplmU = lmData(rplmUid, get(/databases/(default)/documents/users/$(rplmUid)).data);
+      let rplmU = lmData(rplmUid, get(userPath(rplmUid)).data);
       let rplmIds = rplmU.get('assignedManagerUserIds', []);
       return (email.size() > 0 && !email.matches('.*/.*'))
         ? (((rplmIds is list && rplmIds.size() > 0) ? rplmMe in rplmIds : rplmU.get('assignedManagerUserId','') == rplmMe)
@@ -1426,7 +1454,7 @@ service cloud.firestore {
     function overtimeReturnFor(bookingId, requestId, listKey, personId, admin) {
       let req = getAfter(/databases/(default)/documents/organizations/$(orgId)/overtimeRequests/$(requestId)).data;
       let orpoUid = req.get('userId','');
-      let orpoU = get(/databases/(default)/documents/users/$(orpoUid)).data;
+      let orpoU = get(userPath(orpoUid)).data;
       return (requestId is string && requestId.size() > 0 && !requestId.matches('.*/.*')) ? (
         req.get('status','') == 'approved' && req.get('decidedBy','') == request.auth.uid &&
         req.get(listKey, []).hasAny([bookingId]) && (admin || ((personId is string && personId.size() > 0 && !personId.matches('.*/.*') && callerLineManagesUser(orpoUid))
@@ -1438,7 +1466,7 @@ service cloud.firestore {
       return existsAfter(tomb) && getAfter(tomb).data.get('overtimeRequestId','') != '' && !exists(tomb);
     }
     function overtimeViewerOf(uid) {
-      return orgAdminEither(orgId) || isPlatformOwner() || uid is string && uid.size() > 0 && (uid == request.auth.uid || callerLineManagesUser(uid));
+      return adminOrOwner(orgId) || uid is string && uid.size() > 0 && (uid == request.auth.uid || callerLineManagesUser(uid));
     }
     function overtimeOwnBookingEditable(collection, bookingId) {
       let role = callerOrgRole(orgId);
@@ -1450,44 +1478,44 @@ service cloud.firestore {
       allow read: if (canAccessOrganization(orgId) && overtimeViewerOf((resource.data.get('userId', ''))));
       allow create, update: if canAccessOrganization(orgId) && (
         (request.method == 'create') ? (callerOrgRole(orgId) != '' &&
-        request.resource.data.keys().hasOnly(['userId', 'rangeStart', 'rangeEnd', 'status', 'lines', 'createdAt', 'updatedAt', 'updatedBy', 'updatedFrom']) &&
-        request.resource.data.keys().hasAll(['userId', 'rangeStart', 'rangeEnd', 'status', 'lines']) &&
+        request.resource.data.keys().hasOnly(['userId','rangeStart','rangeEnd','status','lines','createdAt','updatedAt','updatedBy','updatedFrom']) &&
+        request.resource.data.keys().hasAll(['userId','rangeStart','rangeEnd','status','lines']) &&
         request.resource.data.userId == request.auth.uid &&
         request.resource.data.status == 'pending' &&
         request.resource.data.lines is list && request.resource.data.lines.size() > 0 &&
         request.resource.data.rangeStart is string && request.resource.data.rangeEnd is string &&
-        (writeMetadataKeysValid(writtenKeys()))) : (resource.data.status == 'pending' &&
+        metadataKept()) : (resource.data.status == 'pending' &&
         request.resource.data.userId == resource.data.userId &&
-        (writeMetadataKeysValid(writtenKeys())) && (
+        metadataKept() && (
           (resource.data.userId == request.auth.uid &&
             request.resource.data.status == 'withdrawn' &&
-            affected().hasOnly(['status', 'withdrawnAt', 'updatedAt', 'updatedBy', 'updatedFrom'])) ||
+            affected().hasOnly(['status','withdrawnAt','updatedAt','updatedBy','updatedFrom'])) ||
           ((resource.data.userId != request.auth.uid &&
             request.resource.data.get('decidedBy', '') == request.auth.uid &&
             request.resource.data.status in ['approved', 'pending'] &&
             affected().hasOnly([
-              'status', 'decisions', 'decidedBy', 'decidedAt', 'appliedBookingIds', 'droppedBookingIds', 'staleBookingIds', 'deletedBookingIds',
+              'status','decisions','decidedBy','decidedAt','appliedBookingIds','droppedBookingIds','staleBookingIds','deletedBookingIds',
               'updatedAt', 'updatedBy', 'updatedFrom'
-            ])) ? (orgAdminEither(orgId) || isPlatformOwner() || callerLineManagesUser(resource.data.userId)) : false)
+            ])) ? (adminOrOwner(orgId) || callerLineManagesUser(resource.data.userId)) : false)
         )));
     }
 
     match /overtimeReviews/{reviewId} {
       allow read: if (canAccessOrganization(orgId) && overtimeViewerOf((resource.data.get('userId', ''))));
       allow create, update: if canAccessOrganization(orgId) &&
-        request.resource.data.keys().hasOnly(['userId', 'bookingId', 'collection', 'decision', 'fingerprint', 'reviewedBy', 'reviewedAt', 'requestId', 'updatedAt', 'updatedBy', 'updatedFrom']) &&
-        request.resource.data.keys().hasAll(['userId', 'bookingId', 'collection', 'decision', 'fingerprint', 'reviewedBy']) &&
+        request.resource.data.keys().hasOnly(['userId','bookingId','collection','decision','fingerprint','reviewedBy','reviewedAt','requestId','updatedAt','updatedBy','updatedFrom']) &&
+        request.resource.data.keys().hasAll(['userId','bookingId','collection','decision','fingerprint','reviewedBy']) &&
         request.resource.data.userId is string && request.resource.data.bookingId is string &&
         reviewId == request.resource.data.userId + '_' + request.resource.data.bookingId &&
         request.resource.data.reviewedBy == request.auth.uid &&
         request.resource.data.collection in ['bookings', 'managerSiteBookings'] &&
-        request.resource.data.decision in ['approved', 'edited', 'trimmed', 'cancelled', 'changed', 'declined', 'deleted'] &&
-        (writeMetadataKeysValid(writtenKeys())) && (
+        request.resource.data.decision in ['approved','edited','trimmed','cancelled','changed','declined','deleted'] &&
+        metadataKept() && (
           request.resource.data.userId == request.auth.uid
             ? overtimeOwnBookingEditable(request.resource.data.collection, request.resource.data.bookingId)
-            : (callerLineManagesUser(request.resource.data.userId) || orgAdminEither(orgId) || isPlatformOwner())
+            : (callerLineManagesUser(request.resource.data.userId) || adminOrOwner(orgId))
         );
-      allow delete: if orgAdminEither(orgId) || isPlatformOwner();
+      allow delete: if adminOrOwner(orgId);
     }
 
     match /overtimeReports/{reportId} {
@@ -1500,7 +1528,7 @@ service cloud.firestore {
         request.resource.data.generatedBy == request.auth.uid &&
         request.resource.data.kind == 'overtime' &&
         request.resource.data.lines is list &&
-        (writeMetadataKeysValid(writtenKeys()));
+        metadataKept();
     }
 
     function payeClaimDayKey(v) {
@@ -1526,7 +1554,7 @@ service cloud.firestore {
     function priceWorkItemValid(data) {
       let me = request.auth.uid;
       let pwavApproverId = data.approvedByUserId;
-      let pwavHp0 = /databases/(default)/documents/users/$(pwavApproverId);
+      let pwavHp0 = userPath(pwavApproverId);
       let pwadD = get(pwavHp0).data;
       return data.keys().hasOnly(['userId','personUserId','title','details','jobNumber','startDate','endDate','approvedByUserId','approvedByName','amount','currency','evidence','createdBy','createdAt','updatedAt','updatedBy','updatedFrom']) &&
         data.keys().hasAll(['userId','title','startDate','endDate','approvedByUserId','amount','evidence']) &&
@@ -1538,7 +1566,7 @@ service cloud.firestore {
         payeClaimText(data, 'currency', 0, 3) &&
         data.amount is number && data.amount > 0 && data.amount <= 1000000 &&
         payeClaimEvidenceValid(data.evidence, data.userId) &&
-        (writeMetadataKeysValid(writtenKeys()))) &&
+        metadataKept()) &&
         payeClaimDayKey(data.startDate) && payeClaimDayKey(data.endDate) && data.endDate >= data.startDate &&
         payeClaimText(data, 'approvedByName', 0, 200) &&
         (!('jobNumber' in data) || data.jobNumber is string && data.jobNumber.size() >= 1 && data.jobNumber.size() <= 60) &&
@@ -1560,7 +1588,7 @@ service cloud.firestore {
         payeClaimText(data, 'currency', 0, 3) &&
         data.amount is number && data.amount > 0 && data.amount <= 1000000 &&
         payeClaimEvidenceValid(data.evidence, data.userId) &&
-        (writeMetadataKeysValid(writtenKeys()))) &&
+        metadataKept()) &&
         payeClaimDayKey(data.date) &&
         payeClaimText(data, 'jobNumber', 0, 60) &&
         data.evidence.size() >= 1;
@@ -1595,7 +1623,7 @@ service cloud.firestore {
 
     function claimReviewSubjectIsCaller(uid) {
       let home = callerHomeData();
-      let path = /databases/(default)/documents/users/$(uid);
+      let path = userPath(uid);
       return uid == request.auth.uid || uid in home.get('formerUserIds', []) || uid in home.get('sameEmailUserIds', []) ||
         exists(path) && get(path).data.get('email', '') is string && request.auth.token.email is string &&
           get(path).data.get('email', '').lower() == request.auth.token.email.lower();
@@ -1605,17 +1633,16 @@ service cloud.firestore {
       let item = /databases/(default)/documents/organizations/$(orgId)/$(d.kind == 'expense' ? 'expenseItems' : 'priceWorkItems')/$(d.itemId);
       let person = d.get('personUserId', d.userId);
       let added = resource != null && od.get('personUserId', '') == '' && d.get('personUserId', '') != '';
-      let databasesDefaultDocuments = get(/databases/(default)/documents/users/$(person)).data;
-      return d.keys().hasOnly(['userId', 'personUserId', 'itemId', 'kind', 'decision', 'fingerprint', 'reviewedBy', 'reviewedAt', 'updatedAt', 'updatedBy', 'updatedFrom']) &&
+      let databasesDefaultDocuments = get(userPath(person)).data;
+      return d.keys().hasOnly(['userId','personUserId','itemId','kind','decision','fingerprint','reviewedBy','reviewedAt','updatedAt','updatedBy','updatedFrom']) &&
         d.kind in ['priceWork', 'expense'] && d.itemId is string && d.userId is string && person is string &&
         (resource == null || od.userId == d.userId && od.itemId == d.itemId && od.kind == d.kind &&
           (od.get('personUserId', '') == d.get('personUserId', '') || added)) &&
         d.decision in ['approved', 'rejected'] && d.fingerprint is string && d.reviewedBy == request.auth.uid &&
-        (writeMetadataKeysValid(writtenKeys()))
+        metadataKept()
         ? (exists(item) && get(item).data.get('userId', '') == d.userId && !claimReviewSubjectIsCaller(d.userId) &&
           (person == d.userId || !claimReviewSubjectIsCaller(person)) &&
-          ((!added && (orgAdminEither(orgId) ||
-      isPlatformOwner())) || callerLineManagesUser(person) && (person == d.userId ||
+          ((!added && adminOrOwner(orgId)) || callerLineManagesUser(person) && (person == d.userId ||
             databasesDefaultDocuments.get('formerUserIds', []).hasAny([d.userId]) ||
             databasesDefaultDocuments.get('sameEmailUserIds', []).hasAny([d.userId]))))
         : false;
@@ -1631,38 +1658,39 @@ service cloud.firestore {
     match /payeClaimReports/{reportId} {
       allow read: if (canAccessOrganization(orgId) && overtimeViewerOf((resource.data.get('userId', ''))));
       allow create: if payeClaimOwnerWriter(request.resource.data.get('userId', '')) &&
-        request.resource.data.keys().hasOnly(['userId', 'userName', 'companyName', 'kind', 'rangeStart', 'rangeEnd', 'currency', 'items', 'totals', 'generatedBy', 'generatedAt', 'updatedAt', 'updatedBy', 'updatedFrom']) &&
-        request.resource.data.keys().hasAll(['userId', 'kind', 'rangeStart', 'rangeEnd', 'items', 'totals', 'generatedBy']) &&
+        request.resource.data.keys().hasOnly(['userId','userName','companyName','kind','rangeStart','rangeEnd','currency','items','totals','generatedBy','generatedAt','updatedAt','updatedBy','updatedFrom']) &&
+        request.resource.data.keys().hasAll(['userId','kind','rangeStart','rangeEnd','items','totals','generatedBy']) &&
         request.resource.data.generatedBy == request.auth.uid &&
         request.resource.data.kind in ['priceWork', 'expense'] &&
         request.resource.data.items is list && request.resource.data.items.size() <= 500 &&
-        (writeMetadataKeysValid(writtenKeys()));
+        metadataKept();
     }
 
     match /personalSiteAudits/{auditId} {
       allow get: if canAccessOrganization(orgId) && (resource == null || resource.data.ownerUserId == request.auth.uid);
       allow list: if canAccessOrganization(orgId) && resource.data.get('ownerUserId', '') == request.auth.uid;
       allow create: if payeClaimOwnerWriter(request.resource.data.get('ownerUserId', '')) &&
-        request.resource.data.keys().hasOnly(['ownerUserId', 'jobNumber', 'jobName', 'type', 'customTitle', 'date', 'authorName', 'items', 'createdAt', 'updatedAt', 'updatedBy', 'updatedFrom']) &&
-        request.resource.data.keys().hasAll(['ownerUserId', 'jobName', 'date', 'items']) &&
+        request.resource.data.keys().hasOnly(['ownerUserId','jobNumber','jobName','type','customTitle','date','authorName','items','createdAt','updatedAt','updatedBy','updatedFrom']) &&
+        request.resource.data.keys().hasAll(['ownerUserId','jobName','date','items']) &&
         payeClaimText(request.resource.data, 'jobName', 1, 200) &&
         payeClaimText(request.resource.data, 'jobNumber', 0, 60) &&
         payeClaimDayKey(request.resource.data.date) &&
         request.resource.data.items is list && request.resource.data.items.size() >= 1 && request.resource.data.items.size() <= 100 &&
-        (writeMetadataKeysValid(writtenKeys()));
+        metadataKept();
       allow update: if payeClaimOwnerWriter(resource.data.get('ownerUserId', '')) &&
         request.resource.data.ownerUserId == resource.data.ownerUserId &&
-        request.resource.data.keys().hasOnly(['ownerUserId', 'jobNumber', 'jobName', 'type', 'customTitle', 'date', 'authorName', 'items', 'createdAt', 'updatedAt', 'updatedBy', 'updatedFrom']) &&
+        request.resource.data.keys().hasOnly(['ownerUserId','jobNumber','jobName','type','customTitle','date','authorName','items','createdAt','updatedAt','updatedBy','updatedFrom']) &&
         payeClaimText(request.resource.data, 'jobName', 1, 200) &&
         payeClaimText(request.resource.data, 'jobNumber', 0, 60) &&
         payeClaimDayKey(request.resource.data.get('date', null)) &&
         request.resource.data.items is list && request.resource.data.items.size() >= 1 && request.resource.data.items.size() <= 100 &&
-        (writeMetadataKeysValid(writtenKeys()));
+        metadataKept();
       allow delete: if payeClaimOwnerWriter(resource.data.get('ownerUserId', ''));
     }
 
     match /bookings/{bookingId} {
-      allow read: if bookingReadAllowed() || callerOrgRole(orgId) != '' && callerOwnsBookingId(resource.data.operativeId);
+      allow read: if bookingReadAllowed() || callerOrgRole(orgId) != '' &&
+        (callerOwnsBookingId(resource.data.operativeId) ? true : callerFormerId(resource.data.operativeId));
       allow update: if !bookingTombstoned(bookingId) && overtimeLineManagerBookingUpdate('bookings', bookingId);
       allow create, update, delete: if request.method == 'delete' && overtimeReturnTombstoneNew(bookingId)
         ? getAfter(/databases/(default)/documents/organizations/$(orgId)/deletedBookings/$(bookingId)).data.deletedBy == request.auth.uid
@@ -1670,7 +1698,7 @@ service cloud.firestore {
           (request.method == 'delete' && operativesManagerRemovesOrphanBooking(resource.data)) ||
           bookingWriteAllowed('bookings', request.method) ||
           request.method == 'delete' && lineManagerTombstoneNew(bookingId) && callerLineManagesUser(resource.data.get('operativeId', '')) &&
-            get(/databases/(default)/documents/users/$(resource.data.operativeId)).data.get('ghost', false) != true));
+            get(userPath(resource.data.operativeId)).data.get('ghost', false) != true));
     }
 
     match /qualifications/{qualificationId} {
@@ -1693,7 +1721,7 @@ service cloud.firestore {
         return resource != null && resource.data.get('userId', null) is string
           ? resource.data.userId
           : resource == null && request.method == 'get'
-          ? settingId.split('_')[1:settingId.split('_').size() - (settingId.matches('.*_rev[1-9][0-9]?$') ? 2 : 1)].join('_')
+          ? settingId.split('_')[1:settingId.split('_').size() - (settingId.matches('.+_.*_rev[1-9][0-9]?$') ? 2 : 1)].join('_')
           : request.resource.data.get('userId', null);
       }
       function tsIdIsCallers(id) {
@@ -1782,20 +1810,18 @@ service cloud.firestore {
       function anyoneSetting() {
         return settingId.matches(callerOrg(orgId)[0] == 'operative' ? 'healthSafety_.*' : '(deadlines_|healthSafety_).*|deadlineAssignments');
       }
-      allow read: if canAccessOrganization(orgId) && (resource == null && tsId() ? (!privatePayOn(orgId) ||
-        tsOwn() || orgAdminEither(orgId) || isPlatformOwner() ||
-        tsReviewer() || canViewPayOfAsMember(tsUid(), false)) : (resource.data.get('userId', null) == request.auth.uid && (request.method == 'list' || tsId())) ||
-        (!settingId.matches('^variation(s|Item)_.*') || (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId))) &&
-        (!tsId() || (!privatePayOn(orgId) || request.auth != null &&
-          tsOwn() ||
-          orgAdminEither(orgId) || isPlatformOwner() ||
-          tsUid() is string && canViewPayOfAsMember(tsUid(), request.method == 'list') ||
-          !tsIsSubject() && tsReviewer())));
+      allow read: if canAccessOrganization(orgId) && (
+        resource != null && resource.data.get('userId', null) == request.auth.uid && (request.method == 'list' || tsId()) ||
+        (!settingId.matches('^variation(s|Item)_.*') || staffHere()) &&
+        (!tsId() || !privatePayOn(orgId) || tsOwn() || orgAdminEither(orgId) || isPlatformOwner() ||
+          canViewPayOfAsMember(tsUid(), request.method == 'list') ||
+          request.method == 'get' && (callerFormerId(tsUid()) ? true : (resource == null || !tsIdIsCallers(tsUid())) && tsReviewer())) ||
+        request.method == 'list' && callerFormerId(resource.data.get('userId', null)));
       allow create, update, delete: if canAccessOrganization(orgId) && ((request.method == 'create' && settingId.matches('^timesheet_.+_rev[1-9][0-9]?$')) ? tsRevCreate() : (
 (
         (request.method != 'delete') ? ((
         tsId()
-          ? (isPlatformOwner() || !('payChangeMarker' in writtenKeys()) && timesheetSubjectFiled() && (resource == null || !tsExportedIn(resource.data) || writtenKeys().hasOnly(['updatedAt', 'updatedBy', 'updatedFrom', 'exportedAt']) && tsSameInstant('exportedAt')) && (tsIsSubject() ? (
+          ? (isPlatformOwner() || !('payChangeMarker' in writtenKeys()) && timesheetSubjectFiled() && (resource == null || !tsExportedIn(resource.data) || writtenKeys().hasOnly(['updatedAt','updatedBy','updatedFrom','exportedAt']) && tsSameInstant('exportedAt')) && (tsIsSubject() ? (
           (request.resource.data.get('userId', null) == null || tsIdIsCallers(request.resource.data.get('userId', null))) && (
             ((tsSameInstant('managerSignedAt') && tsSame('managerSignedByName') && tsSame('managerSignedByUserId') &&
           tsSame('managerSignatureImageBase64') && tsSameInstant('approvedAt') && tsSame('approvedByName') &&
@@ -1804,7 +1830,7 @@ service cloud.firestore {
           )
         ) : tsReviewer()))
           : (request.resource.data.get('userId', null) == (resource == null ? null : resource.data.get('userId', null)) &&
-            (anyoneSetting() || orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId)))
+            (anyoneSetting() || adminOrOwner(orgId) || isOrgManagerOrAdmin(orgId)))
       )) : ((
         tsId()
           ? (isPlatformOwner() || (tsIsSubject() ? (
@@ -1812,10 +1838,10 @@ service cloud.firestore {
           resource.data.get('managerSignedAt', null) == null && resource.data.get('exportedAt', null) == null &&
           tsEmptyish(resource.data.get('payrollLineReviews', null)) && tsEmptyish(resource.data.get('extraEntryReviews', null))
         ) : (tsReviewer() && !tsExportedIn(resource.data))))
-          : (anyoneSetting() || !settingId.matches('^variation(s|Item)_.*') && (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId)))
+          : (anyoneSetting() || !settingId.matches('^variation(s|Item)_.*') && staffHere())
       ))) ? (!tsId() || (settingId.matches('.*_rev[0-9]+$') ? (settingId.matches('.*_rev[1-9][0-9]?$') && (request.method == 'delete' ? !tsIdIsCallers(resource.data.userId)
-          : request.resource.data.get('revisionDraft', null) in [null, resource.data.get('revisionDraft', null)] && !affected().hasAny(['revisionOf', 'revision', 'previousVersionId', 'revisionCreatedBy', 'revisionCreatedAt'].concat(tsIdIsCallers(resource.data.userId) ? ['priceWorkEntries', 'expenseEntries', 'lateExtras'].concat(resource.data.get('revisionDraft', null) == true ? request.resource.data.keys().concat(resource.data.keys()) : []) : []))))
-          : request.method == 'delete' || !request.resource.data.keys().hasAny(['revisionOf', 'revision', 'previousVersionId', 'revisionCreatedBy', 'revisionCreatedAt', 'revisionDraft']))) : false));
+          : request.resource.data.get('revisionDraft', null) in [null, resource.data.get('revisionDraft', null)] && !affected().hasAny(['revisionOf','revision','previousVersionId','revisionCreatedBy','revisionCreatedAt'].concat(tsIdIsCallers(resource.data.userId) ? ['priceWorkEntries','expenseEntries','lateExtras'].concat(resource.data.get('revisionDraft', null) == true ? request.resource.data.keys().concat(resource.data.keys()) : []) : []))))
+          : request.method == 'delete' || !request.resource.data.keys().hasAny(['revisionOf','revision','previousVersionId','revisionCreatedBy','revisionCreatedAt','revisionDraft']))) : false));
     }
 
     match /tasks/{taskId} {
@@ -1826,7 +1852,7 @@ service cloud.firestore {
         let pp = tidyText(p.get('priority', '')).lower();
         let pItemsSize = p.items.size();
         return (!('priority' in a) || n.get('priority', '') is string && (n.priority.lower() == pp ||
-            !(pp in ['low', 'normal', 'high', 'urgent']) && n.priority == 'Normal')) &&
+            !(pp in ['low','normal','high','urgent']) && n.priority == 'Normal')) &&
           (!('details' in a) || n.get('details', null) == tidyText(p.get('details', null))) &&
           (!('title' in a) || n.get('title', null) == tidyText(p.get('title', null))) &&
           (!('projectId' in a) || n.get('projectId', null) == tidyText(p.get('projectId', null))) &&
@@ -1837,28 +1863,28 @@ service cloud.firestore {
       }
       allow create, update: if canAccessOrganization(orgId) && (resource == null ?
         request.resource.data.get('createdByUserId', request.auth.uid) == request.auth.uid :
-        !affected().hasAny(['createdByUserId', 'createdBy', 'createdAt', 'organizationId']) &&
+        !affected().hasAny(['createdByUserId','createdBy','createdAt','organizationId']) &&
         (isOrgManagerOrAdmin(orgId) || isPlatformOwner() || affected().hasOnly([
-          'status', 'completedBy', 'completedAt', 'completionNotes', 'completionImages', 'completionFiles', 'completedItemIds',
-          'priority', 'details', 'title', 'projectId', 'id', 'items', 'updatedAt', 'updatedBy', 'updatedFrom']) &&
+          'status','completedBy','completedAt','completionNotes','completionImages','completionFiles','completedItemIds',
+          'priority','details','title','projectId','id','items','updatedAt','updatedBy','updatedFrom']) &&
           taskTidyOnly(request.resource.data, resource.data, affected())));
       allow delete: if isOrganizationAdmin(orgId);
     }
 
     match /managers/{managerId} {
-      allow create, update: if ((request.resource.data.keys().hasAny(['isSuperAdmin', 'adminAccess', 'manager', 'operatives', 'operativeMode', 'annualLeaveSelfBook',
+      allow create, update: if ((request.resource.data.keys().hasAny(['isSuperAdmin','adminAccess','manager','operatives','operativeMode','annualLeaveSelfBook',
         'timesheetSelfSign', 'permissions'])
-      ? (resource == null ? privilegeCreateTyped(request.resource.data, false) : privilegeWriteTyped(request.resource.data, resource.data, false)) : true) && (rosterRowLinkChanged() ? (orgAdminEither(orgId) || isPlatformOwner()) : true)) ? (
+      ? (resource == null ? privilegeCreateTyped(request.resource.data, false) : privilegeWriteTyped(request.resource.data, resource.data, false)) : true) && (rosterRowLinkChanged() ? adminOrOwner(orgId) : true)) ? (
         (isOrgManagerOrAdmin(orgId) || isPlatformOwner()) &&
         (!((resource == null
         ? request.resource.data.keys().toSet()
         : affected()
-      ).hasAny(['dayRate', 'hourlyRate', 'payBasis', 'employmentType',
-                'employmentTypeTransitionFrom', 'employmentTypeEffectiveAt'])) || (orgAdminEither(orgId) || isPlatformOwner())) &&
+      ).hasAny(['dayRate','hourlyRate','payBasis','employmentType',
+                'employmentTypeTransitionFrom', 'employmentTypeEffectiveAt'])) || adminOrOwner(orgId)) &&
         (!(resource != null &&
-        string(request.resource.data.get('email', '')).trim().lower() != string(resource.data.get('email', '')).trim().lower()) || (orgAdminEither(orgId) || isPlatformOwner())) &&
+        string(request.resource.data.get('email', '')).trim().lower() != string(resource.data.get('email', '')).trim().lower()) || adminOrOwner(orgId)) &&
         payStaysPrivate(orgId) &&
-        (writeMetadataKeysValid(writtenKeys()))) : false;
+        metadataKept()) : false;
       allow delete: if isOrganizationAdmin(orgId);
     }
 
@@ -1870,26 +1896,26 @@ service cloud.firestore {
         return uid is string && uid.size() > 0 && !uid.matches('.*/.*') && (
           org.get('members', {}).get(uid, null) != null ||
           org.get('creatorUserId', '') == uid ||
-          exists(/databases/(default)/documents/users/$(uid)) &&
-           homeOrgIs(get(/databases/(default)/documents/users/$(uid)).data, orgId) ||
+          exists(userPath(uid)) &&
+           homeOrgIs(get(userPath(uid)).data, orgId) ||
           exists(/databases/(default)/documents/users/$(uid)/orgMemberships/$(orgId))
         );
       }
       allow read: if canAccessOrganization(orgId) &&
         ((resource != null &&
           'userId' in resource.data &&
-          resource.data.userId == request.auth.uid) || orgAdminEither(orgId) || isPlatformOwner());
+          resource.data.userId == request.auth.uid) || adminOrOwner(orgId));
       allow create: if canAccessOrganization(orgId) && request.resource.data.keys().hasOnly(['organizationId', 'type',
-          'title', 'message', 'userId', 'relatedId', 'requiresPermission', 'deepLinkUserId', 'isRead', 'createdAt', 'actorUserId',
-          'deepLinkWeekStart', 'dayKey', 'catalogue', 'detail']) &&
+          'title','message','userId','relatedId','requiresPermission','deepLinkUserId','isRead','createdAt','actorUserId',
+          'deepLinkWeekStart','dayKey','catalogue','detail']) &&
         request.resource.data.get('isRead', false) == false &&
         request.resource.data.get('actorUserId', request.resource.data.get('type', '') in ['deadline_reminder', 'deadline_due',
           'timesheet_submission_reminder'] ? request.auth.uid : '') == request.auth.uid &&
         notificationRecipientIsMember();
       allow update: if canAccessOrganization(orgId) &&
-        (resource.data.get('userId', '') == request.auth.uid || orgAdminEither(orgId) || isPlatformOwner()) &&
-        affected().hasOnly(['isRead', 'readAt', 'updatedAt', 'updatedBy', 'updatedFrom']);
-      allow delete: if orgAdminEither(orgId) || isPlatformOwner();
+        (resource.data.get('userId', '') == request.auth.uid || adminOrOwner(orgId)) &&
+        affected().hasOnly(['isRead','readAt','updatedAt','updatedBy','updatedFrom']);
+      allow delete: if adminOrOwner(orgId);
     }
 
     match /materials/{materialId} {
@@ -1902,7 +1928,7 @@ service cloud.firestore {
         let od = resource.data;
         let me = request.auth.uid;
         let nd = request.resource.data;
-        let hp0 = /databases/(default)/documents/users/$(me);
+        let hp0 = userPath(me);
         let affected = affected();
         let mine = request.auth != null && od.get('addedByUserId', null) == me;
         let claim = request.auth != null && affected.hasOnly(['addedByUserId']) &&
@@ -1910,8 +1936,8 @@ service cloud.firestore {
         let canAccessOrganizationOf = canAccessOrganization(orgId);
         let resourceMaterialHasNonEmptyOwnerUidV = resourceMaterialHasNonEmptyOwnerUid();
         let ismswAffected = affected();
-        return (affected.hasOnly(['status', 'lastSentAt', 'lastSentRequestType', 'updatedAt', 'updatedBy', 'updatedFrom'])
-            ? (ismswAffected.hasOnly(['status', 'lastSentAt', 'lastSentRequestType', 'updatedAt', 'updatedBy', 'updatedFrom']) &&
+        return (affected.hasOnly(['status','lastSentAt','lastSentRequestType','updatedAt','updatedBy','updatedFrom'])
+            ? (ismswAffected.hasOnly(['status','lastSentAt','lastSentRequestType','updatedAt','updatedBy','updatedFrom']) &&
                      (!('updatedBy' in ismswAffected) || request.resource.data.updatedBy == request.auth.uid) &&
                      (!('updatedFrom' in ismswAffected) || request.resource.data.updatedFrom in ['web', 'ios', 'android']) &&
                      request.auth != null &&
@@ -1946,14 +1972,14 @@ service cloud.firestore {
       allow delete: if isOrgManagerOrAdmin(orgId) || canAccessOrganization(orgId) && (
     (resourceMaterialHasNonEmptyOwnerUid() && resource.data.addedByUserId == request.auth.uid) ||
     !resourceMaterialHasNonEmptyOwnerUid() && (request.auth != null &&
-         exists(/databases/(default)/documents/users/$(request.auth.uid)) &&
+         exists(userPath(request.auth.uid)) &&
          resource.data.addedBy is string &&
-         addedByNamesUser(resource.data.addedBy.lower(), get(/databases/(default)/documents/users/$(request.auth.uid)).data))
+         addedByNamesUser(resource.data.addedBy.lower(), get(userPath(request.auth.uid)).data))
   );
     }
 
     match /materialCatalogue/{catalogueItemId} {
-      allow create, update, delete: if orgAdminEither(orgId) || isPlatformOwner();
+      allow create, update, delete: if adminOrOwner(orgId);
     }
 
     match /materialSendRecords/{recordId} {
@@ -1999,7 +2025,7 @@ service cloud.firestore {
           d.keys().hasOnly(['insurance', 'rams']) && (k == 'rams' || d.get('rams', []) == q.get('rams', [])) && n.size() <= 20 &&
           (n == p || n.size() == p.size() - 1 && a.size() == 0 && r.size() == 1 ||
           (add ? n == p.concat([e]) && e.uploadedBy == request.auth.uid : n.size() == p.size() && r.size() == 1 && e.diff(r[0]).affectedKeys().hasOnly(['expiresOn'])) &&
-          e.keys().hasOnly(['id', 'path', 'name', 'contentType', 'sizeBytes', 'uploadedAtMs', 'uploadedBy', 'expiresOn']) &&
+          e.keys().hasOnly(['id','path','name','contentType','sizeBytes','uploadedAtMs','uploadedBy','expiresOn']) &&
           w.size() == 6 && w[5] != '' && w[0:5].join('/').lower() == ('organizations/' + orgId + '/subcontractors/' + subcontractorId + '/documents').lower() &&
           e.id is string && e.name is string && e.name.size() > 0 && e.name.size() <= 300 && e.uploadedBy is string &&
           (e.expiresOn == null || e.expiresOn is string && e.expiresOn.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')));
@@ -2027,7 +2053,7 @@ service cloud.firestore {
         return (hbIsOwner(data) || callerHomeIsOperative()) ? false : ((request.auth != null && 'E' in callerOrg(orgId) || isPlatformOwner()) ? true :
           ((userId2 is string &&
             userId2.size() > 0 &&
-            exists(/databases/(default)/documents/users/$(userId2))) && request.auth.uid in lineManagerIdList(lmData(userId2, get(/databases/(default)/documents/users/$(userId2)).data))));
+            exists(userPath(userId2))) && request.auth.uid in lineManagerIdList(lmData(userId2, get(userPath(userId2)).data))));
       }
 
       function hbIsRequestShape(next) {
@@ -2055,7 +2081,7 @@ service cloud.firestore {
         let hbKeySameOf2 = hbKeySame(changed, 'approvedByUserId');
         let hbKeySameOf3 = hbKeySame(changed, 'decisionNote');
         return hbKeySame(changed, 'userId') && hbKeySame(changed, 'operativeId') && (
-          ((!changed.hasAny(['status', 'approvedByUserId', 'approvedAt', 'decisionNote']) ||
+          ((!changed.hasAny(['status','approvedByUserId','approvedAt','decisionNote']) ||
           hbKeySameOf && hbKeySameOf2 &&
           hbKeySameInstantOf && hbKeySameOf3
         ) && (!changed.hasAny(['startDate', 'endDate', 'timeSlot']) ||
@@ -2065,7 +2091,7 @@ service cloud.firestore {
           !('timeSlot' in changed)
         )) ||
           (resource.data.get('status', null) == 'pending' || 'B' in callerOrg(orgId)) &&
-            ((!changed.hasAny(['status', 'approvedByUserId', 'approvedAt', 'decisionNote']) ||
+            ((!changed.hasAny(['status','approvedByUserId','approvedAt','decisionNote']) ||
           hbKeySameOf && hbKeySameOf2 &&
           hbKeySameInstantOf && hbKeySameOf3
         ) || hbOwnerShapeAllowed(request.resource.data))
@@ -2099,7 +2125,7 @@ service cloud.firestore {
 
     match /annualLeaveAdjustments/{adjustmentId} {
       allow read: if (canAccessOrganization(orgId) && overtimeViewerOf((resource.data.get('userId', ''))));
-      allow create: if request.resource.data.keys().hasOnly(['userId', 'days', 'reason', 'yearKey', 'createdBy', 'createdAt', 'updatedAt', 'updatedBy', 'updatedFrom']) &&
+      allow create: if request.resource.data.keys().hasOnly(['userId','days','reason','yearKey','createdBy','createdAt','updatedAt','updatedBy','updatedFrom']) &&
         request.resource.data.createdBy == request.auth.uid && request.resource.data.createdAt == request.time &&
         request.resource.data.userId is string && request.resource.data.userId.size() > 0 && !request.resource.data.userId.matches('.*/.*') &&
         request.resource.data.userId != request.auth.uid &&
@@ -2107,9 +2133,8 @@ service cloud.firestore {
         request.resource.data.reason is string && request.resource.data.reason.size() <= 200 && request.resource.data.reason.matches('[\\s\\S]*\\S[\\s\\S]*') &&
         payeClaimDayKey(request.resource.data.yearKey) &&
         int(request.resource.data.yearKey[0:4]) >= request.time.year() - 1 && int(request.resource.data.yearKey[0:4]) <= request.time.year() + 1 &&
-        (writeMetadataKeysValid(writtenKeys()))
-        ? ((orgAdminEither(orgId) ||
-      isPlatformOwner())
+        metadataKept()
+        ? (adminOrOwner(orgId)
           ? !(request.resource.data.userId in callerHomeData().get('formerUserIds', [])) &&
             !(request.resource.data.userId in callerHomeData().get('sameEmailUserIds', [])) &&
             !(exists(/databases/(default)/documents/organizations/$(orgId)/operatives/$(request.resource.data.userId)) &&
@@ -2120,7 +2145,7 @@ service cloud.firestore {
     }
 
     function managerMayChangePayOf(subjectUserId) {
-      let hp0 = /databases/(default)/documents/users/$(subjectUserId);
+      let hp0 = userPath(subjectUserId);
       return subjectUserId is string && subjectUserId.size() > 0 &&
         subjectUserId != request.auth.uid &&
         exists(hp0) &&
@@ -2155,7 +2180,7 @@ service cloud.firestore {
     function canViewPayOfAsMember(subjectId, lmToo) {
       return subjectId is string && subjectId.size() > 0 && (
         (exists((/databases/(default)/documents/users/$(subjectId))) && canViewPayOfUser(subjectId, get((/databases/(default)/documents/users/$(subjectId))).data, lmToo)) ||
-        !exists((/databases/(default)/documents/users/$(subjectId))) && exists(payOperativeRowPath(subjectId)) && ((
+        !exists((/databases/(default)/documents/users/$(subjectId))) && get(payOperativeRowPath(subjectId)) != null && ((
         request.auth.token.email is string &&
         string(get(payOperativeRowPath(subjectId)).data.get('email', '')).lower() == request.auth.token.email.lower()
       ) ||
@@ -2197,20 +2222,20 @@ service cloud.firestore {
             cipNext.get('employmentType', null) == cipInvited.get('employmentType', null) &&
             cipNext.get('employmentTypeTransitionFrom', null) == cipInvited.get('employmentTypeTransitionFrom', null) &&
             cipNext.get('employmentTypeEffectiveAt', null) == cipInvited.get('employmentTypeEffectiveAt', null) &&
-            cipNext.keys().hasAny((['payBasis', 'dayRate', 'hourlyRate', 'employmentType', 'employmentTypeTransitionFrom', 'employmentTypeEffectiveAt'])));
+            cipNext.keys().hasAny((['payBasis','dayRate','hourlyRate','employmentType','employmentTypeTransitionFrom','employmentTypeEffectiveAt'])));
       }
       allow create, update: if request.auth != null &&
         request.resource.data.get('userId', subjectId) == subjectId &&
         (request.resource.data.keys().hasOnly([
-          'userId', 'payBasis', 'dayRate', 'hourlyRate', 'employmentType', 'employmentTypeTransitionFrom',
-          'employmentTypeEffectiveAt', 'updatedAt', 'updatedBy', 'updatedFrom'
+          'userId','payBasis','dayRate','hourlyRate','employmentType','employmentTypeTransitionFrom',
+          'employmentTypeEffectiveAt','updatedAt','updatedBy','updatedFrom'
         ])) &&
-        (writeMetadataKeysValid(writtenKeys())) &&
-        (request.method == 'create' && inviteeCopiesOwnInvitedPay() || canAccessOrganization(orgId) && (exists((/databases/(default)/documents/users/$(subjectId)))
+        metadataKept() &&
+        (request.method == 'create' && inviteeCopiesOwnInvitedPay() || canAccessOrganization(orgId) && (exists((userPath(subjectId)))
         ? (orgAdminEither(orgId) ||
         managerMayChangePayOf(subjectId) ||
         isPlatformOwner())
-        : (orgAdminEither(orgId) || isPlatformOwner() ||
+        : (adminOrOwner(orgId) ||
             exists(payOperativeRowPath(subjectId)) &&
             isManagerWithOperativesAccess() && userOrgIdMatchesPath(orgId) &&
             !(request.auth.token.email is string &&
@@ -2230,10 +2255,10 @@ service cloud.firestore {
         (((resource == null
           ? request.resource.data.keys().toSet()
           : affected()
-        ).hasOnly(['userId', 'updatedAt', 'updatedBy', 'updatedFrom'])) ? canAccessOrganization(orgId) : (orgAdminEither(orgId) ||
+        ).hasOnly(['userId','updatedAt','updatedBy','updatedFrom'])) ? canAccessOrganization(orgId) : (orgAdminEither(orgId) ||
         managerMayChangePayOf(userId) ||
         isPlatformOwner())) &&
-        (writeMetadataKeysValid(writtenKeys()));
+        metadataKept();
       allow delete: if request.auth != null &&
         (request.auth.uid == userId ? canAccessOrganization(orgId) : (orgAdminEither(orgId) ||
         managerMayChangePayOf(userId) ||
@@ -2268,7 +2293,7 @@ service cloud.firestore {
             !rateRowOperativeIsCallerOf)) ||
           isPlatformOwner();
       }
-      allow read: if canAccessOrganization(orgId) && (!privatePayOn(orgId) || orgAdminEither(orgId) || isPlatformOwner() ||
+      allow read: if canAccessOrganization(orgId) && (!privatePayOn(orgId) || adminOrOwner(orgId) ||
           canViewPayOfAsMember(rateRowUserId(resource.data).size() > 0 ? rateRowUserId(resource.data) : rateRowOperativeId(resource.data), true));
       allow create: if request.auth != null && canWriteRateRow(request.resource.data);
       allow update: if request.auth != null &&
@@ -2291,36 +2316,36 @@ service cloud.firestore {
     }
 
     match /acceptedBookingClashes/{clashId} {
-      allow create, update: if (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId)) && (writeMetadataKeysValid(writtenKeys()));
-      allow delete: if (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId));
+      allow create, update: if staffHere() && metadataKept();
+      allow delete: if staffHere();
     }
 
     match /warningResolutions/{resolutionKey} {
-      allow create, update: if (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId)) &&
-        request.resource.data.keys().hasOnly(['resolutionKey', 'status', 'resolvedByUserId', 'resolvedAt', 'updatedBy', 'updatedFrom', 'updatedAt']) &&
-        (writeMetadataKeysValid(writtenKeys())) &&
-        request.resource.data.keys().hasAll(['resolutionKey', 'status', 'resolvedByUserId', 'resolvedAt']) &&
+      allow create, update: if staffHere() &&
+        request.resource.data.keys().hasOnly(['resolutionKey','status','resolvedByUserId','resolvedAt','updatedBy','updatedFrom','updatedAt']) &&
+        metadataKept() &&
+        request.resource.data.keys().hasAll(['resolutionKey','status','resolvedByUserId','resolvedAt']) &&
         request.resource.data.resolutionKey == resolutionKey &&
         request.resource.data.status in ['approved', 'dismissed'] &&
         request.resource.data.resolvedByUserId == request.auth.uid &&
         request.resource.data.resolvedAt is timestamp;
-      allow delete: if (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId));
+      allow delete: if staffHere();
     }
 
     match /dismissedWarnings/{dismissKey} {
-      allow create, update: if (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId)) && (writeMetadataKeysValid(writtenKeys()));
+      allow create, update: if staffHere() && metadataKept();
       allow delete: if isOrganizationAdmin(orgId);
     }
 
     match /fileReports/{reportId} {
       allow create: if canAccessOrganization(orgId) &&
-        request.resource.data.keys().toSet() == ['organizationId', 'storagePath', 'surface', 'parentId', 'fileName', 'reason', 'details', 'reportedByUserId', 'status', 'createdAt'].toSet() &&
+        request.resource.data.keys().toSet() == ['organizationId','storagePath','surface','parentId','fileName','reason','details','reportedByUserId','status','createdAt'].toSet() &&
         request.resource.data.organizationId == orgId &&
         request.resource.data.reportedByUserId == request.auth.uid &&
         request.resource.data.status == 'open' &&
         request.resource.data.createdAt == request.time &&
-        request.resource.data.reason in ['copyright', 'personal_data', 'offensive', 'wrong_file', 'other'] &&
-        request.resource.data.surface in ['site_audit', 'task_attachment', 'health_safety', 'deadline', 'variation_evidence', 'qualification_certificate'] &&
+        request.resource.data.reason in ['copyright','personal_data','offensive','wrong_file','other'] &&
+        request.resource.data.surface in ['site_audit','task_attachment','health_safety','deadline','variation_evidence','qualification_certificate'] &&
         request.resource.data.storagePath is string &&
         request.resource.data.storagePath.size() <= 1024 &&
         request.resource.data.storagePath.matches('^organizations/' + orgId + '/.+') &&
@@ -2365,14 +2390,14 @@ service cloud.firestore {
         let e = formerText(src.get('email', '')).lower();
         return (user ? !existsAfter(u) && homeOrgIs(src, orgId) && (src.get('passwordSet', false) == true || admin) &&
             d.personIds.hasOnly([personId].concat(formerIds(src.get('formerUserIds', []))).concat(formerIds(src.get('sameEmailUserIds', []))))
-          : admin && exists(row) && !existsAfter(row) && d.personIds.hasOnly([personId, src.get('linkedUserId', ''), src.get('userId', ''), src.get('uid', '')])) &&
-          d.keys().hasOnly(['displayName', 'email', 'personIds', 'deletedAt', 'deletedBy']) && d.deletedBy == request.auth.uid &&
+          : admin && exists(row) && !existsAfter(row) && d.personIds.hasOnly([personId, src.get('linkedUserId',''), src.get('userId',''), src.get('uid','')])) &&
+          d.keys().hasOnly(['displayName','email','personIds','deletedAt','deletedBy']) && d.deletedBy == request.auth.uid &&
           d.deletedAt == request.time && d.email in ['', e] && personId in d.personIds && d.personIds.size() <= 50 &&
           d.displayName in [(f + ' ' + formerText(src.get('surname', ''))).trim(), (f + ' ' + formerText(src.get('lastName', ''))).trim(),
             formerText(src.get('displayName', '')), formerText(src.get('name', '')), e, 'Deleted user'];
       }
       allow read: if request.auth != null && callerOrg(orgId)[0] in ['admin', 'manager'] && orgBillingOpen(orgId);
-      allow create: if formerCreate(request.resource.data, /databases/(default)/documents/users/$(personId),
+      allow create: if formerCreate(request.resource.data, userPath(personId),
         /databases/(default)/documents/organizations/$(orgId)/operatives/$(personId));
     }
 
@@ -2384,7 +2409,7 @@ service cloud.firestore {
 
     match /memberLineManagers/{lmUid} {
       allow write: if request.auth != null && (request.resource == null || request.resource.data.keys().hasOnly(['assignedManagerUserIds',
-          'assignedManagerUserId', 'hasNoLineManager', 'updatedAt', 'updatedBy', 'updatedFrom']) &&
+          'assignedManagerUserId','hasNoLineManager','updatedAt','updatedBy','updatedFrom']) &&
           request.resource.data.get('assignedManagerUserIds', []) is list && request.resource.data.get('hasNoLineManager', false) is bool &&
           request.resource.data.get('updatedBy', request.auth.uid) == request.auth.uid) && (lmUid != request.auth.uid &&
         orgAdminEither(orgId) && (request.resource == null || request.resource.data.get('hasNoLineManager', false) == false ||
@@ -2400,12 +2425,33 @@ service cloud.firestore {
       }
     }
 
+    // 1.194.0 memberDetails: a person's details here, own company another one. Members read it: general match below.
+    match /memberDetails/{u} {
+      function detailsValid() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(['mobileNumber','profilePhotoURL','profilePhotoUpdatedAt','tradeTypePreset','tradeTypeCustom',
+            'employmentStartDate','annualLeaveEnabled','annualLeaveDaysPerYear','annualLeaveYearStartMonth','annualLeaveYearEndMonth',
+            'annualLeaveCarriesOver','annualLeaveYearAllowance','annualLeaveYearAllowanceKey','timesheetsEnabled','updatedAt','updatedBy','updatedFrom']) &&
+          (d.get('mobileNumber', '') + d.get('tradeTypePreset', '') + d.get('tradeTypeCustom', '') + d.get('annualLeaveYearAllowanceKey', '')).matches('.{0,400}') &&
+          d.get('profilePhotoURL', '').matches('(https://.{0,1000})?') && d.get('profilePhotoUpdatedAt', request.time) is timestamp &&
+          d.get('employmentStartDate', '').matches('([0-9]{4}(-[0-9]{2}){2})?') &&
+          [true, false].hasAll([d.get('annualLeaveEnabled', true), d.get('annualLeaveCarriesOver', true), d.get('timesheetsEnabled', true)]) &&
+          [1,2,3,4,5,6,7,8,9,10,11,12].hasAll([d.get('annualLeaveYearStartMonth', 1), d.get('annualLeaveYearEndMonth', 1)]) &&
+          math.abs(d.get('annualLeaveDaysPerYear', 0) - 183) <= 183 && math.abs(d.get('annualLeaveYearAllowance', 0)) < 1000 &&
+          d.get('updatedBy', request.auth.uid) == request.auth.uid && metadataKept();
+      }
+      allow create, update: if 'c' in callerOrg(orgId) && (orgAdminEither(orgId) || u == request.auth.uid && orgBillingOpen(orgId) &&
+          writtenKeys().hasOnly(['mobileNumber','profilePhotoURL','profilePhotoUpdatedAt','updatedAt','updatedBy','updatedFrom'])) &&
+        exists(userPath(u)) && detailsValid();
+      allow delete: if 'c' in callerOrg(orgId) && orgAdminEither(orgId);
+    }
+
     match /memberNames/{nameUid} {
       function nameWriter() {
         let me = request.auth.uid;
         let c = callerOrg(orgId);
         let d = request.resource;
-        let t = get(/databases/(default)/documents/users/$(nameUid)).data;
+        let t = get(userPath(nameUid)).data;
         let ops = c[0] == 'manager' && me != nameUid &&
           ('h' in c ? 'q' in callerHomeFlags() :
             membershipFlag(get(/databases/(default)/documents/users/$(me)/orgMemberships/$(orgId)).data, 'operatives')) &&
@@ -2413,7 +2459,7 @@ service cloud.firestore {
             get(/databases/(default)/documents/organizations/$(orgId)).data.get('members', {}).get(nameUid, '') == 'operative');
         return (isPlatformOwner() || request.auth != null && orgBillingOpen(orgId) && 'c' in c &&
           ('E' in c || me == nameUid || ops)) &&
-          (d == null || d.data.keys().hasOnly(['firstName', 'surname', 'updatedAt', 'updatedBy', 'updatedFrom']) && d.data.firstName is string &&
+          (d == null || d.data.keys().hasOnly(['firstName','surname','updatedAt','updatedBy','updatedFrom']) && d.data.firstName is string &&
             d.data.firstName.trim() != '' && d.data.firstName.size() <= 100 && d.data.get('surname', '') is string &&
             d.data.get('surname', '').size() <= 100 && d.data.get('updatedBy', me) == me);
       }
@@ -2432,26 +2478,24 @@ service cloud.firestore {
         return (!affected().hasAny(['voNumber']) ||
             !(od.get('status', '') in ['submitted', 'closed'] || od.get('voNumberLocked', false) == true)) &&
           (!exists(tracker) || get(tracker).data.get('orderLocked', false) != true) &&
-          ((orgAdminEither(orgId) ||
-      isPlatformOwner()) ||
+          (adminOrOwner(orgId) ||
             callerManagesJobIn(od.get('parentType', '') == 'smallWork' ? 'smallWorks' : 'projects', od.parentId));
       }
       allow read: if resource.data.parentId is string &&
-        (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId));
+        staffHere();
       allow create: if request.resource.data.parentId is string &&
         request.resource.data.isDeleted == false &&
-        (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId));
+        staffHere();
       allow update: if resource.data.parentId is string &&
         request.resource.data.parentId == resource.data.parentId &&
-        (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId)) &&
+        staffHere() &&
         (!affected().hasAny(['voNumber', 'sequence']) || variationNumberWrite());
     }
 
     match /variationTrackers/{parentId} {
-      allow read: if (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId));
-      allow create, update: if (orgAdminEither(orgId) ||
-      isPlatformOwner()) ||
-        (orgAdminEither(orgId) || isPlatformOwner() || isOrgManagerOrAdmin(orgId)) &&
+      allow read: if staffHere();
+      allow create, update: if adminOrOwner(orgId) ||
+        staffHere() &&
           callerManagesJobIn(request.resource.data.get('parentType', '') == 'smallWork' ? 'smallWorks' : 'projects', parentId);
     }
 
@@ -2462,16 +2506,16 @@ service cloud.firestore {
 
     match /orgCompliance/{docId} {
       allow read, write: if docId == 'documents' && 'c' in callerOrg(orgId) && orgAdminEither(orgId) &&
-        (request.method == 'get' || request.resource.data.keys().hasOnly(['documents', 'updatedAt', 'updatedBy', 'updatedFrom']));
+        (request.method == 'get' || request.resource.data.keys().hasOnly(['documents','updatedAt','updatedBy','updatedFrom']));
     }
 
     match /{collection}/{document=**} {
       allow read: if canAccessOrganization(orgId) &&
-        !(collection in ['variations', 'variationTrackers', 'notifications', 'materialSendRecords', 'fileReports',
-          'projects', 'smallWorks', 'bookings', 'managerSiteBookings', 'subcontractorBookings',
-          'payProfiles', 'operativeDayRateHistory', 'operativeProfiles', 'settings',
-          'overtimeRequests', 'overtimeReviews', 'overtimeReports', 'priceWorkItems', 'expenseItems',
-          'payeClaimReports', 'payeClaimReviews', 'personalSiteAudits', 'worksListPicks', 'annualLeaveAdjustments', 'deletedPeople', 'materialContacts',
+        !(collection in ['variations','variationTrackers','notifications','materialSendRecords','fileReports',
+          'projects','smallWorks','bookings','managerSiteBookings','subcontractorBookings',
+          'payProfiles','operativeDayRateHistory','operativeProfiles','settings',
+          'overtimeRequests','overtimeReviews','overtimeReports','priceWorkItems','expenseItems',
+          'payeClaimReports','payeClaimReviews','personalSiteAudits','worksListPicks','annualLeaveAdjustments','deletedPeople','materialContacts',
           'reportChecks', 'holidayBookings', 'orgCompliance']);
     }
   }
@@ -2482,11 +2526,11 @@ service cloud.firestore {
     function clientErrorValid(d) {
       let day = math.floor(request.time.toMillis() / 86400000);
       let o = d.get('organizationId', null);
-      return d.keys().hasOnly(['platform', 'source', 'kind', 'where', 'route', 'build', 'messageKey', 'messageHash',
-          'organizationId', 'dayIndex', 'createdAt', 'expireAt']) &&
+      return d.keys().hasOnly(['platform','source','kind','where','route','build','messageKey','messageHash',
+          'organizationId','dayIndex','createdAt','expireAt']) &&
         d.dayIndex is int && (d.dayIndex == day || d.dayIndex == day - 1) &&
         errorId.matches('^' + hashing.sha256(request.auth.uid + '|' + string(d.dayIndex)).toHexString().lower() + '_1?[0-9]$') &&
-        d.get('platform', '') in ['web', 'ios'] && d.get('source', '') in ['window', 'promise', 'boundary', 'caught', 'uncaught'] &&
+        d.get('platform','') in ['web','ios'] && d.get('source','') in ['window','promise','boundary','caught','uncaught'] &&
         d.kind is string && d.kind.matches('[A-Za-z0-9_./* -]{1,80}') &&
         d.where is string && d.where.matches('[A-Za-z0-9_.$<>* -]{0,120}') &&
         d.route is string && d.route.matches('/[a-z0-9:/_-]{0,119}') &&
@@ -2556,7 +2600,7 @@ service cloud.firestore {
       request.resource.data.get('isOfficial', false) == false;
     allow update: if isPlatformOwner() ||
       request.auth != null && resource.data.authorUserId == request.auth.uid &&
-      affected().hasOnly(['body', 'editedAt', 'deleted', 'updatedAt']);
+      affected().hasOnly(['body','editedAt','deleted','updatedAt']);
     allow delete: if isPlatformOwner() ||
       request.auth != null && resource.data.authorUserId == request.auth.uid
     ;
@@ -2581,7 +2625,7 @@ service cloud.firestore {
 
   match /adminAuditLog/{id} {
     allow read: if isPlatformOwner();
-    allow create: if isPlatformOwner() && request.resource.data.keys().hasOnly(['requestId', 'action', 'phase', 'actorUid', 'targetOrgId', 'targetUserId', 'reason', 'before', 'after', 'ip', 'userAgent', 'at']) &&
+    allow create: if isPlatformOwner() && request.resource.data.keys().hasOnly(['requestId','action','phase','actorUid','targetOrgId','targetUserId','reason','before','after','ip','userAgent','at']) &&
       request.resource.data.actorUid == request.auth.uid && request.resource.data.phase in ['requested', 'completed', 'failed'] &&
       request.resource.data.requestId is string && request.resource.data.action is string && request.resource.data.action.size() > 0 &&
       request.resource.data.at is timestamp;

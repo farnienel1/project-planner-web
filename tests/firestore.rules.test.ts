@@ -303,7 +303,7 @@ test('admin A can list and create invitations for company A', async () => {
 test('leftover Auth can create an organisation then self-create only with age confirmation', async () => {
   const uid = 'leftover-auth'
   const email = 'leftover@test.com'
-  const orgId = 'org-leftover'
+  const orgId = '3f2b8c1e-5a47-4d09-9e63-1c7a2b8d4f10'
   const db = await authDb(uid, email)
   await assertSucceeds(
     setDoc(doc(db, 'organizations', orgId), {
@@ -917,7 +917,7 @@ test('hole 5b: a live claim on your own email for another account is not taken o
 test('founder: create a company, claim the email, then self-create as its admin', async () => {
   const uid = 'founder-new'
   const email = 'founder-new@test.com'
-  const orgId = 'org-founder-new'
+  const orgId = '7d4e1a92-0c3b-4f58-8a16-5e9f3c2b7a21'
   const db = await authDb(uid, email)
   await assertSucceeds(
     setDoc(doc(db, 'organizations', orgId), {
@@ -3307,8 +3307,8 @@ test('1.12.0 H4: inbox rows go only to members of the organisation, never withou
   await seed112()
   // Probe P6: a stranger's own company cannot address someone elsewhere.
   const x = await authDb('h-stranger', 'h-stranger@test.com')
-  await assertSucceeds(setDoc(doc(x, 'organizations', 'h-evil-org'), { name: 'E', members: { 'h-stranger': 'admin' }, creatorUserId: 'h-stranger' }))
-  await assertFails(setDoc(doc(x, 'organizations', 'h-evil-org', 'notifications', 'n1'), {
+  await assertSucceeds(setDoc(doc(x, 'organizations', 'b81c6f35-2e9d-4a70-b4c8-6d0a1f7e3c32'), { name: 'E', members: { 'h-stranger': 'admin' }, creatorUserId: 'h-stranger' }))
+  await assertFails(setDoc(doc(x, 'organizations', 'b81c6f35-2e9d-4a70-b4c8-6d0a1f7e3c32', 'notifications', 'n1'), {
     userId: H_OP, type: 'push_test', title: 'Reset your password', message: 'go to evil.example', actorUserId: 'h-stranger',
   }))
   const mgr = await authDb(H_MGR, 'h-mgr@test.com')
@@ -3319,7 +3319,7 @@ test('1.12.0 H4: inbox rows go only to members of the organisation, never withou
   await assertSucceeds(setDoc(doc(mgr, 'organizations', ORG_H, 'notifications', 'n-sa'), { userId: H_SA, type: 'client_created', actorUserId: H_MGR, isRead: false }))
   // 1.32.4: the founder's token carries the new company after the refresh the claims marker triggers (a fresh context).
   const founder = await authDb('h-stranger', 'h-stranger@test.com')
-  await assertSucceeds(setDoc(doc(founder, 'organizations', 'h-evil-org', 'notifications', 'n-self'), { userId: 'h-stranger', type: 'push_test', actorUserId: 'h-stranger' }))
+  await assertSucceeds(setDoc(doc(founder, 'organizations', 'b81c6f35-2e9d-4a70-b4c8-6d0a1f7e3c32', 'notifications', 'n-self'), { userId: 'h-stranger', type: 'push_test', actorUserId: 'h-stranger' }))
 })
 
 test('1.12.0 H5: account confirmations are never listed and are marked used only by the signed-in owner of the email', async () => {
@@ -4139,7 +4139,7 @@ test('1.28.0 B1: deleting and re-creating your own profile never switches on you
 test('1.28.0 B1: the founder (organisation creator) may create their own profile with the toggles on', async () => {
   const uid = 'founder-toggles'
   const email = 'founder-toggles@test.com'
-  const orgId = 'org-founder-toggles'
+  const orgId = 'c59a0d47-8f12-4b36-a7e5-9b3c4d6e1f43'
   const db = await authDb(uid, email)
   await assertSucceeds(setDoc(doc(db, 'organizations', orgId), { name: 'Toggle Co', members: { [uid]: 'admin' }, creatorUserId: uid }))
   await assertSucceeds(setDoc(doc(db, 'organizations', orgId, 'userEmails', email), { userId: uid }))
