@@ -5,8 +5,8 @@
 **The goal:** Android on the Play Store on 27 Dec, launch on 1 Jan. The website chat builds the shared rules and keeps website, iPhone and Android the same.
 
 ## 1. Where things stand [Certain]
-- **Website main:** rulebook **1.197.0** once this file is merged. With it, every point of the owner's list of 189 that needed the website, the shared rules or the security rules is done. What each version did is in the rulebook's changelog, what it asks of the phones in `docs/ios-handoff/v<version>.md`.
-- **Security rules live:** 1.196.1 (26 Dec, 20:19). 1.197.0 adds one line and is published right after its merge.
+- **Website main:** rulebook **1.199.0** once this file is merged. With 1.197.0, every point of the owner's list of 189 that needed the website, the shared rules or the security rules is done. What each version did is in the rulebook's changelog, what it asks of the phones in `docs/ios-handoff/v<version>.md`.
+- **Security rules live:** 1.198.0 (26 Dec, 23:25: a right follows the role in the company that is open; a job's Health & Safety record is not deleted as a whole). 1.199.0 takes one delete out and is published right after its merge.
 - **iPhone main:** the present launch version (rulebook 1.190.0). It stays as it is as the fallback.
 - **iPhone launch candidate:** the owner decided on 26 Dec that the 23 points that change a step or a button go into the app that launches. It is built on the last of the `claude/ios-after-launch` drafts (which holds all of them) and takes the newest rulebook. **It is not joined without the owner's own yes**, and that question names every change people will see. After it he tests it once on his phone and makes the build himself, by 29 Dec.
 - **Android:** follows each version; its own chat builds it. All three apps are to launch on the same rulebook version.

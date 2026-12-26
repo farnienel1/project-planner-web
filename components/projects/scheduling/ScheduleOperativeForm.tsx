@@ -150,6 +150,10 @@ export function ScheduleOperativeForm({
   )
   // Rulebook 1.60.0 §5 (owner request 17 Nov 2026): with more than one person, anyone already booked on a selected
   // day is named and must be removed; they are booked separately (one person keeps the ✓ / ✕ / Replace rows).
+  // What this page saved before a refusal stopped it: those days stop no second press (rulebook §37, 1.199.0).
+  const [savedHere, setSavedHere] = useState<ReadonlySet<string>>(() => new Set())
+  const noteSaved = (person: DraftBookingPerson, date: Date) =>
+    setSavedHere((held) => new Set(held).add(`${person.personId}|${calendarDayKey(date)}`))
   const multiBlocks = useMemo(
     () =>
       webMultiPersonBookingBlocks({
@@ -165,8 +169,9 @@ export function ScheduleOperativeForm({
         users,
         operatives,
         timeZone,
+        savedHere,
       }),
-    [draftPeople, slotsList, bookings, managerSiteBookings, users, operatives, timeZone]
+    [draftPeople, slotsList, bookings, managerSiteBookings, users, operatives, timeZone, savedHere]
   )
   const multiBlocked = multiBlocks.length > 0
   const canConfirm = allDraftPeopleResolved(draftPeople) && slotsList.length > 0 && jobBookable && !multiBlocked
@@ -343,8 +348,10 @@ export function ScheduleOperativeForm({
         .filter((person) => person.kind === 'operative' && slotsOf(person).some((slot) => !alreadyBooked(person, slot)))
         .map((person) => person.personId)
     )
+    let booking: DraftBookingPerson | null = null
     try {
       for (const person of draftPeople) {
+        booking = person
         const personSlots = slotsOf(person)
         // Review 1.41 #10: a booking overlapping two selected days is replaced once, on the first day that saves it.
         const alreadyReplaced = new Set<string>()
@@ -370,6 +377,7 @@ export function ScheduleOperativeForm({
               organizationId: organization.id,
             }, { replaces })
             groups.saved(person.personId)
+            noteSaved(person, slot.date)
             markReplaced(replaces, alreadyReplaced)
             savedDays.push(`${person.name} — ${dayLabel(companyDay(slot.date))}`)
           } else {
@@ -395,6 +403,7 @@ export function ScheduleOperativeForm({
               ...rateFieldsFor(slot),
               ...breakFieldsFor(slot),
             }, { replaces })
+            noteSaved(person, slot.date)
             markReplaced(replaces, alreadyReplaced)
             savedDays.push(`${person.name} — ${dayLabel(companyDay(slot.date))}`)
           }
@@ -405,7 +414,8 @@ export function ScheduleOperativeForm({
       // Feedback sounds: one sound for the whole request; every day already booked plays nothing (owner decision 4).
       if (savedDays.length > 0) feedback('bookingSaved')
     } catch (e: unknown) {
-      setError(partialSaveMessage(e instanceof Error ? e.message : 'Failed to create bookings', savedDays))
+      const who = draftPeople.length > 1 && booking ? `${booking.name}: ` : ''
+      setError(partialSaveMessage(`${who}${e instanceof Error ? e.message : 'Failed to create bookings'}`, savedDays))
       // Owner decision 3: partly saved plays the error sound.
       feedback('actionRefused')
     } finally {

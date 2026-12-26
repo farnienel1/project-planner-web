@@ -82,6 +82,7 @@ import { enforcedReadsFor } from '@/lib/access/securitySwitches'
 import { feedback } from '@/lib/feedbackSounds/feedback'
 import { MultiPersonBookingBlocks } from '@/components/scheduling/MultiPersonBookingBlocks'
 import { multiPersonBlockDaysText, webMultiPersonBookingBlocks } from '@/lib/scheduling/multiPersonBookingCheck'
+import { partialSaveMessage } from '@/lib/scheduling/draftProjectBooking'
 
 type BookToTab = 'other' | 'projects' | 'smallWorks'
 type ManagerSlot = 'FULL_DAY' | 'AM' | 'PM' | 'CUSTOM_HOURS'
@@ -134,6 +135,7 @@ export function BookLabourFlowScreen({
   const deadlineAssignedProjectIds = useDeadlineAssignedProjectIds()
   const { bookings, loadBookings, createBooking, loading: bookingsLoading, error: bookingsError } = useBookingStore()
   const [groups] = useState(bookingGroups)
+  const [savedHere] = useState(() => new Set<string>())
   const {
     managerSiteBookings,
     loadManagerSiteBookings,
@@ -157,7 +159,9 @@ export function BookLabourFlowScreen({
     if (user && !mayBook) router.replace('/dashboard')
   }, [mayBook, router, user])
 
-  const dateParam = dateProp || searchParams.get('date') || dayKey(new Date())
+  // With no day in the address it is the day the page was opened on, also after midnight: people are ticked for that day.
+  const [openedAt] = useState(() => new Date())
+  const dateParam = dateProp || searchParams.get('date') || dayKey(openedAt)
   const from = fromProp || searchParams.get('from')
   const focusedUserIds = useMemo(() => {
     const raw = searchParams.get('focus') || ''
@@ -167,8 +171,8 @@ export function BookLabourFlowScreen({
       .filter(Boolean)
   }, [searchParams])
   const day = useMemo(
-    () => (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateFromDayKey(dateParam) : dateFromDayKey(dayKey(new Date()))),
-    [dateParam]
+    () => (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateFromDayKey(dateParam) : dateFromDayKey(dayKey(openedAt))),
+    [dateParam, openedAt]
   )
 
   const [phase, setPhase] = useState<Phase>({ kind: 'pickPerson' })
@@ -597,7 +601,13 @@ export function BookLabourFlowScreen({
     /** Rulebook 1.41.0 §5: per users id, the overlapping bookings Replace removes with this booking (one batch). */
     replacedByUserId?: ReadonlyMap<string, BookingReplaceRef[]>
   }) {
-    const people = activeParty.filter((person) => !args.droppedUserIds?.has(person.user.id))
+    // Rulebook §37 (1.199.0): who this page saved before a refusal stopped the same booking is done, not asked about again.
+    const request = JSON.stringify([
+      orgDayKey(day, organizationZoneOr()), args.slot, args.locationType, args.locationId, args.customLocationName,
+      args.workStart, args.workEnd, args.breakRemoved === true, args.rateFields,
+    ])
+    const savedKey = (person: BookLabourCandidate) => `${request}|${person.user.id}`
+    const people = activeParty.filter((person) => !args.droppedUserIds?.has(person.user.id) && !savedHere.has(savedKey(person)))
     if (people.length === 0 || !organization?.id || !user?.id) return
     // Rulebook 1.60.0 §5: re-checked at save (a booking may have arrived since the selection).
     const lateBlocks = multiPersonBlocksFor(people)
@@ -685,6 +695,9 @@ export function BookLabourFlowScreen({
     setErrorBanner(null)
     // Feedback sounds (guide §4): one sound for the whole party; nothing new written plays nothing (owner decision 4).
     let wrote = 0
+    // Rulebook §37 (1.199.0): with several people the banner names whose booking was refused.
+    let booking: (typeof people)[number] | null = null
+    const savedNames: string[] = []
     const labourBooking = (person: (typeof people)[number]) => usesOperativePath(person, args.locationType, resolvedProject) && resolvedProject != null
     const alreadyBooked = (person: (typeof people)[number]) =>
       resolvedProject != null &&
@@ -705,6 +718,7 @@ export function BookLabourFlowScreen({
     )
     try {
       for (const person of people) {
+        booking = person
         if (labourBooking(person) && resolvedProject) {
           if (alreadyBooked(person)) continue
           await createBooking({
@@ -724,6 +738,8 @@ export function BookLabourFlowScreen({
             organizationId: organization.id,
           }, { replaces: args.replacedByUserId?.get(person.user.id) })
           groups.saved(person.bookingOperativeId)
+          savedHere.add(savedKey(person))
+          savedNames.push(person.displayName)
           wrote += 1
         } else {
           if (duplicateManager(
@@ -751,6 +767,8 @@ export function BookLabourFlowScreen({
             isBreakRemoved: args.breakRemoved === true,
             ...(args.rateFields ?? {}),
           }, { replaces: args.replacedByUserId?.get(person.user.id) })
+          savedHere.add(savedKey(person))
+          savedNames.push(person.displayName)
           wrote += 1
         }
       }
@@ -760,7 +778,8 @@ export function BookLabourFlowScreen({
     } catch (error) {
       const extra =
         error instanceof IosWriteValidationError && error.issues.length > 0 ? ` ${error.issues.join('; ')}` : ''
-      setErrorBanner(`${error instanceof Error ? error.message : 'Could not book'}${extra}`)
+      const who = activeParty.length > 1 && booking ? `${booking.displayName}: ` : ''
+      setErrorBanner(partialSaveMessage(`${who}${error instanceof Error ? error.message : 'Could not book'}${extra}`, savedNames))
       // Owner decision 3: a party only partly saved plays the error sound.
       feedback('actionRefused')
     } finally {

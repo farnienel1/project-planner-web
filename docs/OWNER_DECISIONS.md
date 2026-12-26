@@ -3301,6 +3301,17 @@ The owner asked for another check of all platforms "to ensure they work 100% tog
 | 26 Dec | **16. Opening Notifications no longer marks everything as read.** | **done** (website, 1.198.0) |
 | 26 Dec | **17. Plain legal pages** for the phones, without the website's menu. | **done** (website, 1.198.0) |
 | 26 Dec | **18. "Now on Android" and the store badges are hidden until the apps are out.** | **done** (website, 1.198.0) |
-| 26 Dec | **19. Security rules: nobody can delete a job's whole Health & Safety record.** | in the rules of 1.198.0, live once published |
-| 26 Dec | **Security rules: a right follows the role in the company that is open.** Owner: yes, once tested and reviewed. | in the rules of 1.198.0, live once published |
+| 26 Dec | **19. Security rules: nobody can delete a job's whole Health & Safety record.** | **done**, live 26 Dec, 23:25 (1.198.0) |
+| 26 Dec | **Security rules: a right follows the role in the company that is open.** Owner: yes, once tested and reviewed. | **done**, live 26 Dec, 23:25 (1.198.0) |
 | 26 Dec | **4. A manager with Operatives whose own company is another one:** what was first proposed would have taken away the name and the qualifications (decision of 24 Nov). Corrected and asked again. | waits for the owner |
+
+## 26 Dec, late: repairs from the review of the iPhone app that launches (1.199.0)
+
+Faults, repaired under the owner's yes to a website, rulebook and Android without faults (26 Dec). No new step or button.
+
+| Date | What | Status |
+|---|---|---|
+| 26 Dec | An open booking page moved to the next day at midnight, so a Confirm the next morning booked the wrong day. It keeps the day it was opened for. | done (website, 1.199.0); iPhone in the launch version |
+| 26 Dec | A new booking the server refuses keeps the page open and says why; with several people it names the person. | done (website, 1.199.0); iPhone in the launch version |
+| 26 Dec | Somebody whose own company is another one could get a second Operatives entry here when qualifications were saved. | done (website, 1.199.0); iPhone with the next sync |
+| 26 Dec | Security rules: the older copy of a job's Health & Safety record cannot be deleted either (part of point 19). | in the rules of 1.199.0, live once published |

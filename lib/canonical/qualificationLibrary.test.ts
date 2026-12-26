@@ -11,7 +11,9 @@ import {
   qualificationNameCheck,
   qualificationRowCreateDocument,
   operativeRowDuplicateOf,
+  operativeRowsForPerson,
   qualificationRowPlan,
+  QUALIFICATION_ROW_ASK_ADMIN_MESSAGE,
   QUALIFICATION_ROW_OF_COLLEAGUE_MESSAGE,
   timesheetLinkedOperative,
 } from './index'
@@ -140,6 +142,74 @@ test('1.184.0 operativeRowDuplicateOf: what the plan opens is refused as a secon
   // An edit of a stored row is checked as before 1.184.0.
   assert.equal(check({ id: 'OP-5', email: 'ann@x.test' }, { operatives: [...rows, doc({ id: 'OP-5', email: 'five@x.test' })] }), null)
   assert.equal(check({ id: 'u-new', email: 'new@x.test' }), null)
+})
+
+test('1.199.0: the entry of somebody of another company, on the email this company gave them, is theirs', () => {
+  // Their account is on the email of their own company; the claim (`userEmails`) here says whose the given one is.
+  const users = [
+    { id: 'u-ann', email: 'ann@home.test', firstName: 'Ann', surname: 'Lee', organizationId: 'org-2', passwordSet: true },
+    { id: 'u-sam', email: 'sam@x.test', firstName: 'Sam', surname: 'Reed', organizationId: 'org-1', passwordSet: true },
+  ]
+  type Row = Record<string, unknown> & { id: string }
+  const given: Row = { id: 'OP-1', email: ' Ann@x.test ', firstName: 'A.', lastName: 'Lee' }
+  const claims = { 'ann@x.test': 'U-ANN', 'sam@x.test': 'u-sam' }
+  const plan = (operatives: Row[], emailClaims?: Record<string, string> | null, more: object = {}) => {
+    const { decision, rowId, message } = qualificationRowPlan({ person: users[0], viewerLevel: 'admin', operatives, users, emailClaims, listLoaded: true, ...more })
+    return decision === 'existing' ? rowId : message ?? decision
+  }
+  assert.deepEqual([plan([given]), plan([given], null), plan([given], {})], ['create', 'create', 'create'], 'not read: as before 1.199.0')
+  assert.equal(plan([given], claims), 'OP-1')
+  // Its own link counts before the claim; a claim of a colleague gives nothing.
+  assert.equal(plan([{ ...given, linkedUserId: 'u-ann' }], claims), 'OP-1')
+  assert.equal(plan([{ ...given, linkedUserId: 'u-gone' }], claims), 'create')
+  assert.equal(plan([given], { 'ann@x.test': 'u-sam' }), 'create')
+  // An entry that was found before stays the answer: on the email of their account, or linked to them.
+  const own: Row = { id: 'OP-2', email: 'ann@home.test' }
+  const linked: Row = { id: 'OP-3', email: 'x@x.test', linkedUserId: 'u-ann' }
+  for (const row of [own, linked]) assert.deepEqual([plan([given, row], claims), plan([given, row])], [row.id, row.id])
+  // Of several given ones, the one in use; never a placeholder.
+  const off: Row = { id: 'OP-0', email: 'old@x.test', isActive: false, qualifications: [{ id: 'q1', name: 'CSCS' }] }
+  assert.equal(plan([off, given], { ...claims, 'old@x.test': 'u-ann' }), 'OP-1')
+  assert.equal(plan([{ ...given, firstName: 'Placeholder' }], claims), 'create')
+  // An operative may not save it (the database asks for the email they sign in with): an admin does, as before.
+  assert.equal(plan([given], claims, { viewerLevel: 'operative' }), QUALIFICATION_ROW_ASK_ADMIN_MESSAGE)
+
+  // The profile shows what the plan opens, beside what it showed before.
+  const shown = (rows: Row[], emailClaims?: Record<string, string>) =>
+    operativeRowsForPerson({ person: users[0], operatives: rows as never, roster: users as never, emailClaims }).map((row) => row.id)
+  assert.deepEqual([shown([given, own]), shown([given, own], claims)], [['OP-2'], ['OP-1', 'OP-2']])
+  assert.deepEqual(shown([given], { 'ann@x.test': 'u-sam' }), [])
+
+  // A claim never gives a colleague's entry away: not on the email of the colleague's own account, not an entry stored
+  // under the colleague's id. An invitation nobody accepted is no colleague; an empty email has no claim.
+  const sams: Row = { id: 'OP-7', email: 'sam@x.test' }
+  const samsOwn: Row = { id: 'u-sam', email: 'ann@x.test' }
+  assert.deepEqual([plan([sams], { 'sam@x.test': 'u-ann' }), shown([sams], { 'sam@x.test': 'u-ann' })], ['create', []])
+  assert.deepEqual([plan([samsOwn], claims), shown([samsOwn], claims)], ['create', []])
+  const invited = [...users, { id: 'u-inv', email: 'ann@x.test', passwordSet: false }]
+  assert.equal(plan([given], claims, { users: invited }), 'OP-1')
+  assert.deepEqual([plan([{ id: 'OP-8', email: '' }], { '': 'u-ann' }), shown([{ id: 'OP-8', email: '' }], { '': 'u-ann' })], ['create', []])
+
+  // No second one is made: not by the first qualifications save, not by adding them with either email.
+  const doc = ({ id, ...data }: Row) => ({ id, data: { organizationId: 'org-1', ...data } })
+  const check = (rows: Row[], draft: { id: string; email: string }, companyEmailClaims?: Record<string, string>) =>
+    operativeRowDuplicateOf({ organizationId: 'org-1', operatives: rows.map(doc), users: users.map(doc), matchUsersByEmail: true, draft, companyEmailClaims } as never)
+  const found = (existingRowId: string) => ({ existingRowId, reason: 'account', accountId: 'u-ann' })
+  const save = { id: 'u-ann', email: 'ann@home.test' }
+  const byHand = { id: 'new-row', email: 'ANN@home.test' }
+  assert.deepEqual([check([given], save), check([given], byHand)], [null, null])
+  assert.deepEqual([check([given], save, claims), check([given], byHand, claims)], [found('OP-1'), found('OP-1')])
+  const typedGiven = { id: 'new-row', email: 'ann@x.test' }
+  assert.equal(check([{ ...own, firstName: 'A.', lastName: 'Lee' }], typedGiven), null)
+  assert.deepEqual(check([{ ...own, firstName: 'A.', lastName: 'Lee' }], typedGiven, claims), found('OP-2'))
+  // Nobody else is refused: a colleague, an email nobody was given, an entry that is switched off.
+  assert.equal(check([given], { id: 'u-sam', email: 'sam@x.test' }, claims), null)
+  assert.equal(check([given], { id: 'new-row', email: 'new@x.test' }, claims), null)
+  assert.equal(check([{ ...given, isActive: false }], save, claims), null)
+  // An email that an account has is that account's, whatever an old claim says; one that two have is nobody's.
+  const twins = [...users, { ...users[1], id: 'u-two', email: 'ann@home.test' }]
+  assert.equal(operativeRowDuplicateOf({ organizationId: 'org-1', operatives: [doc(given)], users: twins.map(doc), matchUsersByEmail: true, draft: byHand, companyEmailClaims: { 'ann@x.test': 'u-ann' } } as never), null)
+  assert.equal(check([own], { id: 'new-row', email: 'sam@x.test' }, { 'sam@x.test': 'u-ann' }), null)
 })
 
 test('P691 materialCatalogueCounts: the website’s figures on a computer in the company’s own time zone, a brand once whatever its capitals', () => {

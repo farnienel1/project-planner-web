@@ -1187,7 +1187,6 @@ service cloud.firestore {
       match /healthSafety/{documentId} {
         allow read: if jobGetAllowed();
         allow create, update: if canAccessOrganization(orgId);
-        allow delete: if isOrganizationAdmin(orgId);
       }
     }
 
@@ -1201,7 +1200,6 @@ service cloud.firestore {
       match /healthSafety/{documentId} {
         allow read: if jobGetAllowed();
         allow create, update: if canAccessOrganization(orgId);
-        allow delete: if isOrganizationAdmin(orgId);
       }
     }
 

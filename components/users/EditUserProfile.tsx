@@ -160,6 +160,7 @@ import { PROFILE_SAVE_READ_TIMEOUT_MS, PROFILE_SAVE_READ_TIMEOUT_MESSAGE } from 
 import { ProfileSaveStageError, sequenceProfileSave } from '@/lib/users/profileSaveSequence'
 import { onBothCopies, untouchedFromInvitation } from '@/lib/staff/editUserCopies'
 import { invitationDetailsHere, setHereSinceOpened } from '@/lib/staff/invitationDetailsHere'
+import { emailClaimsHere } from '@/lib/staff/statusHere'
 import { ActionPanel, ActionRow, Field, FieldGrid, FormSection, SectionBlock, Switch, ToggleRow, ProfileBack, ProfileBand, ProfileBanner, SaveState, ProfileIcon, type ProfileIconName } from '@/components/users/profile-ui'
 import {
   Input,
@@ -595,7 +596,7 @@ export function EditUserProfile({
       mergeQualificationTemplates(qualificationLibrary?.rows ?? [], assignedQualificationTemplates(operatives), qualificationLibrary?.removed),
     [qualificationLibrary, operatives]
   )
-  const linkedOperative = target ? operativeRecordForUser(target, operatives, organization?.id, rosterDocs) : undefined
+  const linkedOperative = target ? operativeRecordForUser(target, operatives, organization?.id, rosterDocs, emailClaimsHere(organization?.id)) : undefined
   // Rulebook 1.35.0 §12: the person's leave under every id they go by (`leaveRecordsForAccount`: former and same-email
   // ids, catalogue rows on their email, the email itself), with the region's bank holidays — the same figure as their
   // Annual leave screen and My Profile. Before 1.35.0 this matched one users id and one operatives row, no bank holidays.
@@ -2066,7 +2067,7 @@ export function EditUserProfile({
               <OperativeQualificationsEditor
                 variant="profile"
                 linked={linkedOperative}
-                notLinkedMessage={linkedOperative ? null : qualificationRowPlanForUser(target, operatives, rosterDocs).message}
+                notLinkedMessage={linkedOperative ? null : qualificationRowPlanForUser(target, operatives, rosterDocs, null, emailClaimsHere(organization?.id)).message}
                 templates={qualificationTemplates}
                 saving={qualSaving}
                 organizationId={organization?.id || ''}

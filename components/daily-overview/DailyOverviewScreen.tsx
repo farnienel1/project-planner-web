@@ -78,8 +78,10 @@ export function DailyOverviewScreen() {
   }, [todayKey])
   // A past day reaches before the launch booking download.
   useBookingHistoryFrom(organization?.id, day)
-  const [bookLabourOpen, setBookLabourOpen] = useState(false)
-  const [editingRow, setEditingRow] = useState<OverviewBookingTarget | null>(null)
+  // A booking page keeps the day it was opened for: the page behind it moves on at midnight, what is being booked does not.
+  const [bookLabourDate, setBookLabourDate] = useState<string | null>(null)
+  const [editing, setEditing] = useState<{ row: OverviewBookingTarget; day: Date } | null>(null)
+  const setEditingRow = (row: OverviewBookingTarget) => setEditing({ row, day })
 
   // A `?date=` in the address opens that day (render-time, whenever the search params change).
   const [prevSearchParams, setPrevSearchParams] = useState<typeof searchParams | null>(null)
@@ -355,7 +357,7 @@ export function DailyOverviewScreen() {
                 description="No one is booked onto a job for this day."
               >
                 {canBook ? (
-                  <PuButton variant="primary" onClick={() => setBookLabourOpen(true)}>
+                  <PuButton variant="primary" onClick={() => setBookLabourDate(dateParam)}>
                     Book labour
                   </PuButton>
                 ) : null}
@@ -390,7 +392,7 @@ export function DailyOverviewScreen() {
                 </div>
                 {canBook ? (
                   <div className="pu-card-b">
-                    <PuButton variant="primary" block onClick={() => setBookLabourOpen(true)}>
+                    <PuButton variant="primary" block onClick={() => setBookLabourDate(dateParam)}>
                       Book labour
                     </PuButton>
                   </div>
@@ -429,7 +431,7 @@ export function DailyOverviewScreen() {
                 </div>
                 {canBook ? (
                   <div className="pu-card-b">
-                    <PuButton variant="primary" block onClick={() => setBookLabourOpen(true)}>
+                    <PuButton variant="primary" block onClick={() => setBookLabourDate(dateParam)}>
                       Book labour
                     </PuButton>
                   </div>
@@ -481,15 +483,15 @@ export function DailyOverviewScreen() {
         </div>
       )}
     </PageShell>
-    {bookLabourOpen ? (
+    {bookLabourDate ? (
       <div className="fixed inset-0 z-80 overflow-y-auto bg-(--bg)">
         <div className="mx-auto max-w-2xl px-4 py-6 lg:px-10 lg:py-8">
-          <BookLabourFlowScreen date={dateParam} from="daily-overview" onClose={() => setBookLabourOpen(false)} />
+          <BookLabourFlowScreen date={bookLabourDate} from="daily-overview" onClose={() => setBookLabourDate(null)} />
         </div>
       </div>
     ) : null}
-    {editingRow ? (
-      <DailyOverviewBookingSheet row={editingRow} day={day} onClose={() => setEditingRow(null)} />
+    {editing ? (
+      <DailyOverviewBookingSheet row={editing.row} day={editing.day} onClose={() => setEditing(null)} />
     ) : null}
     </>
   )

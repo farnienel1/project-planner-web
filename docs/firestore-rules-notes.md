@@ -1609,3 +1609,4 @@ Comments moved here from `firestore.rules`:
 - **Health & Safety records** (`settings/healthSafety_…`): nobody deletes one; a signature picture of its own (`healthSafety_…_signature_…`) is deleted by staff, when a talk is taken back.
 - **Tests with several companies** need the role in each: `tests/roleInOpenCompany.rules.test.ts` (14 people, two companies, every question a line manager asks), `tests/roleInOpenCompanyStorage.rules.test.ts`, `tests/healthSafetyRecord.rules.test.ts`. `tests/fullAccount.ts` makes an account with every field.
 - **Measured**: 156,059 bytes (budget 156,672), static compile cost 215,657 (215,761 before). Emulator type check 0 issues. Twenty more steps at every place touched leave each answer of the suites as it is.
+- **1.199.0**: the older copy of a job's Health & Safety record (`projects|smallWorks/{id}/healthSafety/{doc}`) has no delete any more, as the record itself. 155,953 bytes; the rest of the file is as in 1.198.0.

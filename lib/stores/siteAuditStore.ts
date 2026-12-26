@@ -57,7 +57,7 @@ import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { homeOf, isOfAnotherCompany, withTypeAsStored } from '@/lib/pay/organizationPayUser'
 import { followViewer, rerunWhenViewerArrives } from '@/lib/pay/rosterViewerWait'
 import { companyListNeedsRoster, companyMemberList, type CompanyMemberList } from '@/lib/staff/rosterLevel'
-import { holdStaffHere, readMembershipHere, watchMembershipHere, withLevelHere, withStatusHere } from '@/lib/staff/statusHere'
+import { holdEmailClaimsHere, holdStaffHere, readMembershipHere, watchMembershipHere, withLevelHere, withStatusHere } from '@/lib/staff/statusHere'
 import { withDetailsHere } from '@/lib/staff/memberDetailsHere'
 import { useOrganizationDocumentStore } from '@/lib/stores/organizationDocumentStore'
 import {
@@ -876,7 +876,17 @@ function startLiveRoster(organizationId: string, fallbackIds: string[]): void {
           const userId = parseUserEmailClaim(entry.data())
           return userId !== null && !known.has(userId)
         })
-        if (!snap.metadata.fromCache) useOrgUserStore.setState({ claimedEmails: claims })
+        if (!snap.metadata.fromCache) {
+          holdEmailClaimsHere(
+            organizationId,
+            Object.fromEntries(snap.docs.flatMap((entry) => {
+              const email = entry.id.trim().toLowerCase()
+              const userId = parseUserEmailClaim(entry.data())
+              return email && userId ? [[email, userId]] : []
+            }))
+          )
+          useOrgUserStore.setState({ claimedEmails: claims })
+        }
         if (!firstClaims && !snap.metadata.fromCache && (unknownClaim || snap.docChanges().some((c) => c.type === 'removed'))) {
           scheduleLiveRosterReload(organizationId)
         }

@@ -13,6 +13,7 @@ import {
   personQualifications,
   type PersonQualification,
 } from '@/lib/canonical/operativeQualifications'
+import type { CompanyEmailClaims } from '@/lib/canonical/operativeRowGiven'
 import type { TaskPersonRosterRow } from '@/lib/canonical/taskPeople'
 
 /** Every `operatives` row that is this person: the rulebook's `operativeRowsForPerson` (rulebook 1.73.0). */
@@ -20,6 +21,7 @@ export function operativeRowsForPerson(input: {
   person: { id: string; email?: string | null }
   operatives: readonly Operative[]
   roster: ReadonlyArray<TaskPersonRosterRow>
+  emailClaims?: CompanyEmailClaims | null
 }): Operative[] {
   return canonicalOperativeRowsForPerson(input)
 }
@@ -34,6 +36,7 @@ export function personQualificationRows(input: {
   person: { id: string; email?: string | null }
   operatives: readonly Operative[]
   roster: ReadonlyArray<TaskPersonRosterRow>
+  emailClaims?: CompanyEmailClaims | null
   preferredRowId?: string | null
 }): PersonQualificationRow[] {
   return personQualifications({ rows: operativeRowsForPerson(input), preferredRowId: input.preferredRowId })
