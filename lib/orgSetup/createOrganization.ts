@@ -234,7 +234,7 @@ export async function createPendingOrganization(
     lookedUp = false
   }
   // "Continue setup" is for that one company. Pressed by somebody else than its founder it made, and charged for, another.
-  if (input.resumeOrganizationId && !reusedPendingOrganization) {
+  if (input.resumeOrganizationId && organizationId !== input.resumeOrganizationId) {
     throw new Error(lookedUp ? SETUP_NOT_YOURS_MESSAGE : 'Could not reach the server. Press Start trial again — your details are still on this page.')
   }
 
