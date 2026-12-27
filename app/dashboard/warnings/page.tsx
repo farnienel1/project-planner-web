@@ -714,12 +714,14 @@ export default function WarningsPage() {
           dismissedQualificationKeys: dismissedKeys,
         })
       )
-      const [accepted, resolved] = await Promise.all([
+      // The approval is saved, and the live listeners show it: a failed read here is never told as a refused approval.
+      const lists = await Promise.all([
         loadAcceptedBookingClashes(openOrgId),
         loadWarningResolutionKeys(openOrgId),
-      ])
-      setAcceptedClashes(accepted)
-      applyResolutionKeys(resolved)
+      ]).catch(() => null)
+      if (!lists) return
+      setAcceptedClashes(lists[0])
+      applyResolutionKeys(lists[1])
     },
     [openOrgId, viewerId, visible, dismissedKeys, applyResolutionKeys]
   )

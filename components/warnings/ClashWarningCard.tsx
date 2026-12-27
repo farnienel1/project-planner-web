@@ -139,6 +139,7 @@ export function ClashWarningCard({
   date,
   entries,
   busy,
+  error,
   onApprove,
   onRemove,
   canRemove,
@@ -151,6 +152,8 @@ export function ClashWarningCard({
   date: Date
   entries: ClashTimelineEntry[]
   busy?: boolean
+  /** Why the last Approve or ⌫ on this clash was refused. */
+  error?: string | null
   onApprove?: () => Promise<void>
   onRemove?: (entry: ClashTimelineEntry) => Promise<void>
   /** Rulebook §2 (1.33.0): the ⌫ shows only when `bookingRemoveAction` is `delete` for that row's booking. */
@@ -303,6 +306,7 @@ export function ClashWarningCard({
           </div>
         ) : null}
 
+        {error ? <p className="small font-semibold text-(--red)" role="alert">{error}</p> : null}
         <WarningCardActions
           primary={
             onApprove ? (

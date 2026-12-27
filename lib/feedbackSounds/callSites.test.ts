@@ -54,7 +54,7 @@ const SITES: Site[] = [
   { file: 'components/daily-overview/DailyOverviewBookingSheet.tsx', fn: 'saveHoursOnly', success: ['bookingEdited'], after: ['updateBooking', 'updateManagerSiteBooking'], refusal: true },
   { file: 'components/projects/scheduling/SubcontractorBookingEditSheet.tsx', fn: 'save', success: ['bookingEdited'], after: ['updateSubcontractorBooking'], refusal: true },
   { file: 'components/projects/scheduling/SubcontractorBookingEditSheet.tsx', fn: 'remove', success: ['bookingDeleted'], after: ['deleteBookingWithTombstone'], refusal: true },
-  { file: 'components/warnings/WarningsScreen.tsx', fn: 'handleRemoveEntry', success: ['bookingDeleted'], after: ['onDeleteManagerBooking', 'onDeleteBooking'], refusal: true, rethrow: true },
+  { file: 'components/warnings/WarningsScreen.tsx', fn: 'handleRemoveEntry', success: ['bookingDeleted'], after: ['onDeleteManagerBooking', 'onDeleteBooking'], refusal: true },
   { file: 'app/dashboard/warnings/page.tsx', fn: 'handleAcceptClash', success: [], after: ['approveBookingClashPairs', 'approveBookingClash'], refusal: true, rethrow: true },
   // Audit answers, point 14: taking an approval back has no sound of its own (as in the weekly report), only the refusal.
   { file: 'app/dashboard/warnings/page.tsx', fn: 'handleUnapproveClash', success: [], after: ['unapproveBookingClashPairs', 'unapproveBookingClash'], refusal: true, rethrow: true },

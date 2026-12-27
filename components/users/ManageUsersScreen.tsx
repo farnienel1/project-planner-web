@@ -527,6 +527,8 @@ export function ManageUsersScreen({ scope = 'all' }: { scope?: ManageUsersScope 
                 try {
                   const removed = await cleanupLegacyPlaceholderManagers(organization.id)
                   setCleanupMessage(`Removed ${removed} placeholder manager record${removed === 1 ? '' : 's'}.`)
+                } catch (caught) {
+                  setCleanupMessage(plainErrorMessage(caught, 'Could not remove the placeholder managers.'))
                 } finally {
                   setCleaning(false)
                 }
