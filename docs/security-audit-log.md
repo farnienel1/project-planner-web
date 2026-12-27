@@ -24,6 +24,8 @@ Owner rules for security work (19 Nov, `docs/agent-rules/owner-working-style.md`
 | 26 Dec | A new company's id was not checked for its form, and ids were not compared as text everywhere. | Vulnerable | Rules 1.194.1 (#635) | fixed, published 26 Dec |
 | 26 Dec | What an admin or a manager does in a company did not ask everywhere whether their own access to it is on. | Vulnerable | Rules 1.196.1 (#638) | fixed, published |
 | 26 Dec | An account's list of logins from before took ids that belong to somebody else. | Vulnerable | Rules 1.196.1 (#638), 1.197.0 | fixed, published |
+| 27 Dec | The billing routes: where a company's Stripe ids come from. | Vulnerable | The server's record, or checked with Stripe | fixed |
+| 27 Dec | A map pin's label was written into the page unescaped. | Vulnerable | `escapeHtml` | fixed |
 
 ## Open
 

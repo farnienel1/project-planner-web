@@ -7,6 +7,7 @@
 import { useEffect, useRef } from 'react'
 import { loadLeaflet, type LeafletMap } from '@/lib/maps/leafletLoader'
 import { mapPinIconOptions } from '@/lib/maps/mapPinIcon'
+import { escapeHtml } from '@/lib/security/htmlEscape'
 
 export function SiteLocationMap({
   latitude,
@@ -43,7 +44,7 @@ export function SiteLocationMap({
         map.setView([latitude, longitude], 16)
         L.marker([latitude, longitude], { icon: L.divIcon(mapPinIconOptions('#185FA5')) })
           .addTo(map)
-          .bindPopup(label)
+          .bindPopup(escapeHtml(label))
         mapRef.current = map
         requestAnimationFrame(() => map.invalidateSize())
       })

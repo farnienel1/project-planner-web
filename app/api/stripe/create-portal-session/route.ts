@@ -12,7 +12,7 @@ import {
 import { clampString, isValidUuid } from '@/lib/security/validation'
 import { bearerToken, firestoreGet, restFieldsToPlain } from '@/lib/owner/firestoreRest'
 import { requireOrgAccessForUser } from '@/lib/security/requireOrgAccess'
-import { parseOrgBilling } from '@/lib/stripe/billing'
+import { companyStripeBilling } from '@/lib/stripe/companyStripe'
 
 export const runtime = 'nodejs'
 
@@ -40,11 +40,10 @@ export async function POST(request: NextRequest) {
     if (!orgDoc) return jsonError('Organisation not found', 404)
     const orgData = restFieldsToPlain(orgDoc.fields)
 
-    const billing = parseOrgBilling(orgData)
-    const customerId = billing?.stripeCustomerId
+    const stripe = getStripe()
+    const customerId = (await companyStripeBilling(stripe, orgData, organizationId))?.stripeCustomerId
     if (!customerId) return jsonError('This organisation does not have a Stripe customer yet.', 400)
 
-    const stripe = getStripe()
     const session = await createBillingPortalSession(
       stripe,
       customerId,
