@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import {
   clientIp,
-  clientSafeMessage,
   enforceRateLimit,
   isFirebaseUser,
   jsonError,
@@ -107,6 +106,6 @@ export async function POST(request: NextRequest) {
     return response
   } catch (error) {
     console.error('[account/delete]', error)
-    return jsonError(clientSafeMessage(error, 'Could not delete your account.'), 502)
+    return jsonError('Could not delete your account. Please try again.', 502)
   }
 }

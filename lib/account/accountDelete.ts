@@ -1,11 +1,11 @@
 import { parseTimesheetStatusFields } from '@/lib/canonical'
+import { parseUserDocument } from '@/lib/canonical/peopleDocuments'
 import { isValidUuid } from '@/lib/security/validation'
 import { isPlatformOwnerEmail } from '@/lib/platform/owner'
 import {
   accountDeletionPath,
   organizationDeleteConfirmationError,
   type AccountDeletionPath,
-  type AccountDeletionRosterRow,
 } from '@/lib/canonical/organizationDeletion'
 
 export const ACCOUNT_DELETE_CONFIRMATION = 'DELETE'
@@ -67,6 +67,11 @@ export type OrgDeleteSnapshot = {
   creatorUserId: string
   members: Record<string, string>
   memberFlags: OrgMemberSnapshot[]
+  /**
+   * Accounts whose own company this is and that `members` does not name: accepting an invitation does not write the
+   * list. They count as members (`accountOrgPaths`), so the company is handed over and not deleted over their heads.
+   */
+  colleagues?: OrgMemberSnapshot[]
   /** Rulebook 1.15.0 §20: `organizations/{orgId}.deletion` as stored. */
   deletion?: unknown
 }
@@ -386,7 +391,9 @@ export type AccountOrgPath = { orgId: string; orgName: string; path: AccountDele
 
 /**
  * `accountDeletionPath` for every organisation the account belongs to, from the server's snapshots: the roster is
- * the members (and creator) with their users documents; the viewer is the account's users document.
+ * the members (and creator) and everybody else whose own company it is, their users documents read as the apps read
+ * them (`parseUserDocument`: an old account that names neither `passwordSet` nor `isActive` is an active one). A name
+ * on the list without an account is nobody. The viewer is the account's users document.
  */
 export function accountOrgPaths(
   uid: string,
@@ -394,8 +401,10 @@ export function accountOrgPaths(
   snapshots: readonly OrgDeleteSnapshot[]
 ): AccountOrgPath[] {
   return snapshots.map((org) => {
-    const roster = org.memberFlags.map((row) => ({ ...(row.profile || {}), id: row.uid }) as AccountDeletionRosterRow)
-    const viewer = { ...(viewerProfile || {}), id: uid } as Parameters<typeof accountDeletionPath>[0]
+    const roster = [...org.memberFlags, ...(org.colleagues ?? [])]
+      .filter((row) => Object.keys(row.profile || {}).length > 0)
+      .flatMap((row) => parseUserDocument(row.uid, row.profile) ?? [])
+    const viewer = parseUserDocument(uid, viewerProfile) ?? { id: uid }
     const path = accountDeletionPath(viewer, roster, { id: org.orgId, creatorUserId: org.creatorUserId, deletion: org.deletion })
     return { orgId: org.orgId, orgName: org.orgName, path }
   })

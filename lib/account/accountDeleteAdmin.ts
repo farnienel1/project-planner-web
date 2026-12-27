@@ -7,6 +7,7 @@ import { idKey } from '@/lib/canonical/personIds'
 import { accountIdKeys, type CompanyAccount } from '@/lib/canonical/sameEmailAccounts'
 import { emailClaimGoesWithPerson, personRosterRowBelongs, type PersonRosterRowOwner } from '@/lib/canonical/userDelete'
 import { parseFormerUserIds } from '@/lib/canonical/userProfile'
+import { isGhostUser } from '@/lib/canonical/userRosterSegment'
 import {
   adminDeleteAuthUser,
   adminGoogleAccessToken,
@@ -164,72 +165,92 @@ async function adminList(session: AdminSession, collectionPath: string): Promise
   return rows
 }
 
+/**
+ * A member's place on the company document as Firestore's REST field paths want it: a name that starts with a digit
+ * (an account id often does) is refused unless it is quoted.
+ */
+const memberFieldPath = (uid: string) => `members.\`${uid.replace(/[\\`]/g, '\\$&')}\``
+
+const QUERY_PAGE = 300
+
+/** Every document whose `field` is `value`, a page at a time; `firstPageOnly` for a caller that asks again itself. */
 async function adminQueryEqual(
   session: AdminSession,
   parentPath: string,
   collectionId: string,
   field: string,
-  value: string
+  value: string,
+  firstPageOnly = false
 ): Promise<RestDocument[]> {
   const parent = parentPath ? `${session.root}/${parentPath}` : session.root
-  const response = await fetch(`${parent}:runQuery`, {
-    method: 'POST',
-    headers: session.headers,
-    body: JSON.stringify({
-      structuredQuery: {
-        from: [{ collectionId }],
-        where: {
-          fieldFilter: {
-            field: { fieldPath: field },
-            op: 'EQUAL',
-            value: { stringValue: value },
-          },
-        },
-        limit: 300,
-      },
-    }),
-  })
-  if (!response.ok) throw new Error(await readError(response))
-  const hits = (await response.json().catch(() => [])) as { document?: { name?: string; fields?: Record<string, unknown> } }[]
   const rows: RestDocument[] = []
-  for (const row of hits) {
-    const path = pathFromName(row.document?.name || '')
-    if (!path) continue
-    rows.push({
-      path,
-      fields: row.document?.fields || {},
-      plain: restFieldsToPlain(row.document?.fields),
+  let after = ''
+  for (;;) {
+    const response = await fetch(`${parent}:runQuery`, {
+      method: 'POST',
+      headers: session.headers,
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId }],
+          where: {
+            fieldFilter: {
+              field: { fieldPath: field },
+              op: 'EQUAL',
+              value: { stringValue: value },
+            },
+          },
+          orderBy: [{ field: { fieldPath: '__name__' }, direction: 'ASCENDING' }],
+          ...(after ? { startAt: { values: [{ referenceValue: after }], before: false } } : {}),
+          limit: QUERY_PAGE,
+        },
+      }),
     })
+    if (!response.ok) throw new Error(await readError(response))
+    const hits = ((await response.json()) as { document?: { name?: string; fields?: Record<string, unknown> } }[]).filter(
+      (row) => row.document?.name
+    )
+    for (const { document } of hits) {
+      const path = pathFromName(document?.name || '')
+      if (path) rows.push({ path, fields: document?.fields || {}, plain: restFieldsToPlain(document?.fields) })
+    }
+    after = hits.at(-1)?.document?.name || ''
+    if (firstPageOnly || hits.length < QUERY_PAGE) return rows
   }
-  return rows
 }
 
-async function adminCommitUpdates(
-  session: AdminSession,
-  updates: { path: string; plain: Record<string, unknown>; fieldPaths: string[] }[]
-): Promise<void> {
-  const chunkSize = 400
-  for (let index = 0; index < updates.length; index += chunkSize) {
-    const writes = updates.slice(index, index + chunkSize).map((update) => {
-      const encoded = firestoreValue(update.plain) as { mapValue?: { fields?: Record<string, unknown> } }
-      return {
-        update: {
-          name: `projects/${session.projectId}/databases/(default)/documents/${update.path}`,
-          fields: encoded.mapValue?.fields || {},
-        },
-        updateMask: { fieldPaths: update.fieldPaths },
-      }
-    })
+const COMMIT_WRITES = 400
+
+/** `writes` in commits of `COMMIT_WRITES`, one after another. */
+async function adminCommit(session: AdminSession, writes: Record<string, unknown>[]): Promise<void> {
+  for (let index = 0; index < writes.length; index += COMMIT_WRITES) {
     const response = await fetch(
       `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(session.projectId)}/databases/(default)/documents:commit`,
       {
         method: 'POST',
         headers: session.headers,
-        body: JSON.stringify({ writes }),
+        body: JSON.stringify({ writes: writes.slice(index, index + COMMIT_WRITES) }),
       }
     )
     if (!response.ok) throw new Error(await readError(response))
   }
+}
+
+const documentName = (session: AdminSession, path: string) => `projects/${session.projectId}/databases/(default)/documents/${path}`
+
+async function adminCommitUpdates(
+  session: AdminSession,
+  updates: { path: string; plain: Record<string, unknown>; fieldPaths: string[] }[]
+): Promise<void> {
+  await adminCommit(
+    session,
+    updates.map((update) => {
+      const encoded = firestoreValue(update.plain) as { mapValue?: { fields?: Record<string, unknown> } }
+      return {
+        update: { name: documentName(session, update.path), fields: encoded.mapValue?.fields || {} },
+        updateMask: { fieldPaths: update.fieldPaths },
+      }
+    })
+  )
 }
 
 async function deleteStorageObject(path: string): Promise<void> {
@@ -291,31 +312,31 @@ async function loadOrgSnapshot(
       profile: user?.plain || {},
     })
   }
+  // Everybody who joined by an invitation: their account names the company, its list does not name them. A ghost
+  // operative has no login, so nobody could hand the company to them. A failed read stops the delete.
+  const colleagues = (await adminQueryEqual(session, '', 'users', 'organizationId', orgId))
+    .map((row) => ({ uid: idFromName(row.path), flags: adminLikeFromUserFields(row.plain), profile: row.plain }))
+    .filter((row) => !seen.has(row.uid) && !isGhostUser(row.profile))
   return {
     orgId,
     orgName: orgNameOf(org.plain),
     creatorUserId: typeof org.plain.creatorUserId === 'string' ? org.plain.creatorUserId : '',
     members,
     memberFlags,
+    colleagues,
     deletion: org.plain.deletion ?? null,
   }
 }
 
 async function discoverOrgIds(session: AdminSession, uid: string, userOrganizationId: string): Promise<string[]> {
   const memberships = await adminList(session, `users/${uid}/orgMemberships`)
+  // A failed read stops the delete before anything is touched: a company it missed would keep the person's details.
   const asMember: string[] = []
   for (const role of ['admin', 'manager', 'operative'] as const) {
-    try {
-      const hits = await adminQueryEqual(session, '', 'organizations', `members.${uid}`, role)
-      for (const row of hits) asMember.push(idFromName(row.path))
-    } catch (error) {
-      console.warn('[account/delete] members map query', role, error)
-    }
+    const hits = await adminQueryEqual(session, '', 'organizations', memberFieldPath(uid), role)
+    for (const row of hits) asMember.push(idFromName(row.path))
   }
-  const created = await adminQueryEqual(session, '', 'organizations', 'creatorUserId', uid).catch((error) => {
-    console.warn('[account/delete] creator query', error)
-    return [] as RestDocument[]
-  })
+  const created = await adminQueryEqual(session, '', 'organizations', 'creatorUserId', uid)
   return collectMembershipIds({
     membershipDocIds: memberships.map((row) => idFromName(row.path)),
     userOrganizationId,
@@ -440,7 +461,7 @@ async function deleteQueryMatches(
   value: string
 ): Promise<void> {
   const rows = await adminQueryEqual(session, parentPath, collectionId, field, value)
-  await Promise.all(rows.map((row) => adminDelete(session, row.path)))
+  await adminCommit(session, rows.map((row) => ({ delete: documentName(session, row.path) })))
 }
 
 /**
@@ -492,7 +513,7 @@ async function leaveOrganisation(
   await adminDelete(session, `organizations/${orgId}/${MEMBER_DETAILS_COLLECTION}/${uid}`)
   await deleteStorageObject(`organizations/${orgId}/userProfiles/${uid}/profile.jpg`)
   if (snapshot.members[uid] != null) {
-    await adminPatch(session, `organizations/${orgId}`, {}, [`members.${uid}`])
+    await adminPatch(session, `organizations/${orgId}`, {}, [memberFieldPath(uid)])
   }
   const successor = pickCreatorSuccessor(uid, snapshot)
   if (successor) {
@@ -610,7 +631,7 @@ async function anonymiseProductEvents(session: AdminSession, uid: string): Promi
   let guard = 0
   while (guard < 20) {
     guard += 1
-    const rows = await adminQueryEqual(session, '', 'productEvents', 'userId', uid)
+    const rows = await adminQueryEqual(session, '', 'productEvents', 'userId', uid, true)
     const pending = rows.filter((row) => row.plain.userId !== DELETED_PRODUCT_EVENT_USER_ID)
     if (pending.length === 0) return
     await adminCommitUpdates(
@@ -621,7 +642,7 @@ async function anonymiseProductEvents(session: AdminSession, uid: string): Promi
         fieldPaths: ['userId'],
       }))
     )
-    if (rows.length < 300) return
+    if (rows.length < QUERY_PAGE) return
   }
 }
 
@@ -672,7 +693,7 @@ async function unlinkScrubbedOrg(session: AdminSession, uid: string, email: stri
   ]
   if (email) tasks.push(deleteEmailClaim(session, orgId, { id: uid }, email))
   if (org && membersMap(org.plain)[uid] != null) {
-    tasks.push(adminPatch(session, `organizations/${orgId}`, {}, [`members.${uid}`]))
+    tasks.push(adminPatch(session, `organizations/${orgId}`, {}, [memberFieldPath(uid)]))
   }
   await Promise.all(tasks)
 }
