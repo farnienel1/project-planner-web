@@ -148,12 +148,12 @@ export function billingStatusLabel(billing: OrgBilling | null | undefined): stri
   if (!billing) return 'None'
   switch (billing.status) {
     case 'trialing':
-      return billing.trialEnd ? `Trialing · ends ${billing.trialEnd.toLocaleDateString('en-GB', { timeZone: organizationZoneOr() })}` : 'Trialing'
+      return billing.trialEnd ? `Trialing · ends ${shownDay(billing.trialEnd)}` : 'Trialing'
     case 'active':
       return billing.cancelAtPeriodEnd && billing.currentPeriodEnd
-        ? `Cancels on ${billing.currentPeriodEnd.toLocaleDateString('en-GB', { timeZone: organizationZoneOr() })}`
+        ? `Cancels on ${shownDay(billing.currentPeriodEnd)}`
         : billing.currentPeriodEnd
-          ? `Active · renews ${billing.currentPeriodEnd.toLocaleDateString('en-GB', { timeZone: organizationZoneOr() })}`
+          ? `Active · renews ${shownDay(billing.currentPeriodEnd)}`
           : 'Active'
     case 'past_due':
       return 'Past due'
@@ -170,6 +170,11 @@ export function billingStatusLabel(billing: OrgBilling | null | undefined): stri
   }
 }
 
+/** A day as Billing and set-up show it, in the company's time zone. Display only. */
+function shownDay(date: Date): string {
+  return date.toLocaleDateString('en-GB', { timeZone: organizationZoneOr() })
+}
+
 export function trialChargeDate(from = new Date(), days = 30): Date {
   const date = new Date(from)
   date.setDate(date.getDate() + days)
@@ -177,7 +182,36 @@ export function trialChargeDate(from = new Date(), days = 30): Date {
 }
 
 export function formatTrialChargeCopy(from = new Date()): string {
-  return `Your 30-day free trial starts today. You won't be charged until ${trialChargeDate(from).toLocaleDateString('en-GB', { timeZone: organizationZoneOr() })}. Cancel any time before then.`
+  return `Your 30-day free trial starts today. You won't be charged until ${shownDay(trialChargeDate(from))}. Cancel any time before then.`
+}
+
+/** Settings → Billing during the trial, from `start` to the `end` Stripe gives. */
+export function trialRunningCopy(start: Date, end?: Date | null): string {
+  return `Your 30-day free trial started on ${shownDay(start)}. You won't be charged until ${shownDay(end || trialChargeDate(start))}. Cancel any time before then.`
+}
+
+/**
+ * Settings → Billing: what is charged next and what the reader can do. A subscription that was cancelled, or whose
+ * payment failed, never reads as if it simply goes on.
+ */
+export function nextChargeLines(billing: OrgBilling | null | undefined): string[] {
+  const price = billing?.billingInterval === 'year' ? '£1,490 a year' : '£149 a month'
+  const end = billing?.currentPeriodEnd ? shownDay(billing.currentPeriodEnd) : ''
+  if (billing?.cancelAtPeriodEnd && (billing.status === 'active' || billing.status === 'trialing')) {
+    return [
+      `The subscription is cancelled. Nothing more will be charged, and the app stays open for everyone${end ? ` until ${end}` : ' until the period you paid for ends'}.`,
+      'Changed your mind? Use Manage billing before then to keep it.',
+    ]
+  }
+  if (billing?.status === 'past_due' || billing?.status === 'unpaid') {
+    return [
+      `The last payment did not go through (${price}, VAT is not charged).`,
+      hasAccess(billing)
+        ? 'Use Manage billing to check the card and pay. The app stays open for 7 days after a failed payment. After that it closes for everyone until it is paid. Nothing is deleted.'
+        : 'Use Manage billing to check the card and pay. The app opens again for everyone once it is paid.',
+    ]
+  }
+  return [`Next charge ${price}${end ? ` on ${end}` : ''}. VAT is not charged.`, BILLING_PANEL_RENEWAL_COPY]
 }
 
 /** Legal subscribe/pay disclosure. Amounts stay £149 / £1,490 — do not read live Stripe prices here. */

@@ -148,7 +148,7 @@ export function SetupExplainer({ organizationName, firstName, onBack, onContinue
           Then we&apos;ll get your team &amp; data ready
         </h3>
         <p className="mt-1 text-sm text-slate-600">
-          Eleven quick steps after this page. We&apos;ll explain each one as we go.
+          We&apos;ll explain each step as we go.
         </p>
         <ol className="mt-4 space-y-2">
           {GUIDED_PREVIEW.map((item, index) => (
@@ -187,7 +187,7 @@ export function SetupExplainer({ organizationName, firstName, onBack, onContinue
             onClick={onSkip}
             className="rounded-xl border border-emerald-600 bg-emerald-50 px-5 py-2.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-100"
           >
-            Skip extra setup and activate
+            Skip extra setup and go to Review &amp; pay
           </button>
         )}
       </div>

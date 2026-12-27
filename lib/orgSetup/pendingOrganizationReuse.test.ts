@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import {
   formatMembershipCreatedLabel,
   isSetupIncomplete,
@@ -8,6 +9,7 @@ import {
   shouldSwitchUserToNewOrganization,
   shortOrganizationId,
   subscriptionStatusFromOrgData,
+  unconfirmedFounderHasPaid,
   unfinishedOrganizationUpdateFields,
 } from './pendingOrganizationReuse.ts'
 import { createDefaultOrgSetupSettings, orgSetupSettingsToFirestoreFields } from './orgSetupSettings.ts'
@@ -175,4 +177,20 @@ test('a second try updates the name and the answers given, never what is written
     'annualLeaveDefaults', 'invoicing', 'name', 'payrollTimePolicy', 'settings.materialCutOff', 'settings.myScheduleOptions', 'updatedAt', 'warningDetection',
   ])
   assert.deepEqual({ ...details, ...features }, both.set)
+})
+
+test('a founder who paid and has not confirmed the email yet never gets a second company', () => {
+  const founder = { accountConfirmed: false, organizationId: 'ORG-1' }
+  for (const status of ['trialing', 'active', 'past_due', 'incomplete', 'Trialing']) assert.equal(unconfirmedFounderHasPaid(founder, status), true, status)
+  // Not paid yet, or ended, or not known: the set-up goes on as before.
+  for (const status of ['pending', 'none', 'canceled', 'incomplete_expired', '', null, undefined]) assert.equal(unconfirmedFounderHasPaid(founder, status), false, String(status))
+  // Somebody inside the app adds another company with a subscription of its own.
+  for (const accountConfirmed of [true, undefined]) assert.equal(unconfirmedFounderHasPaid({ ...founder, accountConfirmed }, 'active'), false)
+  assert.equal(unconfirmedFounderHasPaid(null, 'active'), false)
+  assert.equal(unconfirmedFounderHasPaid({ accountConfirmed: false, organizationId: ' ' }, 'active'), false)
+  // Asked before anything is written.
+  const source = readFileSync(new URL('./createOrganization.ts', import.meta.url), 'utf8')
+  const create = source.slice(source.indexOf('export async function createPendingOrganization'))
+  const asked = create.indexOf('if (unconfirmedFounderHasPaid(existingUser, currentOrgSubscriptionStatus)) {')
+  for (const later of ['setDoc(', 'updateDoc(', 'throw new ExistingProjectPlannerLoginError', 'crypto.randomUUID()']) assert.ok(asked > 0 && asked < create.indexOf(later), later)
 })

@@ -1,3 +1,5 @@
+import type { GuidedSetupData } from '@/components/setup/GuidedOrgSetup'
+import type { OrgSetupSettings } from '@/lib/orgSetup/orgSetupSettings'
 import type { SubscriptionPlanKey } from '@/lib/stripe/plans'
 
 /** What the new-company wizard keeps in the tab, so a reload or a cancelled payment does not lose it. */
@@ -11,6 +13,26 @@ export type SetupWizardDraft<Step extends string = string> = {
   email?: string
   organizationName?: string
   planKey?: SubscriptionPlanKey
+  /** The company's details and features, only the parts that were filled in. */
+  settings?: Partial<OrgSetupSettings>
+  /** The first project, client and lists. */
+  guided?: GuidedSetupData
+}
+
+/** The parts of the answers that were touched. A chosen logo is a file: the tab cannot keep it. */
+export function setupSettingsToKeep(answers: OrgSetupSettings, untouched: OrgSetupSettings): Partial<OrgSetupSettings> {
+  return {
+    ...(answers.identity === untouched.identity ? {} : { identity: { ...answers.identity, logoFile: null } }),
+    ...(answers.features === untouched.features ? {} : { features: answers.features }),
+  }
+}
+
+/** The kept answers over the untouched ones, so a part left out by the draft reads as nobody filled it in. */
+export function restoredOrgSetupSettings(kept: Partial<OrgSetupSettings>, untouched: OrgSetupSettings): OrgSetupSettings {
+  return {
+    identity: kept.identity ? { ...untouched.identity, ...kept.identity, logoFile: null } : untouched.identity,
+    features: kept.features ? { ...untouched.features, ...kept.features } : untouched.features,
+  }
 }
 
 export function readSetupWizardDraft<Step extends string>(): SetupWizardDraft<Step> | null {

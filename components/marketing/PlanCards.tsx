@@ -70,7 +70,7 @@ export function PlanCards({
       </div>
       <div>
         <div className="price">
-          £{plan.price}
+          £{plan.price.toLocaleString('en-GB')}
           <small>{interval === 'year' ? ' a year' : ' a month'}. VAT is not charged.</small>
         </div>
         <div className="muted xs" style={{ marginTop: 6 }}>

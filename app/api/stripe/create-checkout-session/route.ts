@@ -107,16 +107,16 @@ export async function POST(request: NextRequest) {
     // Saved as that message would have been, for the company Stripe names. Stripe's page opens whether or not it works.
     const catchUp = (subscriptionId: string) =>
       syncSubscriptionToOrg(subscriptionId).catch((error: unknown) => console.error('[stripe/create-checkout-session] catch up', error))
-    if (billing?.stripeSubscriptionId && (billing.stripeCustomerId || restart)) {
+    // At a first sign-up `clearWayToStartAgain` below asks the same, and finds the page it was paid on as well.
+    if (restart && billing?.stripeSubscriptionId) {
       const existing = await stripe.subscriptions.retrieve(billing.stripeSubscriptionId).catch((error: unknown) => {
         // Starting again needs Stripe's word that the old one is gone; no answer is not that word.
-        if (restart && !isMissingAtStripe(error)) throw error
+        if (!isMissingAtStripe(error)) throw error
         return null
       })
-      const running = existing?.status === 'active' || existing?.status === 'trialing'
-      // Starting again: never a second subscription beside one that Stripe still holds, whatever our copy says.
-      if (existing && (running || (restart && !subscriptionHasEnded(existing.status)))) {
-        if (restart) await catchUp(billing.stripeSubscriptionId)
+      // Never a second subscription beside one that Stripe still holds, whatever our copy says.
+      if (existing && !subscriptionHasEnded(existing.status)) {
+        await catchUp(billing.stripeSubscriptionId)
         return openPortal(billing.stripeCustomerId || (typeof existing.customer === 'string' ? existing.customer : existing.customer.id))
       }
     }
@@ -207,25 +207,27 @@ export async function POST(request: NextRequest) {
       cancel_url: restart ? `${baseUrl}/dashboard/settings/billing` : `${baseUrl}/setup?cancelled=1`,
       integration_identifier: checkoutIntegrationIdentifier(organizationId, planKey),
     }
-    let idempotencyKey = stripeRequestKey(`checkout-${organizationId}-${planKey}-${bucket}`, checkout)
-    if (restart) {
-      const request = stripeRequestKey('page', checkout)
-      checkout.metadata = { ...checkout.metadata, request }
-      const way = await clearWayToStartAgain(stripe, customerId, request)
-      if (way.state === 'justPaid') {
-        return jsonError(
-          'This subscription has just been paid for on another payment page. The app opens again by itself, usually within a minute. Please do not pay again.',
-          409
-        )
-      }
-      if (way.state === 'running') {
-        await catchUp(way.subscriptionId)
-        return openPortal(customerId)
-      }
-      if (way.state === 'open') return Response.json({ url: way.url })
-      // One page after the last one: Stripe refuses a second, different one asked for at the same moment.
-      idempotencyKey = `start-again-${organizationId}-${way.after}-${bucket}`
+    const pageRequest = stripeRequestKey('page', checkout)
+    checkout.metadata = { ...checkout.metadata, request: pageRequest }
+    // The first time too: Back on the payment page, another plan, and the page before it could still be paid as well.
+    const way = await clearWayToStartAgain(stripe, customerId, pageRequest)
+    if (!restart && (way.state === 'justPaid' || way.state === 'running') && way.page) {
+      // Paid already: the page that follows that payment opens the company, and nothing is paid a second time.
+      return Response.json({ url: `${baseUrl}/setup/success?session_id=${way.page}` })
     }
+    if (way.state === 'justPaid') {
+      return jsonError(
+        'This subscription has just been paid for on another payment page. The app opens again by itself, usually within a minute. Please do not pay again.',
+        409
+      )
+    }
+    if (way.state === 'running') {
+      await catchUp(way.subscriptionId)
+      return openPortal(customerId)
+    }
+    if (way.state === 'open') return Response.json({ url: way.url })
+    // One page after the last one: Stripe refuses a second, different one asked for at the same moment.
+    const idempotencyKey = `${restart ? 'start-again' : 'checkout'}-${organizationId}-${customerId}-${way.after}-${bucket}`
     const session = await stripe.checkout.sessions.create(checkout, { idempotencyKey })
 
     if (!session.url) {

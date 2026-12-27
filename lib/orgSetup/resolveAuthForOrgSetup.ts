@@ -48,7 +48,7 @@ export async function resolveAuthUserIdForOrgSetup(
 
 async function signInOrCreate(auth: Auth, emailLower: string, password: string): Promise<string> {
   const authBusyMessage =
-    'Signing in is taking too long. Check your connection, refresh this page, then click Activate again.'
+    'Signing in is taking too long. Check your connection, refresh this page, then press Start trial again.'
 
   try {
     const signedIn = await completeEmailSignIn(auth, emailLower, password)

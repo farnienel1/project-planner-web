@@ -3352,10 +3352,12 @@ The owner answered "Go with your recomendations / Work faster" to the list of ni
 
 | Date | Decision | Status |
 |---|---|---|
-| 27 Dec | **1. The iPhone launch version is joined into the main iPhone app** once its checks pass (project-planner-ios#394). | open: its checks are running |
+| 27 Dec | **1. The iPhone launch version is joined into the main iPhone app** once its checks pass (project-planner-ios#394). | done |
 | 27 Dec | **"Rate change" and "the rate"** instead of "Day rate change" and "the day rate" on the website, at the moment the iPhone launch version is joined, so both say the same. | web #675 |
 | 27 Dec | **7. "Start subscription" on Settings → Billing** for a company whose subscription has ended: monthly or yearly, no second free trial. With the tick "renews automatically" of set-up, as recommended; the owner can still say no to the tick. | web #674 |
 | 27 Dec | **5 and 8. The updated building blocks and the last repairs of the audit** go live at once. | done web #660, #672 |
 | 27 Dec | **9. The OpenStreetMap credit on every map** that shows its tiles. | iPhone: launch version; web #675 |
 | 27 Dec | **Fewer live builds of the website: "Can we merge a bit less to reduce web netlify credits? Only if its safe to do so."** Merges are grouped. One that need not go live at once carries `[skip netlify]` in its commit message and goes out with the next one. Security and pay repairs never wait. | standing |
 | 27 Dec | **A second checklist for set-up and start-up, Stripe first, with everything still open** ("Go-live checklist"). The first checklist stays as the record of what was built. | done |
+| 27 Dec | **The owner's "Can you work on more?"**: the whole way from sign-up to the first day, walked as a new customer on a local copy with stand-ins for Stripe and email. Repairs on the website, under the owner's standing yes for website-only points: one payment page at a time also at the first sign-up, the set-up page stays in place while it works, the answers come back after the payment page, Billing says what is true after a cancellation or a failed payment, and a refused sign-in code leaves an empty box. | this change |
+| 27 Dec | **To ask:** in the website's set-up each step of "Team & data" (first project, client, sub contractor, wholesaler, qualification, job type) has to be filled in to go on; the only other way is "Skip extra details" two pages earlier. Recommended: a "Skip this step" button. | open: owner |

@@ -1,4 +1,5 @@
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
+import { subscriptionHasEnded } from '@/lib/stripe/billing'
 /**
  * iOS parity source: Core/FirebaseBackend+OrganizationMembership.swift
  * Spec: docs/ios-parity/sections/26-switch-organisation.md
@@ -115,6 +116,20 @@ export function shouldSwitchUserToNewOrganization(input: {
   const currentId = String(input.existingUser.organizationId || '').trim()
   if (!currentId) return true
   return String(input.currentOrgSubscriptionStatus || '').toLowerCase() === 'pending'
+}
+
+/**
+ * A founder who paid, but has not confirmed the email yet, presses "Start trial" again (the page after the payment
+ * could not confirm it, or another tab was still open). Their company is running already: a new one would be a second
+ * subscription. The payment step then finds the first payment (`clearWayToStartAgain`) and goes on from there.
+ */
+export function unconfirmedFounderHasPaid(
+  founder: { accountConfirmed?: unknown; organizationId?: unknown } | null,
+  subscriptionStatus: string | null | undefined
+): boolean {
+  if (founder?.accountConfirmed !== false || !String(founder.organizationId || '').trim()) return false
+  const status = String(subscriptionStatus || '').toLowerCase()
+  return status !== '' && status !== 'pending' && status !== 'none' && !subscriptionHasEnded(status)
 }
 
 export function shortOrganizationId(organizationId: string): string {

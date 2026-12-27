@@ -62,6 +62,30 @@ test('an open company has no message, also with the address of the payment page'
   assert.equal(banners(page({ status: 'active', billingInterval: 'month' }, '?session_id=cs_test_a1')), 0)
 })
 
+test('an open company: the next charge, a cancelled subscription, and a payment that failed each say what is true', () => {
+  const end = new Date('2027-01-26T20:00:00Z')
+  const words = (billing: Record<string, unknown>) => text(page({ billingInterval: 'year', currentPeriodEnd: end, ...billing }))
+  assert.match(words({ status: 'active' }), /Next charge £1,490 a year on 26\/01\/2027\. VAT is not charged\. This renews automatically until you cancel\./)
+
+  const cancelled = words({ status: 'active', cancelAtPeriodEnd: true })
+  assert.match(cancelled, /Cancels on 26\/01\/2027 .* Nothing more will be charged, and the app stays open for everyone until 26\/01\/2027\. .* Manage billing before then to keep it\./)
+  assert.doesNotMatch(cancelled, /Next charge|renews automatically/)
+  assert.doesNotMatch(words({ status: 'trialing', cancelAtPeriodEnd: true, trialStart: new Date('2026-12-27T20:00:00Z') }), /Next charge|renews automatically|won't be charged until/)
+
+  const failed = words({ status: 'past_due', lastPaymentFailedAt: new Date(Date.now() - 86_400_000) })
+  assert.match(failed, /The last payment did not go through \(£1,490 a year, VAT is not charged\)\. Use Manage billing to check the card and pay\. The app stays open for 7 days after a failed payment\./)
+  assert.doesNotMatch(failed, /Next charge|renews automatically/)
+  for (const closed of [{ status: 'unpaid' }, { status: 'past_due', lastPaymentFailedAt: new Date(Date.now() - 8 * 86_400_000) }]) {
+    assert.match(words(closed), /The app is closed for everyone .* did not go through .* The app opens again for everyone once it is paid\./)
+  }
+})
+
+test('during the trial Billing says when it started, not that it starts today', () => {
+  const words = text(page({ status: 'trialing', billingInterval: 'month', trialStart: new Date('2026-12-27T20:00:00Z'), currentPeriodEnd: new Date('2027-01-26T20:00:00Z') }))
+  assert.match(words, /Your 30-day free trial started on 27\/12\/2026\. You won(&#x27;|')t be charged until 26\/01\/2027\. Cancel any time before then\./)
+  assert.doesNotMatch(words, /starts today/)
+})
+
 test('back from the payment page, and after a reload: wait, and whom to email when it takes too long', () => {
   // `incomplete`: the bank is still working on the payment.
   const [html, atTheBank] = ['canceled', 'incomplete'].map((status) => page({ status, billingInterval: 'month' }, '?session_id=cs_test_a1'))

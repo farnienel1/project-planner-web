@@ -29,6 +29,7 @@ import {
   pickPendingOrganizationToReuse,
   shouldSwitchUserToNewOrganization,
   subscriptionStatusFromOrgData,
+  unconfirmedFounderHasPaid,
   unfinishedOrganizationUpdateFields,
   type SetupAnswersGiven,
 } from '@/lib/orgSetup/pendingOrganizationReuse'
@@ -100,7 +101,7 @@ export async function createPendingOrganization(
   const existingUserSnap = await withTimeout(
     getDoc(doc(db, 'users', userId)),
     6000,
-    'Could not reach Firestore to create the organisation. Click Activate again — your details are still on this page.'
+    'Could not reach the server to create the organisation. Press Start trial again — your details are still on this page.'
   )
   const existingUser = existingUserSnap.exists()
     ? (existingUserSnap.data() as Record<string, unknown>)
@@ -112,7 +113,7 @@ export async function createPendingOrganization(
       const currentOrgSnap = await withTimeout(
         getDoc(doc(db, 'organizations', currentOrganizationId)),
         6000,
-        'Could not reach Firestore to create the organisation. Click Activate again — your details are still on this page.'
+        'Could not reach the server to create the organisation. Press Start trial again — your details are still on this page.'
       )
       if (currentOrgSnap.exists()) {
         currentOrgSubscriptionStatus = subscriptionStatusFromOrgData(
@@ -121,6 +122,18 @@ export async function createPendingOrganization(
       }
     } catch {
       currentOrgSubscriptionStatus = null
+    }
+  }
+
+  if (unconfirmedFounderHasPaid(existingUser, currentOrgSubscriptionStatus)) {
+    return {
+      userId,
+      organizationId: currentOrganizationId,
+      confirmationToken: String(existingUser?.accountConfirmToken || ''),
+      isAdditionalOrganization: false,
+      needsEmailConfirmation: true,
+      reusedPendingOrganization: true,
+      switchedActiveOrganization: false,
     }
   }
 
@@ -215,7 +228,7 @@ export async function createPendingOrganization(
         })
       : setDoc(organizationRef, sanitizeForFirestore(createFields) as Record<string, unknown>),
     6000,
-    'Could not save the organisation. Click Activate again — your details are still on this page.'
+    'Could not save the organisation. Press Start trial again — your details are still on this page.'
   )
 
   // Rulebook 1.32.4 §16: the rules decide the seeds below by role, read from the founder's auth claims, which the
@@ -280,7 +293,7 @@ export async function createPendingOrganization(
       userId,
     }),
     8000,
-    'Could not save the organisation email. Refresh this page, then click Activate again.'
+    'Could not save the organisation email. Refresh this page, then press Start trial again.'
   )
 
   // A second try leaves the founder's own copy of an untouched step as saved, like the company's.
@@ -319,7 +332,7 @@ export async function createPendingOrganization(
         }) as Record<string, unknown>
       ),
       8000,
-      'Could not update your account. Refresh this page, then click Activate again.'
+      'Could not update your account. Refresh this page, then press Start trial again.'
     )
   } else if (!existingUser) {
     // First users/{uid} for this Auth account (new signup or leftover Auth with a deleted
@@ -350,7 +363,7 @@ export async function createPendingOrganization(
         })
       ),
       8000,
-      'Could not save your account. Refresh this page, then click Activate again.'
+      'Could not save your account. Refresh this page, then press Start trial again.'
     )
   }
 

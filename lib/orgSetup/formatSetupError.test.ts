@@ -43,20 +43,20 @@ test('live-org member error uses the Settings / switch organisation paragraph', 
   assert.match(message, /switch organisation/i)
 })
 
-test('stale Next chunk errors tell the user to refresh and retry Activate', () => {
+test('stale Next chunk errors tell the user to refresh and press Start trial again', () => {
   const message = formatSetupError(
     new Error('Failed to load chunk /_next/static/chunks/30kjy4zzj9grr.js from module 89014')
   )
   assert.match(message, /refresh this page/i)
-  assert.match(message, /Activate/)
+  assert.match(message, /press Start trial again/)
 })
 
 test('activation timeouts surface the timed-out step instead of hanging silently', () => {
   const message = formatSetupError(
-    new TimeoutError('Activation is taking too long. Refresh and try Activate again.')
+    new TimeoutError('Signing in is taking too long. Refresh this page, then press Start trial again.')
   )
   assert.match(message, /taking too long/i)
-  assert.match(message, /Activate/)
+  assert.match(message, /press Start trial again/)
 })
 
 test('a refused setup step is said to the person, not to a developer', () => {
