@@ -382,16 +382,3 @@ export function markReplaced(replaces: ReadonlyArray<BookingReplaceRef> | null |
 function replaceKey(ref: BookingReplaceRef): string {
   return `${ref.collection}/${ref.bookingId}`.toLowerCase()
 }
-
-/**
- * Re-review 1.41 #6: when a multi-day save stops part way (a refused Replace, a cancelled signed-timesheet confirm),
- * the message names the days already saved instead of saying nothing was saved. `saved` are display labels.
- */
-export function partialSaveMessage(message: string, saved: ReadonlyArray<string>): string {
-  if (saved.length === 0) return message
-  const stopped = message
-    .replace(/\s*—\s*nothing was saved\.?/i, '.')
-    .replace(/\s*Nothing was saved\.?/i, '')
-    .trim()
-  return `${stopped} Already saved: ${saved.join('; ')}. The rest were not saved.`
-}

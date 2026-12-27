@@ -192,6 +192,7 @@ export function launchJCases(): LaunchJCase[] {
   ]
   const october = Date.UTC(2026, 9, 10, 12, 0)
   add('qualificationExpiryReminders', 'names: first name and surname, nobody known is Someone; 25 October at 09:00 GMT', [{ viewer: people[2], people: named, operatives: namedRows, nowMs: october, timeZone: zone }], qualificationExpiryReminders as never)
+  add('qualificationExpiryReminders', '1.200.0 a visitor on the address this company gave them', [{ viewer: people[2], people: [{ ...named[0], email: 'pat@home-company.test' }, people[2]], operatives: [namedRows[0]], nowMs: october, timeZone: zone, emailClaims: { 'pat@x.test': 'U-A' } }], qualificationExpiryReminders as never)
   const newYork = 'America/New_York'
   const newYorkRow = { ...namedRows[0], qualificationExpiryDates: { Q1: '2026-11-02T04:30:00.000Z' } }
   add('qualificationExpiryReminders', 'New York: the expiry day and 09:00 are New York days', [{ viewer: named[0], people: named, operatives: [newYorkRow], nowMs: october, timeZone: newYork }], qualificationExpiryReminders as never)

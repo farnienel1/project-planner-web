@@ -5,7 +5,8 @@ import { serializeBooking, serializeManagerSiteBooking } from '../ios-parity/con
 import { createWritePayload } from '../firebase/partialWrite.ts'
 import { londonMidnight } from '../ios-parity/londonTime.ts'
 import { detectOperativeClashes } from '../scheduling/bookingClashUtils.ts'
-import { markReplaced, partialSaveMessage, replacesNotYetTaken } from '../scheduling/draftProjectBooking.ts'
+import { partialSaveMessage } from '../canonical/index.ts'
+import { markReplaced, replacesNotYetTaken } from '../scheduling/draftProjectBooking.ts'
 import type { Booking, Operative, Project, User } from '../../types/index.ts'
 
 const DAY = londonMidnight(new Date('2026-11-17T12:00:00Z'))

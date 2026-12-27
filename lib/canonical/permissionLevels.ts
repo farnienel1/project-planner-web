@@ -715,14 +715,16 @@ export const ACCOUNT_TYPE_OUT_OF_SYNC_MESSAGE =
  * members entry, so the person may still be an admin there while every screen shows a manager.
  *
  * The users document of this organisation is the source (it is what both apps show and edit). Out of sync when:
- *   - the members entry is `admin` and the profile is not an admin, or the profile is an admin and the members entry
- *     is not `admin` (or missing);
+ *   - there is a members entry and it is `admin` and the profile is not an admin, or the profile is an admin and the
+ *     entry is not `admin`;
  *   - the members entry is `manager` or `operative` and differs from the profile's level;
  *   - a membership is given and its `role` is `admin` / `manager` / `operative` and differs from the profile's level.
  * A `member` entry (older data, any non-admin level) only counts for the admin test. A profile of another company is
  * never judged (its level here is the members entry, `organizationLevelFor`). `repair` is the level to re-apply with
  * `accountTypeChangeWrites`, else null. 1.132.0: no `members` map (missing, not an object) → in sync; the entry is found under the
- * person's id, else under a `sameEmailUserIds` id.
+ * person's id, else under a `sameEmailUserIds` id. 1.200.0: no entry of the person → in sync, unless a given membership differs.
+ * Somebody who joins their own company by an invitation gets no entry (an invitee may not write it), and their rights come
+ * from their account and membership: every newly joined admin was called "only partly saved" to the other admins.
  */
 export function accountTypeSyncState(input: {
   person: Record<string, unknown> & { id: string }
@@ -737,8 +739,7 @@ export function accountTypeSyncState(input: {
     return { inSync: true, level: null, membersRole: null, repair: null }
   }
   // 1.132.0 (row 5 / P165, owner 20 Dec): a company with no `members` map flags nobody — before, the iPhone read a
-  // missing map as empty and flagged every admin. A stored empty map is still a map (an admin missing from it is
-  // out of sync).
+  // missing map as empty and flagged every admin.
   if (!input.members || typeof input.members !== 'object' || Array.isArray(input.members)) return { inSync: true, level: null, membersRole: null, repair: null }
   const members = input.members
   const level = permissionLevelOf(person)
@@ -756,7 +757,7 @@ export function accountTypeSyncState(input: {
   const rawEntry = found?.[1]
   const membersRole = typeof rawEntry === 'string' && rawEntry.trim() ? rawEntry.trim().toLowerCase() : null
   const explicit = (role: string | null) => role === 'admin' || role === 'manager' || role === 'operative'
-  let inSync = (membersRole === 'admin') === (level === 'admin')
+  let inSync = membersRole === null || (membersRole === 'admin') === (level === 'admin')
   if (inSync && explicit(membersRole) && membersRole !== level) inSync = false
   const membershipRole =
     input.membership && typeof input.membership.role === 'string' ? input.membership.role.trim().toLowerCase() : null

@@ -76,12 +76,13 @@ test('P282 and P285: the creator is the Super Admin on Edit user; only operative
   assert.deepEqual(['operative', 'manager', 'admin'].map((level) => R.inviteNeedsTrade(level as never)), [true, true, false])
 })
 
-test('P165: a company with no members map flags nobody; a stored map, empty included, is judged', () => {
+test('P165, 1.200.0: a company with no members map flags nobody, nor does a map without the person', () => {
   const state = (members: unknown, person: object = {}) =>
     R.accountTypeSyncState({ person: { id: 'u1', role: 'admin', adminAccess: true, organizationId: 'o1', ...person }, organizationId: 'o1', members } as never).inSync
   assert.equal(state(undefined), true)
-  assert.equal(state({}), false)
+  assert.equal(state({}), true)
   assert.equal(state({ u1: 'admin' }), true)
+  assert.equal(state({ u1: 'operative' }), false)
   assert.equal(state({ 'second-id': 'admin' }, { sameEmailUserIds: ['second-id'] }), true)
 })
 
