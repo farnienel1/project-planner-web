@@ -76,3 +76,11 @@ export function taskFilterInputsLoaded(input: {
     input.rosterServerOrgId,
   ].every((id) => id === o)
 }
+
+/**
+ * Once the lists of a company have answered, the page stays: a job added later is fetched while the page is open, and a
+ * task somebody is typing must not disappear behind "Loading tasks…" meanwhile. Another company starts again.
+ */
+export function phaseOnceReady(phase: TaskVisibilityPhase, orgId: string | null | undefined, readyOrgId: string | null): TaskVisibilityPhase {
+  return orgId && readyOrgId === orgId ? 'ready' : phase
+}

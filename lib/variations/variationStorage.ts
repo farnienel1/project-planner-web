@@ -512,7 +512,7 @@ export function subscribeParentVariations(
       jobVariationsQuery(organizationId, parentId),
       (snap) => {
         // A denied collection write stays in the local cache until the server answers.
-        if (snap.metadata.hasPendingWrites) return
+        if (snap.metadata.hasPendingWrites) return publish('collection')
         sources.collection = snap.docs.map((entry) =>
           variationFromFirestore(entry.id, entry.data() as Record<string, unknown>)
         )
