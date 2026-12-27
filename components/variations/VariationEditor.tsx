@@ -14,6 +14,8 @@ import { uploadVariationEvidenceFile, variationEvidencePath } from '@/lib/fireba
 import { prepareClientUpload, uploadedPhotoName } from '@/lib/security/stripPhotoLocation'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { MissingDocumentError } from '@/lib/firebase/partialWrite'
+import { isTimeoutError } from '@/lib/client/withTimeout'
+import { VARIATION_EDIT_TIMEOUT_MESSAGE, variationSaveInTime } from '@/lib/variations/variationSaveLimit'
 import {
   EVIDENCE_MAX_FILES,
   evidenceFileAllowed,
@@ -210,7 +212,9 @@ export function useVariationEditorSave({
     let warning: string | null = null
     try {
       if (editing === 'new') {
-        const created = await createVariation({
+        // A second press keeps what the first one saved after all (`createVariation` knows the id).
+        const created = await variationSaveInTime((stillWanted) => createVariation({
+          stillWanted,
           id: draft.id,
           organizationId,
           parentType,
@@ -230,7 +234,7 @@ export function useVariationEditorSave({
           managerIds: jobNoticeManagerIds(project, useOperativeStore.getState().managers, users),
           existingRows: rows,
           tracker: tracker ?? undefined,
-        })
+        }))
         saved = created
         warning = variationCopyWarning(created.saveOutcome)
       } else {
@@ -238,26 +242,32 @@ export function useVariationEditorSave({
         // from it are written, so a renumber, a status change or evidence linked meanwhile is never undone.
         saved = { ...editing, ...draft }
         warning = variationCopyWarning(
-          await updateVariation({ organizationId, actorUid: user.id, variation: saved, base: editing })
+          await variationSaveInTime(
+            (stillWanted) => updateVariation({ organizationId, actorUid: user.id, variation: saved, base: editing, stillWanted }),
+            VARIATION_EDIT_TIMEOUT_MESSAGE
+          )
         )
       }
     } catch (err) {
       console.error('[variations] save failed', err)
-      throw err instanceof MissingDocumentError ? err : new Error(readableVariationError(err))
+      throw err instanceof MissingDocumentError || isTimeoutError(err) ? err : new Error(readableVariationError(err))
     }
     // A status picked on the summary before Edit is saved now, after the edits (owner 25 Nov), from the copy
     // just saved, so only the status fields are written.
     if (editing !== 'new' && editStatus && editStatus !== saved.status) {
       try {
-        saved = await setVariationStatus({
+        saved = await variationSaveInTime((stillWanted) => setVariationStatus({
+          stillWanted,
           organizationId,
           variation: saved,
           status: editStatus,
           actor: { uid: user.id, name: displayUser(user) },
-        })
+        }))
       } catch (err) {
         console.error('[variations] status save failed', err)
-        warning = `${saved.voNumber} updated, but its status was not changed: ${readableVariationError(err)}`
+        warning = isTimeoutError(err)
+          ? `${saved.voNumber} updated, but its status may not be changed yet. Check your connection and look at it again.`
+          : `${saved.voNumber} updated, but its status was not changed: ${readableVariationError(err)}`
       }
     }
     // The sheet closes now; evidence carries on uploading with its progress on the list.
@@ -390,6 +400,8 @@ export function VariationEditor({
   // Rulebook 1.168.0: made once when the form opens. An earlier press whose answer was lost may have saved this very
   // variation, so its own row never counts against its number.
   const [newId, setNewId] = useState(newUuid)
+  /** The save is running: the sheet stays until it is answered, or a sheet opened since would be closed by it. */
+  const saveRunning = useRef(false)
   const others = siblings.filter((row) => normalizeDocumentId(row.id) !== normalizeDocumentId(newId))
   const suggested = nextFreeVoNumber(others, prefix, padding)
   const tradeOptions = variationTradeOptions(trades)
@@ -453,7 +465,7 @@ export function VariationEditor({
           ? (event) => {
               if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
               event.stopPropagation()
-              onClose()
+              if (!saveRunning.current) onClose()
             }
           : undefined
       }
@@ -509,6 +521,7 @@ export function VariationEditor({
                   .filter((trade) => trade && !known.has(trade.toLowerCase()))
               )
             )
+            saveRunning.current = true
             await onSave(
               {
                 ...(existing ? {} : { id: newId }),
@@ -561,6 +574,8 @@ export function VariationEditor({
               // Saved by an earlier press and removed since: the next press adds what was typed as a variation of its own.
               if (!existing && error instanceof MissingDocumentError) setNewId(newUuid())
               throw error
+            }).finally(() => {
+              saveRunning.current = false
             })
           }}
         />

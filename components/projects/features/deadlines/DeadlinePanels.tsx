@@ -57,12 +57,15 @@ export function Sheet({
   title,
   subtitle,
   onClose,
+  closeDisabled = false,
   children,
   footer,
 }: {
   title: string
   subtitle?: string
   onClose: () => void
+  /** While a form in it saves: the save would go on, and close the form opened since. */
+  closeDisabled?: boolean
   children: ReactNode
   footer?: ReactNode
 }) {
@@ -76,7 +79,7 @@ export function Sheet({
         backdropArmed.current = event.target === event.currentTarget
       }}
       onClick={(event) => {
-        if (backdropArmed.current && event.target === event.currentTarget) onClose()
+        if (backdropArmed.current && event.target === event.currentTarget && !closeDisabled) onClose()
         backdropArmed.current = false
       }}
     >
@@ -86,7 +89,7 @@ export function Sheet({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-start gap-3 border-b border-(--line) bg-(--card) px-4 py-3">
-          <button type="button" className="btn sm ghost" onClick={onClose}>
+          <button type="button" className="btn sm ghost" disabled={closeDisabled} onClick={onClose}>
             Close
           </button>
           <div className="min-w-0 pt-1">
@@ -561,6 +564,7 @@ export function EditorSheet({
       title={existing ? 'Edit deadline' : 'New deadline'}
       subtitle={contextKind}
       onClose={onClose}
+      closeDisabled={saving}
       footer={
         <div>
           {formError ? <p className="mb-2 text-xs font-semibold text-(--red)">{formError}</p> : null}
@@ -570,7 +574,7 @@ export function EditorSheet({
         </div>
       }
     >
-      <form id="deadline-editor" className="space-y-5" onSubmit={submit}>
+      <form id="deadline-editor" inert={saving} className="space-y-5" onSubmit={submit}>
         <section>
           <h3 className="mb-2 text-[11px] font-bold tracking-[0.08em] text-(--ink3)">WHAT IS DUE</h3>
           <div className="card space-y-3 p-4">

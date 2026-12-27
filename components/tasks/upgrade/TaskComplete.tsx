@@ -23,6 +23,7 @@ import { useTaskStore } from '@/lib/stores/taskStore'
 import { useTaskUploads } from '@/lib/tasks/useTaskUploads'
 import { completionFileLabel } from '@/lib/tasks/completionFiles'
 import type { ProjectTask, ProjectTaskStatus } from '@/types'
+import { HeldWhileSaving } from '@/components/ui/HeldWhileSaving'
 import { AttachmentViewer, ConfirmDialog, TaskDialog, type ViewerFile } from './TaskDialog'
 import { TaskFilesField } from './TaskFilesField'
 import { errorText, personDisplay } from './taskActions'
@@ -133,6 +134,7 @@ export function TaskComplete({
           </>
         }
       >
+        <HeldWhileSaving saving={Boolean(saving)}>
         {step.showChecklist ? (
           <section className="tk-section">
             <h3>
@@ -169,6 +171,7 @@ export function TaskComplete({
             </div>
           </section>
         ) : null}
+        </HeldWhileSaving>
         <TaskFilesField
           label={TASK_COPY.complete.proofOfWork}
           existing={existing}
@@ -191,6 +194,7 @@ export function TaskComplete({
           <textarea
             id="tk-notes"
             className="tk-textarea"
+            readOnly={Boolean(saving)}
             value={notes}
             maxLength={TASK_FIELD_LIMITS.completionNotesMax}
             placeholder={TASK_COPY.complete.notesPlaceholder}

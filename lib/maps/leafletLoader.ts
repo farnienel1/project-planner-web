@@ -52,6 +52,10 @@ export function loadLeaflet(): Promise<LeafletApi> {
     window.L = L
     return L
   })
+  // Not kept when it did not arrive: the next map opened asks again.
+  leafletPromise.catch(() => {
+    leafletPromise = null
+  })
 
   return leafletPromise
 }

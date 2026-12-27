@@ -31,6 +31,7 @@ import {
   variationTotals,
 } from '@/lib/canonical';
 import { evidenceFileAllowed } from '@/lib/variations/variationModel';
+import { HeldWhileSaving } from '@/components/ui/HeldWhileSaving';
 
 /* ------------------------------------------------------------------ types */
 
@@ -540,6 +541,7 @@ export function NewVariationSheet({
       });
     } catch (err: unknown) {
       setError(plainErrorMessage(err, 'Could not save the variation.'));
+    } finally {
       setSaving(false);
     }
   };
@@ -576,12 +578,13 @@ export function NewVariationSheet({
   return (
     <div className="relative flex h-full flex-col bg-(--bg) text-(--ink)">
       <header className="flex items-center justify-between gap-2 px-4 py-2">
-        <button type="button" onClick={onCancel} className="p-1 font-semibold text-(--blue)">Cancel</button>
+        <button type="button" onClick={onCancel} disabled={saving} className="p-1 font-semibold text-(--blue) disabled:opacity-40">Cancel</button>
         <span className="font-semibold text-base font-bold">{title}</span>
         <button type="button" onClick={handleSave} disabled={!canSave} className="p-1 font-semibold text-(--blue) disabled:opacity-40">Save</button>
       </header>
 
       <div className="flex-1 overflow-y-auto px-3 pb-4">
+        <HeldWhileSaving saving={saving}>
         {/* details */}
         <section className={card}>
           <div className="px-4 pb-4 pt-4">
@@ -1008,6 +1011,7 @@ export function NewVariationSheet({
             )}
           </div>
         </section>
+        </HeldWhileSaving>
       </div>
 
       {/* footer */}
@@ -1073,7 +1077,7 @@ export function NewVariationSheet({
       )}
 
       {/* undo */}
-      {undo && (
+      {undo && !saving && (
         <div role="status" className="absolute inset-x-3 bottom-24 z-50 flex items-center gap-3 rounded-2xl bg-(--ink) px-4 py-3 text-sm text-white">
           <span>{undo.message}</span>
           <button type="button" onClick={() => { undo.restore(); setUndo(null); }} className="ml-auto font-bold text-[#7FB0FF]">Undo</button>

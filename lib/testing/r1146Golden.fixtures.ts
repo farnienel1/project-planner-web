@@ -14,6 +14,7 @@
  * The overtime cases were recorded again when the rulebook began to name a reopened line's notices, as on the phones:
  * only the ids of those notices changed.
  */
+import { createRequire } from 'node:module'
 import { mock } from 'node:test'
 import { UserRole, type Booking, type HolidayBooking, type Operative, type User } from '../../types/index'
 import { DEFAULT_PAYROLL_POLICY, DEFAULT_WARNING_DETECTION } from '../settings/organizationSettings'
@@ -318,9 +319,16 @@ const jobDocs = (): Record<string, Record<string, unknown>> => {
 }
 
 export async function variationsRecord() {
-  const storage = loadWithFakeFirestore<typeof import('../variations/variationStorage.ts')>('../variations/variationStorage.ts')
+  // Every case is a page of its own: the ids start again with each, and a page tells the managers once of one new variation.
+  const freshPage = () => {
+    const { cache } = createRequire(import.meta.url)
+    for (const path of Object.keys(cache)) if (path.includes('/lib/variations/variationStorage')) delete cache[path]
+    return loadWithFakeFirestore<typeof import('../variations/variationStorage.ts')>('../variations/variationStorage.ts')
+  }
+  let storage = freshPage()
   const out: Record<string, unknown> = {}
   const record = async (name: string, docs: Record<string, Record<string, unknown>>, work: () => Promise<unknown>) => {
+    storage = freshPage()
     resetFirestore(docs)
     signInAs(actor.uid)
     const result = await atNow(async () => {

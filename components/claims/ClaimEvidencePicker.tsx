@@ -55,8 +55,13 @@ export function slotsFromEvidence(list: ReadonlyArray<PayeClaimEvidence> | null 
 /**
  * The evidence list to save: saved entries as they are, picked ones uploaded now (in order). Every file uploaded is
  * pushed onto `uploaded` as it lands, so a caller whose save then fails can discard them (`discardClaimEvidence`).
+ * `cancelled`: Cancel was pressed meanwhile. It throws then, so nothing is saved behind a form that was closed.
  */
-export async function resolveEvidenceSlots(slots: ReadonlyArray<EvidenceSlot>, uploaded: PayeClaimEvidence[]): Promise<PayeClaimEvidence[]> {
+export async function resolveEvidenceSlots(
+  slots: ReadonlyArray<EvidenceSlot>,
+  uploaded: PayeClaimEvidence[],
+  cancelled: () => boolean
+): Promise<PayeClaimEvidence[]> {
   const out: PayeClaimEvidence[] = []
   for (const slot of slots) {
     if (slot.saved) {
@@ -66,6 +71,7 @@ export async function resolveEvidenceSlots(slots: ReadonlyArray<EvidenceSlot>, u
     if (!slot.upload) continue
     const entry = await slot.upload()
     uploaded.push(entry)
+    if (cancelled()) throw new Error('Cancelled.')
     out.push(entry)
   }
   return out
