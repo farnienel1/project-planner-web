@@ -75,6 +75,7 @@ import { worksListContext } from '@/lib/access/workAccess'
 import { useDeadlineAssignedProjectIds } from '@/lib/deadlines/useDeadlineAssignedProjectIds'
 import {
   activeProjectSubtitle,
+  homeCountStorage,
   readRememberedHomeCount,
   shownHomeCount,
   writeRememberedHomeCount,
@@ -430,7 +431,7 @@ export function HomeScreen() {
   })
   const warningInputsReady = warningLanes.unbooked
   const materialWarningsReady = warningLanes.materials
-  const countStorage = typeof sessionStorage === 'undefined' ? null : sessionStorage
+  const countStorage = homeCountStorage()
   const remembered = (kind: HomeCountKind) => readRememberedHomeCount(countStorage, kind, orgId)
 
   const decisions = warningDecisions?.orgId === orgId ? warningDecisions : null
