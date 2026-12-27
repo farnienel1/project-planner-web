@@ -36,6 +36,12 @@ async function serve(input: RequestInfo | URL, init?: RequestInit): Promise<Resp
   const method = init?.method ?? 'GET'
   if (url.startsWith('https://oauth2.googleapis.com/token')) return answer(200, { access_token: 'ya29.test' })
   if (!url.startsWith(ROOT)) return answer(200, {})
+  if (url === `${ROOT}:commit`) {
+    const { writes } = JSON.parse(String(init?.body))
+    if (writes.length > 500) return answer(400, { error: { message: 'maximum 500 writes allowed per request' } })
+    for (const write of writes) if (write.delete) store.delete(write.delete.split('/documents/')[1])
+    return answer(200, {})
+  }
   const [route, search = ''] = url.slice(ROOT.length).replace(/^\//, '').split('?')
   if (route.endsWith(':runQuery')) {
     const { from, where, startAt, limit } = JSON.parse(String(init?.body)).structuredQuery
@@ -244,7 +250,19 @@ test('an account id that starts with a digit goes completely: the company\'s lis
   store.set('organizations/org-1/notifications/of-ann', { userId: 'u-ann' })
   const { snapshots } = await evaluateAccountOrgs(uid)
   assert.equal(snapshots.length, 1)
-  assert.equal(await executeAccountDelete({ uid, email: EMAIL, snapshots }), 'completed')
+  const usual = globalThis.fetch
+  let [open, most] = [0, 0]
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    most = Math.max(most, (open += 1))
+    await new Promise((resolve) => setImmediate(resolve))
+    return usual(input, init).finally(() => (open -= 1))
+  }) as typeof fetch
+  try {
+    assert.equal(await executeAccountDelete({ uid, email: EMAIL, snapshots }), 'completed')
+  } finally {
+    globalThis.fetch = usual
+  }
+  assert.ok(most < 20, `${most} requests at the same time`)
   assert.deepEqual(store.get('organizations/org-1')?.members, { 'u-ann': 'admin' })
   assert.equal(store.has(`users/${uid}`), false)
   assert.deepEqual([...store.keys()].filter((path) => path.includes('/notifications/')), ['organizations/org-1/notifications/of-ann'])

@@ -206,7 +206,7 @@ async function adminQueryEqual(
       }),
     })
     if (!response.ok) throw new Error(await readError(response))
-    const hits = ((await response.json().catch(() => [])) as { document?: { name?: string; fields?: Record<string, unknown> } }[]).filter(
+    const hits = ((await response.json()) as { document?: { name?: string; fields?: Record<string, unknown> } }[]).filter(
       (row) => row.document?.name
     )
     for (const { document } of hits) {
@@ -218,32 +218,39 @@ async function adminQueryEqual(
   }
 }
 
-async function adminCommitUpdates(
-  session: AdminSession,
-  updates: { path: string; plain: Record<string, unknown>; fieldPaths: string[] }[]
-): Promise<void> {
-  const chunkSize = 400
-  for (let index = 0; index < updates.length; index += chunkSize) {
-    const writes = updates.slice(index, index + chunkSize).map((update) => {
-      const encoded = firestoreValue(update.plain) as { mapValue?: { fields?: Record<string, unknown> } }
-      return {
-        update: {
-          name: `projects/${session.projectId}/databases/(default)/documents/${update.path}`,
-          fields: encoded.mapValue?.fields || {},
-        },
-        updateMask: { fieldPaths: update.fieldPaths },
-      }
-    })
+const COMMIT_WRITES = 400
+
+/** `writes` in commits of `COMMIT_WRITES`, one after another. */
+async function adminCommit(session: AdminSession, writes: Record<string, unknown>[]): Promise<void> {
+  for (let index = 0; index < writes.length; index += COMMIT_WRITES) {
     const response = await fetch(
       `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(session.projectId)}/databases/(default)/documents:commit`,
       {
         method: 'POST',
         headers: session.headers,
-        body: JSON.stringify({ writes }),
+        body: JSON.stringify({ writes: writes.slice(index, index + COMMIT_WRITES) }),
       }
     )
     if (!response.ok) throw new Error(await readError(response))
   }
+}
+
+const documentName = (session: AdminSession, path: string) => `projects/${session.projectId}/databases/(default)/documents/${path}`
+
+async function adminCommitUpdates(
+  session: AdminSession,
+  updates: { path: string; plain: Record<string, unknown>; fieldPaths: string[] }[]
+): Promise<void> {
+  await adminCommit(
+    session,
+    updates.map((update) => {
+      const encoded = firestoreValue(update.plain) as { mapValue?: { fields?: Record<string, unknown> } }
+      return {
+        update: { name: documentName(session, update.path), fields: encoded.mapValue?.fields || {} },
+        updateMask: { fieldPaths: update.fieldPaths },
+      }
+    })
+  )
 }
 
 async function deleteStorageObject(path: string): Promise<void> {
@@ -454,7 +461,7 @@ async function deleteQueryMatches(
   value: string
 ): Promise<void> {
   const rows = await adminQueryEqual(session, parentPath, collectionId, field, value)
-  await Promise.all(rows.map((row) => adminDelete(session, row.path)))
+  await adminCommit(session, rows.map((row) => ({ delete: documentName(session, row.path) })))
 }
 
 /**
