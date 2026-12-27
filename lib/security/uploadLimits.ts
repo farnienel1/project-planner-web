@@ -46,7 +46,7 @@ export function fileExtension(name: string): string {
 let lastUploadMs = 0
 
 /** The time for the next stored file's name. Never the same one twice: files added together start in one millisecond. */
-function nextUploadMs(): number {
+export function nextUploadMs(): number {
   lastUploadMs = Math.max(Date.now(), lastUploadMs + 1)
   return lastUploadMs
 }
