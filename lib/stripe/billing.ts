@@ -159,6 +159,8 @@ export function billingStatusLabel(billing: OrgBilling | null | undefined): stri
       return 'Past due'
     case 'canceled':
       return 'Cancelled'
+    case 'incomplete_expired':
+      return 'Ended'
     case 'paused':
       return 'Paused'
     case 'pending':
@@ -185,6 +187,11 @@ export const SUBSCRIPTION_PRICE_DISCLOSURE =
 export const SUBSCRIPTION_RENEWAL_CONSENT =
   'I understand this subscription renews automatically after the trial until I cancel from Settings → Billing.'
 
+/** The same tick for a company that starts again: it has no trial. */
+export const SUBSCRIPTION_RESTART_CONSENT = 'I understand this subscription renews automatically until I cancel from Settings → Billing.'
+
+export const RENEWAL_CONSENT_MISSING = 'Tick the box to confirm you understand the subscription renews until you cancel.'
+
 export const PRICING_TRIAL_CTA = 'Start 30-day trial — renews until cancelled'
 
 export const REVIEW_PAY_TRIAL_CTA = 'Start trial — renews until cancelled'
@@ -194,6 +201,22 @@ export const BILLING_PANEL_RENEWAL_COPY =
 
 export const CHECKOUT_SUBMIT_MESSAGE =
   'After the 30-day free trial this renews automatically at that price until you cancel. Cancel any time from Settings → Billing → Manage billing.'
+
+/** A company that starts again has had its free trial. */
+export const CHECKOUT_RESTART_SUBMIT_MESSAGE =
+  'This renews automatically at that price until you cancel. Cancel any time from Settings → Billing → Manage billing.'
+
+/** The same terms without a free trial: beside the buttons on Settings → Billing and in the email after the payment. */
+export const SUBSCRIPTION_NO_TRIAL_DISCLOSURE = `£149 a month or £1,490 a year. VAT is not charged. There is no free trial this time: the first payment is taken today. ${CHECKOUT_RESTART_SUBMIT_MESSAGE}`
+
+/**
+ * Settings → Billing offers "Start subscription": the subscription is over for good, so Stripe's own page can no longer
+ * start it. One that is only behind (`past_due`, `unpaid`, `paused`) is paid or resumed there: a second one beside it
+ * would be paid twice.
+ */
+export function subscriptionHasEnded(status: string | null | undefined): boolean {
+  return status === 'canceled' || status === 'incomplete_expired'
+}
 
 export function priceLabelForBillingInterval(interval?: 'month' | 'year' | null): string {
   return interval === 'year' ? '£1,490 a year' : '£149 a month'

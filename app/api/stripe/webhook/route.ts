@@ -89,7 +89,7 @@ async function sendBillingEmail(organizationId: string, subject: string, html: s
   })
 }
 
-async function sendCheckoutPurchaseEmail(session: Stripe.Checkout.Session, organizationId: string | null) {
+async function sendCheckoutPurchaseEmail(session: Stripe.Checkout.Session, organizationId: string | null, noTrial: boolean) {
   const metadataKind = session.metadata?.purchaseEmail
   let kind = metadataKind === 'billing' || metadataKind === 'founder' ? metadataKind : null
   if (!kind) {
@@ -124,6 +124,7 @@ async function sendCheckoutPurchaseEmail(session: Stripe.Checkout.Session, organ
       firstName,
       organizationName,
       interval,
+      noTrial,
     }),
   }).catch((error) => {
     console.warn('[stripe webhook] purchase email failed', error)
@@ -161,14 +162,14 @@ export async function POST(request: NextRequest) {
         const customerId = typeof session.customer === 'string' ? session.customer : session.customer?.id
         const subscriptionId =
           typeof session.subscription === 'string' ? session.subscription : session.subscription?.id
-        if (subscriptionId) {
-          await syncSubscriptionToOrg(subscriptionId, {
-            organizationId,
-            stripeCustomerId: customerId,
-            lastStripeEventId: event.id,
-          })
-        }
-        await sendCheckoutPurchaseEmail(session, organizationId)
+        const synced = subscriptionId
+          ? await syncSubscriptionToOrg(subscriptionId, {
+              organizationId,
+              stripeCustomerId: customerId,
+              lastStripeEventId: event.id,
+            })
+          : null
+        await sendCheckoutPurchaseEmail(session, organizationId, synced !== null && !synced.billing.trialEnd)
       }
 
       if (

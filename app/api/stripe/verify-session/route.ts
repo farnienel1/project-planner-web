@@ -42,7 +42,8 @@ export async function GET(request: NextRequest) {
         : session.subscription
 
     if (!subscription || (subscription.status !== 'active' && subscription.status !== 'trialing')) {
-      return jsonError('Subscription is not active', 400)
+      // 409: the page is done and the bank is still at work, so Billing goes on waiting (`paidPageRefused`).
+      return jsonError('Subscription is not active', !subscription || subscription.status === 'incomplete' ? 409 : 400)
     }
 
     const organizationId = organizationIdFromStripeObject(session)
