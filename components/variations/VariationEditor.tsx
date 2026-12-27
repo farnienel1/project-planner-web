@@ -11,7 +11,7 @@ import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { variationUploadErrorText } from '@/lib/variations/variationUploadStall'
 import { uploadVariationEvidenceFile, variationEvidencePath } from '@/lib/firebase/storageUtils'
-import { prepareClientUpload } from '@/lib/security/stripPhotoLocation'
+import { prepareClientUpload, uploadedPhotoName } from '@/lib/security/stripPhotoLocation'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { MissingDocumentError } from '@/lib/firebase/partialWrite'
 import {
@@ -150,7 +150,7 @@ export function useVariationEditorSave({
           setItem({ progress: 1, status: 'done' })
           return {
             id: newUuid(),
-            fileName: prepared.file.name,
+            fileName: uploadedPhotoName(file, prepared.file),
             contentType: uploaded.contentType,
             sizeBytes: uploaded.sizeBytes,
             storagePath: uploaded.storagePath,

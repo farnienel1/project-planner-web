@@ -10,7 +10,7 @@ import { doc, getDocFromServer, runTransaction, serverTimestamp } from 'firebase
 import { deleteObject, ref } from 'firebase/storage'
 import { db, storage } from '@/lib/firebase/config'
 import { uploadFile } from '@/lib/firebase/storageUtils'
-import { prepareClientUpload } from '@/lib/security/stripPhotoLocation'
+import { prepareClientUpload, uploadedPhotoName } from '@/lib/security/stripPhotoLocation'
 import { assertUploadAllowed } from '@/lib/security/uploadGuard'
 import { isTimeoutError, withTimeout } from '@/lib/client/withTimeout'
 import { writeMetadataFields } from '@/lib/canonical/writeMetadata'
@@ -129,7 +129,7 @@ export async function uploadSubcontractorDocument(input: {
         organizationId: input.organizationId,
         entry: {
           path,
-          name: file.name || input.file.name,
+          name: uploadedPhotoName(input.file, file),
           contentType,
           sizeBytes: file.size,
           uploadedAtMs: nowMs,

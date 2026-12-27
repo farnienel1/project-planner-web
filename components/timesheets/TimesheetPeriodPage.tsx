@@ -2271,8 +2271,8 @@ export function TimesheetPeriodPage({
           notices={(() => {
           const notices: TimesheetNotice[] = []
           if (snapshotBeingRebuilt) notices.push({ key: 'rebuilt', tone: 'info', content: snapshotRebuiltNote })
-          // "Keep reviewing" has nothing to say once the sheet is signed off.
-          if (reviewNotice && !(reviewNotice === TIMESHEET_REVIEW_BOOKING_UPDATED_MESSAGE && signedOffMs != null && !makingChanges)) {
+          // "Keep reviewing" has nothing to say once the sheet is signed off; a sheet its change reopened is not.
+          if (reviewNotice && !(reviewNotice === TIMESHEET_REVIEW_BOOKING_UPDATED_MESSAGE && fullyApproved)) {
             notices.push({ key: 'review', tone: reviewNotice === TIMESHEET_REVIEW_BOOKING_NOT_RECORDED_MESSAGE || reviewNotice === TIMESHEET_SIGNATURE_REMOVED_MESSAGE ? 'amber' : 'green', content: reviewNotice })
           }
           if (notSavedMessage) {

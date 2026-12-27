@@ -19,15 +19,16 @@ export function photoScale(width: number, height: number, maxEdge = PHOTO_MAX_ED
   return Math.min(1, maxEdge / longest)
 }
 
-/** The name to file an uploaded photo under: the redrawn file's own name, else the picked name with the redrawn type's extension. */
-export function uploadedPhotoName(picked: File, uploaded: Blob): string {
-  if (typeof (uploaded as File).name === 'string' && (uploaded as File).name) return (uploaded as File).name
-  const type = (uploaded.type || '').toLowerCase()
-  const base = picked.name.replace(/\.[^.]+$/, '') || 'photo'
-  if (type === 'image/jpeg') return `${base}.jpg`
-  if (type === 'image/png') return `${base}.png`
-  const ext = uploadFileExtension(picked.name)
-  return ext ? `${base}.${ext}` : base
+/**
+ * The name an uploaded file is shown under: the picked file's own, with the extension of what was uploaded (a redrawn
+ * photo is called `photo.jpg`, so two of them could not be told apart). A pick without a name keeps the uploaded one.
+ */
+export function uploadedPhotoName(picked: File, uploaded: File): string {
+  const base = picked.name.replace(/\.[^.]+$/, '').trim()
+  if (!base) return uploaded.name || picked.name
+  const ext = uploadFileExtension(uploaded.name) || uploadFileExtension(picked.name)
+  const same = ext === uploadFileExtension(picked.name) || (ext === 'jpg' && uploadFileExtension(picked.name) === 'jpeg')
+  return same || !ext ? picked.name : `${base}.${ext}`
 }
 
 function canvasBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob | null> {
