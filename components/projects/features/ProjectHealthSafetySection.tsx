@@ -544,6 +544,8 @@ export function ProjectHealthSafetySection({
   const submitUploadTalk = async (e: FormEvent) => {
     e.preventDefault()
     if (!organization?.id || !uploadTitle.trim()) return
+    // Enter sends the form too, and another form's upload may still be running.
+    if (uploading) return
     setUploading('talk')
     setUploadProgress(null)
     setUploadError(null)
@@ -610,6 +612,8 @@ export function ProjectHealthSafetySection({
   const addRams = async (e: FormEvent) => {
     e.preventDefault()
     if (!organization?.id || !data || !ramsTitle.trim()) return
+    // Enter sends the form too, and another form's upload may still be running.
+    if (uploading) return
     setUploading('rams')
     setUploadProgress(null)
     setUploadError(null)
@@ -648,6 +652,8 @@ export function ProjectHealthSafetySection({
   const addOther = async (e: FormEvent) => {
     e.preventDefault()
     if (!organization?.id || !data || !otherTitle.trim()) return
+    // Enter sends the form too, and another form's upload may still be running.
+    if (uploading) return
     setUploading('other')
     setUploadProgress(null)
     setUploadError(null)

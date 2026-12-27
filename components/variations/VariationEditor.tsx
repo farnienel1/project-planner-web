@@ -15,7 +15,7 @@ import { prepareClientUpload, uploadedPhotoName } from '@/lib/security/stripPhot
 import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { MissingDocumentError } from '@/lib/firebase/partialWrite'
 import { isTimeoutError } from '@/lib/client/withTimeout'
-import { variationSaveInTime } from '@/lib/variations/variationSaveLimit'
+import { VARIATION_EDIT_TIMEOUT_MESSAGE, variationSaveInTime } from '@/lib/variations/variationSaveLimit'
 import {
   EVIDENCE_MAX_FILES,
   evidenceFileAllowed,
@@ -213,7 +213,8 @@ export function useVariationEditorSave({
     try {
       if (editing === 'new') {
         // A second press keeps what the first one saved after all (`createVariation` knows the id).
-        const created = await variationSaveInTime(createVariation({
+        const created = await variationSaveInTime((stillWanted) => createVariation({
+          stillWanted,
           id: draft.id,
           organizationId,
           parentType,
@@ -241,7 +242,10 @@ export function useVariationEditorSave({
         // from it are written, so a renumber, a status change or evidence linked meanwhile is never undone.
         saved = { ...editing, ...draft }
         warning = variationCopyWarning(
-          await variationSaveInTime(updateVariation({ organizationId, actorUid: user.id, variation: saved, base: editing }))
+          await variationSaveInTime(
+            (stillWanted) => updateVariation({ organizationId, actorUid: user.id, variation: saved, base: editing, stillWanted }),
+            VARIATION_EDIT_TIMEOUT_MESSAGE
+          )
         )
       }
     } catch (err) {
@@ -252,7 +256,8 @@ export function useVariationEditorSave({
     // just saved, so only the status fields are written.
     if (editing !== 'new' && editStatus && editStatus !== saved.status) {
       try {
-        saved = await variationSaveInTime(setVariationStatus({
+        saved = await variationSaveInTime((stillWanted) => setVariationStatus({
+          stillWanted,
           organizationId,
           variation: saved,
           status: editStatus,
