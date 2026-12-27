@@ -149,11 +149,13 @@ test('a stored Full day opens on its own day and its own break, and an untouched
   assert.notEqual(saturday.endTime, '16:00')
 })
 
-test('an AM or PM is shown as it is paid until something is changed', () => {
+test('an AM or PM is shown as it is paid until its times are changed', () => {
   const am = openedOn('AM')
   assert.equal(untouchedHalfDay(am, am), 'AM')
   assert.equal(untouchedHalfDay(am, { ...am, endTime: '13:00' }), null)
-  assert.equal(untouchedHalfDay(am, { ...am, breakRemoved: true }), null)
+  // Only the break switched: Save keeps the slot, which is paid the same.
+  assert.equal(untouchedHalfDay(am, { ...am, breakRemoved: true } as PayrollHoursChoice), 'AM')
+  assert.deepEqual(writesFor('AM', am, { breakRemoved: true }).set, { timeSlot: 'AM', isBreakRemoved: true })
   assert.equal(untouchedHalfDay(openedOn('FULL DAY'), openedOn('FULL DAY')), null)
   const monday = new Date(`${MONDAY}T08:00:00Z`)
   assert.equal(paidBookedHours('AM', am.startTime, am.endTime, DEFAULT_PAYROLL_POLICY, false, monday), 4)

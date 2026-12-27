@@ -2801,7 +2801,7 @@ export function TimesheetPeriodPage({
           end={hoursEnd}
           breakRemoved={hoursBreakRemoved}
           otText={hoursOt}
-          halfDay={untouchedHalfDay(hoursInitial, { startTime: hoursStart, endTime: hoursEnd, breakRemoved: hoursBreakRemoved })}
+          halfDay={untouchedHalfDay(hoursInitial, { startTime: hoursStart, endTime: hoursEnd })}
           policy={(() => {
             const editing = payroll.lineItems.find((item) => item.id === editingLineId)
             return editing ? policyOnDay(editing.date) : payrollPolicy
@@ -3868,7 +3868,7 @@ function EditHoursSheet({
   end: string
   breakRemoved: boolean
   otText: string
-  /** A stored AM or PM nobody has changed yet: shown as it is paid, by its slot. */
+  /** A stored AM or PM whose times nobody has changed: shown as it is paid, by its slot. */
   halfDay: 'AM' | 'PM' | null
   policy: OrgPayrollTimePolicy
   timeZone: string

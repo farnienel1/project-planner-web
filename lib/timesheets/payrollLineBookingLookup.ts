@@ -32,7 +32,7 @@ export type PayrollHoursChoice = {
   endTime: string
   breakRemoved: boolean
   otMultiplierOverride?: number | null
-  /** The stored AM or PM these times stand for: it is paid by its slot until something is changed. */
+  /** The stored AM or PM these times stand for: it is paid by its slot until the times are changed. */
   halfDay?: 'AM' | 'PM'
 }
 
@@ -68,13 +68,15 @@ export function timesFromPayrollLineDetails(
   }
 }
 
-/** The stored AM or PM while Edit Hours still shows what it opened on; null once the times or the break are changed. */
+/**
+ * The stored AM or PM while Edit Hours still shows the times it opened on; null once they are changed. Only the times
+ * count: a Save that changes just the break keeps the slot, and a half day is paid the same with or without a break.
+ */
 export function untouchedHalfDay(
   opened: PayrollHoursChoice | null,
-  now: { startTime: string; endTime: string; breakRemoved: boolean }
+  now: { startTime: string; endTime: string }
 ): 'AM' | 'PM' | null {
-  const same =
-    opened != null && opened.startTime === now.startTime && opened.endTime === now.endTime && opened.breakRemoved === now.breakRemoved
+  const same = opened != null && opened.startTime === now.startTime && opened.endTime === now.endTime
   return (same && opened.halfDay) || null
 }
 
