@@ -64,8 +64,8 @@ export type InviteUserCoreResult = {
   notSaved: string
 }
 
-/** Said after "was added": the person is there, so the save is neither undone nor tried again. */
-export const INVITE_PAY_NOT_SAVED_NOTE = 'Their pay rate was not saved. Open their profile and set it.'
+/** Said after "was added": the person is there, so the save is neither undone nor tried again. Without a pay profile a PAYE person reads as self-employed. */
+export const INVITE_PAY_NOT_SAVED_NOTE = 'Their pay details (PAYE or self-employed, and the rate) were not saved. Open their profile and set them.'
 export const INVITE_TAX_IDS_NOT_SAVED_NOTE = 'Their VAT and UTR numbers were not saved. Open their profile and add them.'
 
 function inviteClaimUserFromDoc(

@@ -6,11 +6,22 @@ import { loadWithFakeFirestore, refused, resetFirestore, signInAs, writes } from
 const { inviteUserCore } = loadWithFakeFirestore<typeof import('./inviteUserCore.ts')>('../orgSetup/inviteUserCore.ts')
 const { createGhostOperative } = loadWithFakeFirestore<typeof import('../staff/ghostWrites.ts')>('../staff/ghostWrites.ts')
 
+const { setSecuritySwitchConfigForTests } = loadWithFakeFirestore<typeof import('../access/securitySwitches.ts')>('../access/securitySwitches.ts')
+
 const ORG = 'org-a'
 const SERVER_TIME = { _methodName: 'serverTimestamp' }
 const written = (part: string) => writes.filter((write) => write.path.includes(part)).map((write) => write.data as Record<string, unknown>)
 
+/** The new person's id is not known before the save, so every path of this kind is refused. */
+async function whileRefused<T>(kind: string, run: () => Promise<T>): Promise<T> {
+  const plain = refused.has.bind(refused)
+  refused.has = (path) => path.includes(kind) || plain(path)
+  return run().finally(() => Reflect.deleteProperty(refused, 'has'))
+}
+const PAY_NOTE = 'Their pay details (PAYE or self-employed, and the rate) were not saved. Open their profile and set them.'
+
 beforeEach(() => {
+  setSecuritySwitchConfigForTests({ privatePay: false })
   resetFirestore({ [`organizations/${ORG}`]: { name: 'Alder', creatorUserId: 'ada', members: { ada: 'admin' } }, 'users/ada': { organizationId: ORG, role: 'admin' } })
   signInAs('ada')
 })
@@ -31,12 +42,16 @@ test("the new person's times are the server's: with the computer's clock the sec
   assert.equal(written('invitations/').length, 1)
 })
 
-test('a ghost has the server times too', async () => {
+const addGhost = () => {
   const ada = { id: 'ada', email: 'ada@alder.test', firstName: 'Ada', surname: 'Admin', organizationId: ORG, role: 'admin', adminAccess: true, isActive: true, passwordSet: true, permissions: { adminAccess: true } }
-  const { id, notSaved } = await createGhostOperative({
+  return createGhostOperative({
     organizationId: ORG, actor: ada as never, roster: [ada] as never,
     draft: { firstName: 'Gus', surname: 'Ghost', payBasis: 'day', dayRate: 150, employmentType: 'self_employed', lineManagerIds: ['ada'] } as never,
   })
+}
+
+test('a ghost has the server times too', async () => {
+  const { id, notSaved } = await addGhost()
   assert.equal(notSaved, '')
   const [person] = written(`users/${id}`)
   assert.deepEqual([person.createdAt, person.updatedAt], [SERVER_TIME, SERVER_TIME])
@@ -48,11 +63,26 @@ test('tax numbers that are too long stop the save before anything is written', a
 })
 
 test('the person is added and invited when only their tax numbers were refused, and the note says so', async () => {
-  // The new person's id is not known before the save, so every private document is refused.
-  const plain = refused.has.bind(refused)
-  refused.has = (path) => path.endsWith('/private/taxIds') || plain(path)
-  const result = await inviteUserCore({ ...SUE, utrNumber: '1234567890' }).finally(() => Reflect.deleteProperty(refused, 'has'))
+  const result = await whileRefused('/private/taxIds', () => inviteUserCore({ ...SUE, utrNumber: '1234567890' }))
   assert.equal(result.notSaved, 'Their VAT and UTR numbers were not saved. Open their profile and add them.')
   assert.equal(written(`users/${result.userId}`).length, 1)
   assert.equal(written('invitations/').length, 1)
+})
+
+test('private pay: the pay profile has the server time; when it is refused, the note names the employment type too', async () => {
+  setSecuritySwitchConfigForTests({ privatePay: true })
+  const paye = { ...SUE, employmentType: 'paye' } as typeof SUE
+  const saved = await inviteUserCore(paye)
+  const [pay] = written(`payProfiles/${saved.userId}`)
+  assert.deepEqual([saved.notSaved, pay.employmentType, pay.updatedAt], ['', 'paye', SERVER_TIME])
+
+  writes.length = 0
+  const result = await whileRefused('/payProfiles/', () => inviteUserCore({ ...paye, email: 'pat@alder.test' }))
+  assert.equal(result.notSaved, PAY_NOTE)
+  assert.equal(written('invitations/').length, 1)
+
+  writes.length = 0
+  const ghost = await whileRefused('/payProfiles/', addGhost)
+  assert.equal(ghost.notSaved, PAY_NOTE)
+  assert.equal(written(`users/${ghost.id}`).length, 1)
 })
