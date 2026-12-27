@@ -75,7 +75,9 @@ test('My leave asks the rulebook before a change of day is saved', () => {
 test('My leave shows and warns about the days left only once they have been counted', () => {
   const source = readFileSync(new URL('../../components/annual-leave/PersonalLeave.tsx', import.meta.url), 'utf8')
   assert.match(source, /const balanceKnown = settingsRead && !figuresLoading\n/)
-  assert.match(source, /remaining: hasAllowance && balanceKnown \? remaining : null/)
+  // The figure after the days picked (1.201.0 `leavePicksAfter`) waits for the count too.
+  assert.match(source, /const picksOver = balanceKnown && picksAfter\.over/)
+  assert.match(source, /\{!balanceKnown \? null : \(\s+<span[^>]*>\s+\{picksAfter\.hasAllowance/)
   assert.match(source, /\{requestCheck\.warning && balanceKnown \?/)
 })
 

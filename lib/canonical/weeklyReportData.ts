@@ -86,6 +86,7 @@ import {
   type WeeklyReportUser,
 } from './weeklyReportPeople'
 import { timesheetFeedMoneyLines } from './weeklyReportTimesheetFeed'
+import { payRunsOverlapping } from './weeklyReportTimesheets'
 import { dateFromDayKeyInZone, dayKeyInZone } from '../orgTime/zoneTime'
 
 export type WeeklyReportWarningRow = {
@@ -441,9 +442,9 @@ export function weeklyReportFigures(input: WeeklyReportInput): WeeklyReportFigur
   const projectsById = jobsByIdAnyCase(mergedWorks.map((project) => [project.id, project]))
 
   const invoicing = orgDetails?.invoicing
+  // The run holding the report's last day; 1.201.0: of the payment run setting in use then.
   const run = invoicing
-    ? invoicingPeriod({
-        // The run holding the report's last day.
+    ? payRunsOverlapping({ range: { startDayKey: endDayKey, endDayKey }, invoicing, timeZone }).at(-1) ?? invoicingPeriod({
         referenceIso: dateFromDayKeyInZone(endDayKey, timeZone).toISOString(),
         timeZone,
         paymentRunMode: invoicing.paymentRunMode,

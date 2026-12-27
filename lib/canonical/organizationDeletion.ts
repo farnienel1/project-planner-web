@@ -25,7 +25,7 @@
 
 import { englishInstantDayText } from './englishText'
 import { personIdSet, type PersonRosterRow } from './personIds'
-import { rosterSegment, type RosterSegmentProfile } from './userRosterSegment'
+import { isGhostUser, rosterSegment, type RosterSegmentProfile } from './userRosterSegment'
 
 /** Days a deleted organisation stays restorable before it is erased. */
 /** 30 days from 1.27.0 (owner decision: the same as file recovery); 60 before. A deletion already scheduled keeps its stored `eraseAfter`. */
@@ -255,8 +255,9 @@ export type AccountDeletionRosterRow = PersonRosterRow & RosterSegmentProfile & 
 /**
  * What "Delete my account" does for this organisation (rulebook §11, §20; 1.15.0):
  *   - `handover_required`: the viewer is its super admin (`isOrganizationSuperAdmin`) and someone else is an active
- *     member (`rosterSegment` active, not the viewer under any of their ids) — they make another admin the super
- *     admin first (Change Super Admin; a member can be made an admin first);
+ *     member (`rosterSegment` active, not the viewer under any of their ids; 1.201.0: never a ghost operative, who has
+ *     no login and can take nothing over, `superAdminPromotable`) — they make another admin the super admin first
+ *     (Change Super Admin; a member can be made an admin first);
  *   - `delete_with_company`: the viewer is its super admin and the only active member — the organisation is deleted
  *     with the account (30-day scheduled state, `restoreBy` `platform_owner`);
  *   - `delete`: anyone else, and an organisation already scheduled for erasure.
@@ -274,7 +275,7 @@ export function accountDeletionPath(
   const others = rows.filter((row) => {
     const id = text(row?.id).toLowerCase()
     if (!id || own.has(id)) return false
-    return rosterSegment(row) === 'active'
+    return !isGhostUser(row) && rosterSegment(row) === 'active'
   })
   return others.length > 0 ? 'handover_required' : 'delete_with_company'
 }

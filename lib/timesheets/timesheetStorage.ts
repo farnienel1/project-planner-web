@@ -18,7 +18,7 @@ import { timesheetDocumentSubjectId } from '@/lib/canonical/timesheetPeriod'
 import { urlDocumentId } from '@/lib/firebase/urlDocumentId'
 import { dedupeUsersByEmail } from '@/lib/staff/userRosterUtils'
 import { timesheetSheetHasActivity } from '@/lib/canonical/userTimesheetQueue'
-import { LONDON_TIME_ZONE, unixStartOfDay, dayKey } from '@/lib/ios-parity/londonTime'
+import { LONDON_TIME_ZONE, dateFromDayKey, unixStartOfDay, dayKey } from '@/lib/ios-parity/londonTime'
 import { weekStartKey } from '@/lib/timesheets/timesheetWeekUtils'
 import { periodStartKey } from '@/lib/timesheets/paymentRunCopy'
 import { isPermissionDenied, queryIdsSkippingRefused, timesheetMemberIds, timesheetOwnerResolver } from '@/lib/timesheets/timesheetQueue'
@@ -333,6 +333,9 @@ const sourceDocumentIds = new WeakMap<TimesheetDraft, string>()
 /** Rulebook 1.55.0 §8: every stored version of the draft's pay run (original, REV 1, …), oldest first. */
 const versionChains = new WeakMap<TimesheetDraft, TimesheetVersion[]>()
 
+/** Rulebook 1.201.0: the last day each opened sheet is stored with; null when it has none. */
+const storedLastDays = new WeakMap<TimesheetDraft, string | null>()
+
 /** Rulebook 1.55.0: the same chains by every version's document id (a copied draft loses the WeakMap entry). */
 const versionChainsById = new Map<string, TimesheetVersion[]>()
 
@@ -387,6 +390,7 @@ async function latestVersionDraft(
   const latest = timesheetLatestVersion(chain)
   const id = latest?.documentId || documentId
   const draft = rememberSource(openedDraft(latest?.data || data, { ...options, sheetDocId: id }), id)
+  storedLastDays.set(draft, storedEndDayKey(latest?.data || data, organizationZoneOr(options.timeZone)))
   if (chain.length > 0) {
     versionChains.set(draft, chain)
     for (const version of chain) versionChainsById.set(version.documentId, chain)
@@ -573,7 +577,9 @@ export async function loadTimesheetDraft(
   const end = periodEnd || weekStart
   try {
     const grouped = await loadTimesheetCandidatesByUserIds(organizationId, [userId], true, timeZone)
-    const picked = pickTimesheetDraftForPeriod(grouped.get(userId) || [], weekStart, end, timeZone)
+    // Asked by the first day alone (`storedSheetOfFirstDay`): whatever last day the sheet is stored with.
+    const rows = (grouped.get(userId) || []).map((row) => (periodEnd ? row : { ...row, endDayKey: null }))
+    const picked = pickTimesheetDraftForPeriod(rows, weekStart, end, timeZone)
     if (picked?.documentId && picked.data) return await latestVersionDraft(organizationId, picked.documentId, picked.data, { timeZone, ownerUserIds })
     if (picked) return picked.draft
   } catch (error) {
@@ -606,6 +612,28 @@ export async function loadOwnTimesheetDraft(...given: Parameters<typeof loadTime
     }
   }
   return ownTimesheetPerPeriod(rows, userId)[0].sheet
+}
+
+/**
+ * Rulebook 1.201.0 §8: the sheet a link means that carries only the first day of a run: the one the page would open
+ * (`loadTimesheetDraft`, on the person's own page `loadOwnTimesheetDraft`), and the last day it is stored with ('' when it
+ * has none). The run may be one of an earlier payment run setting, so the settings alone cannot say it. Null when the
+ * person has no sheet of that day; it throws when that could not be read.
+ */
+export async function storedSheetOfFirstDay(input: {
+  organizationId: string
+  userId: string
+  startDayKey: string
+  timeZone: string
+  /** Every id of the person (`timesheetMemberIds`). */
+  ownerUserIds: ReadonlyArray<string>
+  /** The person's own page (My Timesheets). */
+  own: boolean
+}): Promise<{ lastDayKey: string } | null> {
+  const load = input.own ? loadOwnTimesheetDraft : loadTimesheetDraft
+  const start = dateFromDayKey(input.startDayKey, input.timeZone)
+  const sheet = await load(input.organizationId, input.userId, start, input.timeZone, undefined, input.ownerUserIds)
+  return timesheetSourceDocumentId(sheet) ? { lastDayKey: storedLastDays.get(sheet) ?? '' } : null
 }
 
 function applyKeyedTimesheetDocs(

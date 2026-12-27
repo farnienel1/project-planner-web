@@ -338,7 +338,7 @@ export type TimesheetSignOffReminderRecipient = {
   userId: string
   /** Timesheets of the pay run waiting for this reviewer's sign-off. */
   count: number
-  /** Their people's names, roster order. */
+  /** Their people's names, roster order; once for somebody with two sheets in the run. */
   names: string[]
   /** The roster member each row opens. */
   personIds: string[]
@@ -392,7 +392,11 @@ function sheetPersonIds(
   return ids
 }
 
-/** The pay run's sheets as the queue reads them (a sheet whose end is not stored takes the pay run's end). */
+/**
+ * The pay run's sheets as the queue reads them: every sheet whose last day falls in it, each with its own days (1.201.0:
+ * also one of an earlier payment run setting, or of the days left between the two). A sheet whose end is not stored is the
+ * pay run's when it begins on its first day.
+ */
 function runSheets(
   rows: ReadonlyArray<TimesheetSignOffReminderSheet>,
   start: string,
@@ -410,11 +414,14 @@ function runSheets(
     const data = row?.data && typeof row.data === 'object' ? row.data : null
     if (!documentId.startsWith('timesheet_') || !data) continue
     const startDayKey = sheetDayKey(data, 'weekStartKey', 'weekStart', timeZone)
-    const endDayKey = sheetDayKey(data, 'weekEndKey', 'weekEnd', timeZone) || end
-    if (startDayKey !== start || endDayKey !== end) continue
+    const storedEnd = sheetDayKey(data, 'weekEndKey', 'weekEnd', timeZone)
+    const known = Boolean(startDayKey) && storedEnd > startDayKey
+    if (known ? storedEnd < start || storedEnd > end : startDayKey !== start) continue
+    const endDayKey = known ? storedEnd : end
     const userId = text(data.userId) || null
     const sheet: UserTimesheetQueueSheet = { documentId, data, userId, startDayKey, endDayKey }
-    if (readBookings) {
+    // The bookings read are those of the pay run: a sheet that begins before it counts by its stored signatures.
+    if (readBookings && startDayKey >= start) {
       // 1.78.0 (owner fix 2): judge the sheet's bookings exactly as the apps do (1.47.0), folded with its late extras.
       const member = rosterMemberFor(userId || timesheetDocumentSubjectId(documentId), roster!)
       if (member) {
@@ -422,8 +429,8 @@ function runSheets(
         const liveLines = timesheetLiveLinesFromBookings({
           bookings,
           personIds,
-          periodStartDayKey: start,
-          periodEndDayKey: end,
+          periodStartDayKey: startDayKey,
+          periodEndDayKey: endDayKey,
           person: member,
           timeZone,
         })
@@ -460,11 +467,20 @@ function sheetDayKey(data: Record<string, unknown>, keyField: string, instantFie
   return documentDayKey(data[instantField], timeZone) ?? ''
 }
 
+/** The run's sheets somebody's User Timesheets lists under Awaiting sign-off, in roster order whatever their days. */
+function awaitingRows(viewer: ReturnType<typeof viewerOf>, roster: readonly TimesheetSignOffReminderMember[], sheets: ReturnType<typeof runSheets>, timeZone: string) {
+  const at = new Map(roster.map((member, index) => [idKey(member.id), index]))
+  const place = (personId: string) => at.get(idKey(personId)) ?? roster.length
+  return userTimesheetQueue({ viewer, members: roster, sheets, timeZone })
+    .filter((row) => row.bucket === 'awaiting')
+    .sort((left, right) => place(left.personId) - place(right.personId))
+}
+
 /**
  * Who gets the reminder for one pay run, and for how many sheets: for each reviewer, the pay run's rows their User
  * Timesheets lists under Awaiting sign-off (`userTimesheetQueue`) whose person names them in
  * `timesheetSubmittedRecipients` (line managers, else active admins; never the person; self-signed people never).
- * A sheet whose end is not stored takes the pay run's end. With the pay run's bookings (`bookingsLoaded`) a sheet a
+ * A pay run's sheets are those whose last day falls in it (`runSheets`). With the pay run's bookings (`bookingsLoaded`) a sheet a
  * booking change sent back to the person is not counted (1.47.0, as the apps); without them a sheet counts by its
  * stored signatures and late extras. Recipients in roster order; nobody with a count of 0.
  */
@@ -496,15 +512,15 @@ export function timesheetSignOffReminderRecipients(input: TimesheetSignOffRemind
     if (!account || !reviewerIds.has(idKey(account)) || done.has(idKey(account))) continue
     done.add(idKey(account))
     const reviewer = byKey.get(idKey(account)) ?? member
-    const rows = userTimesheetQueue({ viewer: viewerOf(reviewer, roster), members: roster, sheets, timeZone }).filter((row) => row.bucket === 'awaiting' && row.startDayKey === start && row.endDayKey === end)
+    const rows = awaitingRows(viewerOf(reviewer, roster), roster, sheets, timeZone)
     const names: string[] = []
     const personIds: string[] = []
     for (const row of rows) {
       const person = byKey.get(idKey(row.personId))
       if (!person) continue
       if (!reviewersOf.get(idKey(person.id))?.has(idKey(account))) continue
+      if (!personIds.includes(person.id)) names.push(person.displayName || person.id)
       personIds.push(person.id)
-      names.push(person.displayName || person.id)
     }
     if (personIds.length > 0) out.push({ userId: account, count: personIds.length, names, personIds })
   }
@@ -534,16 +550,14 @@ export function timesheetSignOffEscalationRecipients(input: TimesheetSignOffRemi
     if (!account || done.has(idKey(account))) continue
     done.add(idKey(account))
     const admin = byKey.get(idKey(account)) ?? member
-    const rows = userTimesheetQueue({ viewer: viewerOf(admin, roster), members: roster, sheets, timeZone }).filter(
-      (row) => row.bucket === 'awaiting' && row.startDayKey === start && row.endDayKey === end
-    )
+    const rows = awaitingRows(viewerOf(admin, roster), roster, sheets, timeZone)
     const names: string[] = []
     const personIds: string[] = []
     for (const row of rows) {
       const person = byKey.get(idKey(row.personId))
       if (!person) continue
+      if (!personIds.includes(person.id)) names.push(person.displayName || person.id)
       personIds.push(person.id)
-      names.push(person.displayName || person.id)
     }
     if (personIds.length > 0) out.push({ userId: account, count: personIds.length, names, personIds })
   }

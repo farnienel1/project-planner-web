@@ -170,7 +170,7 @@ function managerExportEmailHTML({ recipientName, weekTitle, paymentRunStamp, org
       emailText(`Each file is named: <em>User Name timesheet for payment run date ${esc(paymentRunStamp)}</em>.`),
       emailList(list),
       emailText(
-        'These timesheets were counter-signed and exported from Operative Timesheets → Signed off.',
+        'These timesheets were counter-signed and exported from Timesheets → Signed off.',
         'muted',
         'margin:0;'
       ),

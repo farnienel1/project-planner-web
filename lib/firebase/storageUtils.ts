@@ -1,6 +1,6 @@
 import { ref, uploadBytesResumable, getDownloadURL, getMetadata, deleteObject } from 'firebase/storage'
 import { qualificationCertificateStoragePath } from '@/lib/canonical/operativeQualifications'
-import { timesheetExportStoragePath } from '@/lib/canonical/timesheetPeriod'
+import { fileNameWithin, timesheetExportStoragePath } from '@/lib/canonical/timesheetPeriod'
 import { companyLogoStoragePath } from '@/lib/canonical/companyLogo'
 import { healthSafetyFileStoragePath, taskFileStoragePath } from '@/lib/canonical/jobFilePaths'
 import { profilePhotoStoragePath } from '@/lib/canonical/profilePhoto'
@@ -310,12 +310,10 @@ export async function uploadVariationEvidenceFile(
   })
 }
 
-/** At most 80 characters, always with the ending: the upload check reads the kind of file from it. */
+/** At most 80 characters, always with the ending (rulebook 1.201.0 §16): the upload check reads the kind of file from it. */
 export function sanitizeFileName(name: string): string {
-  const safe = name.replace(/[^a-zA-Z0-9._-]/g, '_')
-  const ending = /\.[a-zA-Z0-9]{1,5}$/.exec(safe)?.[0] ?? ''
-  // Two dots in a row are refused, so a cut never ends on one.
-  return safe.length <= 80 ? safe : `${safe.slice(0, 80 - ending.length).replace(/\.+$/, '')}${ending}`
+  // Two dots in a row, which a cut can leave, are one in the path (`timesheetExportStoragePath`).
+  return fileNameWithin(name.replace(/[^a-zA-Z0-9._-]/g, '_'), 80)
 }
 
 function generatedObjectName(originalName: string, uid: string): string {

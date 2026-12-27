@@ -9,6 +9,7 @@
  */
 
 import type { StaffAccountRole } from './staffAccess'
+import { fileNameWithin } from './timesheetPeriod'
 
 export const FILE_REPORT_REASONS = [
   'copyright',
@@ -117,7 +118,7 @@ export function fileReportStoragePath(fileRef: string | null | undefined): strin
 export function fileReportFileName(storagePath: string | null | undefined): string {
   const path = trimmed(storagePath)
   const last = path.split('/').pop() || ''
-  return last.slice(0, FILE_REPORT_FILE_NAME_MAX)
+  return fileNameWithin(last, FILE_REPORT_FILE_NAME_MAX)
 }
 
 export type FileReportInput = {
@@ -154,7 +155,7 @@ export function fileReportWriteFields(input: FileReportInput): FileReportWriteRe
   if (!isFileReportSurface(surface)) return { ok: false, error: 'bad_surface' }
   if (!parentId) return { ok: false, error: 'missing_parent' }
   if (!isFileReportReason(reason)) return { ok: false, error: 'bad_reason' }
-  const fileName = (trimmed(input.fileName) || fileReportFileName(storagePath)).slice(0, FILE_REPORT_FILE_NAME_MAX)
+  const fileName = fileNameWithin(trimmed(input.fileName) || fileReportFileName(storagePath), FILE_REPORT_FILE_NAME_MAX)
   return {
     ok: true,
     fields: {

@@ -438,12 +438,25 @@ export function fileNameSafeText(value: unknown): string {
 }
 
 /**
+ * Rulebook 1.201.0 §16: a file name of at most `max` characters that keeps its ending (".pdf"), without which nothing
+ * opens the file. A cut never leaves half of a two-part character (an emoji) behind; a name that fits stays as it is.
+ */
+export function fileNameWithin(name: string, max: number): string {
+  if (name.length <= max) return name
+  const dot = name.lastIndexOf('.')
+  const ending = dot > 0 && name.length - dot <= 10 ? name.slice(dot) : ''
+  const base = name.slice(0, Math.max(0, Math.min(dot > 0 && ending ? dot : name.length, max - ending.length)))
+  return `${base.replace(/[\ud800-\udbff]$/, '').trimEnd()}${ending}`
+}
+
+/**
  * The Storage object of one exported timesheet PDF: `organizations/{orgId}/timesheetExports/{uid}_{stamp}_{file}`.
  *
  * Rulebook 1.54.1 (§8, §24): the export is an invoice (rates and pay), so the Storage rules let only admins of the
  * organisation and the staff member who exported it read it; the exporter is named by their Auth uid at the front of
  * the object name (`uploaderUid`). Without a usable uid (blank, or one with `/` or `_`) the name is the pre-1.54.1
- * `{stamp}_{file}`, which only admins read.
+ * `{stamp}_{file}`, which only admins read. Two dots in a row become one and an empty name "timesheet.pdf" (1.201.0): the
+ * apps refuse to open a path with "..".
  */
 export function timesheetExportStoragePath(
   organizationId: string,
@@ -452,7 +465,7 @@ export function timesheetExportStoragePath(
   uploaderUid?: string | null
 ): string {
   const org = trimmed(organizationId)
-  const safe = fileNameSafeText(trimmed(fileName)).replace(/\s+/g, '_')
+  const safe = fileNameSafeText(trimmed(fileName) || 'timesheet.pdf').replace(/\s+/g, '_').replace(/\.{2,}/g, '.')
   const stamp = Math.max(0, Math.floor(Number(stampSeconds) || 0))
   const uid = trimmed(uploaderUid ?? '')
   const prefix = uid && !/[/_\s]/.test(uid) ? `${uid}_` : ''
@@ -596,9 +609,10 @@ export function paymentRunHistoryAfterChange(input: {
     recurringRunEndDay: trimmed(input.previous.recurringRunEndDay) || 'sunday',
     recordedAtDayKey: trimmed(input.recordedAtDayKey),
   }
+  // 1.201.0: a setting that was used twice is kept twice, each with the day it ended. Back and forth on one day adds nothing.
   const fingerprint = paymentRunWindowFingerprint(snapshot)
-  const rest = existing.filter((row) => paymentRunWindowFingerprint(row) !== fingerprint)
-  return [snapshot, ...rest].slice(0, 24)
+  const known = existing.some((row) => row.recordedAtDayKey === snapshot.recordedAtDayKey && paymentRunWindowFingerprint(row) === fingerprint)
+  return (known ? existing : [snapshot, ...existing]).slice(0, 24)
 }
 
 /**
@@ -620,18 +634,21 @@ export function timesheetPaymentRunPeriodsFromWindow(input: TimesheetPaymentRunW
   const current = timesheetPeriodFromInvoicing(input)
   const periods: Array<{ startDayKey: string; endDayKey: string }> = input.includeCurrent === false ? [] : [current]
   let cursor = current.startDayKey
-  const back = -paymentRunStepBackDays(input.paymentRunMode)
-  for (let step = 0; step < lookback; step += 1) {
-    const previousRef = addDaysInZone(dateFromDayKeyInZone(cursor, timeZone), back, timeZone)
-    const previous = invoicingPeriod({
-      referenceIso: previousRef.toISOString(),
+  const back = paymentRunStepBackDays(input.paymentRunMode)
+  const runBefore = (days: number) =>
+    invoicingPeriod({
+      referenceIso: addDaysInZone(dateFromDayKeyInZone(cursor, timeZone), -days, timeZone).toISOString(),
       timeZone,
       paymentRunMode: input.paymentRunMode,
       ranges: input.ranges,
       recurringRunStartDay: input.recurringRunStartDay,
       recurringRunEndDay: input.recurringRunEndDay,
     })
-    if (previous.startDayKey === cursor) break
+  for (let step = 0; step < lookback; step += 1) {
+    let previous = runBefore(back)
+    // 1.201.0: a day between two date ranges reads as the later range, so go back to a day of the run before it.
+    for (let days = back + 1; previous.startDayKey >= cursor && days <= 31; days += 1) previous = runBefore(days)
+    if (previous.startDayKey >= cursor) break
     periods.push(previous)
     cursor = previous.startDayKey
   }
@@ -642,6 +659,18 @@ export function timesheetPaymentRunPeriodsFromWindow(input: TimesheetPaymentRunW
  * Payment runs a timesheet picker may show: live settings, snapshots kept when
  * the window/mode changed, and start+end pairs already stored on timesheet docs.
  * A 1–7 historical run stays selectable after payroll becomes 1–15 or 1–5.
+ *
+ * 1.201.0: every setting lists the runs of its own time only. An earlier setting: its runs that had ended before the day
+ * it was changed (`recordedAtDayKey`). The setting after it: from the first run that holds a day no ended run held. So no
+ * day is left out, and old runs do not go on beside the new ones. A setting that was changed again on the same day never
+ * counted. A run somebody has a stored sheet for always stays. A snapshot without a day
+ * (older data) goes on beside the present setting, with one run for each first day.
+ *
+ * Then: a run that ended before its own setting began is left out where all its days stand on other listed runs (a
+ * setting that was only tried). And a sheet is filed by the first day of its run, so of two runs with one first day one
+ * is listed: the run of the stored sheet, else the one of the later setting. Days that only the other one held are a run
+ * of their own, from the first day no listed run holds. Give one person's stored sheets as `observedPeriods`; stored runs
+ * of several people all stay, also with one first day.
  */
 export function selectableTimesheetPaymentRunPeriods(input: {
   current: TimesheetPaymentRunWindow
@@ -652,44 +681,152 @@ export function selectableTimesheetPaymentRunPeriods(input: {
   timeZone?: string | null
 }): TimesheetPaymentRunPeriod[] {
   const lookback = input.lookbackCount ?? 120
-  const seen = new Set<string>()
-  const periods: TimesheetPaymentRunPeriod[] = []
-  const add = (period: { startDayKey: string; endDayKey: string }, source: TimesheetPaymentRunPeriod['source']) => {
-    if (!isDayKey(period.startDayKey) || !isDayKey(period.endDayKey)) return
-    const key = timesheetPeriodKey(period)
-    if (seen.has(key)) return
-    seen.add(key)
-    periods.push({ startDayKey: period.startDayKey, endDayKey: period.endDayKey, source })
-  }
-  for (const period of timesheetPaymentRunPeriodsFromWindow({
-    ...input.current,
-    referenceDayKey: input.referenceDayKey,
-    lookbackCount: lookback,
-    timeZone: input.timeZone,
-  })) {
-    add(period, 'current')
-  }
-  for (const window of input.historicalWindows ?? []) {
-    for (const period of timesheetPaymentRunPeriodsFromWindow({
+  const timeZone = zoneOf(input.timeZone)
+  // Oldest change first (the history is stored newest first, also within one day). `coveredTo`: the last day of the last
+  // run that had ended under the settings before. `beganOn`: the day the run's own setting began ('' when not known).
+  let coveredTo = ''
+  let lastChange = ''
+  const runs: Array<TimesheetPaymentRunPeriod & { beganOn: string }> = []
+  const windows = [...(input.historicalWindows ?? [])]
+    .reverse()
+    .sort((left, right) => changeDayOf(left).localeCompare(changeDayOf(right)))
+  for (const window of windows) {
+    const changedOn = changeDayOf(window)
+    if (changedOn && changedOn === lastChange) continue
+    const beganOn = lastChange
+    lastChange = changedOn
+    const generated = timesheetPaymentRunPeriodsFromWindow({
       paymentRunMode: window.paymentRunMode,
       ranges: window.ranges,
       recurringRunStartDay: window.recurringRunStartDay,
       recurringRunEndDay: window.recurringRunEndDay,
-      referenceDayKey: input.referenceDayKey,
+      referenceDayKey: changedOn && changedOn < input.referenceDayKey ? changedOn : input.referenceDayKey,
       lookbackCount: lookback,
-      timeZone: input.timeZone,
-    })) {
-      add(period, 'historical')
+      timeZone,
+    })
+    const own = changedOn ? generated.filter((run) => run.endDayKey < changedOn && run.endDayKey > coveredTo) : generated
+    for (const run of own) {
+      runs.push({ ...run, source: 'historical', beganOn })
+      if (changedOn && run.endDayKey > coveredTo) coveredTo = run.endDayKey
     }
   }
-  for (const period of input.observedPeriods ?? []) {
-    add(period, 'observed')
+  for (const run of timesheetPaymentRunPeriodsFromWindow({
+    ...input.current,
+    referenceDayKey: input.referenceDayKey,
+    lookbackCount: lookback,
+    timeZone,
+  })) {
+    if (run.endDayKey > coveredTo) runs.push({ ...run, source: 'current', beganOn: lastChange })
   }
-  periods.sort((left, right) => {
+
+  const stored = new Map<string, TimesheetPaymentRunPeriod>()
+  for (const { startDayKey, endDayKey } of input.observedPeriods ?? []) {
+    if (isDayKey(startDayKey) && isDayKey(endDayKey)) stored.set(`${startDayKey}|${endDayKey}`, { startDayKey, endDayKey, source: 'observed' })
+  }
+  // One day: a sheet stored without its last day (`resolveTimesheetPeriod`), so no other run gives way to it.
+  const storedStarts = new Set([...stored.values()].filter((run) => run.endDayKey > run.startDayKey).map((run) => run.startDayKey))
+  const byFirstDay = new Map<string, (typeof runs)[number]>()
+  const giveWay: typeof runs = []
+  for (const run of runs) {
+    if (!isDayKey(run.startDayKey) || !isDayKey(run.endDayKey)) continue
+    if (storedStarts.has(run.startDayKey) && !stored.has(timesheetPeriodKey(run))) {
+      giveWay.push(run)
+      continue
+    }
+    const earlier = byFirstDay.get(run.startDayKey)
+    if (earlier && earlier.endDayKey !== run.endDayKey) giveWay.push(earlier)
+    byFirstDay.set(run.startDayKey, run)
+  }
+  const listed = new Map<string, TimesheetPaymentRunPeriod>(stored)
+  for (const { startDayKey, endDayKey, source } of byFirstDay.values()) listed.set(`${startDayKey}|${endDayKey}`, { startDayKey, endDayKey, source })
+  for (const run of byFirstDay.values()) {
+    const key = timesheetPeriodKey(run)
+    if (!run.beganOn || run.endDayKey >= run.beganOn || stored.has(key)) continue
+    const kept = listed.get(key)
+    listed.delete(key)
+    if (kept && firstDayOnNoRun(run, [...listed.values()], timeZone)) listed.set(key, kept)
+  }
+  for (const run of giveWay) {
+    let startDayKey = firstDayOnNoRun(run, [...listed.values()], timeZone)
+    while (startDayKey) {
+      const from = startDayKey
+      const nextRun = [...listed.values()].map((row) => row.startDayKey).filter((day) => day > from && day <= run.endDayKey).sort()[0]
+      const endDayKey = nextRun ? dayKeyAfter(nextRun, -1, timeZone) : run.endDayKey
+      listed.set(`${from}|${endDayKey}`, { startDayKey: from, endDayKey, source: run.source })
+      startDayKey = firstDayOnNoRun({ startDayKey: from, endDayKey: run.endDayKey }, [...listed.values()], timeZone)
+    }
+  }
+  return [...listed.values()].sort((left, right) => {
     if (left.startDayKey !== right.startDayKey) return right.startDayKey.localeCompare(left.startDayKey)
     return right.endDayKey.localeCompare(left.endDayKey)
   })
-  return periods
+}
+
+/** 1.201.0 §7: whether every day of a run stands on other runs, given the runs of the person's signed sheets. */
+export function signedRunsHoldRun(
+  run: { startDayKey: string; endDayKey: string },
+  signedRuns: ReadonlyArray<{ startDayKey: string; endDayKey: string }>,
+  timeZone: string
+): boolean {
+  return !firstDayOnNoRun(run, signedRuns.filter((other) => timesheetPeriodKey(other) !== timesheetPeriodKey(run)), timeZone)
+}
+
+/**
+ * 1.201.0: the payment runs of one person that touch a range of days, oldest first: the runs of
+ * `selectableTimesheetPaymentRunPeriods`, for the Weekly report and the Payrun Snapshot. `storedRuns`: the runs of the
+ * person's stored sheets (a sheet stored without its last day is left out). A run nobody stored a sheet for is left out
+ * where the stored runs hold all its days.
+ */
+export function timesheetPaymentRunsInRange(input: {
+  range: { startDayKey: string; endDayKey: string }
+  current: TimesheetPaymentRunWindow
+  historicalWindows?: readonly PaymentRunHistoryWindow[] | null
+  storedRuns?: ReadonlyArray<{ startDayKey: string; endDayKey: string }> | null
+  timeZone?: string | null
+}): Array<{ startDayKey: string; endDayKey: string }> {
+  const { startDayKey, endDayKey } = input.range
+  if (!isDayKey(startDayKey) || !isDayKey(endDayKey) || endDayKey < startDayKey) return []
+  const stored = (input.storedRuns ?? []).filter((run) => isDayKey(run.startDayKey) && isDayKey(run.endDayKey) && run.endDayKey >= run.startDayKey)
+  const storedKeys = new Set(stored.map(timesheetPeriodKey))
+  const weeks = Math.ceil((Date.parse(endDayKey) - Date.parse(startDayKey)) / (7 * 86_400_000))
+  return selectableTimesheetPaymentRunPeriods({
+    current: input.current,
+    historicalWindows: input.historicalWindows,
+    observedPeriods: stored,
+    referenceDayKey: endDayKey,
+    lookbackCount: weeks + 3,
+    timeZone: input.timeZone,
+  })
+    .filter((run) => run.endDayKey >= startDayKey && run.startDayKey <= endDayKey)
+    .filter((run) => storedKeys.has(timesheetPeriodKey(run)) || firstDayOnNoRun(run, stored, zoneOf(input.timeZone)) !== '')
+    .map((run) => ({ startDayKey: run.startDayKey, endDayKey: run.endDayKey }))
+    .reverse()
+}
+
+function dayKeyAfter(dayKey: string, days: number, timeZone: string): string {
+  return dayKeyInZone(addDaysInZone(dateFromDayKeyInZone(dayKey, timeZone), days, timeZone), timeZone)
+}
+
+/** The first day of `run` that none of `runs` holds; '' when they hold every day of it. */
+function firstDayOnNoRun(
+  run: { startDayKey: string; endDayKey: string },
+  runs: ReadonlyArray<{ startDayKey: string; endDayKey: string }>,
+  timeZone: string
+): string {
+  let day = run.startDayKey
+  while (day <= run.endDayKey) {
+    let heldTo = ''
+    for (const row of runs) if (row.startDayKey <= day && row.endDayKey >= day && row.endDayKey > heldTo) heldTo = row.endDayKey
+    if (!heldTo) return day
+    day = dayKeyAfter(heldTo, 1, timeZone)
+  }
+  return ''
+}
+
+/** The day an earlier setting was changed; '' when it was not kept. */
+function changeDayOf(window: PaymentRunHistoryWindow): string {
+  const dayKey = trimmed(window.recordedAtDayKey)
+  return isDayKey(dayKey) ? dayKey : ''
 }
 
 export function parsePaymentRunHistory(raw: unknown): PaymentRunHistoryWindow[] {

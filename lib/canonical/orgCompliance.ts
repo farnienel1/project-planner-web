@@ -24,6 +24,7 @@ import { permissionLevelOf } from './permissionLevels'
 import { normalizeDocumentId } from './scheduleSources'
 import { organizationLevelFor } from './orgRoster'
 import { subcontractorDocumentExpiryDateText } from './subcontractorDocuments'
+import { fileNameWithin } from './timesheetPeriod'
 import { typedMoney } from './typedMoney'
 
 export const ORG_COMPLIANCE_COLLECTION = 'orgCompliance'
@@ -638,7 +639,7 @@ export function orgComplianceCoverText(amount: number | null | undefined, curren
 /**
  * The file name stored on an entry: the picked file's name with its extension changed to the stored object's (a
  * photo redrawn to JPEG, "Site.heic" → "Site.jpg"; `jpeg` and `jpg` count as one), trimmed and without path parts;
- * the object name when nothing was picked. At most 200 characters.
+ * the object name when nothing was picked. At most 200 characters, and never without its ending (`fileNameWithin`).
  */
 export function orgComplianceFileName(pickedName: unknown, storedPath: unknown): string {
   const objectName = text(storedPath).split('/').pop() || 'Document'
@@ -656,7 +657,7 @@ export function orgComplianceFileName(pickedName: unknown, storedPath: unknown):
     const base = ownExt ? picked.slice(0, picked.length - ownExt.length - 1) : picked
     name = `${base}.${storedExt}`
   }
-  return Array.from(name).slice(0, 200).join('')
+  return fileNameWithin(name, 200)
 }
 
 // ── Expiry reminder (Home card for admins) ──────────────────────────────────────────────────────────────────────
@@ -701,7 +702,7 @@ export function orgComplianceZipEntryNames(entries: readonly { fileName: string;
   const used = new Set<string>()
   return entries.map((entry) => {
     const raw = text(entry.fileName) || text(entry.title) || 'Document'
-    const safe = raw.replace(/[\u0000-\u001f\u007f/\\:*?"<>|]/g, '_').replace(/^\.+/, '_').slice(0, 150) || 'Document'
+    const safe = fileNameWithin(raw.replace(/[\u0000-\u001f\u007f/\\:*?"<>|]/g, '_').replace(/^\.+/, '_'), 150) || 'Document'
     const dot = safe.lastIndexOf('.')
     const base = dot > 0 ? safe.slice(0, dot) : safe
     const ext = dot > 0 ? safe.slice(dot) : ''

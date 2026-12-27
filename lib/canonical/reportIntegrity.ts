@@ -531,8 +531,9 @@ export function payeClaimReportIntegrity(input: {
       message: `The report says ${storedCount} items but lists ${report.items.length}.`,
     })
   }
-  // Review of #391 (should-fix 2): every item inside the report's own range (expenses by their date, price work by
-  // its from–to overlapping it, as `payeClaimsInRange`), so one item is never claimed in two reports' periods.
+  // Review of #391 (should-fix 2): every item belongs to the report's own range: an expense by its date, price work when
+  // its from–to touches it. Since 1.201.0 a new report lists price work only in the payrun its last day is in
+  // (`payeClaimsInRange`); a report made before that lists it in every payrun it touched, and stays right here.
   const rangeStart = text(report.rangeStart)
   const rangeEnd = text(report.rangeEnd)
   const hasRange = DAY.test(rangeStart) && DAY.test(rangeEnd)

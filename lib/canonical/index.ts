@@ -316,6 +316,8 @@ export {
   paymentRunMonthCoverage,
   paymentRunShowsMonthCoverage,
   resolveMaterialCutOffClock,
+  RECURRING_RUN_WHOLE_WEEK_MESSAGE,
+  recurringRunIsWholeWeek,
   validateInvoicingSettings,
   warningDetectionToFirestore,
 } from './organizationSettings'
@@ -466,6 +468,7 @@ export {
   timesheetBelongsToOrganization,
   timesheetDocumentId,
   fileNameSafeText,
+  fileNameWithin,
   timesheetExportStoragePath,
   timesheetExportWriteFields,
   timesheetListBucket,
@@ -1464,6 +1467,7 @@ export {
   OPERATIVE_DELETED_NOTICE_TYPE,
   USER_DELETE_REFUSAL_MESSAGES,
   canDeleteUser,
+  DELETE_USER_OTHER_COMPANIES_SENTENCE,
   deleteUserQuestion,
   emailClaimGoesWithPerson,
   USER_DELETE_EMAIL_UNREAD_MESSAGE,
@@ -3486,7 +3490,7 @@ export {
   scheduleBookingHoursTotals,
 } from './bookingWizard'
 export { staffTradeLabel } from './staffTrade'
-export { leavePicksSummary } from './leaveRequestCheck'
+export { leavePicksAfter, leavePicksSummary } from './leaveRequestCheck'
 export { BOOKING_CREATED_NOTICE_TYPE, bookingCreatedNotices, leaveRequesterName } from './bookingLeaveNotices'
 export { notificationCreateDocument } from './createWrites'
 export { timesheetListHoursText, timesheetRowFigures } from './timesheetTotals'

@@ -21,7 +21,9 @@ import {
 import { payForHours, roundPennies } from './payRate.ts'
 import { signedTimesheetLineDetails, timesheetHoursRateLine, timesheetLabourDetails } from './timesheetPayLineText.ts'
 import { timesheetSignedSnapshot } from './timesheetPayrollLines.ts'
-import { timesheetExportStoragePath } from './timesheetPeriod.ts'
+import { fileNameWithin, timesheetExportStoragePath } from './timesheetPeriod.ts'
+import { fileReportFileName } from './fileReports.ts'
+import { orgComplianceFileName, orgComplianceZipEntryNames } from './orgCompliance.ts'
 
 const signedCopy = { lines: [], priceWork: [], expenses: [] }
 const signed = { userId: 'u1', operativeSignedAt: '2026-10-01T09:00:00Z', managerSignedAt: '2026-10-02T09:00:00Z' }
@@ -155,6 +157,23 @@ test('1.166.0 P652: every person’s name gives an attachment name the email fun
     assert.equal(file(name), `${name} timesheet for payment run date ${stamp}.pdf`)
   assert.equal(timesheetGeneratedFileName(' A/B: D ', 1_791_187_620_000), 'Timesheet-_A-B-_D_-1791187620.pdf')
   assert.equal(timesheetExportStoragePath('org', 'A/B "C".pdf', 5, 'u1'), 'organizations/org/timesheetExports/u1_5_A-B_-C-.pdf')
+})
+
+test('a long file name is cut before its ending; a stored one never holds two dots in a row', () => {
+  const long = 'Ada Booked '.repeat(40)
+  const own = timesheetGeneratedFileName(long, 1_791_187_620_000)
+  assert.ok(own.length <= TIMESHEET_EXPORT_FILE_NAME_MAX && own.endsWith('-1791187620.pdf') && own.startsWith('Timesheet-Ada_Booked_Ada'))
+  assert.equal(fileNameWithin('PL.pdf', 200), 'PL.pdf')
+  assert.equal(fileNameWithin(`${'x'.repeat(300)}.pdf`, 200), `${'x'.repeat(196)}.pdf`)
+  assert.equal(fileNameWithin('x'.repeat(300), 200).length, 200)
+  assert.equal(fileNameWithin(`${'\u{1F600}'.repeat(150)}.pdf`, 201), `${'\u{1F600}'.repeat(98)}.pdf`, 'an emoji is never cut in half')
+  assert.equal(fileNameWithin(`J. ${'Smith and Sons '.repeat(20)}`, 50).length <= 50, true, 'a dot in a sentence is no ending')
+  assert.ok(orgComplianceFileName(`${'Insurance '.repeat(30)}.pdf`, 'organizations/o/compliance/u_1.pdf').endsWith('.pdf'))
+  assert.ok(fileReportFileName(`organizations/o/files/${'a'.repeat(300)}.jpg`).endsWith('.jpg'))
+  const zip = orgComplianceZipEntryNames([{ fileName: `${'a'.repeat(300)}.pdf` }, { fileName: `${'a'.repeat(300)}.pdf` }])
+  assert.deepEqual(zip.map((name) => name.slice(-8)), ['aaaa.pdf', ' (2).pdf'])
+  assert.equal(timesheetExportStoragePath('org', 'Ada B.. timesheet.pdf', 5, 'u1'), 'organizations/org/timesheetExports/u1_5_Ada_B._timesheet.pdf')
+  assert.equal(timesheetExportStoragePath('org', ' ', 5, 'u1'), 'organizations/org/timesheetExports/u1_5_timesheet.pdf')
 })
 
 test('a row of the PDF prints its sum only when quantity × rate comes to its amount', () => {

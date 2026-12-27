@@ -1,10 +1,11 @@
 import type { User } from '@/types'
 import { canManageOperativesOnly, canManageUsers } from '@/lib/navigation/menuPermissions'
-import { canViewOperatives } from '@/lib/permissions'
+import { canViewOperatives, isVisitingOperativesManager } from '@/lib/permissions'
 import { ownCompanyIsAnother } from '@/lib/canonical/orgLineManagers'
 import { isSuperAdminHere } from '@/lib/canonical/orgRoster'
 import { editUserAccess } from '@/lib/canonical/userForms'
 import { activeOrganizationIdentity } from '@/lib/staff/activeOrganizationIdentity'
+import { webWriterManagesOperative } from '@/lib/staff/memberNameOverlay'
 
 /** The organisation id a stored `organizationId` names: an id, or a path ending `organizations/{id}` (rules `orgIdsMatch`). */
 function organizationIdOf(value: string | undefined): string {
@@ -74,12 +75,29 @@ export function canEditTargetUser(current: User | null, target: User): boolean {
 }
 
 /**
+ * May an Operatives manager whose own company is another one (`isVisitingOperativesManager`) change this person's name
+ * here and their qualifications (`EditOperativeHere`)? Any operative of the open company, whatever their own one (owner
+ * 24 Nov; rulebook §11 `memberNameWriterManagesOperative`). Never the Super Admin, nor an account of this company that is
+ * stored with a manager or admin flag: the security rules refuse those (`manageableOperative`).
+ */
+export function canEditNameAndQualifications(current: User | null, target: User): boolean {
+  if (!current || !isVisitingOperativesManager(current) || !webWriterManagesOperative(current, target)) return false
+  const open = activeOrganizationIdentity()
+  if (editUserAccess({ ...current }, { ...target }, { creatorUserId: open?.creatorUserId, organizationId: current.organizationId }).targetIsSuperAdmin) return false
+  const homeOrganizationId = target.homeOrganizationId || target.organizationId
+  return (
+    ownCompanyIsAnother({ organizationId: current.organizationId, homeOrganizationId }) ||
+    isManageableOperative(target, current.organizationId)
+  )
+}
+
+/**
  * The profile page's Edit profile button: every admin, as before 17 Nov (they reach the Super Admin's Edit user page
  * for its account tools — password reset, wrong-email support), plus an Operatives manager for an operative they may
- * edit (`canEditTargetUser`).
+ * edit (`canEditTargetUser`, or only the name and qualifications: `canEditNameAndQualifications`).
  */
 export function canOpenEditProfile(current: User | null, target: User): boolean {
-  return canManageUsers(current) || canEditTargetUser(current, target)
+  return canManageUsers(current) || canEditTargetUser(current, target) || canEditNameAndQualifications(current, target)
 }
 
 /**
@@ -89,7 +107,7 @@ export function canOpenEditProfile(current: User | null, target: User): boolean 
  */
 export function canOpenOperativeFromWarning(current: User | null, target?: User | null): boolean {
   if (!current) return false
-  if (target) return canEditTargetUser(current, target)
+  if (target) return canEditTargetUser(current, target) || canEditNameAndQualifications(current, target)
   return canManageUsers(current) || canViewOperatives(current)
 }
 

@@ -3,6 +3,7 @@
 import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useState } from 'react'
 import { getAuth } from 'firebase/auth'
+import { SwitchOrganisationChoice } from '@/components/auth/SwitchOrganisationChoice'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { canRestoreOrganization, organizationDeletedMessage, parseOrganizationDeletion } from '@/lib/canonical/organizationDeletion'
 import { organizationTimeZone } from '@/lib/canonical'
@@ -64,6 +65,7 @@ export function OrganizationDeletedScreen() {
               {busy ? 'Restoring…' : 'Restore organisation'}
             </button>
           ) : null}
+          <SwitchOrganisationChoice saysLoadError />
           <button type="button" className="btn" onClick={() => void signOut()}>
             Sign out
           </button>

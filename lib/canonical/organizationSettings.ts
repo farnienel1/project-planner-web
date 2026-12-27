@@ -1425,6 +1425,17 @@ export function validatePaymentDates(paymentDates: number[], expectedCount: numb
   return null
 }
 
+export const RECURRING_RUN_WHOLE_WEEK_MESSAGE = 'The payment run must cover all seven days, for example Monday to Sunday.'
+
+const WEEKDAY_ORDER = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
+
+/** 1.201.0: whether a weekly run ends the day before it starts again. A day name that is not known is not judged. */
+export function recurringRunIsWholeWeek(startDay: string | null | undefined, endDay: string | null | undefined): boolean {
+  const start = WEEKDAY_ORDER.indexOf(String(startDay ?? '').trim().toLowerCase())
+  const end = WEEKDAY_ORDER.indexOf(String(endDay ?? '').trim().toLowerCase())
+  return start < 0 || end < 0 || (end - start + 7) % 7 === 6
+}
+
 export function validateInvoicingSettings(settings: OrgInvoicingSettings): string | null {
   // Rulebook 1.78.0: a missing value (older drafts) reads as the default; anything else must be 1–3.
   if (settings.lineManagerReminderDaysBeforePayday != null) {
@@ -1446,6 +1457,8 @@ export function validateInvoicingSettings(settings: OrgInvoicingSettings): strin
     if (!settings.recurringRunStartDay || !settings.recurringRunEndDay) {
       return 'Choose a start day and end day for your recurring payment run.'
     }
+    // 1.201.0: a shorter run leaves the days between on no timesheet, as two date ranges must cover the whole month.
+    if (!recurringRunIsWholeWeek(settings.recurringRunStartDay, settings.recurringRunEndDay)) return RECURRING_RUN_WHOLE_WEEK_MESSAGE
     if (settings.paymentDateMode === 'recurring_date' && !settings.recurringPaymentDay) {
       return 'Choose a recurring payment date.'
     }

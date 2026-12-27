@@ -114,6 +114,11 @@ test('P674: a listed row deleted elsewhere while its editor was open still goes 
     }
 })
 
+test('the first save of a manager with Operatives whose own company is another one leaves pay out, which the security rules refuse from them', () => {
+  const store = readFileSync(new URL('../stores/operativeStore.ts', import.meta.url), 'utf8')
+  assert.match(store, /privatePay: privatePayFor\(organizationId\) \|\| isVisitingOperativesManager\(useAuthStore\.getState\(\)\.user\)/)
+})
+
 test('P674: whose row the qualifications are kept on, as before', () => {
   const row = (id: string, email: string) => ({ id, email, firstName: 'A', lastName: 'B', qualifications: [], isActive: true }) as unknown as Operative
   const user = (id: string, email: string) => ({ id, email, firstName: 'Cal', surname: 'Cole', permissions: {} }) as unknown as User
@@ -139,12 +144,16 @@ test('P674: whose row the qualifications are kept on, as before', () => {
 })
 
 test('1.184.0: Edit user and My qualifications ask with every users document and (1.199.0) every email claim of the company, and say why there is no row', () => {
-  for (const [path, roster] of [['../../components/users/EditUserProfile.tsx', 'rosterDocs'], ['../../components/qualifications/QualificationsScreen.tsx', 'rosterDocuments']]) {
+  for (const [path, roster] of [['../../components/users/PersonQualificationsSection.tsx', 'rosterDocs'], ['../../components/qualifications/QualificationsScreen.tsx', 'rosterDocuments']]) {
     const page = readFileSync(new URL(path, import.meta.url), 'utf8')
     assert.match(page, new RegExp(`operativeRecordForUser\\(\\w+, operatives, organization\\?\\.id, ${roster}, emailClaimsHere\\(organization\\?\\.id\\)\\)`), path)
     // 1.188.0: My qualifications also gives the viewer's level, so an operative reads that an admin has to link them.
     assert.match(page, new RegExp(`qualificationRowPlanForUser\\(\\w+, operatives, ${roster}, (permissionLevelOf\\(user\\)|null), emailClaimsHere\\(organization\\?\\.id\\)\\)`), path)
     assert.match(page, /notLinkedMessage=\{linked\w* \? null : /, path)
+  }
+  // The section is the one both edit pages show.
+  for (const path of ['../../components/users/EditUserProfile.tsx', '../../components/users/EditOperativeHere.tsx']) {
+    assert.match(readFileSync(new URL(path, import.meta.url), 'utf8'), /<PersonQualificationsSection person=\{/, path)
   }
 })
 

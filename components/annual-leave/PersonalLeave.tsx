@@ -13,7 +13,7 @@ import { leaveNoticeRequesterName, notifyHolidayRequestSubmitted } from '@/lib/a
 import { rulebookPerson } from '@/lib/staff/rulebookPeople'
 import { userCanSelfBookAnnualLeave, userLeaveSubmitLabel } from '@/lib/annualLeave/holidayApprovalUtils'
 import { getBookingForDay, getDayKindForBookings } from '@/lib/annualLeave/dayStatus'
-import { userLeaveBalance, userLeaveBankHolidayRange, userLeaveRequestCheck, userLeaveSlotChangeCheck } from '@/lib/annualLeave/leaveBalance'
+import { userLeaveBalance, userLeaveBankHolidayRange, userLeavePicksAfter, userLeaveRequestCheck, userLeaveSlotChangeCheck } from '@/lib/annualLeave/leaveBalance'
 import { DEFAULT_ANNUAL_LEAVE, type OrgAnnualLeaveDefaults } from '@/lib/settings/organizationSettings'
 import {
   daysLabel,
@@ -249,15 +249,11 @@ export function PersonalLeave({
   const carriedForward = balance.carriedForward
   const remaining = balance.remaining ?? 0
   const hasAllowance = balance.hasAllowance
-  // Rulebook 1.125.0 §9 (`leavePicksSummary`): the days picked, what is left after them, and whether that is over.
-  const picksSummary = leavePicksSummary({
-    picks: picks.map((pick) => ({ dayKey: '', timeSlot: pick.slot })),
-    remaining: hasAllowance && balanceKnown ? remaining : null,
-  })
-  const selectedUnits = picksSummary.total
+  // Rulebook 1.125.0 §9 (`leavePicksSummary`): the days picked.
+  const picksSummary = leavePicksSummary({ picks: picks.map((pick) => ({ dayKey: '', timeSlot: pick.slot })) })
   // Rulebook 1.123.0 §9 (owner decision 14 Dec): the same check and words as every app — a picked day already on
   // leave is refused; over the days left in a leave year gives the warning (the request can still be sent).
-  const requestCheck = userLeaveRequestCheck({
+  const pickedInput = {
     user,
     employment: leaveEmployment.employment,
     bookings: myBookings,
@@ -266,7 +262,11 @@ export function PersonalLeave({
     timeZone,
     adjustments,
     picks: picks.map((pick) => ({ dayKey: format(pick.day, 'yyyy-MM-dd'), timeSlot: pick.slot })),
-  })
+  }
+  const requestCheck = userLeaveRequestCheck(pickedInput)
+  // Rulebook 1.201.0 §9 (`leavePicksAfter`): the figure after the picks, by the leave year the days are in.
+  const picksAfter = userLeavePicksAfter(pickedInput)
+  const picksOver = balanceKnown && picksAfter.over
   const editBooking = editDay ? getBookingForDay(editDay, myBookings, 'approved', bankDayKeys) : null
   // Rulebook 1.124.0 §9 (`leaveSlotIncreaseCheck`): a longer day has to fit the days left, as on the phones.
   const slotChangeRefusal = (booking: HolidayBooking): string | null =>
@@ -371,8 +371,8 @@ export function PersonalLeave({
       }
       flash(
         status === 'approved'
-          ? `${daysLabel(selectedUnits)} booked.`
-          : `Annual leave request submitted for ${daysLabel(selectedUnits)}.`
+          ? `${daysLabel(picksSummary.total)} booked.`
+          : `Annual leave request submitted for ${daysLabel(picksSummary.total)}.`
       )
       setPicks([])
     } catch (err: unknown) {
@@ -426,15 +426,13 @@ export function PersonalLeave({
         </div>
 
         {picks.length > 0 ? (
-          <div className={`rounded-2xl border p-3 ${picksSummary.over ? 'border-red-200 bg-red-50' : 'border-slate-200 bg-slate-50'}`}>
+          <div className={`rounded-2xl border p-3 ${picksOver ? 'border-red-200 bg-red-50' : 'border-slate-200 bg-slate-50'}`}>
             <div className="mb-2 flex items-center justify-between text-sm">
               <span className="font-semibold text-slate-800">{picksSummary.totalText} {picksSummary.unit} selected</span>
-              {!balanceKnown ? null : hasAllowance ? (
-                <span className={picksSummary.over ? 'font-semibold text-(--red)' : 'text-slate-600'}>
-                  Remaining after {picksSummary.remainingAfterText}
+              {!balanceKnown ? null : (
+                <span className={picksOver ? 'font-semibold text-(--red)' : 'text-slate-600'}>
+                  {picksAfter.hasAllowance ? 'Remaining' : 'Taken'} after {picksAfter.text}
                 </span>
-              ) : (
-                <span className="text-slate-600">Taken after {formatLeaveCount(taken + pending + selectedUnits)}</span>
               )}
             </div>
             {requestCheck.warning && balanceKnown ? <p className="mb-2 text-xs text-(--red)">{requestCheck.warning}</p> : null}

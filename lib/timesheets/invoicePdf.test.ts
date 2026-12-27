@@ -39,7 +39,7 @@ test('invoice PDF is a real PDF 1.4 document with iOS title block fields', () =>
   assert.match(text, /Date \/ Project/)
   assert.match(text, /J-1/)
   assert.match(text, /Site One/)
-  assert.match(text, /Rate change notes/)
+  assert.match(text, /\bNotes\b/)
   assert.match(text, /Total timesheet amount/)
   assert.ok(text.includes(String.fromCharCode(0xa3)), 'WinAnsi pound sign is encoded as 0xA3')
 })

@@ -22,7 +22,7 @@ import {
   timesheetLateExtrasSummary,
   type TimesheetChanges,
 } from './timesheetLateExtras'
-import { fileNameSafeText, timesheetTimestampMs } from './timesheetPeriod'
+import { fileNameSafeText, fileNameWithin, timesheetTimestampMs } from './timesheetPeriod'
 import { timesheetExportedFieldSet } from './timesheetSnapshot'
 
 export type TimesheetExportStampDecision = 'missing' | 'already-exported' | 'superseded' | 'late-extras-waiting' | 'stamped'
@@ -90,7 +90,9 @@ export function timesheetExportFileName(personName: string, paymentRunStamp: str
 /** "Timesheet-Ada_Booked-1791187620.pdf": the PDF a person generates themself. */
 export function timesheetGeneratedFileName(personName: string, generatedAtMs: number, extension = 'pdf'): string {
   const cleaned = fileNameSafeText(personName).replace(/\s+/g, '_').trim() || 'Timesheet'
-  return `Timesheet-${cleaned}-${Math.floor(generatedAtMs / 1000)}.${extension}`
+  const rest = `-${Math.floor(generatedAtMs / 1000)}.${extension}`
+  // A long name is cut, never the time and the ending.
+  return `${fileNameWithin(`Timesheet-${cleaned}`, TIMESHEET_EXPORT_FILE_NAME_MAX - rest.length)}${rest}`
 }
 
 /** One pay run of an export: `indexes` are the positions of its sheets in the list given. */

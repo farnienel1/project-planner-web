@@ -582,3 +582,9 @@ test('the sections of Data health that call somebody unknown, left over, alone o
   }
   assert.match(readFileSync('components/tasks/upgrade/useTaskWorkspace.ts', 'utf8'), /usersLoaded = useOrgUserStore\(\(state\) => rosterKnowsEverybody\(/)
 })
+
+test('every page that opens one person by address asks it', () => {
+  for (const page of ['EditUserProfile', 'UserProfileSummary', 'EditOperativeHere']) {
+    assert.match(readFileSync(`components/users/${page}.tsx`, 'utf8'), /if \(!target \|\| elsewhereOnly\)/, page)
+  }
+})

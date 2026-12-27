@@ -50,6 +50,7 @@ async function countBookingsUnder(organizationId: string, id: string): Promise<n
 import { privatePayFor, securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { confirmQualificationWrite } from '@/lib/qualifications/certificateUpload'
 import { newQualificationRow } from '@/lib/qualifications/newQualificationRow'
+import { isVisitingOperativesManager } from '@/lib/permissions'
 import { operativeQualificationPatch } from '@/lib/qualifications/qualificationPatch'
 import { EDIT_OF_MISSING_DOCUMENT_MESSAGE, OPERATIVE_ROWS_NOT_LOADED_MESSAGE, OPERATIVE_ROW_DUPLICATE_MESSAGE, operativeRowDuplicateOf, parseRemovedQualification, personSignatureName } from '@/lib/canonical'
 import { asTimestamp } from '@/lib/ios-parity/firestoreCodec'
@@ -461,10 +462,13 @@ export const useOperativeStore = create<OperativeState>((set, get) => ({
           transaction.update(ref, firstField, firstValue, ...rest)
         }))
       } else {
+        const { useAuthStore } = await import('@/lib/stores/authStore')
         const created = newQualificationRow(saved.merged, saved.payload, {
           organizationId,
           currencyCode: currentOrganizationCurrency(),
-          privatePay: privatePayFor(organizationId),
+          // A manager with Operatives whose own company is another one may make the row, but the security rules refuse
+          // any pay on it from them: it is left out, as it is for everybody while pay is private.
+          privatePay: privatePayFor(organizationId) || isVisitingOperativesManager(useAuthStore.getState().user),
         })
         await confirmQualificationWrite(setDoc(ref, created, { merge: true }))
       }

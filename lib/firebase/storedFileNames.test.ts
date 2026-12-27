@@ -20,6 +20,9 @@ test('a long name never costs an exported timesheet its stored copy', async () =
       await assert.doesNotReject(async () => assertUploadAllowed(path, pdf, 'application/pdf'), path)
     }
   }
+  const long = timesheetExportPath('org', `${'Northern Roofing '.repeat(12)}.pdf`)
+  assert.match(long, /Northern_.*[^.]\.pdf$/)
+  await assert.doesNotReject(async () => assertUploadAllowed(long, pdf, 'application/pdf'), long)
   assert.equal(sanitizeFileName('Sam Lee timesheet.pdf'), 'Sam_Lee_timesheet.pdf')
   assert.equal(sanitizeFileName('x'.repeat(90)).length, 80)
   assert.equal(sanitizeFileName(`${'x'.repeat(90)}.pdf`).length, 80)

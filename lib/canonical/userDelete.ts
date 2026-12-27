@@ -132,15 +132,23 @@ export function canDeleteUser(
   return userDeleteRefusal(actor, target, options) === null
 }
 
+/** 1.201.0: said in `deleteUserQuestion`: a delete takes the whole account. */
+export const DELETE_USER_OTHER_COMPANIES_SENTENCE =
+  'If they also work for another company on Project Planner, they lose their access there too.'
+
 /**
  * P483: the question before a person is deleted on Edit user, with what happens to their bookings, as `userDeleteWrites`
  * does it on days in the company's time zone: an admin's delete removes them from today on; one by a manager with the
  * Operatives permission (`actorManagesOperatives`, as passed to `userDeleteWrites`) from tomorrow on, so today's stay
  * too. Past ones always stay. A person with no name is asked about by email.
+ *
+ * 1.201.0: a delete takes the whole account, so somebody who also works for another company loses that too, and the
+ * question says so. Nobody here can see who that is, so it is always said, except for somebody whose own company is another
+ * one (`ownCompanyIsAnother`): they only leave this company.
  */
 export function deleteUserQuestion(
   person: { firstName?: string | null; surname?: string | null; email?: string | null } | null | undefined,
-  options?: { actorManagesOperatives?: boolean | null } | null
+  options?: { actorManagesOperatives?: boolean | null; ownCompanyIsAnother?: boolean | null } | null
 ): {
   title: string
   message: string
@@ -153,7 +161,8 @@ export function deleteUserQuestion(
     options?.actorManagesOperatives === true
       ? "Their bookings from tomorrow on are removed; today's and past ones stay."
       : 'Their bookings from today on are removed; past ones stay.'
-  return { title: 'Delete user?', message: `Delete ${name}? ${bookings} This cannot be undone.`, cancel: 'Cancel', confirm: 'Delete' }
+  const elsewhere = options?.ownCompanyIsAnother === true ? '' : ` ${DELETE_USER_OTHER_COMPANIES_SENTENCE}`
+  return { title: 'Delete user?', message: `Delete ${name}? ${bookings}${elsewhere} This cannot be undone.`, cancel: 'Cancel', confirm: 'Delete' }
 }
 
 // MARK: - P480: the person's Operatives and Managers rows

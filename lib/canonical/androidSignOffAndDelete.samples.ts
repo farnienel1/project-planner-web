@@ -126,6 +126,7 @@ export function androidSignOffAndDeleteCases() {
     push('deleteUserQuestion', name, [input], deleteUserQuestion as never)
   push('deleteUserQuestion', 'no name, an email', [{ email: 'sam@site.example' }], deleteUserQuestion as never)
   push('deleteUserQuestion', 'asked by a manager with the Operatives permission', [sam, { actorManagesOperatives: true }], deleteUserQuestion as never)
+  push('deleteUserQuestion', 'somebody whose own company is another one', [sam, { ownCompanyIsAnother: true }], deleteUserQuestion as never)
   for (const [name, rows] of Object.entries(INVITATIONS)) push('pickOpenInvitation', name, [rows], pickOpenInvitation as never)
   return out
 }

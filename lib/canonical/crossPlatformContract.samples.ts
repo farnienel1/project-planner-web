@@ -95,6 +95,9 @@ import { timesheetSmallFaultCases } from './timesheetSmallFaults.samples'
 import { siteAuditEditCases } from './siteAuditEdit.samples'
 import { peopleFilesAuditsCases } from './peopleFilesAudits.samples'
 import { tidyUpCases } from './tidyUps.samples'
+import { employmentChangeBackCases } from './employmentChangeBack.samples'
+import { typedNotAddedCases } from './typedNotAdded.samples'
+import { paymentRunTimesCases } from './paymentRunTimes.samples'
 
 export const CONTRACT_TIME_ZONE = 'Europe/London'
 
@@ -1921,6 +1924,10 @@ export function ruleCallCases(): RuleCallCase[] {
   call1125('timesheetExportFileName', 'a very long name: the pay run stays', ['Ada Booked '.repeat(30), '16.09.26 30.09.26'], rule1124.timesheetExportFileName)
   call1125('fileNameSafeText', 'every character a file name cannot hold', ['a/b\\c:d?e%f*g|h<i>j"k l'], rule1124.fileNameSafeText)
   call1125('timesheetGeneratedFileName', "the person's own", [' A/B: D ', Date.UTC(2026, 9, 5, 8, 7)], rule1124.timesheetGeneratedFileName)
+  call1125('timesheetGeneratedFileName', 'a very long name: the time and the ending stay', ['Ada Booked '.repeat(30), Date.UTC(2026, 9, 5, 8, 7)], rule1124.timesheetGeneratedFileName)
+  call1125('fileNameWithin', 'a long name keeps its ending', [`${'Insurance '.repeat(30)}.pdf`, 200], rule1124.fileNameWithin)
+  call1125('fileNameWithin', 'a long name without an ending', ['Insurance '.repeat(30), 150], rule1124.fileNameWithin)
+  call1125('fileNameWithin', 'a name that fits', ['PL 2026.pdf', 200], rule1124.fileNameWithin)
   call1123('timesheetExportRecipientCheck', 'their own sign-in email', { requested: ' Ada@Site.test ', callerEmail: 'ada@site.test' }, rule1124.timesheetExportRecipientCheck)
   call1123('timesheetExportRecipientCheck', 'someone else', { requested: 'accounts@site.test', callerEmail: 'ada@site.test' }, rule1124.timesheetExportRecipientCheck)
   call1123('timesheetExportRecipientCheck', 'no sign-in email', { requested: 'ada@site.test', callerEmail: null }, rule1124.timesheetExportRecipientCheck)
@@ -2898,8 +2905,12 @@ export function ruleCallCases(): RuleCallCase[] {
   for (const sample of timesheetSmallFaultCases()) out.push(sample as RuleCallCase)
   // Points 183, 184 and 189.
   for (const sample of tidyUpCases()) out.push(sample as RuleCallCase)
+  for (const sample of typedNotAddedCases()) out.push(sample as RuleCallCase)
   // §11: an old id that is somebody else's Operatives entry is neither offered nor linked.
   for (const sample of formerPersonLinkCases()) out.push(sample as RuleCallCase)
+  // 1.201.0 §8: a change of employment type taken back before it counts.
+  for (const sample of employmentChangeBackCases()) out.push(sample as RuleCallCase)
+  for (const sample of paymentRunTimesCases()) out.push(sample as RuleCallCase)
 
   // P573 §25: the reopen notice's row id, one per change and person.
   call1123('overtimeReopenedNotifications', 'with a change id: each row carries its id', { ...reopen146, changeId: 'QUEUE-1' }, rule1124.overtimeReopenedNotifications as never)

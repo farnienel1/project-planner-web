@@ -42,7 +42,7 @@ export function SwitchOrganisationChoice({ saysLoadError = false }: { saysLoadEr
           )
         )
       } catch (err) {
-        if (!cancelled && saysLoadError) setError(plainErrorMessage(err, 'Could not load organisations'))
+        if (!cancelled && saysLoadError) setError(plainErrorMessage(err, 'Your other organisations could not be loaded. Open this page again.'))
       }
     }
     void load()

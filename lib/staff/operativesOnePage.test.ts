@@ -11,10 +11,12 @@ import { homeQuickActionEligible } from '../canonical/homeQuickActions.ts'
 import {
   getAddUserLabel,
   isActingManagerOperativeManagementOnly,
+  isVisitingOperativesManager,
   manageUsersAddButtonShown,
   peopleManagementHref,
 } from '../permissions.ts'
 import {
+  canEditNameAndQualifications,
   canEditTargetUser,
   canOpenEditProfile,
   canOpenOperativeFromWarning,
@@ -241,4 +243,70 @@ test('the Managers page lists the rulebook Managers list, exactly as before (gua
   const ids = getManagersRosterUsers(people).map((u) => u.id).sort()
   // Admins are on Admins only, operatives on Operatives; a flagless person is manager level (rulebook §11, 1.23.1).
   assert.deepEqual(ids, ['m-active', 'm-flagless'])
+})
+
+// A manager with Operatives whose own company is another one: the security rules take this company's name for an
+// operative and the qualifications from them, and nothing else about a person.
+const visitor: User = { ...storedOpsManager, organizationId: 'ORG', homeOrganizationId: 'OWN' }
+/** Somebody of the open company whose account is of another one, as their entry here reads. */
+const memberHere = (id: string, data: Record<string, unknown>): User => ({ ...parsed(id, data), homeOrganizationId: 'THIRD' })
+
+test('an Operatives manager whose own company is another one opens Edit profile for the name and qualifications of any operative here', () => {
+  const operativesHere = {
+    'of this company': parsed('v-home', { role: 'operative', operativeMode: true }),
+    'of another company': memberHere('v-away', { role: 'operative', operativeMode: true }),
+    "of the manager's own company": { ...memberHere('v-own', { role: 'operative', operativeMode: true }), homeOrganizationId: 'OWN' },
+    'with no login': parsed('v-ghost', { role: 'operative', operativeMode: true, ghost: true, email: '' }),
+    'not signed up yet': parsed('v-pending', { role: 'operative', operativeMode: true, passwordSet: false }),
+  }
+  assert.equal(isVisitingOperativesManager(visitor), true)
+  for (const [who, person] of Object.entries(operativesHere)) {
+    assert.equal(canEditNameAndQualifications(visitor, person), true, who)
+    assert.equal(canOpenEditProfile(visitor, person), true, who)
+    assert.equal(canOpenOperativeFromWarning(visitor, person), true, who)
+    // Still not the whole page, nor the password reset that asks the same.
+    assert.equal(canEditTargetUser(visitor, person), false, who)
+  }
+  assert.equal(manageUsersAddButtonShown('operatives', visitor), false)
+  assert.equal(isActingManagerOperativeManagementOnly(visitor), false)
+})
+
+test('and for nobody else', () => {
+  const others = {
+    'a manager of this company': parsed('v-mgr', { role: 'manager', manager: true }),
+    'a manager of another company': memberHere('v-mgr-away', { role: 'manager', manager: true }),
+    'an admin': parsed('v-admin', { role: 'admin', adminAccess: true }),
+    'an operative of this company with a manager flag left': parsed('v-split', { operativeMode: true, manager: true }),
+    'a Super Admin': parsed('v-super', { operativeMode: true, isSuperAdmin: true }),
+    'the manager': visitor,
+  }
+  for (const [who, person] of Object.entries(others)) {
+    assert.equal(canEditNameAndQualifications(visitor, person), false, who)
+    assert.equal(canOpenEditProfile(visitor, person), false, who)
+  }
+})
+
+test('admins, the creator and managers in their own company notice nothing', () => {
+  const plain = parsed('n-plain', { role: 'operative', operativeMode: true })
+  const away = memberHere('n-away', { role: 'operative', operativeMode: true })
+  const adminHere = parsed('n-admin', { role: 'admin', adminAccess: true })
+  const founderHere = parsed('n-founder', { role: 'admin', adminAccess: true, isSuperAdmin: true })
+  const viewers: Record<string, [User, boolean]> = {
+    'a manager in their own company': [storedOpsManager, true],
+    'the same, with the company in another letter case': [{ ...storedOpsManager, homeOrganizationId: 'org' }, true],
+    'an admin in their own company': [adminHere, true],
+    'an admin whose own company is another one': [{ ...adminHere, homeOrganizationId: 'OWN' }, true],
+    'the Super Admin': [founderHere, true],
+    'a manager with the permissions in the map only': [parsed('n-map', { role: 'manager', permissions: { manager: true, operatives: true } }), false],
+    'a manager without Operatives, of another company': [{ ...parsed('n-plain-mgr', { role: 'manager', manager: true }), homeOrganizationId: 'OWN' }, false],
+    'an operative of another company': [{ ...plain, homeOrganizationId: 'OWN' }, false],
+  }
+  for (const [who, [viewer, editsPlain]] of Object.entries(viewers)) {
+    assert.equal(isVisitingOperativesManager(viewer), false, who)
+    assert.equal(canEditNameAndQualifications(viewer, plain), false, who)
+    assert.equal(canOpenEditProfile(viewer, plain), editsPlain, who)
+    assert.equal(canEditNameAndQualifications(viewer, away), false, who)
+  }
+  assert.equal(isVisitingOperativesManager(null), false)
+  assert.equal(canEditNameAndQualifications(null, plain), false)
 })
