@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useBookingStore } from '@/lib/stores/bookingStore'
+import { useBookingHistoryFrom } from '@/lib/stores/useBookingHistory'
 import { useManagerScheduleStore } from '@/lib/stores/managerScheduleStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useProjectStore } from '@/lib/stores/projectStore'
@@ -27,6 +28,7 @@ import {
   allDraftPeopleResolved,
   buildDraftPersonDayStates,
   carryDayDecisions,
+  carryDayDecisionsOverNewBookings,
   draftPersonStillListed,
   isExactDuplicateManagerBooking,
   personHasBookableDays,
@@ -37,6 +39,7 @@ import {
   replacesNotYetTaken,
   markReplaced,
   partialSaveMessage,
+  savedDaysAreDone,
 } from '@/lib/scheduling/draftProjectBooking'
 import type { ManagerLocationType } from '@/lib/scheduling/managerSiteBookingUtils'
 import type { SchedulablePerson } from '@/lib/scheduling/scheduleRosterUtils'
@@ -135,6 +138,8 @@ export function ScheduleOperativeForm({
   }, [projects, smallWorks, project])
 
   const slotsList = useMemo(() => sortedDateSlots(dateSlots), [dateSlots])
+  // A picked past day reaches before the launch booking download: nobody on it is free before its bookings are here.
+  const bookingsWaiting = useBookingHistoryFrom(organization?.id, slotsList[0] ? companyDay(slotsList[0].date) : null)
   // Rulebook 1.21.0 §21 (`bookableJobs`): this job must be bookable — not inactive and writable by this user
   // (`canWriteBooking`). The job's dates are never checked.
   const jobBookable = useMemo(
@@ -201,7 +206,7 @@ export function ScheduleOperativeForm({
     [draftPeople, slotsList, bookings, managerSiteBookings, users, operatives, timeZone, savedDaysKey]
   )
   const multiBlocked = multiBlocks.length > 0
-  const canConfirm = allDraftPeopleResolved(draftPeople) && slotsList.length > 0 && jobBookable && !multiBlocked
+  const canConfirm = allDraftPeopleResolved(draftPeople) && slotsList.length > 0 && jobBookable && !multiBlocked && !bookingsWaiting
 
   const handleSlotChange = (date: Date, patch: Partial<ScheduleDateSlot>) => {
     const key = slotKey(date)
@@ -230,7 +235,7 @@ export function ScheduleOperativeForm({
       email: draft.email,
       badge: draft.badge,
     }
-    return buildDraftPersonDayStates({
+    const rebuilt = buildDraftPersonDayStates({
       person,
       slots,
       bookings,
@@ -243,6 +248,7 @@ export function ScheduleOperativeForm({
       payrollPolicy,
       timeZone,
     })
+    return savedDaysAreDone(rebuilt, slots.filter((slot) => savedHere.has(savedKey(draft.personId, slot))).map((slot) => slotKey(slot.date)))
   }
 
   const rebuildDraftPeopleForNewSlots = (slots: ScheduleDateSlot[]) => {
@@ -259,7 +265,8 @@ export function ScheduleOperativeForm({
   }
 
   // New dates (or times), leave arriving after people were picked (1.16.0) or new working hours re-list the
-  // picked people's days; no dates left sends the wizard back to the dates step.
+  // picked people's days; no dates left sends the wizard back to the dates step. So do bookings that change while the
+  // form is open (a colleague's, or an earlier day's coming in), except the ones this page is saving itself.
   // The break and the rate count too: with another one, whoever this page has saved already is asked about again.
   const slotsKey = slotsList
     .map((s) => [slotKey(s.date), s.slot, s.workStartTime, s.workEndTime, s.isBreakRemoved === true, JSON.stringify(rateFieldsFor(s))].join(':'))
@@ -269,6 +276,8 @@ export function ScheduleOperativeForm({
     slotsKey: string
     holidaysKey: string
     payrollPolicy: typeof payrollPolicy
+    bookings: typeof bookings
+    managerSiteBookings: typeof managerSiteBookings
   } | null>(null)
   if (
     !draftsBuiltFor ||
@@ -276,13 +285,16 @@ export function ScheduleOperativeForm({
     draftsBuiltFor.holidaysKey !== holidaysKey ||
     draftsBuiltFor.payrollPolicy !== payrollPolicy
   ) {
-    setDraftsBuiltFor({ slotsKey, holidaysKey, payrollPolicy })
+    setDraftsBuiltFor({ slotsKey, holidaysKey, payrollPolicy, bookings, managerSiteBookings })
     if (slotsList.length === 0) {
       setDraftPeople([])
       if (step !== 'dates') setStep('dates')
     } else {
       rebuildDraftPeopleForNewSlots(slotsList)
     }
+  } else if (!saving && (draftsBuiltFor.bookings !== bookings || draftsBuiltFor.managerSiteBookings !== managerSiteBookings)) {
+    setDraftsBuiltFor({ ...draftsBuiltFor, bookings, managerSiteBookings })
+    setDraftPeople((prev) => prev.map((draft) => carryDayDecisionsOverNewBookings(draft, rebuildDraftPerson(draft, slotsList))))
   }
 
   const handleTogglePerson = (person: SchedulablePerson) => {
@@ -488,6 +500,7 @@ export function ScheduleOperativeForm({
   const primaryLabel = () => {
     if (saving) return 'Booking…'
     if (step === 'dates') return draftPeople.length > 0 ? 'Continue to review' : 'Add operative or manager'
+    if (bookingsWaiting) return 'Loading bookings…'
     if (step === 'pick-person') return 'Review'
     return 'Confirm booking'
   }
@@ -495,7 +508,7 @@ export function ScheduleOperativeForm({
   const primaryEnabled = () => {
     if (saving) return false
     if (step === 'dates') return slotsList.length > 0
-    if (step === 'pick-person') return draftPeople.length > 0 && allDraftPeopleResolved(draftPeople) && !multiBlocked
+    if (step === 'pick-person') return draftPeople.length > 0 && allDraftPeopleResolved(draftPeople) && !multiBlocked && !bookingsWaiting
     if (step === 'review') return canConfirm
     return true
   }

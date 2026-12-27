@@ -354,6 +354,36 @@ export function carryDayDecisions(previous: DraftBookingPerson, rebuilt: DraftBo
   return { ...rebuilt, dayStates, ...(Object.keys(replaceByDay).length ? { replaceByDay } : {}) }
 }
 
+/**
+ * The same days read again because the bookings changed while the form is open (a colleague's booking, or an earlier day's
+ * bookings coming in). What was answered stays, and a day dropped with ✕ stays dropped when its clash goes; a day that
+ * now overlaps a booking nobody was asked about waits for an answer.
+ */
+export function carryDayDecisionsOverNewBookings(previous: DraftBookingPerson, rebuilt: DraftBookingPerson): DraftBookingPerson {
+  const carried = carryDayDecisions(previous, rebuilt)
+  const dayStates = { ...carried.dayStates }
+  for (const key of Object.keys(dayStates)) {
+    if (previous.dayStates[key] === 'removed') dayStates[key] = 'removed'
+    if (dayStates[key] !== 'clash_accepted') continue
+    const asked = new Set((previous.clashByDay[key] || []).map((clash) => clash.existingBookingId.toLowerCase()))
+    if ((rebuilt.clashByDay[key] || []).some((clash) => !asked.has(clash.existingBookingId.toLowerCase()))) dayStates[key] = 'clash_pending'
+  }
+  return { ...carried, dayStates }
+}
+
+/** Days this page has saved itself (rulebook §37, 1.199.0): done, so their own booking is no question. */
+export function savedDaysAreDone(person: DraftBookingPerson, savedDayKeys: ReadonlyArray<string>): DraftBookingPerson {
+  if (savedDayKeys.length === 0) return person
+  const done = new Set(savedDayKeys)
+  const others = <T>(byDay: Record<string, T> | undefined) => Object.fromEntries(Object.entries(byDay ?? {}).filter(([key]) => !done.has(key)))
+  return {
+    ...person,
+    dayStates: { ...person.dayStates, ...Object.fromEntries(savedDayKeys.map((key) => [key, 'free' as const])) },
+    clashByDay: others(person.clashByDay),
+    leaveByDay: others(person.leaveByDay),
+  }
+}
+
 /** A person stays in the request while any day is bookable or still waiting for ✓ / ✕. */
 export function draftPersonStillListed(person: DraftBookingPerson): boolean {
   return personHasBookableDays(person) || personHasPendingClashes(person)
