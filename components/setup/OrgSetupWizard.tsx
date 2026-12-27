@@ -1164,7 +1164,7 @@ export function OrgSetupWizard() {
                       ] as const
                     ).map(([label, value, target]) => (
                       <div key={label} className="sumrow">
-                        <div className="grow">
+                        <div className="grow min-w-0 wrap-anywhere">
                           <div className="muted small" style={{ fontWeight: 700 }}>
                             {label}
                           </div>
