@@ -92,6 +92,7 @@ import { timesheetSmallFaultCases } from './timesheetSmallFaults.samples'
 import { siteAuditEditCases } from './siteAuditEdit.samples'
 import { peopleFilesAuditsCases } from './peopleFilesAudits.samples'
 import { tidyUpCases } from './tidyUps.samples'
+import { employmentChangeBackCases } from './employmentChangeBack.samples'
 
 export const CONTRACT_TIME_ZONE = 'Europe/London'
 
@@ -2880,6 +2881,8 @@ export function ruleCallCases(): RuleCallCase[] {
   for (const sample of tidyUpCases()) out.push(sample as RuleCallCase)
   // §11: an old id that is somebody else's Operatives entry is neither offered nor linked.
   for (const sample of formerPersonLinkCases()) out.push(sample as RuleCallCase)
+  // 1.199.1 §8: a change of employment type taken back before it counts.
+  for (const sample of employmentChangeBackCases()) out.push(sample as RuleCallCase)
 
   // P573 §25: the reopen notice's row id, one per change and person.
   call1123('overtimeReopenedNotifications', 'with a change id: each row carries its id', { ...reopen146, changeId: 'QUEUE-1' }, rule1124.overtimeReopenedNotifications as never)

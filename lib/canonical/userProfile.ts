@@ -258,14 +258,21 @@ export type EmploymentTypeChange = {
  * so every day before today keeps the old type: past timesheets and leave are unchanged and a new PAYE allowance is
  * pro rata from today. (Before 1.40.0 it cleared the transition, re-typing every past day.) A future date keeps the
  * old type until that working day, as before.
+ * 1.199.1: a stored change that has not counted for a whole day (its day is still to come, or it is from today) and the
+ * type before it chosen again, whatever day is picked: no change is stored. As far as the record says they have been that
+ * type on every day so far, but going back stored "the other type until today" (or until the picked day), so somebody PAYE
+ * throughout read as self-employed on every past day: a timesheet, the wrong overtime page, a pro-rata allowance. One
+ * record holds one change: "self-employed only from 5 January to 1 February" cannot be stored (the past is what is kept),
+ * and an older change, already replaced by the one taken back, does not return.
  */
 export function applyEmploymentTypeChange(input: {
   previousType?: string | null
   nextType?: string | null
   previousTransitionFrom?: string | null
   previousEffectiveAt?: Date | string | number | null
-  effectiveAt: Date | 'immediate'
-  now?: Date
+  /** A Date or an ISO-8601 moment (1.199.1: text too, so an app can pass plain JSON), or `immediate`. */
+  effectiveAt: Date | string
+  now?: Date | string
   timeZone?: string | null
 }): EmploymentTypeChange {
   const next = normalizeEmploymentType(input.nextType)
@@ -279,8 +286,15 @@ export function applyEmploymentTypeChange(input: {
     }
   }
   const zone = zoneOrLondon(input.timeZone)
-  const todayKey = dayKeyInZone(input.now ?? new Date(), zone)
+  const todayKey = dayKeyInZone(validDay(input.now) ?? new Date(), zone)
   const when = input.effectiveAt === 'immediate' ? undefined : validDay(input.effectiveAt)
+  const planned = employmentTypeTransition(
+    { employmentType: previous, employmentTypeTransitionFrom: input.previousTransitionFrom, employmentTypeEffectiveAt: input.previousEffectiveAt },
+    zone
+  )
+  if (planned && planned.before === next && planned.effectiveDayKey >= todayKey) {
+    return { employmentType: next, employmentTypeTransitionFrom: null, employmentTypeEffectiveAt: null }
+  }
   if (!when || dayKeyInZone(when, zone) <= todayKey) {
     return { employmentType: next, employmentTypeTransitionFrom: previous, employmentTypeEffectiveAt: dateFromDayKeyInZone(todayKey, zone) }
   }
