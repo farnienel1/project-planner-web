@@ -3874,9 +3874,11 @@ function EditHoursSheet({
 }) {
   const currency = useOrganizationCurrency()
   if (!line) return null
-  const paid = paidBookedHours('customHours', start, end, policy, breakRemoved, line.date)
-  const ot = overtimeHoursBeyondPaidStandard(line.date, 'customHours', start, end, policy, breakRemoved)
-  const otHoursText = overtimeHoursText(line.date, 'customHours', start, end, policy, breakRemoved)
+  // The rate typed for an overtime line prices every figure on this sheet, not only the amount.
+  const typedRate = typedOvertimeRate(line, otText)
+  const paid = paidBookedHours('customHours', start, end, policy, breakRemoved, line.date, typedRate)
+  const ot = overtimeHoursBeyondPaidStandard(line.date, 'customHours', start, end, policy, breakRemoved, typedRate)
+  const otHoursText = overtimeHoursText(line.date, 'customHours', start, end, policy, breakRemoved, typedRate)
   // 1.46.0: the booking as edited, priced by the rulebook (`revisedPayrollLineAmounts`), standard and overtime together.
   const edit = payrollLineEdit({
     row: line,
@@ -3884,7 +3886,7 @@ function EditHoursSheet({
     startTime: start,
     endTime: end,
     breakRemoved,
-    otMultiplierOverride: typedOvertimeRate(line, otText),
+    otMultiplierOverride: typedRate,
     policy,
     timeZone,
     employment,
@@ -3923,6 +3925,7 @@ function EditHoursSheet({
           onEnd={onEnd}
           onBreak={onBreak}
           showBreak={!line.isOvertimeLine}
+          otMultiplierOverride={typedRate}
         />
       </div>
       {line.isOvertimeLine ? (

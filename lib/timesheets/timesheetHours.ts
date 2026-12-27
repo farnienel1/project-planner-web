@@ -43,9 +43,10 @@ export function paidBookedHours(
   workEndTime: string | undefined,
   payrollPolicy: OrgPayrollTimePolicy = DEFAULT_PAYROLL_POLICY,
   isBreakRemoved?: boolean,
-  date?: Date
+  date?: Date,
+  otMultiplierOverride?: number | null
 ): number {
-  return bookingHoursOnDay(date, timeSlot, workStartTime, workEndTime, payrollPolicy, isBreakRemoved).totalPaidHours
+  return bookingHoursOnDay(date, timeSlot, workStartTime, workEndTime, payrollPolicy, isBreakRemoved, otMultiplierOverride).totalPaidHours
 }
 
 /**
@@ -58,9 +59,10 @@ export function overtimeHoursBeyondPaidStandard(
   workStartTime: string | undefined,
   workEndTime: string | undefined,
   payrollPolicy: OrgPayrollTimePolicy = DEFAULT_PAYROLL_POLICY,
-  isBreakRemoved?: boolean
+  isBreakRemoved?: boolean,
+  otMultiplierOverride?: number | null
 ): number {
-  const result = bookingHoursOnDay(date, timeSlot, workStartTime, workEndTime, payrollPolicy, isBreakRemoved)
+  const result = bookingHoursOnDay(date, timeSlot, workStartTime, workEndTime, payrollPolicy, isBreakRemoved, otMultiplierOverride)
   return payrollMultipliedHours(result)?.clockHours ?? result.outsideHours
 }
 
@@ -71,9 +73,12 @@ export function overtimeHoursText(
   workStartTime: string | undefined,
   workEndTime: string | undefined,
   payrollPolicy: OrgPayrollTimePolicy = DEFAULT_PAYROLL_POLICY,
-  isBreakRemoved?: boolean
+  isBreakRemoved?: boolean,
+  otMultiplierOverride?: number | null
 ): string | null {
-  const multiplied = payrollMultipliedHours(bookingHoursOnDay(date, timeSlot, workStartTime, workEndTime, payrollPolicy, isBreakRemoved))
+  const multiplied = payrollMultipliedHours(
+    bookingHoursOnDay(date, timeSlot, workStartTime, workEndTime, payrollPolicy, isBreakRemoved, otMultiplierOverride)
+  )
   return multiplied && multiplied.breakHours > 0 ? multiplied.text : null
 }
 

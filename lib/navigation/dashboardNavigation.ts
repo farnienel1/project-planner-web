@@ -438,10 +438,21 @@ function withLabels(items: DashboardNavItem[], organization: Organization | null
   })
 }
 
+/** Pages with no menu item of their own; without a name here the breadcrumb said "Project Planner". */
+const PAGES_OUTSIDE_THE_MENU: ReadonlyArray<readonly [string, string]> = [
+  ['/dashboard/users', 'User profile'],
+  ['/dashboard/notifications', 'Notifications'],
+  ['/dashboard/data-health', 'Data health'],
+  ['/dashboard/edit', 'Dashboard editor'],
+  ['/dashboard/schedule', 'Daily overview'],
+]
+
 /** Shell breadcrumb. Uses the full catalogue so a page you can open still has a name when the sidebar hides it. */
 export function dashboardPageTitle(pathname: string): string {
   if (pathname === '/dashboard') return 'Home'
   if (pathname.startsWith('/dashboard/book-labour')) return 'Book labour'
+  const unlisted = PAGES_OUTSIDE_THE_MENU.find(([start]) => pathname === start || pathname.startsWith(`${start}/`))
+  if (unlisted) return /^\/dashboard\/users\/[^/]+\/edit$/.test(pathname) ? 'Edit user' : unlisted[1]
   const match = ALL_NAV_ITEMS.filter((item) => item.href !== '/dashboard')
     .sort((a, b) => b.href.length - a.href.length)
     .find((item) => pathname === item.href || pathname.startsWith(`${item.href}/`))

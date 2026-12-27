@@ -1538,9 +1538,9 @@ export function EditUserProfile({
     if (!target || !mayDeleteTarget) return
     if (serverWaitRef.current != null) return
     setConfirmDelete(false)
+    setSuccess(null)
     if (lineManagerBlocks(target, { kind: 'delete' })) return
     setError(null)
-    setSuccess(null)
     setBusyAction('delete')
     const deleted = target
     const deletedName = personSignatureName(deleted)

@@ -4,11 +4,15 @@ import { createRequire } from 'node:module'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { DEFAULT_PAYROLL_POLICY } from '@/lib/settings/organizationSettings'
+import { paidBookedHours } from '@/lib/timesheets/timesheetHours'
 
 // The picker's stylesheet is for the browser; Node reads it as nothing.
 const load = createRequire(import.meta.url)
 load.extensions['.css'] = () => {}
 const { HoursTimelinePicker } = load('@/components/scheduling/HoursTimelinePicker') as typeof import('@/components/scheduling/HoursTimelinePicker')
+const { SubcontractorBookingEditSheet } = load(
+  '@/components/projects/scheduling/SubcontractorBookingEditSheet'
+) as typeof import('@/components/projects/scheduling/SubcontractorBookingEditSheet')
 
 const policy = {
   ...DEFAULT_PAYROLL_POLICY,
@@ -37,4 +41,37 @@ test('the break on the timeline is as long as the break: 12:00 to 12:30 is 30 of
 
 test('no band when the unpaid break is off', () => {
   assert.equal(breakBand(draw(true)), null)
+})
+
+test("a sub contractor's Edit booking says the same paid hours under the timeline and in the box", () => {
+  const monday = new Date('2026-11-23T00:00:00Z')
+  const open = (row: Record<string, unknown>) =>
+    renderToStaticMarkup(
+      h(SubcontractorBookingEditSheet, {
+        organizationId: 'ORG',
+        booking: { id: 'B1', subcontractorId: 'S1', projectId: 'P1', date: monday, ...row } as never,
+        subcontractor: null,
+        payroll: policy,
+        onSaved() {},
+        onClose() {},
+      })
+    )
+  const figures = (html: string) => {
+    const line = /data-testid="hours-breakdown-summary">.*?<b>([\d.]+) paid hours?<\/b>/.exec(html)?.[1]
+    const total = /Total paid hours<\/span>.*?<dd[^>]*>([\d.]+)h/.exec(html)?.[1]
+    return [line, total]
+  }
+  assert.deepEqual(figures(open({ timeSlot: 'FULL DAY' })), ['8', '8'])
+  assert.deepEqual(figures(open({ timeSlot: 'AM' })), ['4', '4'])
+  assert.deepEqual(figures(open({ timeSlot: 'PM' })), ['4', '4'])
+  assert.deepEqual(
+    figures(open({ timeSlot: 'CUSTOM_HOURS', workStartTime: '07:30', workEndTime: '18:00', isBreakRemoved: true })),
+    ['11.5', '11.5']
+  )
+})
+
+test("Edit Hours of a timesheet prices every figure at the overtime rate typed", () => {
+  const monday = new Date('2026-11-23T00:00:00Z')
+  const paid = (rate: number | null) => paidBookedHours('customHours', '07:30', '18:00', policy, false, monday, rate)
+  assert.deepEqual([paid(null), paid(2), paid(3)], [11, 12, 14])
 })

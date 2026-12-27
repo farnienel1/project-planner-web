@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readdirSync } from 'node:fs'
 import type { User, UserPermissions } from '../../types/index.ts'
 import { UserRole } from '../../types/index.ts'
-import { ALL_NAV_ITEMS, getDashboardNavItems } from './dashboardNavigation.ts'
+import { ALL_NAV_ITEMS, dashboardPageTitle, getDashboardNavItems } from './dashboardNavigation.ts'
 import { menuItemLabel } from '../canonical/menuLabels.ts'
 import { loadSavedQuickActionOrder } from '../home/quickActions.ts'
 import { canOpenPage } from '../permissions.ts'
@@ -349,4 +350,18 @@ test("point 73: the company's founder sees every main page with no Super Admin m
   setActiveOrganizationIdentity({ organizationId: 'ORG', creatorUserId: 'U2' })
   assert.deepEqual([shown(), canOpenPage(founder, 'managers')], [[], false])
   setActiveOrganizationIdentity(null)
+})
+
+test('every page of the app has its own name at the top, not "Project Planner"', () => {
+  const pages = (folder: string): string[] =>
+    readdirSync(folder, { withFileTypes: true }).flatMap((entry) =>
+      entry.isDirectory() ? pages(`${folder}/${entry.name}`) : entry.name === 'page.tsx' ? [folder] : []
+    )
+  const paths = pages('app/dashboard').map((folder) => folder.replace(/^app/, '').replace(/\[[^\]]+\]/g, 'abc'))
+  assert.ok(paths.length > 80)
+  // The owner's own console has its own frame.
+  const unnamed = paths.filter((path) => !path.startsWith('/dashboard/developer') && dashboardPageTitle(path) === 'Project Planner')
+  assert.deepEqual(unnamed, [])
+  assert.equal(dashboardPageTitle('/dashboard/users/abc/edit'), 'Edit user')
+  assert.equal(dashboardPageTitle('/dashboard/users/abc'), 'User profile')
 })

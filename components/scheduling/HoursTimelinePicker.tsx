@@ -13,7 +13,7 @@ import {
   hoursBreakdownForDates,
 } from '@/lib/scheduling/bookingSlotRules'
 import { HoursBreakdownBox, HoursBreakdownSummary } from '@/components/scheduling/HoursBreakdownBox'
-import { BOOKING_TIME_STEP_MINUTES as SNAP, bookingBreakText, customHoursTimesError } from '@/lib/canonical'
+import { BOOKING_TIME_STEP_MINUTES as SNAP, bookingBreakText, customHoursTimesError, type BookingHoursBreakdownDays } from '@/lib/canonical'
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i)
 const MINUTES = Array.from({ length: 60 / SNAP }, (_, i) => i * SNAP)
@@ -58,6 +58,7 @@ export function HoursTimelinePicker({
   showBreak = true,
   otMultiplierOverride = null,
   showBreakdown = true,
+  shownHours,
 }: {
   start: string
   end: string
@@ -81,6 +82,11 @@ export function HoursTimelinePicker({
    * sheets with `HoursBreakdownCard`) pass false, so it is never drawn twice.
    */
   showBreakdown?: boolean
+  /**
+   * The hours the sheet's own box shows, when they are not simply these times as custom hours: an untouched AM or PM
+   * booking is paid by its slot. The line under the timeline then says the same.
+   */
+  shownHours?: BookingHoursBreakdownDays | null
 }) {
   const startHm = parse(start)
   const endHm = parse(end)
@@ -149,7 +155,7 @@ export function HoursTimelinePicker({
   // Rulebook 1.69.0 (`bookingHoursBreakdownDays`): one summary line under the timeline and the Hours breakdown box —
   // Normal hours, Overtime, Total paid hours — for every booked day, each under the working hours in effect on it.
   const breakdown = valid
-    ? hoursBreakdownForDates(
+    ? shownHours ?? hoursBreakdownForDates(
         dates && dates.length > 0 ? dates : date ? [date] : [],
         { timeSlot: 'CUSTOM_HOURS', workStartTime: start, workEndTime: end, isBreakRemoved: breakRemoved, otMultiplierOverride },
         policy
