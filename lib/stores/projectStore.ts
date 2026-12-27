@@ -50,6 +50,7 @@ interface ProjectState {
   /** Set when a load for that company has finished, including a genuine empty list. */
   projectsLoadedOrgId: string | null
   smallWorksLoadedOrgId: string | null
+  clientsLoadedOrgId: string | null
   loading: boolean
   error: string | null
   /**
@@ -138,6 +139,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   clients: [],
   projectsLoadedOrgId: null,
   smallWorksLoadedOrgId: null,
+  clientsLoadedOrgId: null,
   loading: false,
   error: null,
 
@@ -147,11 +149,12 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   loadProjects: async (organizationId, _options?: { force?: boolean }) => {
     void _options
     if (!organizationId) return
+    // Before the wait below: until the first answer an empty list is "loading", never "none".
+    if (get().projects.length === 0 || projectsOrgId !== organizationId) set({ loading: true, error: null })
+    else set({ error: null })
     // Rulebook 1.26.0: plan for the `enforcedReads` switch as the rules read it now (first read of platformConfig/app).
     await securitySwitchesReady()
     void import('@/lib/access/readPlanSync').then((sync) => sync.followSecuritySwitches()).catch(() => undefined)
-    if (get().projects.length === 0 || projectsOrgId !== organizationId) set({ loading: true, error: null })
-    else set({ error: null })
     try {
       const planMode = jobPlanParts(webJobAccessViewer(useAuthStore.getState().user), 'projects', jobPlanDocumentIds) !== null
       await subscribeJobs('projectStore:projects', organizationId, 'projects', (docs, meta) => {
@@ -172,11 +175,12 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   loadSmallWorks: async (organizationId, _options?: { force?: boolean }) => {
     void _options
     if (!organizationId) return
+    // Before the wait below: until the first answer an empty list is "loading", never "none".
+    if (get().smallWorks.length === 0 || smallWorksOrgId !== organizationId) set({ loading: true, error: null })
+    else set({ error: null })
     // Rulebook 1.26.0: plan for the `enforcedReads` switch as the rules read it now (first read of platformConfig/app).
     await securitySwitchesReady()
     void import('@/lib/access/readPlanSync').then((sync) => sync.followSecuritySwitches()).catch(() => undefined)
-    if (get().smallWorks.length === 0 || smallWorksOrgId !== organizationId) set({ loading: true, error: null })
-    else set({ error: null })
     try {
       const planMode = jobPlanParts(webJobAccessViewer(useAuthStore.getState().user), 'smallWorks', jobPlanDocumentIds) !== null
       await subscribeJobs('projectStore:smallWorks', organizationId, 'smallWorks', (docs, meta) => {
@@ -209,7 +213,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         const previous = clientsOrgId === organizationId ? get().clients : []
         const kept = withoutLegacyPlaceholderDocuments(retainScopedRows(`clients:${organizationId}`, previous, clients, meta))
         clientsOrgId = organizationId
-        set({ clients: kept })
+        set({ clients: kept, clientsLoadedOrgId: organizationId })
       })
     } catch (error: unknown) {
       set({ error: error instanceof Error ? error.message : 'Failed to load clients' })

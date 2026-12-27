@@ -66,8 +66,10 @@ export function JobTypesScreen() {
     let cancelled = false
     const orgId = organization.id
 
+    let listed = false
     const showList = (names: string[]) => {
       const sorted = [...names].sort((a, b) => a.localeCompare(b))
+      listed = true
       setJobTypes(sorted)
       setLoading(false)
     }
@@ -92,11 +94,10 @@ export function JobTypesScreen() {
     let first = true
     const stop = watchJobTypes(orgId, (names) => {
       if (cancelled) return
-      if (first) {
-        first = false
-        return
-      }
-      showList(names)
+      // The first answer waits for the list above.
+      const early = first && !listed
+      first = false
+      if (!early) showList(names)
     })
 
     return () => {

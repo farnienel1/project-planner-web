@@ -1,33 +1,26 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useParams } from 'next/navigation'
 import Link from 'next/link'
 import { useAuthStore } from '@/lib/stores/authStore'
-import { useProjectStore } from '@/lib/stores/projectStore'
+import { useLoadedProjectRecord } from '@/lib/hooks/useLoadedProjectRecord'
 import { useTaskStore } from '@/lib/stores/taskStore'
 import { ProjectHub } from '@/components/projects/ProjectHub'
 import { LoadingSpinner } from '@/components/dashboard/PageShell'
-import type { Project } from '@/types'
 import { jobTileBadges } from '@/lib/canonical'
 import { useVisibleTasksState } from '@/lib/tasks/useVisibleTasks'
 
 export default function ProjectDetailPage() {
   const params = useParams()
   const { organization } = useAuthStore()
-  const { getProject } = useProjectStore()
   const { loadTasks } = useTaskStore()
-  const [project, setProject] = useState<Project | null>(null)
-  const [loading, setLoading] = useState(true)
+  const { record: project, loading } = useLoadedProjectRecord(params.id, 'projects', { followRemoval: true })
 
   useEffect(() => {
-    if (!organization?.id || !params.id) return
-    getProject(organization.id, String(params.id), 'projects').then((p) => {
-      setProject(p)
-      setLoading(false)
-    })
+    if (!organization?.id) return
     loadTasks(organization.id)
-  }, [organization, params.id, getProject, loadTasks])
+  }, [organization?.id, loadTasks])
 
   // Rulebook 1.91.0 §34 decision A: the job's Tasks figure counts the tasks this person may see.
   const jobs = useMemo(() => (project ? [project] : []), [project])

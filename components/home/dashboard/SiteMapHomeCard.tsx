@@ -39,7 +39,7 @@ export default function SiteMapHomeCard({
   const liveOrganization = useOrganizationDocument()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [includeCompleted, setIncludeCompleted] = useState(false)
-  const { jobs, markers, unplaced, lookupFailedCount, locating } = useSiteMapJobs({
+  const { jobs, markers, unplaced, lookupFailedCount, locating, jobsAnswered } = useSiteMapJobs({
     organizationId,
     dayKey,
     timeZone,
@@ -79,7 +79,7 @@ export default function SiteMapHomeCard({
       ) : null}
       <SiteMapBoard markers={markers} selectedMarkerId={selectedId} onSelectMarker={select} officeCentre={officeCentre} compact />
       <SiteMapJobButtons markers={markers} selectedId={selectedId} onSelect={select} />
-      {!locating && jobs.length === 0 ? (
+      {!locating && jobsAnswered && jobs.length === 0 ? (
         <p className="dash-muted" style={{ margin: '8px 0 0' }}>
           {includeCompleted ? 'No jobs on this day.' : 'No active or upcoming jobs on this day.'}
         </p>

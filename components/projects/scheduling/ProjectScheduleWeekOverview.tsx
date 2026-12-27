@@ -263,14 +263,17 @@ export function ProjectScheduleWeekOverview({
   scheduleBasePath: string
   variant?: 'full' | 'hub'
 }) {
-  const { bookings, loadBookings, createBooking, updateBooking, deleteBooking } = useBookingStore()
+  const { bookings, loading: bookingsLoading, loadBookings, createBooking, updateBooking, deleteBooking } = useBookingStore()
   const {
     managerSiteBookings,
+    loading: managerBookingsLoading,
     loadManagerSiteBookings,
     saveManagerSiteBooking,
     updateManagerSiteBooking,
     deleteManagerSiteBooking,
   } = useManagerScheduleStore()
+  // Until both lists have answered an empty week is still loading.
+  const bookingsWaiting = bookingsLoading || managerBookingsLoading
   const currentUser = useAuthStore((state) => state.user)
   const { operatives, loadOperatives, managers } = useOperativeStore()
   // Rulebook 1.59.0 §21: deleted people's old bookings read "Former: <name>" (staff only read the records).
@@ -773,7 +776,7 @@ export function ProjectScheduleWeekOverview({
             Week of {format(weekStart, 'd MMM yyyy')}
           </p>
           <p className="text-xs text-slate-500">
-            {format(weekStart, 'd MMM')} – {format(weekEnd, 'd MMM')} · {weekCounts.staff} booked · {weekCounts.subs} sub{weekCounts.subs !== 1 ? 's' : ''}
+            {format(weekStart, 'd MMM')} – {format(weekEnd, 'd MMM')} · {bookingsWaiting ? 'Loading…' : `${weekCounts.staff} booked · ${weekCounts.subs} sub${weekCounts.subs !== 1 ? 's' : ''}`}
           </p>
         </div>
         <button
@@ -839,7 +842,7 @@ export function ProjectScheduleWeekOverview({
 
         {people.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-200 bg-white px-4 py-10 text-center">
-            <p className="text-sm text-slate-400">No bookings this week</p>
+            <p className="text-sm text-slate-400">{bookingsWaiting ? 'Loading bookings…' : 'No bookings this week'}</p>
             <Link
               href={`${scheduleBasePath}/operatives`}
               className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline"

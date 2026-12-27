@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { useAuthStore } from '@/lib/stores/authStore'
+import { listAnswered } from '@/lib/stores/listsAnswered'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { editUserHrefForOperative, findUserForOperative } from '@/lib/operatives/operativeRosterUtils'
@@ -13,8 +14,8 @@ export default function OperativeDetailPage() {
   const params = useParams()
   const router = useRouter()
   const { organization } = useAuthStore()
-  const { operatives, loadOperatives } = useOperativeStore()
-  const { users, loadUsers } = useOrgUserStore()
+  const { operatives, loadOperatives, operativesLoadedOrgId, error } = useOperativeStore()
+  const { users, loadUsers, rosterLoadedOrgId, error: rosterError } = useOrgUserStore()
   const operativeId = String(params.id || '')
 
   useEffect(() => {
@@ -32,10 +33,12 @@ export default function OperativeDetailPage() {
   const operative = operatives.find((row) => row.id === operativeId)
   const linked = findUserForOperative(operative, users)
 
-  if (linked) {
+  const answered = listAnswered(operativesLoadedOrgId, organization?.id, error) && listAnswered(rosterLoadedOrgId, organization?.id, rosterError)
+
+  if (linked || !answered) {
     return (
       <div className="flex h-64 items-center justify-center">
-        <p className="muted">Opening their profile…</p>
+        <p className="muted">{linked ? 'Opening their profile…' : 'Loading…'}</p>
       </div>
     )
   }

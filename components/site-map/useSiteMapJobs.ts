@@ -20,6 +20,7 @@ import {
   type SiteMapPoint,
 } from '@/lib/canonical'
 import { useBookingStore } from '@/lib/stores/bookingStore'
+import { useJobListsAnswered } from '@/lib/stores/listsAnswered'
 import { useManagerScheduleStore } from '@/lib/stores/managerScheduleStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useProjectStore } from '@/lib/stores/projectStore'
@@ -55,6 +56,7 @@ export function useSiteMapJobs(input: {
 }) {
   const { organizationId, dayKey, timeZone, includeCompleted = false } = input
   const { projects, smallWorks } = useProjectStore()
+  const jobsAnswered = useJobListsAnswered(organizationId, 'projects', 'smallWorks')
   const { bookings } = useBookingStore()
   const { managerSiteBookings } = useManagerScheduleStore()
   const { operatives, managers } = useOperativeStore()
@@ -231,5 +233,7 @@ export function useSiteMapJobs(input: {
     lookupFailedCount,
     retryLookups,
     locating: Boolean(organizationId) && pendingKey !== '',
+    /** The company's jobs have answered: before that an empty map is still loading. */
+    jobsAnswered,
   }
 }

@@ -134,6 +134,8 @@ export const useBookingStore = create<BookingState>((set, get) => ({
 
   loadBookings: async (organizationId: string, options?: LoadBookingsOptions) => {
     if (!organizationId || !db) return
+    // Before the wait below: until the first answer an empty list is "loading", never "none".
+    if (get().bookings.length === 0 && !get().ready) set({ loading: true })
     // Rulebook 1.26.0: plan for the `enforcedReads` switch as the rules read it now (first read of platformConfig/app).
     await securitySwitchesReady()
     void import('@/lib/access/readPlanSync').then((sync) => sync.followSecuritySwitches()).catch(() => undefined)

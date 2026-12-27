@@ -127,6 +127,16 @@ const companyListMemory = new Map<string, Record<string, unknown>>()
 /** The names `recoverJobTypesFromWork` found on jobs, by organisation. */
 const onJobsMemory = new Map<string, string[]>()
 
+/** `settings/jobTypes` as the open listener last gave it: newer than a read that started before a change. */
+const liveDocumentMemory = new Map<string, Record<string, unknown> | null>()
+
+/** The stored list by the open listener; null while there is none, or before its first answer. */
+function liveStoredJobTypes(organizationId: string): string[] | null {
+  const data = liveDocumentMemory.get(organizationId)
+  if (data === undefined) return null
+  return parseJobTypesDocument(data ?? undefined, companyListMemory.get(organizationId) ?? null).jobTypes
+}
+
 /** What the lists show of a stored list: a name only a job still has stays on them, and so do the standard ones. */
 function shownWith(organizationId: string, stored: string[]): string[] {
   return mergeJobTypeCatalogues(stored, onJobsMemory.get(organizationId) ?? [])
@@ -163,12 +173,13 @@ export async function recoverJobTypesFromWork(
   loadedWork?: ReadonlyArray<StoredJobDocument>
 ): Promise<string[]> {
   if (recoveredJobTypesOrgs.has(organizationId)) {
-    return peekCachedJobTypes(organizationId) || loadJobTypes(organizationId)
+    const live = liveStoredJobTypes(organizationId)
+    return live ? shownWith(organizationId, live) : peekCachedJobTypes(organizationId) || loadJobTypes(organizationId)
   }
   recoveredJobTypesOrgs.add(organizationId)
   const stored = await loadJobTypes(organizationId)
   onJobsMemory.set(organizationId, await jobTypesOnJobs(organizationId, loadedWork))
-  const merged = shownWith(organizationId, stored)
+  const merged = shownWith(organizationId, liveStoredJobTypes(organizationId) ?? stored)
   // Rulebook 1.9.0 §1 "Never re-save what you didn't change": the recovered names are shown, never written on load.
   // They are saved when a manager saves the job type list (a user action).
   const names = merged.length > 0 ? merged : [...RESTORED_JOB_TYPES]
@@ -192,11 +203,16 @@ export async function saveJobTypes(
  * show, those on jobs included, also when the last stored one was deleted.
  */
 export function watchJobTypes(organizationId: string, onNames: (names: string[]) => void): Unsubscribe {
-  return watchOrgDocument(organizationId, ['settings', ORG_SETTINGS_JOB_TYPES_DOC], (data) => {
-    const names = shownWith(organizationId, parseJobTypesDocument(data ?? undefined, companyListMemory.get(organizationId) ?? null).jobTypes)
+  const stop = watchOrgDocument(organizationId, ['settings', ORG_SETTINGS_JOB_TYPES_DOC], (data) => {
+    liveDocumentMemory.set(organizationId, data)
+    const names = shownWith(organizationId, liveStoredJobTypes(organizationId) ?? [])
     rememberJobTypes(organizationId, names)
     onNames(names)
   })
+  return () => {
+    liveDocumentMemory.delete(organizationId)
+    stop()
+  }
 }
 
 /** The names to show on an open job form: now, and again each time the stored list changes. */
@@ -240,4 +256,7 @@ async function persistJobTypes(organizationId: string, change: { add?: string[];
   } else {
     await setDoc(ref, { ...write.set, organizationId, updatedAt: serverTimestamp(), ...metadata })
   }
+  // An open listener hears it as well; until it does, its last answer is the list from before this save.
+  const live = liveDocumentMemory.get(organizationId)
+  if (live !== undefined) liveDocumentMemory.set(organizationId, { ...live, jobTypes: write.set.jobTypes })
 }

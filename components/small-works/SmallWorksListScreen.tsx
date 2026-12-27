@@ -10,6 +10,7 @@ import Link from 'next/link'
 import { WrenchScrewdriverIcon, PlusIcon } from '@heroicons/react/24/solid'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useProjectStore } from '@/lib/stores/projectStore'
+import { useJobAccessAnswered, useJobListsAnswered } from '@/lib/stores/listsAnswered'
 import { useTaskStore } from '@/lib/stores/taskStore'
 import { useBookingStore } from '@/lib/stores/bookingStore'
 import { useManagerScheduleStore } from '@/lib/stores/managerScheduleStore'
@@ -41,6 +42,8 @@ type Filter = WorksListTab
 export function SmallWorksListScreen() {
   const { organization, user } = useAuthStore()
   const { smallWorks, loading, loadSmallWorks } = useProjectStore()
+  const jobsAnswered = useJobListsAnswered(organization?.id, 'smallWorks')
+  const accessAnswered = useJobAccessAnswered(organization?.id)
   const { tasks, loadTasks } = useTaskStore()
   const { bookings, loadBookings } = useBookingStore()
   const { managerSiteBookings, loadManagerSiteBookings } = useManagerScheduleStore()
@@ -118,7 +121,7 @@ export function SmallWorksListScreen() {
   const emptySearch = search.trim().length > 0 && filtered.length === 0 && byTab.length > 0
 
 
-  if (loading && smallWorks.length === 0) {
+  if ((loading && smallWorks.length === 0) || (visible.length === 0 && !(jobsAnswered && accessAnswered))) {
     return (
       <div className="flex h-64 items-center justify-center">
         <p className="text-sm text-(--ink3)">Loading small works...</p>

@@ -72,6 +72,13 @@ test('My leave asks the rulebook before a change of day is saved', () => {
   assert.match(source, /const refusal = slotChangeRefusal\(editBooking\)\s+setNotice\(refusal\)\s+if \(refusal\) return\s+setConfirm\(/)
 })
 
+test('My leave shows and warns about the days left only once they have been counted', () => {
+  const source = readFileSync(new URL('../../components/annual-leave/PersonalLeave.tsx', import.meta.url), 'utf8')
+  assert.match(source, /const balanceKnown = settingsRead && !figuresLoading\n/)
+  assert.match(source, /remaining: hasAllowance && balanceKnown \? remaining : null/)
+  assert.match(source, /\{requestCheck\.warning && balanceKnown \?/)
+})
+
 test('My leave says so when a change, a removal or a cancellation request did not save', () => {
   const source = readFileSync(new URL('../../components/annual-leave/PersonalLeave.tsx', import.meta.url), 'utf8')
   assert.match(source, /void job\(\)\s+\.catch\(\(error: unknown\) => setSaveError\(leaveDecisionErrorText\(error\) \?\? LEAVE_NOT_SAVED_MESSAGE\)\)/)

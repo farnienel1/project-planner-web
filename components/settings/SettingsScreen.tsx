@@ -727,7 +727,7 @@ export default function SettingsScreen({ initialPanel = 'main' }: { initialPanel
                 iconBg="bg-blue-50"
                 iconColor="text-blue-600"
                 label="Switch organisation"
-                description={organization?.name?.trim() || 'No organisation linked'}
+                description={organization?.name?.trim() || (organization?.id || user?.organizationId ? '' : 'No organisation linked')}
                 chevron
               />
             </Link>
