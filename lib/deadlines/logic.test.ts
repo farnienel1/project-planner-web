@@ -11,14 +11,29 @@ import {
   deadlineLocationText,
   deadlineView,
   formatDay,
+  formatWeekCommencing,
   historyLines,
   rescheduleDeadline,
   setDeadlineProgress,
 } from './logic.ts'
+import { setActiveOrganizationTimeZone } from '../orgTime/activeOrganizationZone.ts'
 import { scopedDeadlines } from '../canonical/deadlineScope.ts'
 import type { Deadline } from './types.ts'
 
 const NOW = new Date('2026-06-11T11:00:00Z')
+
+test('"W/C" is the Monday of that week in every time zone', () => {
+  try {
+    for (const [zone, noon] of [['Europe/London', '11:00'], ['America/New_York', '16:00'], ['Australia/Sydney', '02:00'], ['Pacific/Auckland', '00:00']]) {
+      setActiveOrganizationTimeZone(zone)
+      assert.equal(formatWeekCommencing(new Date(`2027-07-14T${noon}:00Z`)), 'W/C 12 Jul', zone)
+      assert.equal(formatWeekCommencing(new Date(`2027-07-12T${noon}:00Z`)), 'W/C 12 Jul', zone)
+      assert.equal(formatWeekCommencing(new Date(`2027-07-18T${noon}:00Z`)), 'W/C 12 Jul', zone)
+    }
+  } finally {
+    setActiveOrganizationTimeZone(null)
+  }
+})
 
 function item(partial: Partial<Deadline> & Pick<Deadline, 'id' | 'title' | 'due'>): Deadline {
   return {

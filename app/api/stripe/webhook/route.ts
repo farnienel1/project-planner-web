@@ -8,7 +8,7 @@ import {
   adminFirestoreGet,
   firestoreValue,
 } from '@/lib/stripe/writeOrgBilling'
-import { billingEmailRecipientUids, processStripeEventOnce } from '@/lib/stripe/webhookProcessing'
+import { billingEmailRecipientUids, processStripeEventOnce, trialEndDayText } from '@/lib/stripe/webhookProcessing'
 import { sendProjectPlannerEmail } from '@/lib/email/resendClient'
 import { BILLING_SETTINGS_PATH } from '@/lib/auth/mfa/mfaConstants'
 import {
@@ -188,7 +188,8 @@ export async function POST(request: NextRequest) {
       if (event.type === 'customer.subscription.trial_will_end') {
         const subscription = event.data.object as Stripe.Subscription
         const organizationId = organizationIdFromStripeObject(subscription)
-        const end = subscription.trial_end ? new Date(subscription.trial_end * 1000).toLocaleDateString('en-GB') : 'soon'
+        const company = organizationId ? await adminFirestoreGet(`organizations/${organizationId}`).catch(() => null) : null
+        const end = subscription.trial_end ? trialEndDayText(subscription.trial_end, readString(company?.fields, 'countryCode')) : 'soon'
         const interval =
           billingIntervalFromStripeSubscription(subscription) ||
           billingIntervalFromPlanKey(subscription.metadata?.planKey)

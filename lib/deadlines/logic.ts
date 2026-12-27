@@ -78,8 +78,9 @@ export function formatWeekCommencing(date: Date): string {
   const utc = new Date(index * DAY_MS)
   const weekday = utc.getUTCDay()
   const mondayOffset = weekday === 0 ? -6 : 1 - weekday
-  const monday = new Date((index + mondayOffset) * DAY_MS)
-  return `W/C ${formatDay(monday)}`
+  // A day number is a day already: read it as one, never again through a time zone.
+  const monday = new Date((index + mondayOffset) * DAY_MS).toISOString().slice(0, 10)
+  return `W/C ${deadlineShortDayText(monday)}`
 }
 
 /** Rulebook §23 `deadlineHistoryLines`: what happened, and who and when, newest first. */

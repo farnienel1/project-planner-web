@@ -165,6 +165,12 @@ const firestore = {
     metadata: { fromCache: false, hasPendingWrites: false },
   }),
   queryEqual: (a: Query, b: Query) => JSON.stringify(a) === JSON.stringify(b),
+  /** The SDK makes up the id; here it says how many there were. */
+  addDoc: async (into: Query, data: Data) => {
+    const ref = refOf(`${into.path}/new-${[...store.keys()].filter((path) => path.startsWith(`${into.path}/`)).length + 1}`)
+    await sent(() => write('set', ref.path, data))
+    return ref
+  },
   setDoc: (ref: Ref, data: Data, options?: { merge?: boolean }) => sent(() => write(options?.merge ? 'merge' : 'set', ref.path, data)),
   updateDoc: async (ref: Ref, data: Data) => {
     if (weakSignal.held) await weakSignal.held

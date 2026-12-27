@@ -1,4 +1,4 @@
-import { collection, doc, getDocs, limit, query, Timestamp, writeBatch } from 'firebase/firestore'
+import { collection, deleteField, doc, getDocsFromServer, limit, query, runTransaction, Timestamp } from 'firebase/firestore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import {
   MATERIAL_ORDER_UNIT_DETAILS,
@@ -7,6 +7,7 @@ import {
   starterCollectionShouldSeed,
 } from '@/lib/canonical'
 import { STARTER_MATERIAL_CATALOGUE_CSV } from '@/lib/materials/starter/starterCatalogueCsv'
+import { STARTER_CATALOGUE_BATCHES_PATH, starterCatalogueBatchesSaved } from '@/lib/materials/starterCatalogueProgress'
 import type { MaterialCatalogItem, MaterialUnit } from '@/types'
 
 export const STARTER_CATALOGUE_FILENAME = 'material_catalogue_starter.csv'
@@ -65,24 +66,55 @@ export function starterCataloguePayload(item: MaterialCatalogItem): Record<strin
  * Writes the starter catalogue into organizations/{orgId}/materialCatalogue for a new organisation.
  * Rulebook §1 (`starterCollectionShouldSeed`): only when the collection is empty — it never overwrites or adds to a
  * catalogue that has a row. Failures must not block org create.
+ *
+ * Every batch is saved together with how many have arrived (`starterCatalogueProgress`), so when the browser leaves
+ * half way (the payment page), the same call with `finishOnly` goes on after the last one that arrived. A batch is
+ * never sent twice, by two tabs either: nothing an admin changed or deleted meanwhile comes back.
  */
 export async function seedStarterMaterialCatalogue(input: {
   organizationId: string
   createdByUserId: string
   createdByName: string
+  /** Only for a company whose list was started: any other is left as it is. */
+  finishOnly?: boolean
 }): Promise<{ seeded: number; skipped: boolean }> {
   const db = getFirebaseDb()
+  const company = doc(db, 'organizations', input.organizationId)
   const ref = collection(db, 'organizations', input.organizationId, 'materialCatalogue')
-  const existing = await getDocs(query(ref, limit(1)))
-  if (!starterCollectionShouldSeed(existing.size)) return { seeded: 0, skipped: true }
-
+  const existing = await getDocsFromServer(query(ref, limit(1)))
   const items = starterCatalogueItems(input.createdByUserId, input.createdByName)
-  for (let i = 0; i < items.length; i += SEED_BATCH_SIZE) {
-    const batch = writeBatch(db)
-    for (const item of items.slice(i, i + SEED_BATCH_SIZE)) {
-      batch.set(doc(db, 'organizations', input.organizationId, 'materialCatalogue', item.id), starterCataloguePayload(item))
-    }
-    await batch.commit()
-  }
-  return { seeded: items.length, skipped: false }
+
+  /** Saves the next batch; 0 when there is none, or when the list is not ours to fill. */
+  const saveNextBatch = () =>
+    runTransaction(db, async (transaction) => {
+      const stored = (await transaction.get(company)).data()
+      const started = starterCatalogueBatchesSaved(stored)
+      if (started === null && (input.finishOnly || stored?.starterMaterialCatalogueVersion != null)) return 0
+      const saved = started ?? 0
+      if (saved === 0 && !starterCollectionShouldSeed(existing.docs.length)) {
+        // Somebody's own items were first: the list stays theirs, and nobody looks again.
+        if (started !== null) transaction.update(company, { [STARTER_CATALOGUE_BATCHES_PATH]: deleteField() })
+        return 0
+      }
+      const next = (saved + 1) * SEED_BATCH_SIZE
+      const batch = items.slice(saved * SEED_BATCH_SIZE, next)
+      for (const item of batch) {
+        transaction.set(doc(db, 'organizations', input.organizationId, 'materialCatalogue', item.id), starterCataloguePayload(item))
+      }
+      transaction.update(
+        company,
+        next < items.length
+          ? { [STARTER_CATALOGUE_BATCHES_PATH]: saved + 1 }
+          : {
+              [STARTER_CATALOGUE_BATCHES_PATH]: deleteField(),
+              starterMaterialCatalogueVersion: STARTER_CATALOGUE_VERSION,
+              updatedAt: Timestamp.now(),
+            }
+      )
+      return batch.length
+    })
+
+  let seeded = 0
+  for (let saved = await saveNextBatch(); saved > 0; saved = await saveNextBatch()) seeded += saved
+  return { seeded, skipped: seeded === 0 }
 }

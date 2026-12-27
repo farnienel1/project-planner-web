@@ -48,3 +48,17 @@ export function variationUploadErrorText(error: unknown): string {
   if (isSdkError(error)) return `The upload failed (${code || 'unknown'}).`
   return code ? `${message} (${code})` : message
 }
+
+/** How long the message below stays on screen: the person is reading another page. */
+export const VARIATION_UPLOAD_LEFT_MS = 15_000
+
+/**
+ * For somebody who opened another page while the evidence was still uploading: the card with the progress and the reason
+ * went with the page they left, so this names the variation and says what to do. `advice` replaces "add them again"
+ * where that would not help.
+ */
+export function variationUploadLeftMessage(input: { voNumber: string; jobName: string; missing: number; total: number; advice?: string }): string {
+  const { voNumber, jobName, missing, total } = input
+  const advice = input.advice ?? `Open the variation and add ${missing === 1 ? 'it' : 'them'} again.`
+  return `${voNumber} on ${jobName}: ${missing} of ${total} photos or files ${missing === 1 ? 'was' : 'were'} not added. ${advice}`
+}

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { billingEmailRecipientUids, processStripeEventOnce } from './webhookProcessing'
+import { billingEmailRecipientUids, processStripeEventOnce, trialEndDayText } from './webhookProcessing'
 
 test('processStripeEventOnce: success returns 200 and keeps the claim', async () => {
   let released = false
@@ -91,4 +91,12 @@ test('billingEmailRecipientUids: no creator falls back to the admins', () => {
     ['a']
   )
   assert.deepEqual(billingEmailRecipientUids({ organizationId: 'org-1' }), [])
+})
+
+test('the trial email names the day a trial ends on the company\'s own calendar', () => {
+  // 00:30 on 9 August in London is still 8 August for a server on UTC.
+  const seconds = Date.UTC(2027, 7, 8, 23, 30) / 1000
+  assert.equal(trialEndDayText(seconds, 'GB'), '09/08/2027')
+  assert.equal(trialEndDayText(seconds, undefined), '09/08/2027')
+  assert.equal(trialEndDayText(seconds, 'US'), '08/08/2027')
 })

@@ -89,7 +89,8 @@ import {
 } from '@/lib/settings/organizationSettings'
 import { useEmploymentTypeSaveGate } from '@/components/users/EmploymentTypeChangeDialog'
 import type { User, UserPermissions } from '@/types'
-import { PersonQualificationsSection, useQualificationTemplates } from '@/components/users/PersonQualificationsSection'
+import type { UnsavedQualificationsSave } from '@/components/qualifications/OperativeQualificationsEditor'
+import { PersonQualificationsSection, QUALIFICATIONS_NOT_SAVED, useQualificationTemplates } from '@/components/users/PersonQualificationsSection'
 import { canManageOperativesOnly, staffAccountRole } from '@/lib/permissions'
 import {
   SUPER_ADMIN_SUCCESSOR_EMPTY,
@@ -392,6 +393,7 @@ export function EditUserProfile({
   // The person this page shows, and whether it has unsaved edits (read by late answers).
   const personIdRef = useRef<string | null>(null)
   const dirtyRef = useRef(false)
+  const unsavedQualifications: UnsavedQualificationsSave = useRef(null)
   const [typeSaving, setTypeSaving] = useState(false)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -1177,6 +1179,12 @@ export function EditUserProfile({
       return
     }
     setSaving(true)
+    // This page closes once it is saved: what is chosen in the Qualifications section goes with it, or it stays open.
+    if (unsavedQualifications.current && !(await unsavedQualifications.current())) {
+      setSaving(false)
+      setError(QUALIFICATIONS_NOT_SAVED)
+      return
+    }
     let confirmed: 'saved' | 'pending' = 'saved'
     const restoreBeforeSave = () => {
       savedUser.current = storedBefore
@@ -1355,8 +1363,9 @@ export function EditUserProfile({
           setUserActive(toSave.id, toSave.isActive, organization.id, rosterDocs)
         )
       }
+      const operativesNow = useOperativeStore.getState().operatives
       afterProfile('syncLinkedOperative', 'operativesRecord', () =>
-        syncLinkedOperative(organization.id, toSave, operatives, { actor: 'staff', roster: rosterDocs, previousEmail: previous.email, previousMobile: storedBefore?.mobileNumber, activeHere: activeChanged ? toSave.isActive !== false : undefined, opened: storedBefore ?? previous })
+        syncLinkedOperative(organization.id, toSave, operativesNow, { actor: 'staff', roster: rosterDocs, previousEmail: previous.email, previousMobile: storedBefore?.mobileNumber, activeHere: activeChanged ? toSave.isActive !== false : undefined, opened: storedBefore ?? previous })
       )
       // Off their jobs once the save is through (it runs on if this screen stops waiting — never blocks Save).
       const jobsChange: PersonAccessChange | null =
@@ -1964,7 +1973,7 @@ export function EditUserProfile({
                       ? 'Asked when you save'
                       : typeNotChosen(organization?.id, target)
                         ? EMPLOYMENT_TYPE_NOT_SET_LABEL
-                        : employmentEffectiveLabel(target)
+                        : employmentEffectiveLabel(target, new Date(), organizationTimeZone)
                   }
                   disabled
                 />
@@ -2079,7 +2088,7 @@ export function EditUserProfile({
         </FormSection>
       )}
 
-      {showQualifications ? <PersonQualificationsSection person={target} templates={qualificationTemplates} /> : null}
+      {showQualifications ? <PersonQualificationsSection person={target} templates={qualificationTemplates} unsavedSave={unsavedQualifications} /> : null}
 
       {/* Annual leave access */}
       {/* Owner decision 9 (14 Nov): "Annual leave in app" and "Annual leave" are one section; content unchanged and

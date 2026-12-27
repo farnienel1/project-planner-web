@@ -11,7 +11,9 @@ import { getFirebaseAuth, getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import { doc, getDoc } from 'firebase/firestore'
 import { requestFounderConfirmEmail } from '@/lib/orgSetup/requestFounderConfirmEmail'
 import { saveFounderConfirmEmailPayload } from '@/lib/orgSetup/founderConfirmEmail'
-import { clearSetupWizardDraft } from '@/lib/orgSetup/setupWizardDraft'
+import { clearSetupWizardDraft, readSetupWizardDraft, setupDraftFor, setupNotices } from '@/lib/orgSetup/setupWizardDraft'
+import { askForStaffEntries } from '@/lib/staff/staffEntries'
+import { withTimeout } from '@/lib/client/withTimeout'
 import { grantMfaSkip } from '@/lib/auth/mfa/mfaClient'
 import { jsonAuthHeaders } from '@/lib/security/clientAuthHeaders'
 import { waitForSignedInUser } from '@/lib/firebase/waitForAuthToken'
@@ -33,6 +35,11 @@ type AdditionalChoice = {
   currentOrganizationName: string
 }
 
+/** The longest the sign-up waits for the first project, client and lists; the save itself goes on after that. */
+const DETAILS_WAIT_MS = 20_000
+/** Time to read what did not arrive before the next page opens by itself. */
+const NOTICE_READ_MS = 15_000
+
 export default function SetupSuccessClient() {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -45,13 +52,38 @@ export default function SetupSuccessClient() {
   const [choice, setChoice] = useState<AdditionalChoice | null>(null)
   const [switching, setSwitching] = useState(false)
   const [signedOut, setSignedOut] = useState(false)
+  const [notices, setNotices] = useState<string[]>([])
+  /** Opens the next page at once, while a notice holds it back. */
+  const [goOn, setGoOn] = useState<{ now: () => void } | null>(null)
 
   useEffect(() => {
     if (!sessionId) return
 
     let cancelled = false
+    let noticeTimer: number | undefined
 
     const verifiedSessionId = sessionId
+
+    /** The next page: after a moment, or once a notice could be read. "Continue" does not wait for that. */
+    function openNext(next: () => void, delayMs: number, noticed: boolean) {
+      const open = () => {
+        // This company is made: what is kept in the tab must not answer for the next one set up here.
+        clearSetupWizardDraft()
+        next()
+      }
+      if (!noticed) {
+        window.setTimeout(open, delayMs)
+        return
+      }
+      noticeTimer = window.setTimeout(open, NOTICE_READ_MS)
+      setGoOn({
+        now: () => {
+          window.clearTimeout(noticeTimer)
+          setGoOn(null)
+          open()
+        },
+      })
+    }
 
     async function verifyAndActivate() {
       try {
@@ -79,11 +111,29 @@ export default function SetupSuccessClient() {
           currentPeriodEnd: data.currentPeriodEnd ? new Date(data.currentPeriodEnd) : undefined,
           activatedAt: new Date(),
         })
-        clearSetupWizardDraft()
 
         const adminUserId = getFirebaseAuth().currentUser?.uid
+        let noticed = false
         if (adminUserId) {
-          await persistGuidedSetupDraftIfNeeded(data.organizationId, adminUserId)
+          // Rulebook 1.202.0 §11: the founder's own staff entry, so the phone finds it too. Nothing waits for it.
+          void askForStaffEntries(data.organizationId)
+          // Only what this person typed for this company; the tab may hold another set-up.
+          const typedHere = setupDraftFor(readSetupWizardDraft(), { personId: adminUserId, resuming: data.organizationId })
+          let detailsSaved = true
+          try {
+            await withTimeout(
+              persistGuidedSetupDraftIfNeeded(data.organizationId, adminUserId, typedHere?.guided).then(clearSetupWizardDraft),
+              DETAILS_WAIT_MS,
+              'guided-setup'
+            )
+          } catch (saveError) {
+            // The company is paid for: go on. The dashboard finishes what the company holds (`installUnfinishedGuidedSetup`).
+            console.warn('[setup] first details not saved', saveError)
+            detailsSaved = false
+          }
+          const missing = setupNotices(typedHere, detailsSaved)
+          noticed = missing.length > 0
+          if (!cancelled) setNotices(missing)
           const db = getFirebaseDb()
           const userSnap = await getDoc(doc(db, 'users', adminUserId))
           const userData = userSnap.data()
@@ -116,7 +166,7 @@ export default function SetupSuccessClient() {
             if (!cancelled) {
               setStatus('success')
               setMessage('Payment confirmed. Check your email for a link to open your account, then sign in.')
-              window.setTimeout(() => router.push('/setup/check-email'), 1200)
+              openNext(() => router.push('/setup/check-email'), 1200, noticed)
             }
             return
           }
@@ -145,13 +195,17 @@ export default function SetupSuccessClient() {
         if (!cancelled) {
           setStatus('success')
           setMessage('Payment confirmed. Opening your new organisation…')
-          window.setTimeout(() => {
-            void grantMfaSkip({ organizationId: data.organizationId })
-              .catch(() => undefined)
-              .finally(() => {
-                window.location.href = '/dashboard'
-              })
-          }, 900)
+          openNext(
+            () => {
+              void grantMfaSkip({ organizationId: data.organizationId })
+                .catch(() => undefined)
+                .finally(() => {
+                  window.location.href = '/dashboard'
+                })
+            },
+            900,
+            noticed
+          )
         }
       } catch (error) {
         if (!cancelled) {
@@ -164,11 +218,13 @@ export default function SetupSuccessClient() {
     void verifyAndActivate()
     return () => {
       cancelled = true
+      window.clearTimeout(noticeTimer)
     }
   }, [sessionId, router])
 
   async function goToDashboard() {
     await grantMfaSkip({ organizationId: choice?.newOrganizationId }).catch(() => undefined)
+    clearSetupWizardDraft()
     window.location.href = '/dashboard'
   }
 
@@ -218,6 +274,20 @@ export default function SetupSuccessClient() {
         <p className="mt-3 text-sm text-slate-600">{message}</p>
         {status === 'error' && sessionId ? (
           <p className="mt-2 text-sm text-slate-600">Please do not pay again. Your payment page is kept, and checking again never charges you.</p>
+        ) : null}
+        {notices.map((notice) => (
+          <p key={notice} role="status" className="mt-4 rounded-xl bg-amber-50 px-4 py-3 text-left text-sm font-semibold text-amber-900">
+            {notice}
+          </p>
+        ))}
+        {status === 'success' && goOn ? (
+          <button
+            type="button"
+            className="mt-4 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700"
+            onClick={goOn.now}
+          >
+            Continue
+          </button>
         ) : null}
         {status === 'choose' && choice ? (
           <div className="mt-6 grid gap-3">

@@ -9,7 +9,7 @@
  */
 import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { variationUploadErrorText } from '@/lib/variations/variationUploadStall'
+import { VARIATION_UPLOAD_LEFT_MS, variationUploadErrorText, variationUploadLeftMessage } from '@/lib/variations/variationUploadStall'
 import { uploadVariationEvidenceFile, variationEvidencePath } from '@/lib/firebase/storageUtils'
 import { prepareClientUpload, uploadedPhotoName } from '@/lib/security/stripPhotoLocation'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
@@ -49,6 +49,7 @@ import {
   variationCopyWarning,
 } from '@/lib/variations/variationStorage'
 import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
+import { useToast } from '@/components/ui/ToastProvider'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useMaterialCatalogStore } from '@/lib/stores/materialCatalogStore'
@@ -110,6 +111,14 @@ export function useVariationEditorSave({
   const [trades, setTrades] = useState<string[]>([])
   const [uploads, setUploads] = useState<UploadJob[]>([])
   const parentName = variationParentName(project)
+  const toast = useToast()
+  const pageOpen = useRef(true)
+  useEffect(() => {
+    pageOpen.current = true
+    return () => {
+      pageOpen.current = false
+    }
+  }, [])
 
   // Leaving the page while evidence is still uploading would lose it: ask first.
   const uploading = uploads.some((job) => job.status === 'uploading' || job.status === 'linking')
@@ -137,6 +146,11 @@ export function useVariationEditorSave({
     const key = newUuid()
     const items: UploadItem[] = files.map((file) => ({ id: newUuid(), name: file.name, progress: 0, status: 'uploading' }))
     setUploads((prev) => [...prev, { key, voNumber: variation.voNumber, items, status: 'uploading' }])
+    // The card with the progress goes when another page is opened; the toast belongs to the frame around the pages.
+    const tellIfLeft = (missing: number, advice?: string) => {
+      if (pageOpen.current || missing === 0) return
+      toast(variationUploadLeftMessage({ voNumber: variation.voNumber, jobName: parentName, missing, total: files.length, advice }), VARIATION_UPLOAD_LEFT_MS)
+    }
     const results = await Promise.all(
       files.map(async (file, index): Promise<VariationEvidence | null> => {
         const itemId = items[index].id
@@ -170,6 +184,7 @@ export function useVariationEditorSave({
     const uploaded = results.filter((item): item is VariationEvidence => Boolean(item))
     if (uploaded.length === 0) {
       patchJob(key, (job) => ({ ...job, status: 'failed', message: 'No evidence was added. Open the variation and add the files again.' }))
+      tellIfLeft(files.length)
       return
     }
     patchJob(key, (job) => ({ ...job, status: 'linking' }))
@@ -191,6 +206,17 @@ export function useVariationEditorSave({
             : `${linked.linked.length} of ${files.length} files added.${linked.notLinked.length ? ' A variation holds 10 files.' : ''}`,
     }))
     if (linked.copiesFailed.length) notify(variationCopyWarning({ copiesFailed: linked.copiesFailed }) || '', 'warn')
+    // Last, because the frame shows one toast at a time.
+    tellIfLeft(
+      missing,
+      linked.error instanceof MissingDocumentError
+        ? 'The variation is no longer there.'
+        : kept > 0
+          ? 'Open the variation and see which ones are there before you add any again.'
+          : !linked.error && linked.notLinked.length
+            ? 'A variation holds 10 files.'
+            : undefined
+    )
   }
 
   /** The editor's Save: exactly the Variations page's save, then `close`, the message, the uploads and new trades. */

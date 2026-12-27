@@ -1,4 +1,4 @@
-import { organizationLevelFor } from '@/lib/canonical'
+import { organizationLevelFor, organizationTimeZone } from '@/lib/canonical'
 
 /**
  * Run one Stripe webhook event exactly once.
@@ -65,4 +65,9 @@ export function billingEmailRecipientUids(input: {
   for (const row of levels) if (row.level.level === 'admin' && row.level.isSuperAdmin) add(row.userId)
   for (const row of levels) if (row.level.level === 'admin') add(row.userId)
   return out
+}
+
+/** The day a trial ends (Stripe's seconds) on the company's own calendar, as Settings → Billing shows it. */
+export function trialEndDayText(trialEndSeconds: number, countryCode: string | null | undefined): string {
+  return new Intl.DateTimeFormat('en-GB', { timeZone: organizationTimeZone(countryCode) }).format(trialEndSeconds * 1000)
 }

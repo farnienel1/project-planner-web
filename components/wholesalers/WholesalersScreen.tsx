@@ -30,6 +30,7 @@ import { EmptyState, IosFormModal, PageHeader } from '@/components/ios/primitive
 import { usePageOpen } from '@/lib/client/usePageOpen'
 import { settingsDraftIsDirty } from '@/lib/settings/settingsDirty'
 import { tidyUkPostcodesInText } from '@/lib/maps/ukPostcode'
+import { wholesalerContactRefusal } from '@/lib/wholesalers/contactRefusal'
 
 export function WholesalersScreen({ selectedId }: { selectedId?: string }) {
   const router = useRouter()
@@ -327,6 +328,11 @@ function WholesalerEditor({
   const submit = async (event: FormEvent) => {
     event.preventDefault()
     if (!canSave || !changed) return
+    const contactRefused = wholesalerContactRefusal(draft, value)
+    if (contactRefused) {
+      setRefused(contactRefused)
+      return
+    }
     setSaving(true)
     setRefused(null)
     try {

@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.202.0
+# iOS follow-on — rulebook 1.203.0
 
 Generated 2026-12-27 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.201.1 → 1.202.0
-Packed hash: cba65835ceec8068f9a3dd20af4a1b3994b10ca334e55a87b037206f57b04496
-Rulebook sha256: 257600fa54acde78d26df93c1da234b427a0ad8258d90753061721c12a44a67c
+Rulebook version: 1.202.0 → 1.203.0
+Packed hash: 04d23665105d4d3fb53d749c869d49143d7a9ccdc6c1258ed9fc37c89a7e8309
+Rulebook sha256: 3caafaae6b7502d5ed68216fdf534cc817ddd4a8e8ac392e0be0c2a1432bb32c
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -22,38 +22,26 @@ Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS 
 Contract sha256: da74410491c63e912abf3ef9257834a3faa9516d2726227faf73c48777addf3a
 Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e8097a9eb176f
 Call: CanonicalBusinessEngine — no second calculator in Swift.
-Exports added: staffEntriesNeeded, staffEntryCreateDocument
+Exports added: none
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/bundleEntry.ts, lib/canonical/cross-platform-contract.json, lib/canonical/crossPlatformContract.samples.ts, lib/canonical/index.ts, lib/canonical/staffEntries.samples.ts, lib/canonical/staffEntries.test.ts, lib/canonical/staffEntries.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/weeklyReportData.ts, lib/canonical/weeklyReportPay.ts
 Done when:
-- [ ] Packed hash in iOS equals cba65835ceec8068f9a3dd20af4a1b3994b10ca334e55a87b037206f57b04496
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 257600fa54acde78d26df93c1da234b427a0ad8258d90753061721c12a44a67c)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.202.0)
+- [ ] Packed hash in iOS equals 04d23665105d4d3fb53d749c869d49143d7a9ccdc6c1258ed9fc37c89a7e8309
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 3caafaae6b7502d5ed68216fdf534cc817ddd4a8e8ac392e0be0c2a1432bb32c)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.203.0)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.202.0
+## What changed in 1.203.0
 
-Found by walking the first day of a new company: nobody could be given a task there.
-
-- **Everybody who works in a company has an entry on its staff lists** (§11, §34): new `staffEntriesNeeded`, `staffEntryCreateDocument`. The website makes the entry when an invited person sets their password, and for anybody still without one while a manager or an admin works on the website. A new operative can then also keep their own qualifications without an admin's first save. Nobody who has an entry gets another, also not somebody of another company whose entry is on the email this company gave them, and no stored entry changes. No security rules change.
-
-## iOS work for 1.202.0
-
-Everybody who works in a company has an entry on Operatives or Managers from the day they join. Until now a new company had none, so no app could offer anybody for a task, and `worksListUnmatchedOperative` told a new operative that their account was not matched. The website's server makes the entries (`staffEntriesNeeded`, `staffEntryCreateDocument`).
-
-**iPhone and Android: no code to write.** Take the packed script and the rulebook. The entries arrive through the listeners you have, and the pickers offer them with `taskAssigneeCandidates` as today.
-
-1. An entry on Operatives has the person's users id as its document id (as a first qualification makes it since 1.169.0). An entry on Managers has a UUID in capitals as its id and carries `linkedUserId`, the users id.
-2. Do not make such entries yourself. The making of a row by a first qualification (`qualificationRowPlan`) and by picking a manager for a job stays as it is; both find the new entry first.
-3. `staffEntriesNeeded` takes the company's `emailClaims` too; only the server calls it.
-4. A task picker with nobody in it is then a company whose people have not joined yet.
+- **One Project Breakdown for each project** (§7, owner decision of 20 Dec; `weeklyReportFigures`). Overtime on a signed timesheet made a second table of the same job, "Leaky Tap (Overtime)", beside the job's own. Its hours and days now stand in the job's own table. Pay, hours and the Pay Summary are the same; the total of paid days can differ by a few hundredths, as fewer rounded figures are added.
+- **The ready-made materials list of a new company arrives whole** (§28): one that was cut short is finished when an admin opens the dashboard. Companies made before are not touched. Website only; the iPhone and Android read neither field.
 
 ## New rulebook sections
 
-- 1.202.0 — 2026-12-27
+- 1.203.0 — 2026-12-27
 
 ## Workflow for the iOS agent
 

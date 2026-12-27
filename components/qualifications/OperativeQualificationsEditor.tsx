@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { Operative, Qualification } from '@/types'
 import { IosFormModal } from '@/components/ios/primitives'
 import { Button } from '@/components/ui'
@@ -28,6 +28,8 @@ import { qualificationExpiryDate, withQualificationExpiry } from '@/lib/canonica
 import { QUALIFICATION_ROW_NOT_LINKED_MESSAGE } from '@/lib/canonical/qualificationLibrary'
 
 type LinkedOperative = Operative
+/** Saves the qualifications section; false when it did not save (the section says why). Null: nothing to save. */
+export type UnsavedQualificationsSave = RefObject<(() => Promise<boolean>) | null>
 
 /**
  * Profile look only: the existing file input inside a dashed "Choose file" area (a label, so a click opens the same
@@ -56,6 +58,8 @@ export function OperativeQualificationsEditor({
   canManageOrg,
   showReportLink = false,
   variant,
+  unsavedSave,
+  onDiscard,
   notLinkedMessage,
 }: {
   linked?: LinkedOperative
@@ -77,6 +81,10 @@ export function OperativeQualificationsEditor({
    * styling and the layout of each card change. My Qualifications keeps the default look.
    */
   variant?: 'profile'
+  /** For a page with a Save of its own: set while something here is not saved yet, so that Save takes it along. */
+  unsavedSave?: UnsavedQualificationsSave
+  /** "Discard these changes" was pressed: the page takes its own message away. */
+  onDiscard?: () => void
 }) {
   const pv = variant === 'profile'
   const timeZone = useOrganizationTimeZone()
@@ -123,6 +131,70 @@ export function OperativeQualificationsEditor({
     (row) => !draft?.qualifications.some((assigned) => assigned.id === row.id)
   )
 
+  /** The save on its way, for the page's own Save: pressed meanwhile, it waits for this one, so no file goes up twice. */
+  const running = useRef<Promise<boolean> | null>(null)
+  const saveRow = (row: LinkedOperative): Promise<boolean> => {
+    running.current ??= writeRow(row).finally(() => {
+      running.current = null
+    })
+    return running.current
+  }
+
+  /** Saves the row with every chosen certificate. False (and the reason on the page) when it did not save. */
+  const writeRow = async (draft: LinkedOperative): Promise<boolean> => {
+    if (!organizationId) {
+      setLocalError('Could not save qualifications. Organisation is missing.')
+      return false
+    }
+    setLocalError(null)
+    setUploading(true)
+    try {
+      const { certificateUrls } = await persistQualificationsThenCertificates({
+        pending: pendingFiles,
+        existingUrls: draft.qualificationCertificateURLs,
+        saveAssignment: () => onSave(draft, baseline),
+        uploadOne: async (qualificationId, file) => {
+          const prepared = await prepareClientUpload(file, 'certificate')
+          if (prepared.error) throw new Error(prepared.error)
+          const path = qualificationCertificatePath(organizationId, draft.id, qualificationId, prepared.file.name)
+          return uploadFile(path, prepared.file, prepared.file.type)
+        },
+        saveCertificateUrls: (urls) => onSave({ ...draft, qualificationCertificateURLs: urls }, baseline),
+      })
+      const next = { ...draft, qualificationCertificateURLs: certificateUrls }
+      setDraft(next)
+      setPendingFiles({})
+      setDirty(false)
+      return true
+    } catch (err: unknown) {
+      if (err instanceof CertificatesNotLinkedError) {
+        // Review of #415: keep what uploaded as the draft's links ("uploaded, waiting for the server") and drop those
+        // files from the queue, so the next Save writes the links and never uploads a second copy.
+        setDraft((current) => (current ? { ...current, qualificationCertificateURLs: err.certificateUrls } : current))
+        setPendingFiles((current) => {
+          const next = { ...current }
+          for (const uploadedId of err.uploadedIds) delete next[uploadedId]
+          return next
+        })
+        setDirty(true)
+        setLocalError(err.message)
+      } else {
+        setLocalError(formatCertificateSaveError(err))
+      }
+      return false
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!unsavedSave) return
+    unsavedSave.current = dirty && draft ? () => saveRow(draft) : null
+    return () => {
+      unsavedSave.current = null
+    }
+  })
+
   const handlePickerSave = async () => {
     if (!draft) return
     const added = availableTemplates.filter((row) => pickerSelected.includes(row.id))
@@ -135,13 +207,8 @@ export function OperativeQualificationsEditor({
     setDirty(true)
     setPickerOpen(false)
     setPickerSelected([])
-    setLocalError(null)
-    try {
-      await onSave(next, baseline)
-      setDirty(false)
-    } catch (err: unknown) {
-      setLocalError(formatCertificateSaveError(err))
-    }
+    // With the certificates chosen on the cards already: this save says "Saved" for them too.
+    await saveRow(next)
   }
 
   const picker = pickerOpen ? (
@@ -227,51 +294,6 @@ export function OperativeQualificationsEditor({
     setDirty(true)
   }
 
-  const handleSave = async () => {
-    if (!draft) return
-    if (!organizationId) {
-      setLocalError('Could not save qualifications. Organisation is missing.')
-      return
-    }
-    setLocalError(null)
-    setUploading(true)
-    try {
-      const { certificateUrls } = await persistQualificationsThenCertificates({
-        pending: pendingFiles,
-        existingUrls: draft.qualificationCertificateURLs,
-        saveAssignment: () => onSave(draft, baseline),
-        uploadOne: async (qualificationId, file) => {
-          const prepared = await prepareClientUpload(file, 'certificate')
-          if (prepared.error) throw new Error(prepared.error)
-          const path = qualificationCertificatePath(organizationId, draft.id, qualificationId, prepared.file.name)
-          return uploadFile(path, prepared.file, prepared.file.type)
-        },
-        saveCertificateUrls: (urls) => onSave({ ...draft, qualificationCertificateURLs: urls }, baseline),
-      })
-      const next = { ...draft, qualificationCertificateURLs: certificateUrls }
-      setDraft(next)
-      setPendingFiles({})
-      setDirty(false)
-    } catch (err: unknown) {
-      if (err instanceof CertificatesNotLinkedError) {
-        // Review of #415: keep what uploaded as the draft's links ("uploaded, waiting for the server") and drop those
-        // files from the queue, so the next Save writes the links and never uploads a second copy.
-        setDraft((current) => (current ? { ...current, qualificationCertificateURLs: err.certificateUrls } : current))
-        setPendingFiles((current) => {
-          const next = { ...current }
-          for (const uploadedId of err.uploadedIds) delete next[uploadedId]
-          return next
-        })
-        setDirty(true)
-        setLocalError(err.message)
-      } else {
-        setLocalError(formatCertificateSaveError(err))
-      }
-    } finally {
-      setUploading(false)
-    }
-  }
-
   return (
     <div className="space-y-4">
       <div
@@ -284,11 +306,25 @@ export function OperativeQualificationsEditor({
         <Button variant="ghost" disabled={saving || uploading} onClick={openPicker}>
           Add qualifications
         </Button>
-        <Button variant="primary" disabled={saving || uploading || !dirty} onClick={() => void handleSave()}>
+        <Button variant="primary" disabled={saving || uploading || !dirty} onClick={() => void saveRow(draft)}>
           {uploading || saving ? 'Saving…' : dirty ? 'Save' : 'Saved'}
         </Button>
       </div>
       {localError ? <p className={pv ? 'up-err' : 'text-sm font-medium text-red-600'}>{localError}</p> : null}
+      {localError && dirty ? (
+        <button
+          type="button"
+          disabled={saving || uploading}
+          // The way out when a certificate keeps being refused: the row and the files go back to what is stored.
+          onClick={() => {
+            setDirty(false)
+            onDiscard?.()
+          }}
+          className={pv ? 'up-lk rd' : 'text-sm font-semibold text-red-600'}
+        >
+          Discard these changes
+        </button>
+      ) : null}
       {dirty ? (
         <p className={pv ? 'up-f-hint' : 'text-right text-[13px] text-amber-700'} style={pv ? { textAlign: 'right', color: 'var(--pu-c-amber-ink)' } : undefined}>
           Unsaved changes — click Save to keep expiry dates and certificates.
