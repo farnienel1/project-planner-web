@@ -64,3 +64,9 @@ test('the two places that look up a job address give the country', () => {
   const picker = readFileSync('components/site-map/SitePinPickerSheet.tsx', 'utf8')
   assert.equal(picker.match(/geocodeSiteProject\(addressFields, countryCode\)/g)?.length, 2)
 })
+
+test("a job's Location page says when its address was not found, and stops saying that it is looking", () => {
+  const page = readFileSync('components/projects/ProjectLocationPage.tsx', 'utf8')
+  assert.match(page, /setGeocoded\(point \?\? 'notFound'\)[\s\S]{0,60}\(\) => \{\s+if \(!cancelled\) setGeocoded\('notFound'\)/, 'nothing found, and a look-up that broke off')
+  assert.match(page, /\{geocoded === 'notFound' \? 'We could not find this address\. Set a pin\.' : 'Finding map pin…'\}/)
+})
