@@ -77,12 +77,12 @@ test('a page of a job, an operative or a person says when it is not there, and n
   for (const kind of ['projects', 'small-works']) assert.match(read(`app/dashboard/${kind}/[id]/page.tsx`), /\{error \|\| '(Project|Small work) not found\.'\}/, kind)
   assert.match(read('components/users/UserProfileSummary.tsx'), /setNotRead\(notShownMessage\(error, '', 'Could not load this person\.'\) \|\| null\)/)
   assert.match(read('components/users/EditUserProfile.tsx'), /setNotRead\(notShownMessage\(err, 'User not found\.', 'Could not load this person\.'\)\)/)
-  assert.match(read('components/clients/ClientsScreen.tsx'), /clientsLoaded \? 'Client not found\.' : loadError \|\| 'Loading…'/)
+  assert.match(read('components/clients/ClientsScreen.tsx'), /clientsLoaded \? 'Client not found\.' : loadError \|\| \(clientsAnswered \? 'Client not found\.' : 'Loading…'\)/)
 })
 
 test('a search without a match says that, never "Add your first …"', () => {
   for (const [file, list] of [['wholesalers/WholesalersScreen', 'wholesalers'], ['subcontractors/SubcontractorsScreen', 'subcontractors']]) {
     const source = readFileSync(new URL(`../../components/${file}.tsx`, import.meta.url), 'utf8')
-    assert.match(source, new RegExp(`filtered\\.length === 0 && ${list}\\.length > 0 \\? \\([\\s\\S]{0,120}match your search\\.`), file)
+    assert.match(source, new RegExp(`filtered\\.length === 0 && ${list}\\.length > 0 \\? \\([\\s\\S]{0,120}match( your search)?\\.`), file)
   }
 })

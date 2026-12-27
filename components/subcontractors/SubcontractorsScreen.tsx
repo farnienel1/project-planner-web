@@ -118,7 +118,7 @@ function SubcontractorsScreenInner({ selectedId }: { selectedId?: string }) {
   const list = (
     <div className="stack" style={{ gap: 12 }}>
       {filtered.length === 0 && subcontractors.length > 0 ? (
-        <p className="py-8 text-center text-[15px] text-(--ink3)">No sub contractors match your search.</p>
+        <p className="py-8 text-center text-[15px] text-(--ink3)">No sub contractors match.</p>
       ) : filtered.length === 0 && error ? (
         <div className="empty card pad">
           <h3>Could not load sub contractors</h3>

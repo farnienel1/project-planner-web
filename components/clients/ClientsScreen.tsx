@@ -138,11 +138,12 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
   const router = useRouter()
   const { navigate: navigateTo, prefetch, pendingHref } = usePendingNavigation()
   const { user, organization } = useAuthStore()
-  const { clients, projects, smallWorks, loadClients, loadProjects, loadSmallWorks, createClient, updateClient, deleteClient, clientsLoadedOrgId, error: loadError } =
+  const { clients, projects, smallWorks, loadClients, loadProjects, loadSmallWorks, createClient, updateClient, deleteClient, clientsLoadedOrgId, clientsError, error: storeError } =
     useProjectStore()
   const clientsAnswered = useJobListsAnswered(organization?.id, 'clients')
   const clientsLoaded = clientsLoadedOrgId === organization?.id
-  const clientNotShown = clientsLoaded ? 'Client not found.' : loadError || 'Loading…'
+  const loadError = clientsError ?? storeError
+  const clientNotShown = clientsLoaded ? 'Client not found.' : loadError || (clientsAnswered ? 'Client not found.' : 'Loading…')
   const { bookings, loadBookings } = useBookingStore()
   const { managerSiteBookings, loadManagerSiteBookings } = useManagerScheduleStore()
   const { operatives, loadOperatives, managers, loadManagers } = useOperativeStore()

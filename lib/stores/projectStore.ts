@@ -53,6 +53,8 @@ interface ProjectState {
   projectsLoadedOrgId: string | null
   smallWorksLoadedOrgId: string | null
   clientsLoadedOrgId: string | null
+  /** Why the clients could not be read; `error` is shared with the jobs, whose next load clears it. */
+  clientsError: string | null
   loading: boolean
   error: string | null
   /**
@@ -156,6 +158,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   projectsLoadedOrgId: null,
   smallWorksLoadedOrgId: null,
   clientsLoadedOrgId: null,
+  clientsError: null,
   loading: false,
   error: null,
 
@@ -233,10 +236,11 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         const previous = clientsOrgId === organizationId ? get().clients : []
         const kept = withoutLegacyPlaceholderDocuments(retainScopedRows(`clients:${organizationId}`, previous, clients, meta))
         clientsOrgId = organizationId
-        set({ clients: kept, clientsLoadedOrgId: organizationId })
+        set({ clients: kept, clientsLoadedOrgId: organizationId, clientsError: null })
       })
     } catch (error: unknown) {
-      set({ error: plainErrorMessage(error, 'Failed to load clients') })
+      const reason = plainErrorMessage(error, 'Failed to load clients')
+      set({ error: reason, clientsError: reason })
       throw error
     }
   },
