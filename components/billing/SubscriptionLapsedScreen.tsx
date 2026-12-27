@@ -37,13 +37,12 @@ export function SubscriptionLapsedScreen({ admin }: { admin: boolean }) {
   )
 }
 
-/** Billing alone for an admin of a lapsed organisation: no app shell, no other screen. */
+/** Billing alone for an admin of a lapsed organisation: no app shell, no other screen. Billing itself says what is wrong. */
 export function LapsedBillingOnly({ children }: { children: React.ReactNode }) {
   const { signOut } = useAuthStore()
   return (
     <div className="min-h-screen bg-white px-4 py-6">
-      <div className="mx-auto mb-4 flex max-w-3xl items-center justify-between gap-3">
-        <p className="text-sm text-slate-600">{SUBSCRIPTION_LAPSED_MESSAGE}</p>
+      <div className="mx-auto mb-4 flex max-w-3xl justify-end">
         <button type="button" className="btn" onClick={() => void signOut()}>
           Sign out
         </button>

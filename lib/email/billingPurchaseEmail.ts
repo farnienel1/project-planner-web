@@ -2,6 +2,7 @@
 import { emailBrand, emailDocument, emailHeading, emailLink, emailStrong, emailText } from '@/lib/email/emailTheme'
 import { escapeHtml, sanitizeEmailHeader } from '@/lib/security/htmlEscape'
 import {
+  SUBSCRIPTION_NO_TRIAL_DISCLOSURE,
   SUBSCRIPTION_PRICE_DISCLOSURE,
   priceLabelForBillingInterval,
 } from '@/lib/stripe/billing'
@@ -11,11 +12,13 @@ export type BillingPurchaseEmailParams = {
   firstName: string
   organizationName: string
   interval?: 'month' | 'year' | null
+  /** A company that started again: no free trial, the first payment was taken at once. */
+  noTrial?: boolean
 }
 
-export function billingTermsParagraphHtml(interval?: 'month' | 'year' | null): string {
+export function billingTermsParagraphHtml(interval?: 'month' | 'year' | null, noTrial = false): string {
   const chosen = interval ? ` You chose ${escapeHtml(priceLabelForBillingInterval(interval))}.` : ''
-  return emailText(`${escapeHtml(SUBSCRIPTION_PRICE_DISCLOSURE)}${chosen}`)
+  return emailText(`${escapeHtml(noTrial ? SUBSCRIPTION_NO_TRIAL_DISCLOSURE : SUBSCRIPTION_PRICE_DISCLOSURE)}${chosen}`)
 }
 
 export function buildBillingPurchaseEmailHtml(params: BillingPurchaseEmailParams): string {
@@ -32,7 +35,7 @@ export function buildBillingPurchaseEmailHtml(params: BillingPurchaseEmailParams
       emailText(
         `${emailStrong(safeOrg)} is now on a Project Planner subscription. This email confirms the price and how to cancel.`
       ),
-      billingTermsParagraphHtml(params.interval),
+      billingTermsParagraphHtml(params.interval, params.noTrial),
       emailText(
         'Open Settings → Billing → Manage billing in the web app to update your card or cancel. Access continues until the period end shown there.',
         'muted',

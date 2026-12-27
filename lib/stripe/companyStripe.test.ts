@@ -75,6 +75,7 @@ before(() => {
     },
   })
   Object.assign(stripe.subscriptions, {
+    list: async () => ({ data: [] }),
     retrieve: async (id: string) => {
       if (!stripeAnswers) throw new Error('No answer from Stripe')
       if (subscriptions[id]) return { id, status: 'active', ...subscriptions[id] }
@@ -88,6 +89,7 @@ before(() => {
     },
   })
   Object.assign(stripe.checkout.sessions, {
+    list: async () => ({ data: [] }),
     create: async ({ customer }: { customer: string }) => {
       checkouts.push(customer)
       return { id: 'cs_1', url: `https://checkout.stripe.test/${customer}` }
@@ -131,12 +133,12 @@ beforeEach(() => {
   now += 60 * 60 * 1000
 })
 
-const ask = (route: (request: NextRequest) => Promise<Response>, path: string) =>
+const ask = (route: (request: NextRequest) => Promise<Response>, path: string, extra = {}) =>
   route(
     new NextRequest(`https://example.test/api/stripe/${path}`, {
       method: 'POST',
       headers: { Authorization: 'Bearer token', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ planKey: 'month', organizationId: MINE, userId: 'uid-ann', email: 'ann@test.com' }),
+      body: JSON.stringify({ planKey: 'month', organizationId: MINE, userId: 'uid-ann', email: 'ann@test.com', ...extra }),
     })
   )
 const portal = () => ask(openPortal, 'create-portal-session')
@@ -211,4 +213,19 @@ test('no answer from Stripe is not a no: nothing opens and no second customer is
   assert.equal((await portal()).status, 500)
   assert.equal((await checkout()).status, 500)
   assert.deepEqual([portals, checkouts, made], [[], [], []])
+})
+
+test('starting again never reaches another company, and without an answer nothing was started', async () => {
+  const again = () => ask(startCheckout, 'create-checkout-session', { restart: true })
+  stripeAnswers = false
+  stored = { subscription: { status: 'canceled', stripeCustomerId: 'cus_mine', stripeSubscriptionId: 'sub_mine' } }
+  const answer = await again()
+  assert.equal(answer.status, 503)
+  assert.match(((await answer.json()) as { error: string }).error, /no new payment was started/)
+  stripeAnswers = true
+  stored = { subscription: { status: 'canceled', stripeCustomerId: 'cus_employer', stripeSubscriptionId: 'sub_employer' } }
+  await again()
+  stored = { subscription: { status: 'canceled', stripeSubscriptionId: 'sub_employer' } }
+  await again()
+  assert.deepEqual([portals, checkouts], [[], ['cus_new', 'cus_new']])
 })

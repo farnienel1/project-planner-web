@@ -20,9 +20,18 @@ import {
 import { clampString, isValidEmail, isValidUuid } from '@/lib/security/validation'
 import { bearerToken, firestoreGet, firestorePatch, readString, restFieldsToPlain } from '@/lib/owner/firestoreRest'
 import { requireOrgAccessForUser } from '@/lib/security/requireOrgAccess'
-import { CHECKOUT_SUBMIT_MESSAGE, checkoutPurchaseEmailKind } from '@/lib/stripe/billing'
+import { organizationDeletionState } from '@/lib/canonical/organizationDeletion'
+import { SUPPORT_EMAIL } from '@/lib/marketing/content'
+import {
+  CHECKOUT_RESTART_SUBMIT_MESSAGE,
+  CHECKOUT_SUBMIT_MESSAGE,
+  checkoutPurchaseEmailKind,
+  subscriptionHasEnded,
+} from '@/lib/stripe/billing'
 import { companyStripeBilling } from '@/lib/stripe/companyStripe'
 import { checkoutIntegrationIdentifier, stripeRequestKey } from '@/lib/stripe/requestKey'
+import { clearWayToStartAgain, customerStillAtStripe, isMissingAtStripe } from '@/lib/stripe/startAgain'
+import { syncSubscriptionToOrg } from '@/lib/stripe/syncOrgBilling'
 import { firestoreValue } from '@/lib/stripe/writeOrgBilling'
 
 export const runtime = 'nodejs'
@@ -33,6 +42,8 @@ type CheckoutBody = {
   userId?: string
   email?: string
   organizationName?: string
+  /** Settings → Billing → Start subscription: a company whose subscription has ended starts a new one. */
+  restart?: boolean
 }
 
 export async function POST(request: NextRequest) {
@@ -42,6 +53,7 @@ export async function POST(request: NextRequest) {
   const user = await requireFirebaseUser(request)
   if (!isFirebaseUser(user)) return user
 
+  let restart = false
   try {
     const body = await readJsonBody<CheckoutBody>(request)
     if (!body.ok) return body.response
@@ -77,20 +89,35 @@ export async function POST(request: NextRequest) {
     const orgDoc = await firestoreGet(token, `organizations/${organizationId}`)
     if (!orgDoc) return jsonError('Organisation not found', 404)
     const orgData = restFieldsToPlain(orgDoc.fields)
+    if (organizationDeletionState(orgData).state !== 'active') {
+      return jsonError('This organisation has been deleted, so it cannot start a subscription. Restore it first.', 409)
+    }
 
+    restart = body.value.restart === true
     const stripe = getStripe()
     const billing = await companyStripeBilling(stripe, orgData, organizationId)
-    if (billing?.stripeCustomerId && billing.stripeSubscriptionId) {
-      const existing = await stripe.subscriptions
-        .retrieve(billing.stripeSubscriptionId)
-        .catch(() => null)
-      if (existing && (existing.status === 'active' || existing.status === 'trialing')) {
-        const portal = await createBillingPortalSession(
-          stripe,
-          billing.stripeCustomerId,
-          `${getAppBaseUrl()}/dashboard/settings/billing`
-        )
-        return Response.json({ url: portal.url, portal: true })
+    if (restart && !subscriptionHasEnded(billing?.status)) {
+      return jsonError('This subscription has not ended. Use Manage billing.', 409)
+    }
+    const openPortal = async (customer: string) => {
+      const portal = await createBillingPortalSession(stripe, customer, `${getAppBaseUrl()}/dashboard/settings/billing`)
+      return Response.json({ url: portal.url, portal: true })
+    }
+    // Our copy says ended and Stripe says otherwise: a message of Stripe was lost, and the company would stay closed.
+    // Saved as that message would have been, for the company Stripe names. Stripe's page opens whether or not it works.
+    const catchUp = (subscriptionId: string) =>
+      syncSubscriptionToOrg(subscriptionId).catch((error: unknown) => console.error('[stripe/create-checkout-session] catch up', error))
+    if (billing?.stripeSubscriptionId && (billing.stripeCustomerId || restart)) {
+      const existing = await stripe.subscriptions.retrieve(billing.stripeSubscriptionId).catch((error: unknown) => {
+        // Starting again needs Stripe's word that the old one is gone; no answer is not that word.
+        if (restart && !isMissingAtStripe(error)) throw error
+        return null
+      })
+      const running = existing?.status === 'active' || existing?.status === 'trialing'
+      // Starting again: never a second subscription beside one that Stripe still holds, whatever our copy says.
+      if (existing && (running || (restart && !subscriptionHasEnded(existing.status)))) {
+        if (restart) await catchUp(billing.stripeSubscriptionId)
+        return openPortal(billing.stripeCustomerId || (typeof existing.customer === 'string' ? existing.customer : existing.customer.id))
       }
     }
 
@@ -106,6 +133,7 @@ export async function POST(request: NextRequest) {
     }
 
     let customerId = billing?.stripeCustomerId || undefined
+    if (restart && customerId) customerId = (await customerStillAtStripe(stripe, customerId)) ?? undefined
     if (!customerId) {
       const newCustomer: Stripe.CustomerCreateParams = {
         email,
@@ -128,7 +156,7 @@ export async function POST(request: NextRequest) {
       ).catch(() => undefined)
     }
 
-    const trialUsed = billing?.trialUsed === true
+    const trialUsed = billing?.trialUsed === true || restart
     const requiresCard = trialRequiresCard()
     const baseUrl = getAppBaseUrl()
     const bucket = Math.floor(Date.now() / (15 * 60 * 1000))
@@ -151,7 +179,7 @@ export async function POST(request: NextRequest) {
       automatic_tax: { enabled: automaticTaxEnabled() },
       payment_method_collection: requiresCard ? 'always' : 'if_required',
       custom_text: {
-        submit: { message: CHECKOUT_SUBMIT_MESSAGE },
+        submit: { message: restart ? CHECKOUT_RESTART_SUBMIT_MESSAGE : CHECKOUT_SUBMIT_MESSAGE },
       },
       metadata: {
         organizationId,
@@ -161,24 +189,44 @@ export async function POST(request: NextRequest) {
         purchaseEmail,
       },
       subscription_data: {
-        trial_period_days: trialUsed ? undefined : TRIAL_DAYS,
         metadata: {
           organizationId,
           organization_id: organizationId,
           userId: user.uid,
           planKey,
         },
-        trial_settings: {
-          end_behavior: { missing_payment_method: requiresCard ? 'cancel' : 'pause' },
-        },
+        ...(trialUsed
+          ? {}
+          : {
+              trial_period_days: TRIAL_DAYS,
+              trial_settings: { end_behavior: { missing_payment_method: requiresCard ? ('cancel' as const) : ('pause' as const) } },
+            }),
       },
-      success_url: `${baseUrl}/setup/success?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${baseUrl}/setup?cancelled=1`,
+      // Both pages confirm the payment by this id (`verify-session`), beside the message Stripe sends the server.
+      success_url: `${baseUrl}${restart ? '/dashboard/settings/billing' : '/setup/success'}?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: restart ? `${baseUrl}/dashboard/settings/billing` : `${baseUrl}/setup?cancelled=1`,
       integration_identifier: checkoutIntegrationIdentifier(organizationId, planKey),
     }
-    const session = await stripe.checkout.sessions.create(checkout, {
-      idempotencyKey: stripeRequestKey(`checkout-${organizationId}-${planKey}-${bucket}`, checkout),
-    })
+    let idempotencyKey = stripeRequestKey(`checkout-${organizationId}-${planKey}-${bucket}`, checkout)
+    if (restart) {
+      const request = stripeRequestKey('page', checkout)
+      checkout.metadata = { ...checkout.metadata, request }
+      const way = await clearWayToStartAgain(stripe, customerId, request)
+      if (way.state === 'justPaid') {
+        return jsonError(
+          'This subscription has just been paid for on another payment page. The app opens again by itself, usually within a minute. Please do not pay again.',
+          409
+        )
+      }
+      if (way.state === 'running') {
+        await catchUp(way.subscriptionId)
+        return openPortal(customerId)
+      }
+      if (way.state === 'open') return Response.json({ url: way.url })
+      // One page after the last one: Stripe refuses a second, different one asked for at the same moment.
+      idempotencyKey = `start-again-${organizationId}-${way.after}-${bucket}`
+    }
+    const session = await stripe.checkout.sessions.create(checkout, { idempotencyKey })
 
     if (!session.url) {
       return jsonError('Stripe did not return a checkout URL', 500)
@@ -187,6 +235,12 @@ export async function POST(request: NextRequest) {
     return Response.json({ url: session.url })
   } catch (error) {
     console.error('[stripe/create-checkout-session]', error)
+    if (restart) {
+      return jsonError(
+        `The payment page could not be opened just now, and no new payment was started. Please try again in a minute. If it happens again, email ${SUPPORT_EMAIL}.`,
+        503
+      )
+    }
     return jsonError(clientSafeMessage(error, 'Failed to create checkout session'), 500)
   }
 }

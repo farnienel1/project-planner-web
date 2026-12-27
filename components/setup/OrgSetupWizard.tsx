@@ -17,6 +17,7 @@ import { MARKETING_PLANS } from '@/lib/marketing/content'
 import {
   formatTrialChargeCopy,
   REVIEW_PAY_TRIAL_CTA,
+  RENEWAL_CONSENT_MISSING,
   SUBSCRIPTION_RENEWAL_CONSENT,
 } from '@/lib/stripe/billing'
 import { SubscriptionDisclosure } from '@/components/marketing/SubscriptionDisclosure'
@@ -620,7 +621,7 @@ export function OrgSetupWizard() {
   async function handleCheckout() {
     setError('')
     if (!renewConsent) {
-      setError('Tick the box to confirm you understand the subscription renews until you cancel.')
+      setError(RENEWAL_CONSENT_MISSING)
       wizardTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
       return
     }

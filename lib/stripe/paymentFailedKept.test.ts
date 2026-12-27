@@ -2,6 +2,7 @@ import { after, before, beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { generateKeyPairSync } from 'node:crypto'
 import { NextRequest } from 'next/server'
+import { GET as verifySession } from '../../app/api/stripe/verify-session/route'
 import { POST } from '../../app/api/stripe/webhook/route'
 import { restFieldsToPlain } from '../owner/firestoreRest'
 import { PAYMENT_GRACE_MS } from '../canonical/billingAccess'
@@ -18,7 +19,7 @@ const NAME = 'projects/demo-project/databases/(default)/documents'
 const DOCS = `https://firestore.googleapis.com/v1/${NAME}/`
 const EMAILS = 'https://email.test/send'
 const SECRET = 'whsec_test'
-const ENV = ['FIREBASE_SERVICE_ACCOUNT_JSON', 'NEXT_PUBLIC_FIREBASE_PROJECT_ID', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'STRIPE_MODE', 'FIRESTORE_EMULATOR_HOST', 'EMAIL_FUNCTION_URL', 'EMAIL_SERVER_KEY', 'NEXT_PUBLIC_APP_URL']
+const ENV = ['FIREBASE_SERVICE_ACCOUNT_JSON', 'NEXT_PUBLIC_FIREBASE_API_KEY', 'NEXT_PUBLIC_FIREBASE_PROJECT_ID', 'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'STRIPE_MODE', 'FIRESTORE_EMULATOR_HOST', 'EMAIL_FUNCTION_URL', 'EMAIL_SERVER_KEY', 'NEXT_PUBLIC_APP_URL']
 const previousEnv = Object.fromEntries(ENV.map((name) => [name, process.env[name]]))
 const previousFetch = globalThis.fetch
 
@@ -44,6 +45,7 @@ before(() => {
       project_id: 'demo-project',
     }),
     NEXT_PUBLIC_FIREBASE_PROJECT_ID: 'demo-project',
+    NEXT_PUBLIC_FIREBASE_API_KEY: 'demo-api-key',
     STRIPE_SECRET_KEY: 'sk_test_dummy',
     STRIPE_WEBHOOK_SECRET: SECRET,
     EMAIL_FUNCTION_URL: EMAILS,
@@ -54,6 +56,7 @@ before(() => {
   delete process.env.FIRESTORE_EMULATOR_HOST
   globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input))
+    if (url.href.includes('accounts:lookup')) return json(200, { users: [{ localId: 'ann', email: 'ann@test.com' }] })
     if (url.hostname === 'oauth2.googleapis.com') return json(200, { access_token: 'ya29.test' })
     if (url.href.startsWith(EMAILS)) {
       sent.push(String(init?.body))
@@ -117,21 +120,25 @@ const company = (billing: Record<string, unknown> | null) =>
   })
 
 let messages = 0
-async function deliver(type: string, status: string, object: Record<string, unknown> = {}, trial = false) {
+/** Each subscription as Stripe has it now. */
+const atStripe = new Map<string, unknown>()
+async function deliver(type: string, status: string, object: Record<string, unknown> = {}, trial = false, id = 'sub_1') {
   const stripe = getStripe()
   const answer = {
-    id: 'sub_1', object: 'subscription', status, customer: 'cus_1', cancel_at_period_end: false, canceled_at: null,
+    id, object: 'subscription', status, customer: 'cus_1', cancel_at_period_end: false, canceled_at: null,
     trial_start: trial ? 1_790_000_000 : null, trial_end: trial ? 1_792_000_000 : null, metadata: { organizationId: 'ALPHA' },
     items: { data: [{ current_period_end: 1_800_000_000, price: { id: 'price_1', recurring: { interval: 'month' } } }] },
   }
-  stripe.subscriptions.retrieve = (async () => {
+  atStripe.set(id, answer)
+  stripe.subscriptions.retrieve = (async (asked: string) => {
+    const now = atStripe.get(asked)
     const run = afterStripeAnswered
     afterStripeAnswered = null
     if (run) await run()
-    return answer
+    return now
   }) as unknown as typeof stripe.subscriptions.retrieve
   messages += 1
-  const payload = JSON.stringify({ id: `evt_${messages}`, object: 'event', type, data: { object: { id: 'sub_1', subscription: 'sub_1', customer: 'cus_1', ...object } } })
+  const payload = JSON.stringify({ id: `evt_${messages}`, object: 'event', type, data: { object: { id, subscription: id, customer: 'cus_1', ...object } } })
   const signature = stripe.webhooks.generateTestHeaderString({ payload, secret: SECRET })
   const response = await POST(new NextRequest('https://example.test/api/stripe/webhook', { method: 'POST', body: payload, headers: { 'stripe-signature': signature } }))
   assert.equal(response.status, 200, type)
@@ -141,7 +148,7 @@ const changed = (status = 'past_due') => deliver('customer.subscription.updated'
 
 function billing() {
   const plain = restFieldsToPlain(docs.get('organizations/ALPHA')?.fields)
-  return plain.billing as { status: string; lastPaymentFailedAt: Date | null; lastPaymentAt: Date | null; trialUsed: boolean; accessOpen: boolean; accessClosesAt: Date | null }
+  return plain.billing as { status: string; stripeSubscriptionId: string; lastPaymentFailedAt: Date | null; lastPaymentAt: Date | null; trialUsed: boolean; accessOpen: boolean; accessClosesAt: Date | null }
 }
 const DAY = 24 * 60 * 60 * 1000
 
@@ -235,4 +242,82 @@ test('the payment-failed email leads to the Billing page of the website, never t
   assert.match(sent[0], /https:\/\/website\.test\/login\?next=%2Fdashboard%2Fsettings%2Fbilling/)
   assert.doesNotMatch(sent[0], /billing\.stripe/)
   assert.equal(made, 0)
+})
+
+/** A message about the subscription the company had before it started again. */
+const aboutTheOldOne = (type: string, status = 'canceled', object: Record<string, unknown> = {}) => deliver(type, status, object, false, 'sub_old')
+
+test('a company that started again: what Stripe still says of the old, ended subscription changes nothing', async () => {
+  for (const status of ['active', 'trialing', 'past_due', 'incomplete']) {
+    const failedAt = status === 'past_due' ? new Date(Date.now() - DAY) : null
+    company({ status, stripeSubscriptionId: 'sub_1', stripeCustomerId: 'cus_1', lastPaymentFailedAt: failedAt, accessOpen: true })
+    const before = JSON.stringify(docs.get('organizations/ALPHA'))
+    for (const ended of ['canceled', 'incomplete_expired']) {
+      await aboutTheOldOne('customer.subscription.deleted', ended)
+      await aboutTheOldOne('customer.subscription.updated', ended)
+      await aboutTheOldOne('invoice.payment_failed', ended)
+      // Somebody pays an old invoice after all.
+      await aboutTheOldOne('invoice.paid', ended, { status_transitions: { paid_at: 1_798_300_000 } })
+    }
+    assert.equal(JSON.stringify(docs.get('organizations/ALPHA')), before, status)
+  }
+  assert.deepEqual(sent, [], 'and nobody is told that a payment failed')
+})
+
+test('the new subscription and a message about the old one at the same moment: the new one stands', async () => {
+  company({ status: 'canceled', stripeSubscriptionId: 'sub_old', stripeCustomerId: 'cus_1' })
+  betweenReadAndWrite = () => changed('active')
+  await aboutTheOldOne('customer.subscription.deleted')
+  assert.deepEqual([billing().status, billing().stripeSubscriptionId, billing().accessOpen], ['active', 'sub_1', true])
+})
+
+test('the end of the subscription a company has now closes it, also after it started again', async () => {
+  company({ status: 'canceled', stripeSubscriptionId: 'sub_old' })
+  await aboutTheOldOne('customer.subscription.updated')
+  assert.deepEqual([billing().status, billing().stripeSubscriptionId], ['canceled', 'sub_old'])
+  await changed('active')
+  assert.deepEqual([billing().status, billing().stripeSubscriptionId, billing().accessOpen], ['active', 'sub_1', true])
+  await deliver('customer.subscription.deleted', 'canceled')
+  assert.deepEqual([billing().status, billing().stripeSubscriptionId, billing().accessOpen], ['canceled', 'sub_1', false])
+})
+
+test('the email after the payment speaks of a free trial only when there is one', async () => {
+  const paid = (trial: boolean) =>
+    deliver('checkout.session.completed', trial ? 'trialing' : 'active', { metadata: { organizationId: 'ALPHA', userId: 'ann', planKey: 'year', purchaseEmail: 'billing' } }, trial)
+  company({ status: 'canceled', stripeSubscriptionId: 'sub_old', trialUsed: true })
+  await paid(false)
+  company({ status: 'pending' })
+  await paid(true)
+  assert.equal(sent.length, 2)
+  const [again, first] = sent
+  assert.match(again, /There is no free trial this time: the first payment is taken today\. This renews automatically/)
+  assert.match(again, /You chose £1,490 a year\./)
+  assert.doesNotMatch(again, /30-day|after the/i)
+  assert.match(first, /After the 30-day free trial this renews automatically/)
+  assert.doesNotMatch(first, /no free trial/)
+})
+
+test('Billing asks about the page that was paid: the app opens without the message from Stripe', async () => {
+  const stripe = getStripe()
+  const ask = async (status: string) => {
+    const subscription = { id: 'sub_1', status, customer: 'cus_1', metadata: { organizationId: 'ALPHA' }, items: { data: [{ current_period_end: 1_800_000_000, price: { id: 'price_1', recurring: { interval: 'month' } } }] } }
+    Object.assign(stripe.subscriptions, { retrieve: async () => subscription })
+    Object.assign(stripe.checkout.sessions, { retrieve: async () => ({ id: 'cs_test_a1', status: 'complete', payment_status: 'paid', customer: 'cus_1', subscription, metadata: { organizationId: 'ALPHA', userId: 'ann', planKey: 'month' } }) })
+    return (await verifySession(new NextRequest('https://example.test/api/stripe/verify-session?session_id=cs_test_a1', { headers: { Authorization: 'Bearer token' } }))).status
+  }
+  company({ status: 'canceled', stripeSubscriptionId: 'sub_old' })
+  // Twice: the page is loaded again.
+  for (let visit = 0; visit < 2; visit += 1) {
+    assert.equal(await ask('active'), 200)
+    assert.deepEqual([billing().status, billing().accessOpen], ['active', true])
+  }
+  // The same address opened months later, when that subscription is over too.
+  company({ status: 'canceled', stripeSubscriptionId: 'sub_1' })
+  assert.equal(await ask('canceled'), 400)
+  assert.equal(billing().status, 'canceled')
+  // The bank is still at work: not refused (`paidPageRefused`), and nothing is opened yet.
+  assert.equal(await ask('incomplete'), 409)
+  // Paid once and behind since: there is no payment of that page to wait for.
+  for (const status of ['past_due', 'unpaid', 'paused', 'incomplete_expired']) assert.equal(await ask(status), 400, status)
+  assert.equal(billing().accessOpen ?? false, false)
 })
