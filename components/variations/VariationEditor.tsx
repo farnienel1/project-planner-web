@@ -390,6 +390,8 @@ export function VariationEditor({
   // Rulebook 1.168.0: made once when the form opens. An earlier press whose answer was lost may have saved this very
   // variation, so its own row never counts against its number.
   const [newId, setNewId] = useState(newUuid)
+  /** The save is running: the sheet stays until it is answered, or a sheet opened since would be closed by it. */
+  const saveRunning = useRef(false)
   const others = siblings.filter((row) => normalizeDocumentId(row.id) !== normalizeDocumentId(newId))
   const suggested = nextFreeVoNumber(others, prefix, padding)
   const tradeOptions = variationTradeOptions(trades)
@@ -453,7 +455,7 @@ export function VariationEditor({
           ? (event) => {
               if (event.key !== 'Escape' || event.nativeEvent.isComposing) return
               event.stopPropagation()
-              onClose()
+              if (!saveRunning.current) onClose()
             }
           : undefined
       }
@@ -509,6 +511,7 @@ export function VariationEditor({
                   .filter((trade) => trade && !known.has(trade.toLowerCase()))
               )
             )
+            saveRunning.current = true
             await onSave(
               {
                 ...(existing ? {} : { id: newId }),
@@ -561,6 +564,8 @@ export function VariationEditor({
               // Saved by an earlier press and removed since: the next press adds what was typed as a variation of its own.
               if (!existing && error instanceof MissingDocumentError) setNewId(newUuid())
               throw error
+            }).finally(() => {
+              saveRunning.current = false
             })
           }}
         />

@@ -541,6 +541,7 @@ export function NewVariationSheet({
       });
     } catch (err: unknown) {
       setError(plainErrorMessage(err, 'Could not save the variation.'));
+    } finally {
       setSaving(false);
     }
   };
@@ -577,7 +578,7 @@ export function NewVariationSheet({
   return (
     <div className="relative flex h-full flex-col bg-(--bg) text-(--ink)">
       <header className="flex items-center justify-between gap-2 px-4 py-2">
-        <button type="button" onClick={onCancel} className="p-1 font-semibold text-(--blue)">Cancel</button>
+        <button type="button" onClick={onCancel} disabled={saving} className="p-1 font-semibold text-(--blue) disabled:opacity-40">Cancel</button>
         <span className="font-semibold text-base font-bold">{title}</span>
         <button type="button" onClick={handleSave} disabled={!canSave} className="p-1 font-semibold text-(--blue) disabled:opacity-40">Save</button>
       </header>
