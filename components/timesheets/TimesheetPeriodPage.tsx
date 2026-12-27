@@ -4060,6 +4060,8 @@ function ExtraForm({
   const [evidence, setEvidence] = useState<EvidenceSlot[]>(() => slotsFromEvidence(initial?.evidence))
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  /** Cancel was pressed: an entry whose files are still going up is not saved behind the closed form. */
+  const cancelled = useRef(false)
   const [entryId] = useState(() => initial?.id ?? newUuid())
   /** The rulebook's entry (`timesheetEntryDraft`) from what is typed so far, or what is still missing. */
   const entryWith = (list: ReadonlyArray<unknown>) =>
@@ -4095,7 +4097,7 @@ function ExtraForm({
     const uploaded: PayeClaimEvidence[] = []
     let saved = false
     try {
-      const list = await resolveEvidenceSlots(evidence, uploaded)
+      const list = await resolveEvidenceSlots(evidence, uploaded, () => cancelled.current)
       const { priceWork: priceWorkEntry, expense } = entryWith(list)
       saved = await onSave(priceWork ? { priceWork: priceWorkEntry } : { expense })
     } catch (err: unknown) {
@@ -4133,7 +4135,13 @@ function ExtraForm({
             {priceWork ? <BriefcaseIcon /> : <ReceiptPercentIcon />}
           </IconTile>
           <h2 id="ts-extra-form-title">{heading}</h2>
-          <PuButton size="sm" onClick={onCancel}>
+          <PuButton
+            size="sm"
+            onClick={() => {
+              cancelled.current = true
+              onCancel()
+            }}
+          >
             Cancel
           </PuButton>
         </div>

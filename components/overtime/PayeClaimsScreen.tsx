@@ -12,7 +12,7 @@
 import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useOwnPayUser } from '@/lib/pay/useOwnPayUser'
 import { withOwnPay } from '@/lib/pay/ownPayRecord'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   EXPENSE_ADD_LABEL,
@@ -646,6 +646,8 @@ function ClaimSheet(props: {
   const [evidence, setEvidence] = useState<EvidenceSlot[]>(() => slotsFromEvidence(editing?.evidence))
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  /** Cancel was pressed: files still going up are not saved, and a form opened since is not closed by this one. */
+  const cancelled = useRef(false)
   // The approver's users document must name this organisation (the rules check it): read each person's home company.
   const approverRoster = useMemo(() => users.map((row) => ({ ...row, organizationId: row.homeOrganizationId || row.organizationId })), [users])
   const approvers = useMemo(() => priceWorkApproverCandidates(subject as never, approverRoster as never, { organizationId }), [subject, approverRoster, organizationId])
@@ -662,7 +664,7 @@ function ClaimSheet(props: {
     setError(null)
     const uploaded: PayeClaimEvidence[] = []
     try {
-      const list = await resolveEvidenceSlots(evidence, uploaded)
+      const list = await resolveEvidenceSlots(evidence, uploaded, () => cancelled.current)
       if (editing) {
         await updatePayeClaim({
           organizationId,
@@ -684,11 +686,12 @@ function ClaimSheet(props: {
       } else {
         await addExpense({ organizationId, currency, draft: { title, details, jobNumber, date: from, amount, evidence: list } })
       }
-      props.onClose()
+      if (!cancelled.current) props.onClose()
       feedback('timesheetSaved')
     } catch (e: unknown) {
       // 1.30.0 review: a refused or failed save leaves no new copy behind where line managers and admins could read it.
       await discardClaimEvidence(organizationId, uploaded)
+      if (cancelled.current) return
       setError(plainErrorMessage(e, 'It could not be saved.'))
       feedback('actionRefused')
     } finally {
@@ -709,7 +712,14 @@ function ClaimSheet(props: {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <button type="button" className="pu-btn sm" onClick={props.onClose}>
+          <button
+            type="button"
+            className="pu-btn sm"
+            onClick={() => {
+              cancelled.current = true
+              props.onClose()
+            }}
+          >
             Cancel
           </button>
           <b>{heading}</b>
