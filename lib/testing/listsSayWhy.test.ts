@@ -56,3 +56,20 @@ test('bookings that were never read are said, also when the plan of queries coun
     assert.match(source, /!managerCoverage && managerBookingsError|managerCoverage \? null : managerBookingsError/, file)
   }
 })
+
+test('an open timesheet follows a revision that is started, and one that is taken back', () => {
+  const source = readFileSync(new URL('../../components/timesheets/TimesheetPeriodPage.tsx', import.meta.url), 'utf8')
+  const next = source.slice(source.indexOf('const exportedHere = Boolean(draft.exportedAt)'))
+  assert.match(next, /timesheetRevisionDocId\(shown\.baseDocumentId, shown\.revision \+ 1\)/)
+  assert.match(next, /watchOrgDocument\(orgId, \['settings', next\][\s\S]{0,260}readAgain\.current = true\s*setUpdatedElsewhere\(true\)/)
+  const shown = source.slice(source.indexOf("watchOrgDocument(orgId, ['settings', docId]"))
+  assert.match(shown.slice(0, 700), /if \(!data\) \{[\s\S]*meta\.fromCache !== false[\s\S]*readAgain\.current = true/, 'only the server says that it is gone')
+})
+
+test('an edit page of a job or an operative that is not there says so instead of loading for ever', () => {
+  for (const [file, words] of [['projects', 'Project not found.'], ['small-works', 'Small work not found.'], ['operatives', 'Operative not found.']]) {
+    const source = readFileSync(new URL(`../../app/dashboard/${file}/[id]/edit/page.tsx`, import.meta.url), 'utf8')
+    assert.ok(source.includes(`setMissing(found ? null : '${words}')`), file)
+    assert.match(source, /\.catch\(\(error: unknown\) => setMissing\(plainErrorMessage\(error, 'Could not load this /, file)
+  }
+})

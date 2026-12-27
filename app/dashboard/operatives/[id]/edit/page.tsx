@@ -9,6 +9,8 @@ import { OperativeForm } from '@/components/operatives/OperativeForm'
 import { FormBackLink } from '@/components/forms/FormShell'
 import { LoadingSpinner, PageHeader } from '@/components/dashboard/PageShell'
 import { editUserHrefForOperative } from '@/lib/operatives/operativeRosterUtils'
+import { listAnswered } from '@/lib/stores/listsAnswered'
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import type { Operative } from '@/types'
 
 export default function EditOperativePage() {
@@ -16,15 +18,21 @@ export default function EditOperativePage() {
   const router = useRouter()
   const { organization } = useAuthStore()
   const { getOperative, operatives, loadOperatives } = useOperativeStore()
-  const { users, loadUsers } = useOrgUserStore()
+  const { users, loadUsers, rosterLoadedOrgId, error: rosterError } = useOrgUserStore()
   const [operative, setOperative] = useState<Operative | null>(null)
+  const [missing, setMissing] = useState<string | null>(null)
   const operativeId = String(params.id || '')
 
   useEffect(() => {
     if (!organization?.id) return
     loadOperatives(organization.id)
     loadUsers(organization.id)
-    getOperative(organization.id, operativeId).then(setOperative)
+    getOperative(organization.id, operativeId)
+      .then((found) => {
+        setOperative(found)
+        setMissing(found ? null : 'Operative not found.')
+      })
+      .catch((error: unknown) => setMissing(plainErrorMessage(error, 'Could not load this operative.')))
   }, [organization?.id, operativeId, getOperative, loadOperatives, loadUsers])
 
   useEffect(() => {
@@ -33,6 +41,15 @@ export default function EditOperativePage() {
     if (href.startsWith('/dashboard/users/')) router.replace(href)
   }, [operativeId, operatives, operative, users, router])
 
+  // Not there: said only once the people are read, because their own page may be the one to open.
+  if (!operative && missing && listAnswered(rosterLoadedOrgId, organization?.id, rosterError)) {
+    return (
+      <div className="space-y-6">
+        <FormBackLink href="/dashboard/operatives" label="Back to operatives" />
+        <p className="text-slate-600">{missing}</p>
+      </div>
+    )
+  }
   if (!operative) return <LoadingSpinner />
 
   return (
