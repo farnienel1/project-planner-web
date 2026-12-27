@@ -567,14 +567,24 @@ export function TimesheetsHub() {
 
   return (
     <PageShell>
-      <PageBand
-        eyebrow="Timesheets · Current payment run"
-        title={runCopy.periodLine}
-        subtitle={`${runCopy.paidLine} · Sign your hours and sign off your team`}
-      >
-        <StatRow items={hubStatItems} />
-        {runCopy.note ? <Note tone="dark">{runCopy.note}</Note> : null}
-      </PageBand>
+      {showDisabled && !showMine && !showTeam ? (
+        // iOS `hubNavyHeader`: the payment run is for self-employed hours, so somebody without either list sees the title alone.
+        <PageBand title="Timesheets" />
+      ) : (
+        <PageBand
+          eyebrow="Timesheets · Current payment run"
+          title={runCopy.periodLine}
+          subtitle={[
+            runCopy.paidLine,
+            showMine && showTeam ? 'Sign your hours and sign off your team' : showMine ? 'Sign your hours' : showTeam ? 'Sign off your team' : '',
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        >
+          <StatRow items={hubStatItems} />
+          {runCopy.note ? <Note tone="dark">{runCopy.note}</Note> : null}
+        </PageBand>
+      )}
 
       {showDisabled && !showMine && !showTeam && !overtimeAccess.showButton ? (
         <DisabledCard />

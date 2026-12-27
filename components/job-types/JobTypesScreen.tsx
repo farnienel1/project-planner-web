@@ -107,15 +107,17 @@ export function JobTypesScreen() {
 
   // Rulebook 1.10.0: a save sends only the user's explicit add or remove (`jobTypesChangeWriteFields`); names shown
   // because live jobs use them are never saved by another change.
-  const persist = async (change: { add?: string[]; remove?: string[] }, next: string[]) => {
-    if (!organization?.id || !canManage) return
+  const persist = async (change: { add?: string[]; remove?: string[] }, next: string[]): Promise<boolean> => {
+    if (!organization?.id || !canManage) return false
     setSaving(true)
     setError(null)
     try {
       await saveJobTypes(organization.id, change)
       setJobTypes([...next].sort((a, b) => a.localeCompare(b)))
+      return true
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Could not save job types')
+      return false
     } finally {
       setSaving(false)
     }
@@ -128,7 +130,7 @@ export function JobTypesScreen() {
       setError(message)
       return
     }
-    await persist({ add: [name.trim()] }, [...jobTypes, name.trim()])
+    if (!(await persist({ add: [name.trim()] }, [...jobTypes, name.trim()]))) return
     setName('')
     setAddOpen(false)
   }

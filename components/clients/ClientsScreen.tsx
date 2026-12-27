@@ -367,7 +367,6 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
 
   const formFields = (
     <div className="form" style={{ gridTemplateColumns: '1fr' }}>
-      {error ? <p className="banner" data-hue="red">{error}</p> : null}
       <Field label="Client name" value={name} onChange={setName} />
       <Field label="Email" value={email} onChange={setEmail} type="email" autoCapitalize="none" inputMode="email" />
       <Field label="Phone" value={phone} onChange={setPhone} type="tel" inputMode="tel" />

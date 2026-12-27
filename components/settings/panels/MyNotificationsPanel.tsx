@@ -14,7 +14,6 @@ import {
   saveUserNotificationPreferences,
 } from '@/lib/settings/notificationPreferences'
 import {
-  
   PanelHeader,
   SettingsCard,
   SettingsRow,

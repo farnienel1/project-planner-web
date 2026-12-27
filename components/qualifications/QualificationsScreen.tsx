@@ -6,6 +6,7 @@
 'use client'
 
 import { FormEvent, useEffect, useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { AcademicCapIcon } from '@heroicons/react/24/solid'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { listAnswered } from '@/lib/stores/listsAnswered'
@@ -39,6 +40,7 @@ import { canonicalCertificateUrls, formatCertificateSaveError } from '@/lib/qual
 type Tab = 'organisation' | 'mine'
 
 export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) {
+  const router = useRouter()
   const { user, organization } = useAuthStore()
   const { operatives, operativesLoadedOrgId, error: operativesError, loadOperatives, patchOperativeQualifications } = useOperativeStore()
   const canManageOrg = canManageOrganisationQualifications(user)
@@ -133,6 +135,10 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
     [user, askAdmin, operatives, organization?.id, rosterDocuments]
   )
   const editing = templates.find((row) => row.id === editId) || null
+
+  useEffect(() => {
+    if (user && !canOpenHub) router.replace('/dashboard')
+  }, [user, canOpenHub, router])
 
   if (!user || !canOpenHub) return null
 
@@ -250,7 +256,7 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
         <h2 className="text-[22px] font-bold">My Qualifications</h2>
       )}
 
-      {error ? <p className="text-sm font-medium text-red-600">{error}</p> : null}
+      {error && !(editing && tab === 'organisation' && canManageOrg) ? <p className="text-sm font-medium text-red-600">{error}</p> : null}
 
       {tab === 'organisation' && canManageOrg ? (
         <div className="xl:grid xl:grid-cols-[400px_1fr] xl:gap-8">
@@ -292,6 +298,7 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
                   {[editing.section, editing.awardingBody, editing.code].filter(Boolean).join(' · ')}
                 </p>
               ) : null}
+              {error ? <p role="alert" className="stay-in-view mt-4 text-sm font-medium text-red-600">{error}</p> : null}
               <div className="mt-6 flex flex-wrap gap-3">
                 <Button variant="primary" disabled={saving || !qualificationNameCheck({ name, library: templates, renamingId: editing.id }).canSave} type="submit">
                   Save

@@ -742,6 +742,7 @@ export function WorkingHoursPanel({ onBack }: { onBack: () => void }) {
                 </FormField>
               </div>
             )}
+            {error ? <p role="alert" className="mt-3 text-[13px] font-semibold text-(--red)">{error}</p> : null}
             <div className="mt-5 flex flex-wrap justify-end gap-2">
               <button
                 type="button"

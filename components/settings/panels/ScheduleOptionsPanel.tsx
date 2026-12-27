@@ -16,7 +16,6 @@ import {
   Toggle,
   Input,
   SuccessBanner,
-  
   SaveBar,
   SaveButton,
 } from '@/components/settings/primitives'

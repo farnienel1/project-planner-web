@@ -454,7 +454,7 @@ button.pu-item:disabled { cursor: not-allowed; opacity: 0.55; }
 .sa-step.on { border-color: var(--pu-seg-on); color: var(--pu-ink); }
 .sa-step.on .sa-step-n { background: var(--pu-seg-on); border-color: transparent; color: var(--pu-seg-on-ink); }
 .sa-step.done .sa-step-n { background: var(--pu-bg); color: var(--pu-ink); }
-.sa-new-card { padding: 16px; }
+.sa-new-card { padding: 16px; overflow: clip; }
 .sa-review-list { margin: 0; display: grid; gap: 8px; }
 .sa-review-list > div { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
 .sa-review-list dt { color: var(--pu-ink-2); }
