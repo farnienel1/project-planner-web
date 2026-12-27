@@ -29,12 +29,13 @@ import { QuickActionsCard } from '@/components/home/dashboard/QuickActionsCard'
 import { GettingStartedCard } from '@/components/home/dashboard/GettingStartedCard'
 import { homeQuickActionHintStorageKey } from '@/lib/canonical/homeQuickActions'
 import { onboardingCardVisible, onboardingChecklist, onboardingTeamCount } from '@/lib/canonical/onboardingChecklist'
+import { orMapNotLoaded } from '@/components/home/dashboard/MapNotLoaded'
 import { UpNextCard } from '@/components/home/dashboard/UpNextCard'
 import { useJobAccessAnswered, useJobListsAnswered } from '@/lib/stores/listsAnswered'
 import { canViewSiteMap } from '@/lib/navigation/menuPermissions'
 
 // Owner 24 Nov: a small site map card for admins, loaded on its own so Leaflet never slows Home's first paint.
-const SiteMapHomeCard = dynamic(() => import('@/components/home/dashboard/SiteMapHomeCard'), {
+const SiteMapHomeCard = dynamic(() => orMapNotLoaded(import('@/components/home/dashboard/SiteMapHomeCard')), {
   ssr: false,
   loading: () => (
     <section className="dash-card" aria-label="Site map">
