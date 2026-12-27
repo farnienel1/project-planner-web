@@ -131,7 +131,7 @@ export function automaticTaxEnabled(): boolean {
 }
 
 /** What a new customer reads while the prices are the ones built in, not Stripe's. */
-export const PRICES_NOT_LOADED = 'The current prices could not be loaded.'
+export const PRICES_NOT_LOADED = 'The current prices could not be loaded. You see our standard prices.'
 
 export function stripeNotConfiguredMessage(): string {
   if (process.env.NODE_ENV === 'production') {

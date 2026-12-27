@@ -18,7 +18,7 @@ import { FormInput } from '@/components/forms/FormShell'
  * Rulebook 1.15.0 §20: Settings → Billing → Delete organisation, the super admin only (`isOrganizationSuperAdmin`).
  * The form asks for the company name and DELETE (`organizationDeleteConfirmationError`); the server schedules the
  * erasure, cancels Stripe at the period end and emails the owner and the super admin.
- * No data export exists in the web app yet, so the form says how to ask for a copy instead of linking one.
+ * Export company data (§12) lists uploaded files without including them, so the form says how to ask for those too.
  */
 export function DeleteOrganizationCard() {
   const { user, organization } = useAuthStore()
@@ -84,7 +84,7 @@ export function DeleteOrganizationCard() {
               </p>
             ))}
             <p className="text-xs text-slate-500">
-              Need a copy of your data first? Use Export company data in Settings before you delete.
+              Need a copy of your data first? Use Export company data in Settings. It lists photos and documents but does not include them: email info@projectplanner.us for those before you delete.
             </p>
             {error ? <ErrorBanner message={error} /> : null}
             <label className="block text-sm text-slate-700">
