@@ -43,11 +43,12 @@ import { bookingRowText } from '@/lib/scheduling/bookingRowHours'
 function MySchedulePageContent() {
   const router = useRouter()
   const { user, organization, loading } = useAuthStore()
-  const { bookings, loadBookings, loading: bookingsLoading, ready: bookingsReady, error: bookingsError, updateBooking, deleteBooking } = useBookingStore()
+  const { bookings, loadBookings, loading: bookingsLoading, coverage: bookingsCoverage, error: bookingsError, updateBooking, deleteBooking } = useBookingStore()
   const {
     managerSiteBookings,
     loadManagerSiteBookings,
     loading: managerBookingsLoading,
+    coverage: managerCoverage,
     error: managerBookingsError,
   } = useManagerScheduleStore()
   const { operatives, loadOperatives, managers, operativesLoadedOrgId, error: rosterError } = useOperativeStore()
@@ -322,7 +323,7 @@ function MySchedulePageContent() {
   }
 
   // Bookings that could not be read: said above the days, which would otherwise look free.
-  const unread = (!bookingsReady && bookingsError) || (!isOperativeMode(user) && managerBookingsError)
+  const unread = (!bookingsCoverage && bookingsError) || (!isOperativeMode(user) && !managerCoverage && managerBookingsError)
   const unreadBanner = unread ? <div className="mb-4" role="alert"><ErrorBanner message={unread} /></div> : null
 
   if (selfBooking) {

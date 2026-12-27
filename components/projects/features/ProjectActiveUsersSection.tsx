@@ -70,8 +70,8 @@ export function useActiveUserBadge(project: Project, enabled: boolean): number |
 
 function useProjectActiveUserData(project: Project, enabled: boolean) {
   const { organization, user } = useAuthStore()
-  const { bookings, loadBookings, ready: bookingsReady, error: bookingsError } = useBookingStore()
-  const { managerSiteBookings, loadManagerSiteBookings, error: managerBookingsError } = useManagerScheduleStore()
+  const { bookings, loadBookings, coverage: bookingsCoverage, error: bookingsError } = useBookingStore()
+  const { managerSiteBookings, loadManagerSiteBookings, coverage: managerCoverage, error: managerBookingsError } = useManagerScheduleStore()
   const { operatives, managers, loadOperatives, loadManagers } = useOperativeStore()
   const { users, userIdAliases, loadUsers } = useOrgUserStore()
   const formerPeople = useFormerPeople(organization?.id, enabled)
@@ -164,7 +164,7 @@ function useProjectActiveUserData(project: Project, enabled: boolean) {
   // The same people as the list (`jobTileBadges`), so the tile and the list agree.
   const count = useMemo(() => (enabled ? countProjectActiveUsers(input) : 0), [enabled, input])
 
-  return { loading: loading || (loadKey != null && subBookingsOrgId !== loadKey), loadError: loadError ?? (bookingsReady ? null : bookingsError) ?? managerBookingsError, allowed, summaries, count, input, user, managers }
+  return { loading: loading || (loadKey != null && subBookingsOrgId !== loadKey), loadError: loadError ?? (bookingsCoverage ? null : bookingsError) ?? (managerCoverage ? null : managerBookingsError), allowed, summaries, count, input, user, managers }
 }
 
 export function ProjectActiveUsersSection({ project, basePath }: { project: Project; basePath: string }) {

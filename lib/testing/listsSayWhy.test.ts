@@ -42,3 +42,17 @@ test('the bell loads until the inbox was read, also when the list of people answ
   inbox.loadNotifications('org-1', 'uid-1', ['uid-1'])
   assert.equal(useNotificationStore.getState().loading, false, 'and stays read')
 })
+
+test('an export says how it ended once: its own "Sending…" goes when the shared notice takes over', () => {
+  const source = readFileSync(new URL('../../components/timesheets/TimesheetsScreen.tsx', import.meta.url), 'utf8')
+  assert.match(source, /const shared = deliveries\.start\([^\n]*\n[^\n]*\n\s*if \(shared\) setExportMessage\(null\)/)
+})
+
+test('bookings that were never read are said, also when the plan of queries counts the refused part as answered', () => {
+  for (const file of ['app/dashboard/my-schedule/page.tsx', 'components/projects/features/ProjectActiveUsersSection.tsx']) {
+    const source = readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8')
+    assert.match(source, /coverage: bookingsCoverage, error: bookingsError/, file)
+    assert.match(source, /!bookingsCoverage && bookingsError|bookingsCoverage \? null : bookingsError/, file)
+    assert.match(source, /!managerCoverage && managerBookingsError|managerCoverage \? null : managerBookingsError/, file)
+  }
+})

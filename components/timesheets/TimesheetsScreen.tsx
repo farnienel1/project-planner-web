@@ -937,6 +937,8 @@ export function TimesheetsScreen({
         const deliveries = useExportDeliveryStore.getState()
         const orgId = organization.id
         const shared = deliveries.start(orgId, runKey, summaryNow(run, true))
+        // The shared notice says how it goes from here; this tab's own line would stay on "Sending…".
+        if (shared) setExportMessage(null)
         void run.delivery
           .then(() => {
             // Another tab owned the shared notice when this run started: its result is shown in this tab only.
@@ -1124,7 +1126,7 @@ export function TimesheetsScreen({
                   : `Email and export ${visible.length} timesheet${visible.length === 1 ? '' : 's'}`}
           </PuButton>
           {ownSheetNotice ? <Note tone="amber">{ownSheetNotice}</Note> : null}
-          {exportMessage ? <span className="pu-sub">{exportMessage}</span> : null}
+          {exportMessage ?? (deliveryEntry?.status === 'failed' ? deliveryNotice : null) ? <span className="pu-sub">{exportMessage ?? deliveryNotice}</span> : null}
         </div>
         </Card>
       ) : null}
