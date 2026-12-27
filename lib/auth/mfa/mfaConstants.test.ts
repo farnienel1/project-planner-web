@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ACCOUNT_DELETE_SETTINGS_PATH, mfaGateMatches, mfaStartResult, mfaVerifyHref, postSignOutHref, safePostMfaPath } from './mfaConstants.ts'
+import { ACCOUNT_DELETE_SETTINGS_PATH, BILLING_SETTINGS_PATH, mfaGateMatches, mfaStartResult, mfaVerifyHref, postSignOutHref, safePostMfaPath } from './mfaConstants.ts'
 
 test('honours developer vs organisation destinations and rejects open redirects', () => {
   assert.equal(safePostMfaPath('/developer', '/dashboard'), '/developer')
@@ -10,6 +10,14 @@ test('honours developer vs organisation destinations and rejects open redirects'
   assert.equal(safePostMfaPath('https://evil.example', '/developer'), '/developer')
   assert.equal(safePostMfaPath('', '/developer'), '/developer')
   assert.equal(safePostMfaPath('', '/dashboard'), '/dashboard')
+})
+
+test('the payment email lands on Billing, and only that exact address does', () => {
+  assert.equal(safePostMfaPath(BILLING_SETTINGS_PATH), '/dashboard/settings/billing')
+  assert.equal(mfaVerifyHref(BILLING_SETTINGS_PATH), '/auth/mfa?next=%2Fdashboard%2Fsettings%2Fbilling')
+  for (const other of ['/dashboard/settings/billing?x=1', '/dashboard/settings/billing/more', 'https://evil.example/dashboard/settings/billing', '//evil.example/dashboard/settings/billing']) {
+    assert.equal(safePostMfaPath(other), '/dashboard', other)
+  }
 })
 
 test('the account-deletion link lands on its Settings row, and only that exact address does', () => {

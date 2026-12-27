@@ -51,13 +51,13 @@ export async function syncSubscriptionToOrg(
 }
 
 async function syncOnce(subscriptionId: string, extras: SyncExtras): Promise<{ organizationId: string; billing: OrgBilling } | null> {
-  const stripe = getStripe()
-  const subscription = await stripe.subscriptions.retrieve(subscriptionId, {
-    expand: ['items.data.price'],
-  })
-  const organizationId = extras.organizationId || organizationIdFromStripeObject(subscription)
+  const fromStripe = () => getStripe().subscriptions.retrieve(subscriptionId, { expand: ['items.data.price'] })
+  const organizationId = extras.organizationId || organizationIdFromStripeObject(await fromStripe())
   if (!organizationId) return null
+  // The company first, then Stripe: a message handled in between has changed the company, and the write is refused and
+  // done again. The other way round an older answer of Stripe ("past due") could stand over a payment made since.
   const organization = await readOrgForBilling(organizationId, extras.idToken)
+  const subscription = await fromStripe()
   const billing = billingKeepingStored(
     billingFromSubscription(subscription, {
       stripeCustomerId: extras.stripeCustomerId,

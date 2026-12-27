@@ -31,6 +31,8 @@ const save = (path: string, fields: Record<string, unknown>) => {
 let sent: string[] = []
 /** Runs once, just after a message has read the company and before it writes. */
 let betweenReadAndWrite: (() => Promise<unknown>) | null = null
+/** Runs once, just after Stripe has answered a message about the state of the subscription. */
+let afterStripeAnswered: (() => Promise<unknown>) | null = null
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
 before(() => {
@@ -102,6 +104,7 @@ beforeEach(() => {
   docs.clear()
   sent = []
   betweenReadAndWrite = null
+  afterStripeAnswered = null
   save('users/ann', { email: { stringValue: 'ann@test.com' } })
 })
 
@@ -116,11 +119,17 @@ const company = (billing: Record<string, unknown> | null) =>
 let messages = 0
 async function deliver(type: string, status: string, object: Record<string, unknown> = {}, trial = false) {
   const stripe = getStripe()
-  stripe.subscriptions.retrieve = (async () => ({
+  const answer = {
     id: 'sub_1', object: 'subscription', status, customer: 'cus_1', cancel_at_period_end: false, canceled_at: null,
     trial_start: trial ? 1_790_000_000 : null, trial_end: trial ? 1_792_000_000 : null, metadata: { organizationId: 'ALPHA' },
     items: { data: [{ current_period_end: 1_800_000_000, price: { id: 'price_1', recurring: { interval: 'month' } } }] },
-  })) as unknown as typeof stripe.subscriptions.retrieve
+  }
+  stripe.subscriptions.retrieve = (async () => {
+    const run = afterStripeAnswered
+    afterStripeAnswered = null
+    if (run) await run()
+    return answer
+  }) as unknown as typeof stripe.subscriptions.retrieve
   messages += 1
   const payload = JSON.stringify({ id: `evt_${messages}`, object: 'event', type, data: { object: { id: 'sub_1', subscription: 'sub_1', customer: 'cus_1', ...object } } })
   const signature = stripe.webhooks.generateTestHeaderString({ payload, secret: SECRET })
@@ -155,6 +164,18 @@ test('two messages handled at the same moment do not undo each other', async () 
   await changed()
   assert.ok(billing().lastPaymentFailedAt)
   assert.ok(billing().accessClosesAt)
+})
+
+test('a payment made while the message of the failed one is still being handled keeps the company open', async () => {
+  company({ status: 'active', trialUsed: true })
+  afterStripeAnswered = async () => {
+    await changed('active')
+    await deliver('invoice.paid', 'active', { status_transitions: { paid_at: 1_798_300_000 } })
+  }
+  await failed()
+  assert.equal(billing().status, 'active')
+  assert.equal(billing().accessOpen, true)
+  assert.equal(billing().accessClosesAt, null)
 })
 
 test('a company erased at the same moment does not come back', async () => {
@@ -211,7 +232,7 @@ test('the payment-failed email leads to the Billing page of the website, never t
   company({ status: 'active' })
   await failed()
   assert.equal(sent.length, 1)
-  assert.match(sent[0], /https:\/\/website\.test\/dashboard\/settings\/billing/)
+  assert.match(sent[0], /https:\/\/website\.test\/login\?next=%2Fdashboard%2Fsettings%2Fbilling/)
   assert.doesNotMatch(sent[0], /billing\.stripe/)
   assert.equal(made, 0)
 })

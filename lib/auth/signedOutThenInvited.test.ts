@@ -113,6 +113,19 @@ for (const [what, email, password] of [
   }
 }
 
+test('a tab nobody touched for longer than half an hour does not sign the new login out', async () => {
+  const { clearWebIdleActivity, noteWebIdleActivity, readWebIdleLastActivity, webIdleSignOutDue } = await import('./webIdleSession')
+  const due = () => webIdleSignOutDue({ now: Date.now(), lastActivityAt: readWebIdleLastActivity(), signedIn: true, mfaPending: false })
+  clearWebIdleActivity()
+  noteWebIdleActivity(Date.now() - 40 * 60 * 1000)
+  assert.equal(due(), true)
+  localStorage.setItem(MARK, '1')
+  await logInFor.company('has-login@test.com', 'their-password')
+  await settle()
+  assert.equal(auth.currentUser?.uid, 'uid')
+  assert.equal(due(), false)
+})
+
 test('an attempt that makes no login leaves the browser signed out', async () => {
   localStorage.setItem(MARK, '1')
   await assert.rejects(logInFor.invitation('has-login@test.com', 'not-their-password'))

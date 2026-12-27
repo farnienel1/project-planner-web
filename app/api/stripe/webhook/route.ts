@@ -10,6 +10,7 @@ import {
 } from '@/lib/stripe/writeOrgBilling'
 import { billingEmailRecipientUids, processStripeEventOnce } from '@/lib/stripe/webhookProcessing'
 import { sendProjectPlannerEmail } from '@/lib/email/resendClient'
+import { BILLING_SETTINGS_PATH } from '@/lib/auth/mfa/mfaConstants'
 import {
   billingPurchaseEmailSubject,
   buildBillingPurchaseEmailHtml,
@@ -229,8 +230,9 @@ export async function POST(request: NextRequest) {
               synced.organizationId,
               'Project Planner payment failed',
               // Transactional: no marketing content. The website's own page, never a Stripe address: that one stops
-              // working soon after it is made, and this email is often opened later.
-              buildPaymentFailedEmailHtml(`${getAppBaseUrl()}/dashboard/settings/billing`)
+              // working soon after it is made, and this email is often opened later. By way of Sign in, which goes
+              // straight on for somebody who is signed in.
+              buildPaymentFailedEmailHtml(`${getAppBaseUrl()}/login?next=${encodeURIComponent(BILLING_SETTINGS_PATH)}`)
             )
           }
         }
