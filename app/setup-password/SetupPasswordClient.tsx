@@ -88,8 +88,10 @@ export default function SetupPasswordClient() {
         setSubmitting(false)
         return
       }
-      await completeInvitationPasswordSetup({ invitationId, password })
-      router.push('/dashboard')
+      const { joinedCompanyId } = await completeInvitationPasswordSetup({ invitationId, password })
+      // The company of somebody who had an account already is open in this tab: a fresh page opens the one just joined.
+      if (joinedCompanyId) window.location.assign(`/dashboard?switchOrg=${encodeURIComponent(joinedCompanyId)}`)
+      else router.push('/dashboard')
     } catch (err) {
       setError(plainErrorMessage(err, 'Could not set up your password.'))
       setSubmitting(false)
@@ -105,6 +107,9 @@ export default function SetupPasswordClient() {
           {invitation
             ? `Create a password for ${invitation.firstName} (${invitation.email})`
             : 'Create a password to finish joining your organisation.'}
+        </p>
+        <p className="mt-2 text-sm text-slate-600">
+          Do you use Project Planner with this email already? Enter the password of that login.
         </p>
 
         {loading ? (

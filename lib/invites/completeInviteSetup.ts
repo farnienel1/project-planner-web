@@ -20,6 +20,7 @@ import { withSignedOutFlagLifted } from '@/lib/auth/mfa/mfaClient'
 import { getFirebaseAuth, getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import { isValidUuid } from '@/lib/security/validation'
 import { ensurePrimaryOrgMembership } from '@/lib/orgMembership/membershipService'
+import { writeWebActiveOrg } from '@/lib/orgMembership/webActiveOrg'
 import { ageConfirmationWriteFields } from '@/lib/legal/ageConfirmation'
 import { isAnonymisedDeletedProfile } from '@/lib/canonical/userRosterSegment'
 import { inviteMigrationFormerIdWriteFields } from '@/lib/canonical/userProfile'
@@ -267,10 +268,11 @@ async function acceptIntoAnotherCompany(authUid: string, record: InvitationRecor
   await grantMfaSkip({ invitationId })
 }
 
+/** `joinedCompanyId`: the company somebody who has an account already just joined, to be opened now. */
 export async function completeInvitationPasswordSetup(params: {
   invitationId: string
   password: string
-}): Promise<void> {
+}): Promise<{ joinedCompanyId: string | null }> {
   const record = await loadInvitationRecord(params.invitationId)
   const email = record.email.toLowerCase().trim()
   if (!email || !record.organizationId) {
@@ -313,7 +315,10 @@ export async function completeInvitationPasswordSetup(params: {
     // 1.82.0: the name the inviting company typed (its placeholder, else the invitation), never the other company's.
     await ensureJoinMemberName(authUid, record.organizationId, [claimedUser, record, ownUser])
     await askForStaffEntries(record.organizationId)
-    return
+    // Pressing Continue chose this company (`chooseSessionOrganization`): it opens, not the one this browser had open. Held
+    // here too, because the step with the emailed code keeps nothing of the address.
+    writeWebActiveOrg(authUid, record.organizationId)
+    return { joinedCompanyId: record.organizationId }
   }
 
   // 4. Copy the placeholder onto users/{authUid} (self-create; rules accept a claim that
@@ -445,4 +450,5 @@ export async function completeInvitationPasswordSetup(params: {
   // Rulebook 1.202.0 §11: their entry on Operatives or Managers, without which nobody can pick them for a task. A failure
   // never stops the setup: a manager's or an admin's next visit makes it (`staffEntriesLive`).
   await askForStaffEntries(record.organizationId)
+  return { joinedCompanyId: null }
 }

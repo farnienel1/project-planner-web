@@ -8,6 +8,7 @@
 import type { User } from '@/types'
 import type { TimesheetDraft } from '@/lib/timesheets/timesheetDraft'
 import {
+  TIMESHEET_CORRECTION_LABEL,
   isTimesheetAwaitingSignOff,
   lineManagerIds,
   isTimesheetFullySigned,
@@ -87,6 +88,9 @@ export function hoursWarningCopy(user: User, users: Roster = []): string {
     : "If you don't agree with the hours shown, amend your booking schedule before signing. Agreed changes appear on a new timesheet."
 }
 
-/** Shown under Signed off. Exact copy shared with iOS. */
+/** On the Signed off list: each sheet has the entry itself (`timesheetCorrectionOption`). */
+export const SIGNED_OFF_LIST_NOTE = `To change a timesheet, open it and use “${TIMESHEET_CORRECTION_LABEL}”.`
+
+/** On a signed-off sheet that has no such entry: one signed before 1.46.0. */
 export const SIGNED_OFF_EDIT_NOTE =
   'To edit this timesheet, please go to the signed off timesheets page, export it and then edit within the exported timesheets tab.'

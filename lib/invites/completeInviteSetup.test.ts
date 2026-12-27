@@ -113,3 +113,14 @@ test('1.31.1 (S-1): the membership is written in the accept batch, in the invite
   const later = source.indexOf('await ensurePrimaryOrgMembership(authUid, record.organizationId, plan.role)')
   assert.ok(source.lastIndexOf('try {', later) > used, 'the fallback membership write never stops the setup')
 })
+
+test('somebody who has an account already opens the company they just joined, also after the emailed code', () => {
+  const setup = readFileSync(new URL('./completeInviteSetup.ts', import.meta.url), 'utf8')
+  const another = setup.slice(setup.indexOf('if (plan.mode === \'existingAccount\' && plan.joinsAnotherCompany)'), setup.indexOf('// 4. Copy the placeholder'))
+  const inOrder = ['await acceptIntoAnotherCompany(', 'await waitForOrganizationClaims(', 'writeWebActiveOrg(authUid, record.organizationId)', 'return { joinedCompanyId: record.organizationId }']
+  assert.deepEqual(inOrder.map((step) => another.indexOf(step)).sort((a, b) => a - b), inOrder.map((step) => another.indexOf(step)))
+  assert.ok(inOrder.every((step) => another.includes(step)))
+  assert.equal(setup.split('writeWebActiveOrg(authUid').length, 2)
+  const page = readFileSync(new URL('../../app/setup-password/SetupPasswordClient.tsx', import.meta.url), 'utf8')
+  assert.match(page, /if \(joinedCompanyId\) window\.location\.assign\(`\/dashboard\?switchOrg=\$\{encodeURIComponent\(joinedCompanyId\)\}`\)\s+else router\.push\('\/dashboard'\)/)
+})
