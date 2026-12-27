@@ -28,3 +28,12 @@ test('a site name with code in it is shown, not run', () => {
   assert.doesNotMatch(shown, /[<>"']/)
   assert.equal(escapeHtml('Unit 4, Smith & Sons'), 'Unit 4, Smith &amp; Sons')
 })
+
+test('every map drawn with OpenStreetMap shows its credit', () => {
+  const maps = sources.filter(({ text }) => text.includes('tile.openstreetmap.org'))
+  assert.equal(maps.length, 3)
+  for (const { file, text } of maps) {
+    assert.match(text, /attribution: '&copy; OpenStreetMap contributors'/, file)
+    assert.doesNotMatch(text, /attributionControl: false/, file)
+  }
+})
