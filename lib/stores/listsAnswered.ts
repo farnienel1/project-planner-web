@@ -33,7 +33,7 @@ export function useJobListsAnswered(organizationId: string | null | undefined, .
       listAnswered(
         { projects: state.projectsLoadedOrgId, smallWorks: state.smallWorksLoadedOrgId, clients: state.clientsLoadedOrgId }[list],
         organizationId,
-        state.error
+        list === 'clients' ? state.clientsError ?? state.error : state.error
       )
     )
   )

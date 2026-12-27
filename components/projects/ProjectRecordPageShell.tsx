@@ -16,7 +16,7 @@ export function ProjectRecordPageShell({
   const { record, loading, error } = useLoadedProjectRecord(params.id, collection)
 
   if (loading) return <LoadingSpinner />
-  if (error || !record) return <ErrorBanner message={error || 'Record not found.'} />
+  if (error || !record) return <ErrorBanner message={error || (collection === 'smallWorks' ? 'Small work not found.' : 'Project not found.')} />
 
   return <>{children(record)}</>
 }

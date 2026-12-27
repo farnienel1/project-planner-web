@@ -9,6 +9,7 @@ import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useOrgUserStore, useRosterDocuments } from '@/lib/stores/siteAuditStore'
 import { lastActiveText, personLastSeenAt } from '@/lib/users/lastActive'
 import { useUserStore } from '@/lib/stores/userStore'
+import { notShownMessage } from '@/lib/errors/plainError'
 import { findOperativeForUser } from '@/lib/operatives/operativeRosterUtils'
 import { tradeTextOf } from '@/lib/staff/staffTradeTypes'
 import { canOpenEditProfile, markedSuperAdminHere, roleLabel } from '@/lib/staff/userEditPermissions'
@@ -69,6 +70,8 @@ export function UserProfileSummary({
   const { getUser } = useUserStore()
   const [loading, setLoading] = useState(true)
   const [target, setTarget] = useState<Awaited<ReturnType<typeof getUser>>>(null)
+  // Why the person could not be read; null when they were, or are not in this organisation.
+  const [notRead, setNotRead] = useState<string | null>(null)
   const [payRead, setPayRead] = useState<PayProfileReadResult | null>(null)
   const payProfile = payRead?.profile ?? null
   // Re-read when `privatePay` changes for the open organisation (the gate below reads it).
@@ -86,7 +89,11 @@ export function UserProfileSummary({
     loadUsers(organization.id)
     loadOperatives(organization.id)
     getUser(userId)
-      .then(setTarget)
+      .then((found) => {
+        setTarget(found)
+        setNotRead(null)
+      })
+      .catch((error: unknown) => setNotRead(notShownMessage(error, '', 'Could not load this person.') || null))
       .finally(() => setLoading(false))
   }, [organization?.id, userId, getUser, loadUsers, loadOperatives])
 
@@ -161,8 +168,8 @@ export function UserProfileSummary({
     return (
       <ProfilePage>
         <div className="pu-card up-notfound">
-          <h3>User not found</h3>
-          <p>That profile is not in this organisation.</p>
+          <h3>{notRead ?? 'User not found'}</h3>
+          {notRead ? null : <p>That profile is not in this organisation.</p>}
           <Link href={backHref} className="pu-btn primary">
             Go back
           </Link>

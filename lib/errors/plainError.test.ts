@@ -3,7 +3,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { MissingDocumentError } from '@/lib/firebase/partialWrite'
-import { plainErrorMessage } from './plainError'
+import { notShownMessage, plainErrorMessage } from './plainError'
 
 const sdk = (code: string, message: string) => Object.assign(new Error(message), { name: 'FirebaseError', code })
 
@@ -30,6 +30,12 @@ test("a failure speaks in the app's own sentence, never Firebase's", () => {
   // Wrapped in a plain error on the way: still never the database's words.
   assert.equal(plainErrorMessage(new Error('Missing or insufficient permissions.'), 'Could not save'), 'Could not save. The server refused it.')
   assert.equal(plainErrorMessage(sdk('internal', 'An internal error has occurred.'), 'Could not save'), 'Could not save')
+})
+
+test('a page of one record tells "not here" from "could not be read"', () => {
+  const shown = (error: unknown) => notShownMessage(error, 'Project not found.', 'Could not load this project.')
+  assert.equal(shown(sdk('permission-denied', 'Missing or insufficient permissions.')), 'Project not found.', 'of another company')
+  assert.equal(shown(sdk('unavailable', 'Failed to get document because the client is offline.')), 'Could not load this project. Check your connection and try again.')
 })
 
 test('inside another sentence the reason takes the place of the words in small letters', () => {

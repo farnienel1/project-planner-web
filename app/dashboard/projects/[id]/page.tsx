@@ -15,7 +15,7 @@ export default function ProjectDetailPage() {
   const params = useParams()
   const { organization } = useAuthStore()
   const { loadTasks } = useTaskStore()
-  const { record: project, loading } = useLoadedProjectRecord(params.id, 'projects', { followRemoval: true })
+  const { record: project, loading, error } = useLoadedProjectRecord(params.id, 'projects', { followRemoval: true })
 
   useEffect(() => {
     if (!organization?.id) return
@@ -41,7 +41,7 @@ export default function ProjectDetailPage() {
           </svg>
           Back to projects
         </Link>
-        <p className="pj-notfound-text">Project not found.</p>
+        <p className="pj-notfound-text">{error || 'Project not found.'}</p>
       </div>
     )
   }

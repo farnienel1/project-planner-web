@@ -67,3 +67,11 @@ export function plainErrorMessage(error: unknown, fallback: string): string {
   const said = fallback.replace(/([.!?])\s+(Please )?try again\.?$/i, '$1')
   return `${/[.!?]$/.test(said) ? said : `${said}.`} ${reason}`
 }
+
+/**
+ * A page of one record that did not get it. A read the server refuses is a record of another company, or one that is not
+ * this person's to see: it is "not found" here. Any other failure says it could not be read, never that it is not there.
+ */
+export function notShownMessage(error: unknown, notFound: string, couldNotLoad: string): string {
+  return plainErrorReason(error) === REFUSED ? notFound : plainErrorMessage(error, couldNotLoad)
+}

@@ -1,6 +1,6 @@
 'use client'
 
-import { plainErrorMessage, plainErrorReason } from '@/lib/errors/plainError'
+import { notShownMessage, plainErrorMessage, plainErrorReason } from '@/lib/errors/plainError'
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { reseedUntouchedPayFields, watchPayEditorPrivatePay, withPayFieldsFrom } from '@/lib/pay/payEditorSwitchReload'
 import Link from 'next/link'
@@ -370,6 +370,7 @@ export function EditUserProfile({
   const [loading, setLoading] = useState(true)
   // What this company pays somebody of another company could not be read: nothing is edited or saved until it is.
   const [payNotRead, setPayNotRead] = useState(false)
+  const [notRead, setNotRead] = useState('User not found.')
   const [openAttempt, setOpenAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
   // Owner answer 17 Nov (#371): a save the server has not confirmed within 15 s keeps this page open with an amber note
@@ -497,6 +498,7 @@ export function EditUserProfile({
       .then((loaded) => {
         if (generation !== profileLoadGen.current) return
         setPayNotRead(false)
+        setNotRead('User not found.')
         // Rulebook 1.88.0: a member whose home is another company is edited with THIS company's line manager (its
         // `memberLineManagers` record); the save writes it back there (`orgLineManagerEditTarget`).
         const orgId = useAuthStore.getState().organization?.id
@@ -523,8 +525,10 @@ export function EditUserProfile({
         })
       })
       .catch((err: unknown) => {
-        if (!(err instanceof Error) || err.message !== PAY_NOT_READ_MESSAGE) throw err
         if (generation !== profileLoadGen.current) return
+        if (!(err instanceof Error) || err.message !== PAY_NOT_READ_MESSAGE) {
+          return setNotRead(notShownMessage(err, 'User not found.', 'Could not load this person.'))
+        }
         setTarget(null)
         savedUser.current = null
         setBaseline(null)
@@ -1772,7 +1776,7 @@ export function EditUserProfile({
             </button>
           </div>
         ) : (
-          <p className="text-slate-600">User not found.</p>
+          <p className="text-slate-600">{notRead}</p>
         )}
         <Link href={backHref} className="mt-4 inline-block text-blue-600 hover:underline">
           Go back

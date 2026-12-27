@@ -138,9 +138,12 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
   const router = useRouter()
   const { navigate: navigateTo, prefetch, pendingHref } = usePendingNavigation()
   const { user, organization } = useAuthStore()
-  const { clients, projects, smallWorks, loadClients, loadProjects, loadSmallWorks, createClient, updateClient, deleteClient, clientsLoadedOrgId, error: loadError } =
+  const { clients, projects, smallWorks, loadClients, loadProjects, loadSmallWorks, createClient, updateClient, deleteClient, clientsLoadedOrgId, clientsError, error: storeError } =
     useProjectStore()
   const clientsAnswered = useJobListsAnswered(organization?.id, 'clients')
+  const clientsLoaded = clientsLoadedOrgId === organization?.id
+  const loadError = clientsError ?? storeError
+  const clientNotShown = clientsLoaded ? 'Client not found.' : loadError || (clientsAnswered ? 'Client not found.' : 'Loading…')
   const { bookings, loadBookings } = useBookingStore()
   const { managerSiteBookings, loadManagerSiteBookings } = useManagerScheduleStore()
   const { operatives, loadOperatives, managers, loadManagers } = useOperativeStore()
@@ -305,7 +308,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
 
   const list = (
     <div className="rows">
-      {clients.length === 0 && loadError && clientsLoadedOrgId !== organization?.id ? (
+      {clients.length === 0 && loadError && !clientsLoaded ? (
         <EmptyState icon={<UserGroupIcon className="h-12 w-12" />} title="Could not load clients" subtitle={loadError} hue="blue" />
       ) : clients.length === 0 ? (
         <EmptyState
@@ -397,7 +400,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
       <div className="grid gmain">
         <div className={selectedId ? 'hidden xl:block' : ''}>{list}</div>
         <div className={!selectedId ? 'hidden xl:block' : ''}>
-          {selectedId && !selected ? <p className="muted">Client not found.</p> : detail}
+          {selectedId && !selected ? <p className="muted">{clientNotShown}</p> : detail}
         </div>
       </div>
 

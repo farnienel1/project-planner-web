@@ -47,7 +47,7 @@ export default function OperativeDetailPage() {
     return (
       <div className="flex h-64 items-center justify-center">
         <div className="text-center">
-          <p className="text-gray-500">Operative not found</p>
+          <p className="text-gray-500">{operativesLoadedOrgId !== organization?.id && error ? error : 'Operative not found'}</p>
           <Link href="/dashboard/operatives" className="mt-2 inline-block text-blue-600 hover:underline">
             Back to Operatives
           </Link>

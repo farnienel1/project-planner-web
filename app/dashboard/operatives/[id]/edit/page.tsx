@@ -10,7 +10,7 @@ import { FormBackLink } from '@/components/forms/FormShell'
 import { LoadingSpinner, PageHeader } from '@/components/dashboard/PageShell'
 import { editUserHrefForOperative } from '@/lib/operatives/operativeRosterUtils'
 import { listAnswered } from '@/lib/stores/listsAnswered'
-import { plainErrorMessage } from '@/lib/errors/plainError'
+import { notShownMessage } from '@/lib/errors/plainError'
 import type { Operative } from '@/types'
 
 export default function EditOperativePage() {
@@ -32,7 +32,7 @@ export default function EditOperativePage() {
         setOperative(found)
         setMissing(found ? null : 'Operative not found.')
       })
-      .catch((error: unknown) => setMissing(plainErrorMessage(error, 'Could not load this operative.')))
+      .catch((error: unknown) => setMissing(notShownMessage(error, 'Operative not found.', 'Could not load this operative.')))
   }, [organization?.id, operativeId, getOperative, loadOperatives, loadUsers])
 
   useEffect(() => {
