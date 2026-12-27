@@ -157,6 +157,7 @@ import {
 import { useWarnBeforeUnload } from '@/lib/client/useWarnBeforeUnload'
 import { withTimeout, withTimeoutFallback } from '@/lib/client/withTimeout'
 import { afterPrimaryWrite } from '@/lib/client/afterPrimaryWrite'
+import { holdPageOpen } from '@/lib/client/holdPageOpen'
 import { PROFILE_SAVE_READ_TIMEOUT_MS, PROFILE_SAVE_READ_TIMEOUT_MESSAGE } from '@/lib/users/profileSaveReads'
 import { ProfileSaveStageError, sequenceProfileSave } from '@/lib/users/profileSaveSequence'
 import { onBothCopies, untouchedFromInvitation } from '@/lib/staff/editUserCopies'
@@ -235,6 +236,14 @@ function currentAccountType(user: User): 'operative' | 'manager' | 'admin' {
     manager: user.permissions.manager,
     operativeMode: user.permissions.operativeMode,
   })
+}
+
+/**
+ * A write that follows a save here (membership, Operatives entry, off their jobs). The profile closes behind it, so the
+ * browser asks before the page is closed while it runs: cut off, the person would be off on one list and on on another.
+ */
+function followUp(label: string, work: Promise<unknown>): void {
+  afterPrimaryWrite(label, holdPageOpen(work))
 }
 
 function cloneUser(user: User): User {
@@ -1352,7 +1361,7 @@ export function EditUserProfile({
       // reached the server. A failure is reported on the note.
       const reportStep = (step: ProfileSaveStep) => reportStepFailure(noticeTarget, step)
       const afterProfile = (label: string, step: ProfileSaveStep, work: () => Promise<unknown>) =>
-        afterPrimaryWrite(
+        followUp(
           label,
           sequence.profile.then(
             () => work().catch((error: unknown) => {
@@ -1391,7 +1400,7 @@ export function EditUserProfile({
             }),
           () => undefined
         )
-        afterPrimaryWrite('removeFromManagedJobs', jobs)
+        followUp('removeFromManagedJobs', jobs)
         // Waits a bounded time only when the profile is already confirmed; otherwise it runs on in the background.
         if (confirmed === 'saved') await confirmWriteWithin(jobs, () => undefined).catch(() => undefined)
       }
@@ -1497,7 +1506,7 @@ export function EditUserProfile({
       if (orgId) {
         // Follow-ups off the flag's own confirmation; a failure is reported on the note.
         if (!next) {
-          afterPrimaryWrite(
+          followUp(
             'removeFromManagedJobs',
             write.then(
               () =>
@@ -1516,7 +1525,7 @@ export function EditUserProfile({
             )
           )
         }
-        afterPrimaryWrite('syncLinkedOperative', write.then(() => syncLinkedOperative(orgId, nextStored, operatives, { actor: 'staff', roster: rosterDocs, previousEmail: storedBefore.email, activeHere: next, opened: storedBefore }), () => undefined))
+        followUp('syncLinkedOperative', write.then(() => syncLinkedOperative(orgId, nextStored, operatives, { actor: 'staff', roster: rosterDocs, previousEmail: storedBefore.email, activeHere: next, opened: storedBefore }), () => undefined))
       }
       const confirmed = await confirmPersonWrite(noticeTarget, write, {
         refused: (message) => {
@@ -1607,7 +1616,7 @@ export function EditUserProfile({
           },
           () => undefined
         )
-        afterPrimaryWrite('removeFromManagedJobs', jobs)
+        followUp('removeFromManagedJobs', jobs)
       }
       const confirmed = await confirmPersonWrite(noticeTarget, write, {
         pendingMessage: `${deletedName}: delete sent from this device. Waiting for the server to confirm it — keep Project Planner open.`,
@@ -1719,7 +1728,7 @@ export function EditUserProfile({
         if (!typeNote) await saveUser(nextStored, orgId, storedBefore.email, { baseline: nextStored })
       })()
       if (accountType === 'operative' && currentAccountType(previous) !== 'operative') {
-        afterPrimaryWrite(
+        followUp(
           'removeFromManagedJobs',
           write.then(
             () =>
