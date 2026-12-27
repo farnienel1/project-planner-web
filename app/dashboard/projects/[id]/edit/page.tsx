@@ -27,7 +27,7 @@ export default function EditProjectPage() {
         setMissing(found ? null : 'Project not found.')
       })
       .catch((error: unknown) => setMissing(notShownMessage(error, 'Project not found.', 'Could not load this project.')))
-  }, [organization, params.id, getProject])
+  }, [organization?.id, params.id, getProject])
 
   return (
     <WorkFormGate kind="projects" mode="edit" href={`/dashboard/projects/${String(params.id || '')}`}>

@@ -8,7 +8,6 @@ import {
   doc,
   FieldPath,
   getDoc,
-  onSnapshot,
   runTransaction,
   serverTimestamp,
   setDoc,
@@ -45,6 +44,7 @@ import {
   toolboxTalkSender,
   type ToolboxTalkAudience,
 } from '@/lib/healthSafety/issueToolboxTalk'
+import { listenToDocument } from '@/lib/firebase/firstAnswer'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { inboxActorUserId, saveInboxNotification } from '@/lib/firebase/notifyInbox'
@@ -309,7 +309,7 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
       }
       refs.forEach((ref, index) => {
         hsUnsubs.push(
-          onSnapshot(
+          listenToDocument(
             ref,
             (snap) => {
               latest[index] = snap.exists() ? (snap.data() as Record<string, unknown>) : null

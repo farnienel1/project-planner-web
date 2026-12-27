@@ -137,7 +137,7 @@ export function ProjectSiteAuditSection({ project }: { project: Project }) {
 
   useEffect(() => {
     if (organization?.id) loadAudits(organization.id)
-  }, [organization, loadAudits])
+  }, [organization?.id, loadAudits])
 
   const projectAudits = useMemo(() => {
     const mine = siteAuditsVisibleToViewer(audits, { operativeMode: isOperativeMode(user), viewerIds: jobContext.viewer?.ids ?? [] })

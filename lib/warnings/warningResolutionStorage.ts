@@ -3,7 +3,6 @@ import {
   doc,
   getDocs,
   getDocsFromServer,
-  onSnapshot,
   serverTimestamp,
   setDoc,
   type QuerySnapshot,
@@ -11,6 +10,7 @@ import {
   writeBatch,
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase/config'
+import { listenToList } from '@/lib/firebase/firstAnswer'
 import {
   approvedWarningKeys,
   parseWarningResolutionDocument,
@@ -75,7 +75,7 @@ export function watchResolvedWarningKeys(
   onKeys: (keys: string[]) => void,
   onError?: (error: unknown) => void
 ): Unsubscribe {
-  return onSnapshot(
+  return listenToList(
     collection(db, 'organizations', organizationId, 'warningResolutions'),
     (snapshot) => onKeys(resolvedWarningKeys(recordsOf(snapshot))),
     (error) => onError?.(error)
@@ -91,7 +91,7 @@ export function watchWarningResolutionKeys(
   onKeys: (keys: { resolvedKeys: string[]; approvedKeys: string[] }) => void,
   onError?: (error: unknown) => void
 ): Unsubscribe {
-  return onSnapshot(
+  return listenToList(
     collection(db, 'organizations', organizationId, 'warningResolutions'),
     (snapshot) => {
       const records = recordsOf(snapshot)

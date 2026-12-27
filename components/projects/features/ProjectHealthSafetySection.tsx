@@ -246,7 +246,7 @@ export function ProjectHealthSafetySection({
     load(organization.id, project.id, isSmallWorks)
     loadUsers(organization.id)
     return () => useHealthSafetyStore.getState().stopListening()
-  }, [organization, project.id, isSmallWorks, load, loadUsers])
+  }, [organization?.id, project.id, isSmallWorks, load, loadUsers])
 
   useEffect(() => {
     loadPlatformToolboxLibrary()

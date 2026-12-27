@@ -66,7 +66,7 @@ export function MaterialsAddSheet({ project, selectedDate, existing, onClose, on
 
   useEffect(() => {
     if (organization?.id) loadItems(organization.id)
-  }, [organization, loadItems])
+  }, [organization?.id, loadItems])
 
   const applySuggestion = (s: MaterialSuggestion) => {
     setName(s.name)

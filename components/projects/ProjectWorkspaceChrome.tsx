@@ -151,13 +151,14 @@ export function ProjectWorkspaceChrome({
   const catalogueLabel = isSmallWork ? 'Small works' : 'Projects'
 
   const showVariations = canSeeJobVariations(user, project, rosterManagers)
-  const [openVariations, setOpenVariations] = useState(0)
+  // null: not known yet (still loading, or refused).
+  const [openVariations, setOpenVariations] = useState<number | null>(null)
   // The count clears when variations stop being shown (no access, or no company).
   const variationsOn = showVariations && Boolean(organization?.id)
   const [variationsWereOn, setVariationsWereOn] = useState(variationsOn)
   if (variationsWereOn !== variationsOn) {
     setVariationsWereOn(variationsOn)
-    if (!variationsOn) setOpenVariations(0)
+    if (!variationsOn) setOpenVariations(null)
   }
 
   useEffect(() => {
@@ -165,8 +166,8 @@ export function ProjectWorkspaceChrome({
     return subscribeParentVariations(
       organization.id,
       project.id,
-      (rows) => setOpenVariations(openVariationCount(rows)),
-      () => setOpenVariations(0)
+      (rows, answered) => setOpenVariations(answered || rows.length > 0 ? openVariationCount(rows) : null),
+      () => setOpenVariations(null)
     )
   }, [showVariations, organization?.id, project.id])
 
@@ -192,7 +193,7 @@ export function ProjectWorkspaceChrome({
             href: 'variations',
             label: 'Variations',
             key: 'variations',
-            badge: openVariations > 0 ? openVariations : undefined,
+            badge: openVariations || undefined,
           },
         ]
       : []),
@@ -267,7 +268,7 @@ export function ProjectWorkspaceChrome({
           {showVariations ? (
             <div className="pj-band-stat">
               <span>Variations</span>
-              <b>{openVariations}</b>
+              <b>{openVariations ?? '…'}</b>
             </div>
           ) : null}
           {taskCount !== undefined ? (

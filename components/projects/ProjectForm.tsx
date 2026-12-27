@@ -144,7 +144,7 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
       loadManagers(organization.id)
       loadUsers(organization.id)
     }
-  }, [organization, loadClients, loadManagers, loadUsers])
+  }, [organization?.id, loadClients, loadManagers, loadUsers])
 
   // A type added or deleted on another device appears here while the form is open.
   const jobTypesOrganizationId = organization?.id
