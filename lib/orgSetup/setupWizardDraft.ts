@@ -6,6 +6,9 @@ import type { SubscriptionPlanKey } from '@/lib/stripe/plans'
 const SETUP_WIZARD_DRAFT_KEY = 'pp.setupWizard.v1'
 
 export type SetupWizardDraft<Step extends string = string> = {
+  /** Who was signed in, and which company an earlier try made or "Continue setup" opened: whose answers these are. */
+  personId?: string
+  companyId?: string
   step?: Step
   firstName?: string
   surname?: string
@@ -43,6 +46,21 @@ export function readSetupWizardDraft<Step extends string>(): SetupWizardDraft<St
   } catch {
     return null
   }
+}
+
+/**
+ * What the tab keeps, for whoever opens the set-up now. Another person than the one who was signed in gets nothing. An
+ * unfinished company opened with "Continue setup" (`resuming`) never gets the name and answers typed for another one:
+ * they count as filled in, and would be saved over its own.
+ */
+export function setupDraftFor<Step extends string>(
+  draft: SetupWizardDraft<Step> | null,
+  now: { personId: string; resuming: string }
+): SetupWizardDraft<Step> | null {
+  if (!draft || (draft.personId && draft.personId !== now.personId)) return null
+  if (!now.resuming || draft.companyId === now.resuming) return draft
+  const { personId, firstName, surname, mobileNumber, email } = draft
+  return { personId, firstName, surname, mobileNumber, email }
 }
 
 export function saveSetupWizardDraft(draft: SetupWizardDraft): void {

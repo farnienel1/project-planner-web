@@ -9,6 +9,6 @@ test('a refused code, or one replaced by a new email, leaves an empty box', () =
   assert.equal(extractMfaCode('1234567'), '123456')
   const screen = readFileSync('components/auth/MfaVerifyScreen.tsx', 'utf8')
   const submit = screen.slice(screen.indexOf('const submit = async'), screen.indexOf('const applyCode'))
-  assert.match(submit, /catch \(err\) \{[\s\S]*if \(!\(err instanceof TypeError\)\) setCode\(''\)/)
-  assert.match(screen, /await resendEmailMfa\(\)\s+setCode\(''\)/)
+  assert.match(submit, /catch \(err\) \{[\s\S]*if \(!\(err instanceof TypeError\)\) setCode\(\(now\) => \(now === digits \? '' : now\)\)/)
+  assert.match(screen, /await resendEmailMfa\(\)[^=]*setCode\(\(now\) => \(now === code \? '' : now\)\)/)
 })

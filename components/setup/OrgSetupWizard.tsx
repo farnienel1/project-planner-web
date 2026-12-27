@@ -41,6 +41,7 @@ import { requestFounderConfirmEmail } from '@/lib/orgSetup/requestFounderConfirm
 import { saveFounderConfirmEmailPayload } from '@/lib/orgSetup/founderConfirmEmail'
 import {
   clearSetupWizardDraft,
+  setupDraftFor,
   readSetupWizardDraft,
   restoredOrgSetupSettings,
   saveSetupWizardDraft,
@@ -170,11 +171,17 @@ export function OrgSetupWizard() {
   const [guidedStepIndex, setGuidedStepIndex] = useState(0)
   const [draftReady, setDraftReady] = useState(false)
   const companyMade = useRef(false)
+  const personId = firebaseUser?.uid ?? ''
+  // The company of this set-up: opened with "Continue setup", or made by an earlier try.
+  const [companyId, setCompanyId] = useState(resumeOrgId)
+  // Whose set-up this is when the page opens. `SetupAuthGuard` opens a new one when somebody else signs in.
+  const [openedFor] = useState({ personId, resuming: resumeOrgId })
 
   useEffect(() => {
-    const draft = readSetupWizardDraft<WizardStep>()
+    const draft = setupDraftFor(readSetupWizardDraft<WizardStep>(), openedFor)
     if (draft) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- restores the saved wizard draft from browser storage after mount
+      if (draft.companyId) setCompanyId(draft.companyId)
       if (draft.firstName) setFirstName(draft.firstName)
       if (draft.surname) setSurname(draft.surname)
       if (draft.mobileNumber) setMobileNumber(draft.mobileNumber)
@@ -189,7 +196,7 @@ export function OrgSetupWizard() {
       }
     }
     setDraftReady(true)
-  }, [])
+  }, [openedFor])
 
   useEffect(() => {
     if (!draftReady) return
@@ -219,6 +226,8 @@ export function OrgSetupWizard() {
   useEffect(() => {
     if (!draftReady || companyMade.current) return
     saveSetupWizardDraft({
+      ...(personId ? { personId } : {}),
+      ...(companyId ? { companyId } : {}),
       step,
       firstName,
       surname,
@@ -232,6 +241,8 @@ export function OrgSetupWizard() {
     })
   }, [
     draftReady,
+    personId,
+    companyId,
     step,
     firstName,
     surname,
@@ -542,7 +553,7 @@ export function OrgSetupWizard() {
       const gateError = await assertSignupGate()
       if (gateError) throw new Error(gateError)
     }
-    return createPendingOrganization({
+    const record = await createPendingOrganization({
       email: (auth.currentUser?.email || firebaseUser?.email || email).trim(),
       ...(signedIn ? {} : { password }),
       firstName: firstName.trim(),
@@ -559,7 +570,11 @@ export function OrgSetupWizard() {
       skipOptionalAssets: options?.skipOptionalAssets === true,
       allowAdditionalOrganization: creatingAdditionalOrg,
       ...(resumeOrgId ? { resumeOrganizationId: resumeOrgId } : {}),
+      ...(companyId ? { madeOrganizationId: companyId } : {}),
     })
+    // Kept with the answers: the next try goes on with this company, and never makes a second one beside a paid one.
+    setCompanyId(record.organizationId)
+    return record
   }
 
   /** Test path: create org + activate without Stripe. Skip guided writes so this is fast. */

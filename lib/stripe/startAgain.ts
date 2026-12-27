@@ -20,7 +20,7 @@ export type WayToStartAgain =
   /** Somebody paid on another payment page (`page`) a moment ago. */
   | { state: 'justPaid'; page: string }
   /** Stripe holds a subscription of this company that has not ended; `page` is where it was paid for, when Stripe still lists it. */
-  | { state: 'running'; subscriptionId: string; page?: string }
+  | { state: 'running'; subscriptionId: string; status: string; page?: string }
   /** The very same payment page is open already. */
   | { state: 'open'; url: string }
   /** `after` is the newest payment page made so far. */
@@ -45,7 +45,7 @@ export async function clearWayToStartAgain(stripe: Stripe, customer: string, req
     if (same) await closePage(stripe, same.id)
     if (justPaid) return { state: 'justPaid', page: justPaid }
     const paidFor = pages.find(({ status, subscription }) => status === 'complete' && (typeof subscription === 'string' ? subscription : subscription?.id) === running.id)
-    return { state: 'running', subscriptionId: running.id, page: paidFor?.id }
+    return { state: 'running', subscriptionId: running.id, status: running.status, page: paidFor?.id }
   }
   return same?.url ? { state: 'open', url: same.url } : { state: 'clear', after: pages[0]?.id ?? 'first' }
 }

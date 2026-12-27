@@ -263,6 +263,17 @@ test('a first sign-up already paid for, and Start trial again: the page after th
   assert.deepEqual(open(), [])
 })
 
+test('a first sign-up paid for that is behind or paused by now goes to Stripe, not to a page that refuses it for good', async () => {
+  await pay('month')
+  Object.assign(pages[0], { status: 'complete', url: null, subscription: 'sub_0', customer: 'cus_old' })
+  billing = { status: 'pending', stripeCustomerId: 'cus_old' }
+  for (const status of ['past_due', 'unpaid', 'paused']) {
+    othersAtStripe = [status]
+    assert.equal(await pay('month'), 'https://portal.stripe.test/p', status)
+  }
+  assert.equal(checkouts().length, 1)
+})
+
 test('a company given another name before the second try can still pay', async () => {
   await pay('month')
   organizationName = 'New company Ltd'

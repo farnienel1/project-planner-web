@@ -44,6 +44,7 @@ export default function SetupSuccessClient() {
   const message = sessionId ? sessionMessage : 'Missing Stripe session. Please contact support if you were charged.'
   const [choice, setChoice] = useState<AdditionalChoice | null>(null)
   const [switching, setSwitching] = useState(false)
+  const [signedOut, setSignedOut] = useState(false)
 
   useEffect(() => {
     if (!sessionId) return
@@ -56,6 +57,7 @@ export default function SetupSuccessClient() {
       try {
         const signedIn = await waitForSignedInUser()
         if (!signedIn) {
+          if (!cancelled) setSignedOut(true)
           throw new Error('Sign in again to confirm this payment. You have not been charged twice.')
         }
         const response = await fetch(
@@ -246,6 +248,11 @@ export default function SetupSuccessClient() {
         ) : null}
         {status === 'error' && (
           <div className="mt-6 flex flex-wrap justify-center gap-3">
+            {signedOut ? (
+              <Link href="/login" className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+                Sign in
+              </Link>
+            ) : null}
             {sessionId ? (
               // Asks again for this same payment. The set-up page would lead to a new one.
               <button

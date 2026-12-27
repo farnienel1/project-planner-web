@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { beforeEach, test } from 'node:test'
 import { createDefaultOrgSetupSettings } from './orgSetupSettings.ts'
-import { clearSetupWizardDraft, readSetupWizardDraft, restoredOrgSetupSettings, saveSetupWizardDraft, setupSettingsToKeep } from './setupWizardDraft.ts'
+import { clearSetupWizardDraft, readSetupWizardDraft, restoredOrgSetupSettings, saveSetupWizardDraft, setupDraftFor, setupSettingsToKeep } from './setupWizardDraft.ts'
 
 const kept = new Map<string, string>()
 beforeEach(() => {
@@ -57,6 +57,39 @@ test('the answers of the set-up steps come back too, and a step nobody touched s
   const half = restoredOrgSetupSettings(readSetupWizardDraft()!.settings!, next)
   assert.equal(half.identity, next.identity)
   assert.notEqual(half.features, next.features)
+})
+
+test('the kept answers are only for the person and the company they were typed for', () => {
+  const draft = { personId: 'ANN', companyId: 'ALPHA', step: 'plan', firstName: 'Ann', email: 'ann@x.test', organizationName: 'Alpha Ltd', settings: setupSettingsToKeep(createDefaultOrgSetupSettings(), { ...createDefaultOrgSetupSettings() }) }
+  assert.equal(setupDraftFor(draft, { personId: 'ANN', resuming: '' }), draft)
+  assert.equal(setupDraftFor(draft, { personId: 'ANN', resuming: 'ALPHA' }), draft)
+  // Typed before "Start trial" made the login.
+  const before = { ...draft, personId: undefined }
+  assert.equal(setupDraftFor(before, { personId: 'ANN', resuming: '' }), before)
+  // Somebody else, or nobody any more.
+  for (const personId of ['BOB', '']) assert.equal(setupDraftFor(draft, { personId, resuming: '' }), null)
+  assert.equal(setupDraftFor(null, { personId: 'ANN', resuming: '' }), null)
+  // "Continue setup" of another company: none of Alpha's answers, its name included, are saved over it.
+  for (const companyId of ['ALPHA', undefined]) {
+    assert.deepEqual(setupDraftFor({ ...draft, companyId }, { personId: 'ANN', resuming: 'BETA' }), { personId: 'ANN', firstName: 'Ann', surname: undefined, mobileNumber: undefined, email: 'ann@x.test' })
+  }
+  const guard = source('../../components/setup/SetupAuthGuard.tsx')
+  assert.match(guard, /if \(person\.uid !== uid\) setPerson\(\{ uid, page: person\.uid \? person\.page \+ 1 : person\.page \}\)/)
+  assert.match(guard, /<Fragment key=\{person\.page\}>\{children\}<\/Fragment>/)
+})
+
+test('the wizard keeps and brings back every answer, only what was touched, and starts anew after the Back button', () => {
+  const wizard = source('../../components/setup/OrgSetupWizard.tsx')
+  assert.match(wizard, /setupDraftFor\(readSetupWizardDraft<WizardStep>\(\), openedFor\)/)
+  assert.match(wizard, /if \(draft\.settings\) setOrgSetupSettings\(\(empty\) => restoredOrgSetupSettings\(draft\.settings!, empty\)\)/)
+  assert.match(wizard, /if \(draft\.guided\) setGuidedData\(\(empty\) => \(\{ \.\.\.empty, \.\.\.draft\.guided \}\)\)/)
+  assert.match(wizard, /orgSetupSettings === emptyOrgSetup \? \{\} : \{ settings: setupSettingsToKeep\(orgSetupSettings, emptyOrgSetup\) \}/)
+  assert.match(wizard, /guidedData === emptyGuidedData \? \{\} : \{ guided: guidedData \}/)
+  assert.match(wizard, /if \(!reusedPendingOrganization \|\| guidedData !== emptyGuidedData\)/)
+  assert.match(wizard, /if \(event\.persisted\) window\.location\.reload\(\)\s+\}\s+window\.addEventListener\('pageshow', cameBack\)/)
+  // The company an earlier try made goes with the next one.
+  assert.match(wizard, /companyId \? \{ madeOrganizationId: companyId \} : \{\}/)
+  assert.match(wizard, /setCompanyId\(record\.organizationId\)/)
 })
 
 test('the set-up page stays in place while "Start trial" makes the login, and a try given up on opens no payment page later', () => {

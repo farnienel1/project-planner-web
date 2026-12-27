@@ -214,6 +214,21 @@ test("the server's own record is used as it is, and Stripe is not asked whose cu
   assert.deepEqual([portals, checkouts, retrieved], [['cus_unlabelled', 'cus_unlabelled'], [], []])
 })
 
+test('before the first message of Stripe the customer of the first payment page is used again', async () => {
+  // `billing` is there from the first day, and names nobody until Stripe writes. Another try made a second customer.
+  stored = { billing: { status: 'pending' }, subscription: { status: 'pending', stripeCustomerId: 'cus_mine' } }
+  assert.equal((await checkout()).status, 200)
+  assert.deepEqual([checkouts, made], [['cus_mine'], []])
+  // Never somebody else's, and no answer is not a no.
+  stored = { billing: { status: 'pending' }, subscription: { status: 'pending', stripeCustomerId: 'cus_employer' } }
+  assert.equal((await checkout()).status, 200)
+  assert.deepEqual([checkouts, made.length], [['cus_mine', 'cus_new'], 1])
+  stripeAnswers = false
+  stored = { billing: { status: 'pending' }, subscription: { status: 'pending', stripeCustomerId: 'cus_mine' } }
+  assert.equal((await checkout()).status, 500)
+  assert.equal(made.length, 1)
+})
+
 test('no answer from Stripe is not a no: nothing opens and no second customer is made', async () => {
   stripeAnswers = false
   stored = { subscription: { status: 'pending', stripeCustomerId: 'cus_mine' } }

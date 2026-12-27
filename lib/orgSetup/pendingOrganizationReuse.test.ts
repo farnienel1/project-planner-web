@@ -9,6 +9,7 @@ import {
   shouldSwitchUserToNewOrganization,
   shortOrganizationId,
   subscriptionStatusFromOrgData,
+  madeCompanyIsRunning,
   unconfirmedFounderHasPaid,
   unfinishedOrganizationUpdateFields,
 } from './pendingOrganizationReuse.ts'
@@ -177,6 +178,32 @@ test('a second try updates the name and the answers given, never what is written
     'annualLeaveDefaults', 'invoicing', 'name', 'payrollTimePolicy', 'settings.materialCutOff', 'settings.myScheduleOptions', 'updatedAt', 'warningDetection',
   ])
   assert.deepEqual({ ...details, ...features }, both.set)
+})
+
+test('a company this set-up made and that was paid for is gone on with, never made a second time', () => {
+  const company = { creatorUserId: 'ANN', subscription: { status: 'pending' }, billing: { status: 'trialing' } }
+  assert.equal(madeCompanyIsRunning(company, 'ANN'), true)
+  assert.equal(madeCompanyIsRunning({ creatorUserId: 'ANN', subscription: { status: 'active' } }, 'ANN'), true)
+  for (const status of ['pending', 'none', 'canceled', 'incomplete_expired', undefined]) {
+    assert.equal(madeCompanyIsRunning({ creatorUserId: 'ANN', subscription: { status }, billing: { status } }, 'ANN'), false, String(status))
+  }
+  // Not theirs, or gone.
+  assert.equal(madeCompanyIsRunning(company, 'BOB'), false)
+  assert.equal(madeCompanyIsRunning(null, 'ANN'), false)
+
+  // Not paid yet: of two unfinished ones with the same name, the one this set-up made. Another name is another company.
+  const orgs = ['OLD', 'NEW'].map((id, at) => ({ id, name: 'Lee Ltd', creatorUserId: 'ANN', subscriptionStatus: 'pending', createdAt: new Date(2026, 1, 1 + at) }))
+  assert.equal(pickPendingOrganizationToReuse(orgs, 'ANN', 'lee ltd', undefined, 'OLD')?.id, 'OLD')
+  assert.equal(pickPendingOrganizationToReuse(orgs, 'ANN', 'lee ltd')?.id, 'NEW')
+  assert.equal(pickPendingOrganizationToReuse(orgs, 'ANN', 'Lee Two Ltd', undefined, 'OLD'), null)
+
+  const source = readFileSync(new URL('./createOrganization.ts', import.meta.url), 'utf8')
+  const create = source.slice(source.indexOf('export async function createPendingOrganization'))
+  const asked = create.indexOf('madeCompanyIsRunning(await companyMadeBefore(input.madeOrganizationId), userId)')
+  for (const later of ['setDoc(', 'updateDoc(', 'snapshotCurrentMembership(', 'crypto.randomUUID()']) assert.ok(asked > 0 && asked < create.indexOf(later), later)
+  // An unanswered read stops the set-up; it is no reason for another company.
+  assert.match(create, /catch \(error\) \{[^}]*if \(existingUser\?\.accountConfirmed === false\) throw error/)
+  assert.match(source, /=== 'permission-denied'\) return null\s+throw error/)
 })
 
 test('a founder who paid and has not confirmed the email yet never gets a second company', () => {

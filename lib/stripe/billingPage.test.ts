@@ -9,6 +9,7 @@ import { LapsedBillingOnly } from '@/components/billing/SubscriptionLapsedScreen
 import { SUBSCRIPTION_LAPSED_MESSAGE } from '@/lib/canonical'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { paidPageRefused } from './confirmPayment'
+import { billingFromSubscription } from './writeOrgBilling'
 
 const realFetch = globalThis.fetch
 afterEach(() => {
@@ -78,6 +79,38 @@ test('an open company: the next charge, a cancelled subscription, and a payment 
   for (const closed of [{ status: 'unpaid' }, { status: 'past_due', lastPaymentFailedAt: new Date(Date.now() - 8 * 86_400_000) }]) {
     assert.match(words(closed), /The app is closed for everyone .* did not go through .* The app opens again for everyone once it is paid\./)
   }
+})
+
+test('Billing names a next charge only where there is one', () => {
+  const words = (billing: Record<string, unknown>) => text(page({ billingInterval: 'month', ...billing }))
+  const says: [Record<string, unknown>, RegExp][] = [
+    [{ status: 'incomplete' }, /The first payment has not gone through yet\. Use Manage billing/],
+    [{ status: 'paused' }, /The subscription is paused, so nothing is charged\. Use Manage billing/],
+    [{ status: 'pending' }, /Nothing is charged\. The payment step of the set-up has not been finished: open Switch organisation and press Continue setup\./],
+    [{ status: 'none' }, /There is no subscription for this organisation, so nothing is charged\./],
+    // Without the day of the failure the seven days have no start.
+    [{ status: 'past_due' }, /If it stays unpaid, the app closes for everyone until it is paid\./],
+  ]
+  for (const [billing, line] of says) {
+    const shown = words(billing)
+    assert.match(shown, line)
+    assert.doesNotMatch(shown, /Next charge|renews automatically|Access continues|free trial|for 7 days/, String(billing.status))
+  }
+  // A day that is not known is not said, nor pointed at.
+  assert.match(words({ status: 'active' }), /Next charge £149 a month\. VAT is not charged\. .* Access continues until the period you paid for ends\./)
+  const trial = words({ status: 'trialing', trialEnd: new Date('2027-01-26T20:00:00Z') })
+  assert.match(trial, /You are on the 30-day free trial\. You won(&#x27;|')t be charged until 26\/01\/2027\./)
+  assert.doesNotMatch(trial, /starts today|started on/)
+})
+
+test('a cancellation in Stripe\'s own pages is known by its flag or by its last day', () => {
+  const cancels = (extra: Record<string, unknown>) =>
+    billingFromSubscription({ id: 'sub_1', status: 'active', customer: 'cus_1', items: { data: [{ current_period_end: 1_800_000_000, price: { id: 'p', recurring: { interval: 'month' } } }] }, ...extra } as never).cancelAtPeriodEnd
+  assert.equal(cancels({ cancel_at_period_end: true, cancel_at: 1_800_000_000 }), true)
+  assert.equal(cancels({ cancel_at_period_end: false, cancel_at: 1_800_000_000 }), true)
+  // It stops later on: the next charge still comes.
+  assert.equal(cancels({ cancel_at_period_end: false, cancel_at: 1_900_000_000 }), false)
+  assert.equal(cancels({ cancel_at_period_end: false, cancel_at: null }), false)
 })
 
 test('during the trial Billing says when it started, not that it starts today', () => {

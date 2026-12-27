@@ -53,7 +53,8 @@ export function pickPendingOrganizationToReuse(
   orgs: PendingOrgCandidate[],
   userId: string,
   organizationName: string,
-  resumeOrganizationId?: string
+  resumeOrganizationId?: string,
+  madeOrganizationId?: string
 ): PendingOrgCandidate | null {
   const resumeId = String(resumeOrganizationId || '').trim()
   if (resumeId) {
@@ -65,7 +66,9 @@ export function pickPendingOrganizationToReuse(
     )
     if (exact) return exact
   }
-  return pickReusablePendingOrganization(orgs, userId, organizationName)
+  // The one this set-up made on an earlier try, before another unfinished one of the same name.
+  const made = orgs.filter((org) => org.id === String(madeOrganizationId || '').trim())
+  return pickReusablePendingOrganization(made, userId, organizationName) ?? pickReusablePendingOrganization(orgs, userId, organizationName)
 }
 
 /** The set-up steps the person filled in on this visit. The other step only holds what an empty form starts with. */
@@ -128,7 +131,21 @@ export function unconfirmedFounderHasPaid(
   subscriptionStatus: string | null | undefined
 ): boolean {
   if (founder?.accountConfirmed !== false || !String(founder.organizationId || '').trim()) return false
-  const status = String(subscriptionStatus || '').toLowerCase()
+  return isRunningSubscription(subscriptionStatus)
+}
+
+/**
+ * The same for somebody who adds a company to the ones they have: the company this set-up made on an earlier try
+ * (kept in the draft) was paid for, and the page after the payment could not say so. `company` is its document.
+ */
+export function madeCompanyIsRunning(company: Record<string, unknown> | null, userId: string): boolean {
+  if (!company || !userId || company.creatorUserId !== userId) return false
+  return isRunningSubscription(subscriptionStatusFromOrgData(company)) || isRunningSubscription((company.billing as { status?: unknown } | undefined)?.status)
+}
+
+/** Paid for or on trial, and not ended. Not known counts as no. */
+function isRunningSubscription(value: unknown): boolean {
+  const status = String(value || '').toLowerCase()
   return status !== '' && status !== 'pending' && status !== 'none' && !subscriptionHasEnded(status)
 }
 

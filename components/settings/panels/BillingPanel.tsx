@@ -13,7 +13,6 @@ import {
   SUBSCRIPTION_NO_TRIAL_DISCLOSURE,
   SUBSCRIPTION_RESTART_CONSENT,
   billingStatusLabel,
-  formatTrialChargeCopy,
   nextChargeLines,
   trialRunningCopy,
   priceLabelForBillingInterval,
@@ -140,8 +139,8 @@ export function BillingPanel({ onBack }: { onBack: () => void }) {
               ))}
             </>
           )}
-          {(billing?.status === 'trialing' && !billing.cancelAtPeriodEnd) || billing?.status === 'pending' ? (
-            <p className="text-xs text-slate-500">{billing.trialStart ? trialRunningCopy(billing.trialStart, billing.trialEnd) : formatTrialChargeCopy()}</p>
+          {billing?.status === 'trialing' && !billing.cancelAtPeriodEnd ? (
+            <p className="text-xs text-slate-500">{trialRunningCopy(billing.trialStart, billing.trialEnd)}</p>
           ) : null}
           {ended && !confirming ? (
             <>

@@ -29,6 +29,7 @@ import {
   pickPendingOrganizationToReuse,
   shouldSwitchUserToNewOrganization,
   subscriptionStatusFromOrgData,
+  madeCompanyIsRunning,
   unconfirmedFounderHasPaid,
   unfinishedOrganizationUpdateFields,
   type SetupAnswersGiven,
@@ -57,6 +58,8 @@ export type CreateOrganizationInput = {
   allowAdditionalOrganization?: boolean
   /** Continue setup for a specific pending organisation. */
   resumeOrganizationId?: string
+  /** The company this same set-up made on an earlier try (`SetupWizardDraft.companyId`). */
+  madeOrganizationId?: string
 }
 
 export type CreateOrganizationResult = {
@@ -92,6 +95,21 @@ function founderPermissionFields() {
   }
 }
 
+/** The company an earlier try of this set-up made; null when it is gone, or no longer theirs. No answer is not a no. */
+async function companyMadeBefore(organizationId: string): Promise<Record<string, unknown> | null> {
+  try {
+    const snap = await withTimeout(
+      getDoc(doc(getFirebaseDb(), 'organizations', organizationId)),
+      6000,
+      'Could not reach the server to create the organisation. Press Start trial again — your details are still on this page.'
+    )
+    return snap.exists() ? (snap.data() as Record<string, unknown>) : null
+  } catch (error) {
+    if ((error as { code?: unknown } | null)?.code === 'permission-denied') return null
+    throw error
+  }
+}
+
 export async function createPendingOrganization(
   input: CreateOrganizationInput
 ): Promise<CreateOrganizationResult> {
@@ -120,7 +138,9 @@ export async function createPendingOrganization(
           currentOrgSnap.data() as Record<string, unknown>
         )
       }
-    } catch {
+    } catch (error) {
+      // Not confirmed yet: whether this founder has paid already is not known, and a second company could cost twice.
+      if (existingUser?.accountConfirmed === false) throw error
       currentOrgSubscriptionStatus = null
     }
   }
@@ -132,6 +152,18 @@ export async function createPendingOrganization(
       confirmationToken: String(existingUser?.accountConfirmToken || ''),
       isAdditionalOrganization: false,
       needsEmailConfirmation: true,
+      reusedPendingOrganization: true,
+      switchedActiveOrganization: false,
+    }
+  }
+
+  if (existingUser && input.madeOrganizationId && madeCompanyIsRunning(await companyMadeBefore(input.madeOrganizationId), userId)) {
+    return {
+      userId,
+      organizationId: input.madeOrganizationId,
+      confirmationToken: '',
+      isAdditionalOrganization: input.madeOrganizationId !== currentOrganizationId,
+      needsEmailConfirmation: existingUser.accountConfirmed === false,
       reusedPendingOrganization: true,
       switchedActiveOrganization: false,
     }
@@ -185,7 +217,8 @@ export async function createPendingOrganization(
       }),
       userId,
       input.organizationName,
-      input.resumeOrganizationId
+      input.resumeOrganizationId,
+      input.madeOrganizationId
     )
     if (reusable) {
       organizationId = reusable.id

@@ -24,6 +24,13 @@ function periodEndSeconds(subscription: Stripe.Subscription): number | null {
   return typeof legacy === 'number' ? legacy : null
 }
 
+/** Cancelled in Stripe's own pages: Stripe says so with the flag, or with the day it stops (`cancel_at`). */
+function endsWithThisPeriod(subscription: Stripe.Subscription): boolean {
+  if (subscription.cancel_at_period_end) return true
+  const periodEnd = periodEndSeconds(subscription)
+  return Boolean(subscription.cancel_at) && (!periodEnd || Number(subscription.cancel_at) <= periodEnd)
+}
+
 export function billingFromSubscription(
   subscription: Stripe.Subscription,
   extras: {
@@ -48,7 +55,7 @@ export function billingFromSubscription(
     trialStart: secondsToDate(subscription.trial_start),
     trialEnd: secondsToDate(subscription.trial_end),
     currentPeriodEnd: secondsToDate(periodEndSeconds(subscription)),
-    cancelAtPeriodEnd: Boolean(subscription.cancel_at_period_end),
+    cancelAtPeriodEnd: endsWithThisPeriod(subscription),
     canceledAt: secondsToDate(subscription.canceled_at),
     lastPaymentAt: extras.lastPaymentAt ?? null,
     lastPaymentFailedAt: extras.lastPaymentFailedAt ?? null,

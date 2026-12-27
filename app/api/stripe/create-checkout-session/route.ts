@@ -211,7 +211,9 @@ export async function POST(request: NextRequest) {
     checkout.metadata = { ...checkout.metadata, request: pageRequest }
     // The first time too: Back on the payment page, another plan, and the page before it could still be paid as well.
     const way = await clearWayToStartAgain(stripe, customerId, pageRequest)
-    if (!restart && (way.state === 'justPaid' || way.state === 'running') && way.page) {
+    // The page after the payment lets in what is paid for (or still being paid); one that is behind is put right at Stripe.
+    const paidFor = way.state === 'justPaid' || (way.state === 'running' && ['active', 'trialing', 'incomplete'].includes(way.status))
+    if (!restart && paidFor && way.page) {
       // Paid already: the page that follows that payment opens the company, and nothing is paid a second time.
       return Response.json({ url: `${baseUrl}/setup/success?session_id=${way.page}` })
     }

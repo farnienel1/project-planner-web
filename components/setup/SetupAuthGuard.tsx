@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { LoadingSpinner } from '@/components/dashboard/PageShell'
@@ -16,8 +16,13 @@ import { shouldSendUnconfirmedFounderToCheckEmail } from '@/lib/orgSetup/setupAu
 export function SetupAuthGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter()
   const pathname = usePathname()
-  const { user, loading } = useAuthStore()
+  const { user, loading, firebaseUser } = useAuthStore()
   const [opened, setOpened] = useState(false)
+  // Somebody else signs in, or the one who was signs out (another tab, too long away): a new, empty set-up page, never
+  // the answers and the password of the person before. The login made by "Start trial" is the same person's.
+  const uid = firebaseUser?.uid ?? ''
+  const [person, setPerson] = useState({ uid, page: 0 })
+  if (person.uid !== uid) setPerson({ uid, page: person.uid ? person.page + 1 : person.page })
   if (!loading && !opened) setOpened(true)
   const sendToCheckEmail = shouldSendUnconfirmedFounderToCheckEmail({
     accountConfirmed: user?.accountConfirmed,
@@ -38,5 +43,5 @@ export function SetupAuthGuard({ children }: { children: React.ReactNode }) {
     )
   }
 
-  return <>{children}</>
+  return <Fragment key={person.page}>{children}</Fragment>
 }
