@@ -65,8 +65,21 @@ test('the two places that look up a job address give the country', () => {
   assert.equal(picker.match(/geocodeSiteProject\(addressFields, countryCode\)/g)?.length, 2)
 })
 
-test("a job's Location page says when its address was not found, and stops saying that it is looking", () => {
+test("a job's Location page tells an address that is not known from a look-up without an answer", async () => {
+  const { geocodeSiteProject, resolveSiteCoordinate } = loadWithFakeFirestore<typeof import('./geocoding.ts')>('../maps/geocoding.ts')
+  const site = { addressLine1: 'Briggate', townCity: 'Leeds' }
+  const before = globalThis.fetch
+  const seen: unknown[] = []
+  try {
+    for (const answer of [() => new Response('{}', { status: 404 }), () => new Response('{}', { status: 429 }), () => new Response('{}', { status: 500 }), () => Promise.reject(new Error('offline'))]) {
+      globalThis.fetch = (async () => answer()) as typeof fetch
+      seen.push([await resolveSiteCoordinate(site, null, 'GB'), await geocodeSiteProject(site, 'GB')])
+    }
+  } finally {
+    globalThis.fetch = before
+  }
+  assert.deepEqual(seen, [[null, null], ['noAnswer', null], ['noAnswer', null], ['noAnswer', null]], 'the pin picker still hears "no point"')
   const page = readFileSync('components/projects/ProjectLocationPage.tsx', 'utf8')
-  assert.match(page, /setGeocoded\(point \?\? 'notFound'\)[\s\S]{0,60}\(\) => \{\s+if \(!cancelled\) setGeocoded\('notFound'\)/, 'nothing found, and a look-up that broke off')
-  assert.match(page, /\{geocoded === 'notFound' \? 'We could not find this address\. Set a pin\.' : 'Finding map pin…'\}/)
+  assert.match(page, /setGeocoded\(point \?\? 'notFound'\)[\s\S]{0,60}\(\) => \{\s+if \(!cancelled\) setGeocoded\('noAnswer'\)/, 'nothing found, and a look-up that broke off')
+  assert.match(page, /geocoded === 'notFound'\s+\? 'We could not find this address\. Set a pin\.'\s+: geocoded === 'noAnswer'\s+\? 'The address could not be looked up\. Try again later or set a pin\.'\s+: 'Finding map pin…'/)
 })

@@ -519,7 +519,9 @@ export function subscribeParentVariations(
         )
         publish('collection')
       },
-      () => {
+      // Refused by the security rules: every save also writes the job's log, read below. Any other failure is said.
+      (error) => {
+        if (!isPermissionDenied(error)) return onError?.(error)
         sources.collection = []
         publish('collection')
       }
@@ -540,7 +542,7 @@ export function subscribeParentVariations(
         sources.items = itemCopiesOfJob(snap.docs, parentId)
         publish('items')
       },
-      () => publish('items')
+      (error) => (isPermissionDenied(error) ? publish('items') : onError?.(error))
     ),
   ]
   return () => {

@@ -51,6 +51,34 @@ test('a read that failed is said, and stays said when the other places answer af
   assert.deepEqual([seen.reads.rows, seen.enabled], ['failed', null])
 })
 
+test('the variations or their copies did not load: said, never taken for none; refused by the rules, the log of the job decides', () => {
+  const refused = Object.assign(new Error('no'), { code: 'permission-denied' })
+  for (const failing of ['variations', 'copies'] as const) {
+    const job = open(`job-3-${failing}`)
+    job.log.next(document())
+    job[failing].error!(new Error('internal'))
+    assert.equal(job.seen.reads.rows, 'failed', failing)
+    job[failing === 'copies' ? 'variations' : 'copies'].next(list())
+    assert.equal(job.seen.reads.rows, 'failed', failing)
+  }
+  const { seen, variations, log, copies } = open('job-4')
+  variations.error!(refused)
+  copies.error!(refused)
+  assert.equal(seen.reads.rows, 'loading')
+  log.next(document())
+  assert.equal(seen.reads.rows, 'read')
+})
+
+test('no figure before the variations were read, on the tracker and on the Variations page of the job', () => {
+  const tracker = readFileSync(new URL('../../components/variations/VariationTrackerScreen.tsx', import.meta.url), 'utf8')
+  assert.match(tracker, /const rowsRead = reads\.rows === 'read'/)
+  assert.equal(tracker.match(/<div className="vt-stat"><b>\{rowsRead \? [^\n]+ : '—'\}<\/b>/g)?.length, 3)
+  const page = readFileSync(new URL('../../components/variations/VariationsWorkspace.tsx', import.meta.url), 'utf8')
+  assert.match(page, /const rowsRead = !loading && !failed/)
+  assert.equal(page.match(/\{rowsRead \? (?:counts\[status\]|counts\[item\.id\]|hoursText\(totals\.labourHours\)|money\(totals\.costTotal\)) : '—'\}/g)?.length, 4)
+  assert.match(page, /\{rowsRead && visible\.length === 0 \? \(/, 'and no "No variations yet" either')
+})
+
 test('the page asks for `reads` before it says "off" or "none", and the switch waits for the tracker', () => {
   const source = readFileSync(new URL('../../components/variations/VariationTrackerScreen.tsx', import.meta.url), 'utf8')
   assert.match(source, /\{!tracker\?\.enabled && reads\.tracker === 'read' \? \(\s*<div className="vt-empty">/)

@@ -55,12 +55,17 @@ test("on a person's own page the rules refuse the other login: that is said; an 
   assert.deepEqual([invited.seen.answered, invited.seen.refused], [true, false])
 })
 
-test('a line manager refused the other login reads its items by the person stamped on them: nothing is missing', () => {
+test('a line manager may read what is stamped with the person, but an item added under the other login is stamped with that one: said too', () => {
   const { seen, of: [own, other], stamped } = listen(OWN, OTHER_LOGIN)
   other.error!(refused)
   own.next(answer([item('E1')]))
   stamped.next(answer([item('E1'), item('E2')]))
-  assert.deepEqual([seen.items, seen.answered, seen.refused], [['E1', 'E2'], true, false])
+  assert.deepEqual([seen.items, seen.answered, seen.refused], [['E1', 'E2'], true, true])
+  const invited = listen(OWN, INVITATION)
+  invited.of[1].error!(refused)
+  invited.of[0].next(answer([item('E1')]))
+  invited.stamped.next(answer([item('E1')]))
+  assert.deepEqual([invited.seen.answered, invited.seen.refused], [true, false])
 })
 
 test('any other failure, a refused own record, and a day on no calendar are said, and the list is never whole', () => {

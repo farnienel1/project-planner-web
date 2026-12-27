@@ -104,9 +104,9 @@ const wasALogin = (id: string) => !isUuidString(id)
  * person's ids.
  *
  * `answered`: the server has answered for every one of them, so a total misses nothing that can be read. The security
- * rules refuse some of the others (a person's own page may read their present login only): that counts as an answer, and
- * `refused` says it when items may be missing for it. Any other failure, and an item whose day is on no calendar, goes to
- * `onError`, and the list is not `answered`.
+ * rules can refuse another login of theirs, to the person and to the line manager alike: that counts as an answer, and
+ * `refused` says it, because an item added under that login carries that login in both fields and is missing here. Any
+ * other failure, and an item whose day is on no calendar, goes to `onError`, and the list is not `answered`.
  */
 export function listenPersonPayeClaims(
   organizationId: string,
@@ -117,9 +117,8 @@ export function listenPersonPayeClaims(
   onError?: (error: Error) => void
 ): Unsubscribe {
   const ids = Array.from(new Set(userIds.filter(Boolean)))
-  const stamped = `personUserId:${ids[0]}`
   const queries = ids.map((id) => ({ key: id, field: 'userId', id }))
-  if (ids[0]) queries.push({ key: stamped, field: 'personUserId', id: ids[0] })
+  if (ids[0]) queries.push({ key: `personUserId:${ids[0]}`, field: 'personUserId', id: ids[0] })
   const byKey = new Map<string, PayeClaimItem[]>()
   const answers = new Map<string, 'read' | 'refused'>()
   const emit = () => {
@@ -127,7 +126,7 @@ export function listenPersonPayeClaims(
     const rows = queries.flatMap(({ key }) => byKey.get(key) ?? []).filter((row) => !seen.has(row.id) && seen.add(row.id))
     onChange(rows, {
       answered: answers.size === queries.length,
-      refused: answers.get(stamped) === 'refused' && ids.some((id) => answers.get(id) === 'refused' && wasALogin(id)),
+      refused: ids.some((id) => answers.get(id) === 'refused' && wasALogin(id)),
     })
   }
   const stops = queries.map(({ key, field, id }) => {

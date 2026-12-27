@@ -32,7 +32,7 @@ export function ProjectLocationPage({
   const countryCode = useAuthStore((state) => state.organization?.countryCode)
   const hasPin = pinned != null
   // A pinned job shows its pin; otherwise the address is looked up, and the map stays empty until it resolves.
-  const [geocoded, setGeocoded] = useState<{ latitude: number; longitude: number } | 'notFound' | null>(null)
+  const [geocoded, setGeocoded] = useState<{ latitude: number; longitude: number } | 'notFound' | 'noAnswer' | null>(null)
   const geocodeKey = hasPin
     ? null
     : JSON.stringify([
@@ -50,7 +50,7 @@ export function ProjectLocationPage({
     setGeocodedFor(geocodeKey)
     setGeocoded(null)
   }
-  const coords = pinned ?? (geocoded === 'notFound' ? null : geocoded)
+  const coords = pinned ?? (typeof geocoded === 'string' ? null : geocoded)
   const valid = hasValidSiteLocation(project)
   const display = locationDisplayText(project)
   const appleUrl = appleMapsUrlForProject({ ...project, siteName: project.siteName })
@@ -75,7 +75,7 @@ export function ProjectLocationPage({
         if (!cancelled) setGeocoded(point ?? 'notFound')
       },
       () => {
-        if (!cancelled) setGeocoded('notFound')
+        if (!cancelled) setGeocoded('noAnswer')
       }
     )
     return () => {
@@ -132,7 +132,11 @@ export function ProjectLocationPage({
               <SiteLocationMap latitude={coords.latitude} longitude={coords.longitude} label={project.siteName} />
             ) : (
               <div className="flex h-[200px] items-center justify-center rounded-xl bg-slate-100 text-sm text-slate-500">
-                {geocoded === 'notFound' ? 'We could not find this address. Set a pin.' : 'Finding map pin…'}
+                {geocoded === 'notFound'
+                  ? 'We could not find this address. Set a pin.'
+                  : geocoded === 'noAnswer'
+                    ? 'The address could not be looked up. Try again later or set a pin.'
+                    : 'Finding map pin…'}
               </div>
             )}
           </div>

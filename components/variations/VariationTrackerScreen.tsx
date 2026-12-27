@@ -204,6 +204,7 @@ export function VariationTrackerScreen({
   const ordered = plan.rows.map((row) => byId.get(row.id)).filter((row): row is Variation => Boolean(row))
   const visible = ordered.filter((row) => variationMatchesListFilter(row.status, filter))
   const totals = variationListTotals(visible)
+  const rowsRead = reads.rows === 'read'
   const orderLocked = Boolean(tracker?.orderLocked)
   // UI state only: nothing moves while the editor is open over the tracker.
   const canDrag = Boolean(tracker?.enabled) && !orderLocked && filter === 'all' && !busy && !editing && !numberChange
@@ -586,10 +587,10 @@ export function VariationTrackerScreen({
               <h1 className="vt-title">VO tracker</h1>
               <p className="pu-band-sub vt-band-sub">{variationParentName(project)}</p>
               <div className="vt-stats" aria-label="Totals">
-                <div className="vt-stat"><b>{totals.count}</b><span>Variations</span></div>
-                <div className="vt-stat"><b>{variationHoursText(totals.labourHours)}h</b><span>Labour hours</span></div>
+                <div className="vt-stat"><b>{rowsRead ? totals.count : '—'}</b><span>Variations</span></div>
+                <div className="vt-stat"><b>{rowsRead ? `${variationHoursText(totals.labourHours)}h` : '—'}</b><span>Labour hours</span></div>
                 {/* Owner 7 Dec: "Extra costs" (custom + subcontractor lines, `variationListTotals().costTotal`; same figure). */}
-                {showCost ? <div className="vt-stat"><b>{formatMoney(totals.costTotal, currency)}</b><span>Extra costs</span></div> : null}
+                {showCost ? <div className="vt-stat"><b>{rowsRead ? formatMoney(totals.costTotal, currency) : '—'}</b><span>Extra costs</span></div> : null}
               </div>
             </div>
           </section>

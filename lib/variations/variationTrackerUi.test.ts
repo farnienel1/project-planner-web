@@ -101,7 +101,7 @@ test('the tracker keeps every visible string, aria-label, title, placeholder and
     [
       '← Back to variations Tracker on Lock order VO tracker C984 · 71 Broadwick Street',
       // Owner 7 Dec: the band tile reads "Extra costs" (was "Total cost"); the figure is the same costTotal.
-      '0 Variations 0h Labour hours £0.00 Extra costs',
+      '— Variations — Labour hours — Extra costs',
       'All Open Submitted Closed',
       // Owner 7 Dec: a Materials column between Hours and Extra costs ("Move the materials column inbetween hours and
       // extra costs"), and "Extra costs" (was "Cost").

@@ -5,9 +5,9 @@
 
 import { pluralize } from '@/lib/utils/pluralize'
 import { plainErrorMessage } from '@/lib/errors/plainError'
-import { MATERIAL_SEND_NOT_RECORDED, materialSendNotRecorded } from '@/lib/materials/recordSend'
+import { MATERIAL_SEND_NOT_RECORDED, confirmMaterialSend } from '@/lib/materials/recordSend'
 import { MATERIAL_ORDER_TYPED_RECIPIENTS_MAX, MATERIAL_ORDER_TYPED_RECIPIENTS_MESSAGE } from '@/lib/canonical/materialOrderAccess'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import {
   CheckCircleIcon,
@@ -115,8 +115,15 @@ export function MaterialsSendListSheet({
     requestType: MaterialSendRequestType
     itemCount: number
     recipientCount: number
-    notRecorded: boolean
   } | null>(null)
+  const [notRecorded, setNotRecorded] = useState(false)
+  const sheetOpen = useRef(false)
+  useEffect(() => {
+    sheetOpen.current = true
+    return () => {
+      sheetOpen.current = false
+    }
+  }, [])
   const [countryCode, setCountryCode] = useState('GB')
   const [cutOffLabel, setCutOffLabel] = useState(() => formatMaterialCutOffClock(resolveMaterialCutOffClock({})))
   const [whatsAppOpen, setWhatsAppOpen] = useState(false)
@@ -435,11 +442,13 @@ export function MaterialsSendListSheet({
         ),
       ]
       for (const save of recording) save.catch((persistErr: unknown) => console.error('[materials/send] email sent; it was not recorded', persistErr))
-      const notRecorded = await materialSendNotRecorded(recording, () => {
-        setConfirmation((shown) => shown && { ...shown, notRecorded: true })
-        toast(`${sentTitle(type)}. ${MATERIAL_SEND_NOT_RECORDED}`)
+      await confirmMaterialSend(recording, {
+        sent: sentTitle(type),
+        sheetOpen: () => sheetOpen.current,
+        onCard: () => setNotRecorded(true),
+        popUp: toast,
       })
-      setConfirmation({ requestType: type, itemCount: items.length, recipientCount: payload.sent ?? recipients.length, notRecorded })
+      setConfirmation({ requestType: type, itemCount: items.length, recipientCount: payload.sent ?? recipients.length })
     } catch (err: unknown) {
       const raw = err instanceof Error ? err.message : ''
       const said = materialSendFailureMessage(raw)
@@ -460,7 +469,7 @@ export function MaterialsSendListSheet({
           <p className="mt-2 text-sm text-slate-500">
             Sent to {pluralize(confirmation.recipientCount, 'recipient')} · {pluralize(confirmation.itemCount, 'item')}
           </p>
-          {confirmation.notRecorded ? (
+          {notRecorded ? (
             <p className="mt-2 text-sm text-red-600" role="alert">
               {MATERIAL_SEND_NOT_RECORDED}
             </p>
