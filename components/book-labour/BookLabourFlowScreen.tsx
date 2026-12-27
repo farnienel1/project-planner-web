@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useBookingStore } from '@/lib/stores/bookingStore'
+import { useBookingHistoryFrom } from '@/lib/stores/useBookingHistory'
 import { useManagerScheduleStore } from '@/lib/stores/managerScheduleStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
@@ -40,7 +41,7 @@ import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { bookingRequestIdentity, isSameBookingRequest } from '@/lib/canonical/bookingSlots'
 import { managerBookingIdentity, operativeBookingIdentityInput } from '@/lib/scheduling/bookingRequestIdentity'
 import { bookingGroups } from '@/lib/bookings/bookingGroup'
-import { bookingBookedByText, bookingOccupiesDay, customHoursTimesError } from '@/lib/canonical'
+import { bookingBookedByText, bookingOccupiesDay, customHoursTimesError, partialSaveMessage } from '@/lib/canonical'
 import { type BookingReplaceRef, type PayrollTimePolicyState } from '@/lib/canonical'
 import { samePersonBookingIds } from '@/lib/bookings/bookingPeople'
 import { dateFromDayKey, dayKey, parseHhMm } from '@/lib/ios-parity/londonTime'
@@ -83,7 +84,6 @@ import { enforcedReadsFor } from '@/lib/access/securitySwitches'
 import { feedback } from '@/lib/feedbackSounds/feedback'
 import { MultiPersonBookingBlocks } from '@/components/scheduling/MultiPersonBookingBlocks'
 import { multiPersonBlockDaysText, webMultiPersonBookingBlocks } from '@/lib/scheduling/multiPersonBookingCheck'
-import { partialSaveMessage } from '@/lib/scheduling/draftProjectBooking'
 
 type BookToTab = 'other' | 'projects' | 'smallWorks'
 type ManagerSlot = 'FULL_DAY' | 'AM' | 'PM' | 'CUSTOM_HOURS'
@@ -175,6 +175,8 @@ export function BookLabourFlowScreen({
     () => (dateParam && /^\d{4}-\d{2}-\d{2}$/.test(dateParam) ? dateFromDayKey(dateParam) : dateFromDayKey(dayKey(openedAt))),
     [dateParam, openedAt]
   )
+  // A past day in the address reaches before the launch booking download: nobody is unbooked before its bookings are here.
+  const bookingsWaiting = useBookingHistoryFrom(organization?.id, day)
 
   const [phase, setPhase] = useState<Phase>({ kind: 'pickPerson' })
   const [multiSelect, setMultiSelect] = useState(false)
@@ -336,8 +338,8 @@ export function BookLabourFlowScreen({
             error: liveOrganization.organizationId === orgId ? liveOrganization.error : null,
           },
           operatives: { ready: settledHere && loadsSettled.operatives, error: operativesError },
-          bookings: { ready: settledHere && loadsSettled.bookings && !bookingsLoading, error: bookingsError },
-          managerBookings: { ready: settledHere && loadsSettled.manager && !managerLoading, error: managerError },
+          bookings: { ready: settledHere && loadsSettled.bookings && !bookingsLoading && !bookingsWaiting, error: bookingsError },
+          managerBookings: { ready: settledHere && loadsSettled.manager && !managerLoading && !bookingsWaiting, error: managerError },
           // Review of #551 (item 1): leave and the region's bank holidays together (a failed fetch is loaded with none).
           holidays: { ready: holidaysLoadedOrgId === orgId && !holidaysLoading && bank.loaded, error: holidaysError },
           jobs: { ready: settledHere && loadsSettled.projects },
@@ -369,6 +371,7 @@ export function BookLabourFlowScreen({
       loadsSettled,
       operativesError,
       bookingsLoading,
+      bookingsWaiting,
       bookingsError,
       managerLoading,
       managerError,

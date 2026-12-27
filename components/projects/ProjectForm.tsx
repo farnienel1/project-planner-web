@@ -73,6 +73,7 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
   const timeZone = useOrganizationTimeZone()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [addingClient, setAddingClient] = useState(false)
   const [newClientError, setNewClientError] = useState<string | null>(null)
   // Rulebook 1.31.0: whether the manager list was changed in this form, and the ids removed (a stored manager the
   // form cannot show is kept unless the user removed them).
@@ -381,19 +382,24 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
   }
 
   const addQuickClient = async () => {
-    if (!organization?.id || !newClientName.trim()) return
+    const name = newClientName.trim()
+    if (!organization?.id || !name || addingClient) return
+    setAddingClient(true)
     setNewClientError(null)
     let client: Awaited<ReturnType<typeof createClient>>
     try {
-      client = await createClient({ name: newClientName.trim(), organizationId: organization.id })
+      client = await createClient({ name, organizationId: organization.id })
     } catch (err) {
       setNewClientError(plainErrorMessage(err, 'Could not add this client. Try again.'))
       return
+    } finally {
+      setAddingClient(false)
     }
     // Point 82: the other admins are told, as for a client added on the Clients page (`clientCreatedNotices`).
     afterPrimaryWrite('notifyClientCreated', notifyClientCreated({ organizationId: organization.id, client, actor: user, users: foldedUsers }))
-    setForm({ ...form, clientId: client.id })
-    setNewClientName('')
+    // Whatever was typed while the server answered stays: in the form, and as the next name to add.
+    setForm((current) => ({ ...current, clientId: client.id }))
+    setNewClientName((current) => (current.trim() === name ? '' : current))
   }
 
   // The toggle never hides the list; it only turns off add and edit for this catalogue.
@@ -458,7 +464,7 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
           </FormSelect>
           <div className="mt-2 flex gap-2">
             <FormInput aria-label="Quick add client" value={newClientName} onChange={(e) => setNewClientName(e.target.value)} placeholder="Quick add client" />
-            <button type="button" onClick={addQuickClient} className="shrink-0 rounded-lg border border-slate-300 px-3 text-sm hover:bg-slate-50">
+            <button type="button" onClick={addQuickClient} disabled={addingClient} className="shrink-0 rounded-lg border border-slate-300 px-3 text-sm hover:bg-slate-50 disabled:opacity-60">
               Add
             </button>
           </div>

@@ -29,12 +29,13 @@ import { QuickActionsCard } from '@/components/home/dashboard/QuickActionsCard'
 import { GettingStartedCard } from '@/components/home/dashboard/GettingStartedCard'
 import { homeQuickActionHintStorageKey } from '@/lib/canonical/homeQuickActions'
 import { onboardingCardVisible, onboardingChecklist, onboardingTeamCount } from '@/lib/canonical/onboardingChecklist'
+import { orMapNotLoaded } from '@/components/home/dashboard/MapNotLoaded'
 import { UpNextCard } from '@/components/home/dashboard/UpNextCard'
 import { useJobAccessAnswered, useJobListsAnswered } from '@/lib/stores/listsAnswered'
 import { canViewSiteMap } from '@/lib/navigation/menuPermissions'
 
 // Owner 24 Nov: a small site map card for admins, loaded on its own so Leaflet never slows Home's first paint.
-const SiteMapHomeCard = dynamic(() => import('@/components/home/dashboard/SiteMapHomeCard'), {
+const SiteMapHomeCard = dynamic(() => orMapNotLoaded(import('@/components/home/dashboard/SiteMapHomeCard')), {
   ssr: false,
   loading: () => (
     <section className="dash-card" aria-label="Site map">
@@ -74,6 +75,7 @@ import { worksListContext } from '@/lib/access/workAccess'
 import { useDeadlineAssignedProjectIds } from '@/lib/deadlines/useDeadlineAssignedProjectIds'
 import {
   activeProjectSubtitle,
+  homeCountStorage,
   readRememberedHomeCount,
   shownHomeCount,
   writeRememberedHomeCount,
@@ -113,6 +115,7 @@ import { shouldShowTeamOnboardingPrompt } from '@/lib/orgSetup/teamOnboarding'
 import { useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
 import { useSubcontractorStore } from '@/lib/stores/subcontractorStore'
 import { watchSubcontractorBookings } from '@/lib/weekly-report/loadSubcontractorBookings'
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import type { SubcontractorBookingRow } from '@/lib/weekly-report/weeklyReportData'
 import { useDailyOverviewModel } from '@/lib/daily-overview/useDailyOverviewModel'
 import { overviewFormatHours } from '@/lib/daily-overview/buildDailyOverview'
@@ -209,6 +212,7 @@ export function HomeScreen() {
   const teamPanels = hasAdminAccess(displayUser) && !isOperativeMode(displayUser) && !pauseHomeLoads
   const [subcontractorBookings, setSubcontractorBookings] = useState<SubcontractorBookingRow[]>([])
   const [subcontractorBookingsOrgId, setSubcontractorBookingsOrgId] = useState('')
+  const [subcontractorBookingsError, setSubcontractorBookingsError] = useState<string | null>(null)
 
   // First paint: the collections the tiles and quick actions read.
   useEffect(() => {
@@ -312,10 +316,12 @@ export function HomeScreen() {
       orgId,
       (rows) => {
         setSubcontractorBookings(rows)
+        setSubcontractorBookingsError(null)
         setSubcontractorBookingsOrgId(orgId)
       },
-      () => {
-        setSubcontractorBookings([])
+      // The rows shown stay: a list that could not be read is not "none booked".
+      (error) => {
+        setSubcontractorBookingsError(plainErrorMessage(error, 'Failed to load bookings'))
         setSubcontractorBookingsOrgId(orgId)
       }
     )
@@ -323,6 +329,7 @@ export function HomeScreen() {
       stop()
       // The rows belong to this listener: clear them when it stops (not in the next run's body).
       setSubcontractorBookings([])
+      setSubcontractorBookingsError(null)
       setSubcontractorBookingsOrgId('')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- zustand loaders are stable
@@ -429,7 +436,7 @@ export function HomeScreen() {
   })
   const warningInputsReady = warningLanes.unbooked
   const materialWarningsReady = warningLanes.materials
-  const countStorage = typeof sessionStorage === 'undefined' ? null : sessionStorage
+  const countStorage = homeCountStorage()
   const remembered = (kind: HomeCountKind) => readRememberedHomeCount(countStorage, kind, orgId)
 
   const decisions = warningDecisions?.orgId === orgId ? warningDecisions : null
@@ -971,7 +978,7 @@ export function HomeScreen() {
           />
           <div className="dash-col">
             <HomeStatStrip tiles={statTiles} />
-            <WhosOnTodayCard rows={whosOn} />
+            <WhosOnTodayCard rows={whosOn} failed={subcontractorBookingsError} />
           </div>
         </div>
       ) : (
@@ -1004,8 +1011,12 @@ export function HomeScreen() {
           showHint={hint}
           onToggleCustomise={() => setCustomise((v) => !v)}
           onDismissHint={() => {
-            localStorage.setItem(homeQuickActionHintStorageKey(user.id), '1')
             setHint(false)
+            try {
+              localStorage.setItem(homeQuickActionHintStorageKey(user.id), '1')
+            } catch {
+              /* storage is full or blocked: the hint is back at the next visit */
+            }
           }}
           onRemove={(id) => persistActions(actionIds.filter((x) => x !== id))}
           onAdd={() => setAddOpen(true)}

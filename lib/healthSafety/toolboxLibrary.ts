@@ -38,7 +38,8 @@ async function loadPlatformToolboxLibraryUncached(): Promise<HSToolboxTalk[]> {
       const talks = snap.exists() ? libraryTalks(snap.data()) : []
       if (talks.length > 0) return overlayToolboxLibraries(builtIn, talks)
     } catch {
-      // Try next doc id.
+      // Try next doc id. A read that failed is not the answer for the whole visit: the next page asks again.
+      cachedLibrary = null
     }
   }
   return builtIn

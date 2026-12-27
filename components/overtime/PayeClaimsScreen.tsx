@@ -12,7 +12,7 @@
 import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useOwnPayUser } from '@/lib/pay/useOwnPayUser'
 import { withOwnPay } from '@/lib/pay/ownPayRecord'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
   EXPENSE_ADD_LABEL,
@@ -89,6 +89,7 @@ import {
   storedFileBytes,
   updatePayeClaim,
 } from '@/lib/payeClaims/payeClaimsData'
+import { HeldWhileSaving } from '@/components/ui/HeldWhileSaving'
 import { ClaimEvidencePicker, EvidenceLinks, placeholderEvidence, resolveEvidenceSlots, slotsFromEvidence, type EvidenceSlot } from '@/components/claims/ClaimEvidencePicker'
 import { CustomRangeForm, ListTile, NavBar, Tile, isPaye, orgLogo, overtimeHref, personName, selfEmployedText } from '@/components/overtime/overtimeUi'
 import { Card, EmptyState, Note, PageShell } from '@/components/ui/page'
@@ -313,19 +314,29 @@ function ClaimList(props: Omit<Props, 'range'> & { range: { start: string; end: 
   const reviewer = !mine && canReviewPayeClaims(viewerPerson, subjectPerson, roster)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => listenPayeClaimReviews(organizationId, personIds, setReviews), [organizationId, idsKey])
+  // The total and Generate wait until every record of the person has answered.
   useEffect(
-    () =>
-      listenPersonPayeClaims(
+    () => {
+      const stop = listenPersonPayeClaims(
         organizationId,
         personIds,
         kind,
         props.timeZone,
-        (rows) => {
+        (rows, { answered, refused }) => {
           setItems(rows)
-          setLoaded(true)
+          setLoaded(answered)
+          if (answered) setError(refused ? 'Items added under another login could not be read, so the total may be too small.' : null)
         },
-        (e) => setError(plainErrorMessage(e, 'Could not load these items'))
-      ),
+        (e) => {
+          setLoaded(false)
+          setError(plainErrorMessage(e, 'Could not load these items'))
+        }
+      )
+      return () => {
+        stop()
+        setLoaded(false)
+      }
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [organizationId, idsKey, kind, props.timeZone]
   )
@@ -355,7 +366,7 @@ function ClaimList(props: Omit<Props, 'range'> & { range: { start: string; end: 
       setBusy(false)
     }
   }
-  const ready = payeClaimReportReady(inRange)
+  const ready = loaded && payeClaimReportReady(inRange)
   const writable = mine && canWritePayeClaim(props.viewerUser.id, { userId: subject.id })
 
   const generate = async () => {
@@ -430,7 +441,7 @@ function ClaimList(props: Omit<Props, 'range'> & { range: { start: string; end: 
           </div>
         )
       })}
-      {inRange.length > 0 ? (
+      {loaded && inRange.length > 0 ? (
         <p className="small">
           <b>Total {formatMoney(payeClaimsTotal(inRange), currency)}</b>
         </p>
@@ -645,6 +656,8 @@ function ClaimSheet(props: {
   const [evidence, setEvidence] = useState<EvidenceSlot[]>(() => slotsFromEvidence(editing?.evidence))
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  /** Cancel was pressed: files still going up are not saved, and a form opened since is not closed by this one. */
+  const cancelled = useRef(false)
   // The approver's users document must name this organisation (the rules check it): read each person's home company.
   const approverRoster = useMemo(() => users.map((row) => ({ ...row, organizationId: row.homeOrganizationId || row.organizationId })), [users])
   const approvers = useMemo(() => priceWorkApproverCandidates(subject as never, approverRoster as never, { organizationId }), [subject, approverRoster, organizationId])
@@ -661,7 +674,7 @@ function ClaimSheet(props: {
     setError(null)
     const uploaded: PayeClaimEvidence[] = []
     try {
-      const list = await resolveEvidenceSlots(evidence, uploaded)
+      const list = await resolveEvidenceSlots(evidence, uploaded, () => cancelled.current)
       if (editing) {
         await updatePayeClaim({
           organizationId,
@@ -683,11 +696,12 @@ function ClaimSheet(props: {
       } else {
         await addExpense({ organizationId, currency, draft: { title, details, jobNumber, date: from, amount, evidence: list } })
       }
-      props.onClose()
+      if (!cancelled.current) props.onClose()
       feedback('timesheetSaved')
     } catch (e: unknown) {
       // 1.30.0 review: a refused or failed save leaves no new copy behind where line managers and admins could read it.
       await discardClaimEvidence(organizationId, uploaded)
+      if (cancelled.current) return
       setError(plainErrorMessage(e, 'It could not be saved.'))
       feedback('actionRefused')
     } finally {
@@ -708,12 +722,20 @@ function ClaimSheet(props: {
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <button type="button" className="pu-btn sm" onClick={props.onClose}>
+          <button
+            type="button"
+            className="pu-btn sm"
+            onClick={() => {
+              cancelled.current = true
+              props.onClose()
+            }}
+          >
             Cancel
           </button>
           <b>{heading}</b>
           <span style={{ width: 60 }} />
         </div>
+        <HeldWhileSaving saving={saving}>
         <label className="small">
           {priceWork ? 'Price work name' : 'Expense name'}
           <input className="pu-inp" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
@@ -764,6 +786,7 @@ function ClaimSheet(props: {
           {priceWork ? PRICE_WORK_AMOUNT_LABEL : EXPENSE_AMOUNT_LABEL} ({currency})
           <input className="pu-inp" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={formatMoney(0, currency)} />
         </label>
+        </HeldWhileSaving>
         <ClaimEvidencePicker
           organizationId={organizationId}
           ownerId={subject.id}

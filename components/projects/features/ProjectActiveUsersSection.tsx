@@ -34,6 +34,7 @@ import {
 } from '@/lib/projects/activeUsers'
 import type { SubcontractorBookingRow } from '@/lib/weekly-report/weeklyReportData'
 import type { Project } from '@/types'
+import { ErrorBanner } from '@/components/dashboard/PageShell'
 import { EmptyState } from '@/components/ios/primitives'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 
@@ -81,6 +82,7 @@ function useProjectActiveUserData(project: Project, enabled: boolean) {
   const [payroll, setPayroll] = useState<PayrollTimePolicyState | null>(null)
   const [loading, setLoading] = useState(enabled)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [subBookingsError, setSubBookingsError] = useState<string | null>(null)
   // Loading starts again whenever the load below restarts (turned on, or another company).
   const loadKey = enabled && organization?.id ? organization.id : null
   const [loadingFor, setLoadingFor] = useState<string | null | undefined>(undefined)
@@ -131,13 +133,18 @@ function useProjectActiveUserData(project: Project, enabled: boolean) {
       orgId,
       (rows) => {
         setSubBookings(rows)
+        setSubBookingsError(null)
         setSubBookingsOrgId(orgId)
       },
-      () => setSubBookingsOrgId(orgId)
+      (error) => {
+        setSubBookingsOrgId(orgId)
+        setSubBookingsError(plainErrorMessage(error, 'The bookings could not be read.'))
+      }
     )
     return () => {
       stop()
       setSubBookings([])
+      setSubBookingsError(null)
       setSubBookingsOrgId('')
     }
   }, [enabled, organization?.id])
@@ -164,7 +171,7 @@ function useProjectActiveUserData(project: Project, enabled: boolean) {
   // The same people as the list (`jobTileBadges`), so the tile and the list agree.
   const count = useMemo(() => (enabled ? countProjectActiveUsers(input) : 0), [enabled, input])
 
-  return { loading: loading || (loadKey != null && subBookingsOrgId !== loadKey), loadError: loadError ?? (bookingsCoverage ? null : bookingsError) ?? (managerCoverage ? null : managerBookingsError), allowed, summaries, count, input, user, managers }
+  return { loading: loading || (loadKey != null && subBookingsOrgId !== loadKey), loadError: loadError ?? (bookingsCoverage ? null : bookingsError) ?? (managerCoverage ? null : managerBookingsError) ?? subBookingsError, allowed, summaries, count, input, user, managers }
 }
 
 export function ProjectActiveUsersSection({ project, basePath }: { project: Project; basePath: string }) {
@@ -240,6 +247,7 @@ export function ProjectActiveUsersSection({ project, basePath }: { project: Proj
           {countLabel}
         </p>
       </section>
+      {data.loadError && data.summaries.length > 0 ? <ErrorBanner message={data.loadError} /> : null}
 
       {data.summaries.length === 0 ? (
         <EmptyState

@@ -9,10 +9,12 @@ import { atSizeLimit, loadWithFakeFirestore, missingRefused, refused, resetFires
 import { storedVariation } from '../testing/r1146Golden.fixtures.ts'
 import { stableManagerId } from '../canonical/staffAccess.ts'
 import { jobIdByVariationParent } from './variationFallback.ts'
+import { variationSaveInTime } from './variationSaveLimit.ts'
 
 type Storage = typeof import('./variationStorage.ts')
 type Data = Record<string, unknown>
 const storage = loadWithFakeFirestore<Storage>('../variations/variationStorage.ts')
+const firestore = loadWithFakeFirestore<{ runTransaction: (...args: unknown[]) => Promise<unknown> }>('firebase/firestore')
 
 const VO = 'organizations/org/variations/'
 const SETTINGS = 'organizations/org/settings/'
@@ -434,4 +436,66 @@ test('Turning the tracker on is not stopped by a variation that is removed meanw
   await storage.enableTracker({ organizationId: 'org', parentId: 'JOB-1', parentType: 'project', actorUid: actor.uid })
   assert.equal(store.get(TRACKER)?.enabled, true)
   assert.equal(store.get(`${VO}v2`)?.isDeleted, true)
+})
+
+/** The next save hangs until the function returned is called: the database client then runs it after all. */
+function holdNextSave(): () => void {
+  const run = firestore.runTransaction
+  let go = () => {}
+  const until = new Promise<void>((resolve) => { go = resolve })
+  firestore.runTransaction = async (...args) => {
+    firestore.runTransaction = run
+    await until
+    return run(...args)
+  }
+  return () => go()
+}
+const settled = (work: Promise<unknown> | undefined) => work?.then(() => 'saved', (error: Error) => error.message)
+
+test('A save the sheet no longer waits for writes nothing when it gets through later: new, edit and status', async () => {
+  start(job())
+  const inTime = <T>(save: Parameters<typeof variationSaveInTime<T>>[0], late?: (work: Promise<T>) => void) =>
+    variationSaveInTime((stillWanted) => {
+      const work = save(stillWanted)
+      late?.(work)
+      return work
+    }, 'late', 10)
+  let first: Promise<unknown> | undefined
+  const keep = (work: Promise<unknown>) => { first = work }
+  // A new variation: the second press is what stays.
+  let release = holdNextSave()
+  await assert.rejects(inTime((stillWanted) => add({ id: 'new-1', heading: 'First words', existingRows: saved(), stillWanted }), keep), { message: 'late' })
+  await inTime((stillWanted) => add({ id: 'new-1', heading: 'Second words', existingRows: saved(), stillWanted }))
+  release()
+  await settled(first)
+  assert.equal(store.get(`${VO}new-1`)?.heading, 'Second words')
+  // An edit, then a status.
+  const base = saved()[0]
+  const edit = (heading: string, stillWanted: () => void) =>
+    storage.updateVariation({ organizationId: 'org', actorUid: actor.uid, variation: { ...base, heading }, base, stillWanted })
+  release = holdNextSave()
+  await assert.rejects(inTime((stillWanted) => edit('First words', stillWanted), keep), { message: 'late' })
+  await inTime((stillWanted) => edit('Second words', stillWanted))
+  release()
+  assert.equal(await settled(first), 'late')
+  assert.equal(store.get(VO + base.id)?.heading, 'Second words')
+  release = holdNextSave()
+  await assert.rejects(inTime((stillWanted) => storage.setVariationStatus({ organizationId: 'org', variation: base, status: 'submitted', actor, stillWanted }), keep), { message: 'late' })
+  const before = store.get(VO + base.id)?.status
+  release()
+  assert.equal(await settled(first), 'late')
+  assert.equal(store.get(VO + base.id)?.status, before)
+})
+
+test('The managers of the job hear once of a new variation, however often Save was pressed', async () => {
+  start(job())
+  const users = [{ id: 'U-BOSS', email: 'boss@site.test', firstName: 'Bo', surname: 'Boss', organizationId: 'org', isActive: true, passwordSet: true, permissions: { adminAccess: true, manager: false, operativeMode: false } }] as never
+  const told = () => [...store.entries()].filter(([path]) => /notifications\//i.test(path))
+  await add({ id: 'new-7', heading: 'First words', existingRows: saved(), users, managerIds: ['U-BOSS'] })
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  const once = told().length
+  assert.ok(once >= 1)
+  await add({ id: 'new-7', heading: 'Second words', existingRows: saved(), users, managerIds: ['U-BOSS'] })
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  assert.equal(told().length, once)
 })

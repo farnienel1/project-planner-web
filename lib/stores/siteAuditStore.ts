@@ -1042,8 +1042,8 @@ function followSignedInPerson(): void {
 }
 
 function readStoredRoster(organizationId: string): User[] {
-  if (typeof sessionStorage === 'undefined') return []
   try {
+    if (typeof sessionStorage === 'undefined') return []
     const key = rosterStorageKey(organizationId)
     const raw = key ? sessionStorage.getItem(key) : null
     if (!raw) return []
@@ -1084,8 +1084,8 @@ function readStoredRoster(organizationId: string): User[] {
 }
 
 function writeStoredRoster(organizationId: string, users: User[]): void {
-  if (typeof sessionStorage === 'undefined') return
   try {
+    if (typeof sessionStorage === 'undefined') return
     if (users.length === 0) {
       // An empty read must not wipe the last roster. The next visit still has people to show.
       return

@@ -36,7 +36,11 @@ function loadNotificationPreferencesFromLocalStorage(userId: string): Notificati
 
 function cacheNotificationPreferencesLocally(userId: string, prefs: NotificationPreferences): void {
   if (typeof window === 'undefined') return
-  window.localStorage.setItem(storageKey(userId), JSON.stringify(prefs))
+  try {
+    window.localStorage.setItem(storageKey(userId), JSON.stringify(prefs))
+  } catch {
+    /* storage is full or blocked: the account keeps them */
+  }
 }
 
 export function parseNotificationPreferences(raw: Record<string, unknown> | undefined): NotificationPreferences {
@@ -102,7 +106,11 @@ const USER_TOGGLE_STORAGE_KEY = (userId: string) => `pp.userNotificationPreferen
 
 function cacheUserNotificationPreferences(userId: string, prefs: UserNotificationPreferences): void {
   if (typeof window === 'undefined') return
-  window.localStorage.setItem(USER_TOGGLE_STORAGE_KEY(userId), JSON.stringify(prefs))
+  try {
+    window.localStorage.setItem(USER_TOGGLE_STORAGE_KEY(userId), JSON.stringify(prefs))
+  } catch {
+    /* storage is full or blocked: the account keeps them */
+  }
 }
 
 function loadUserNotificationPreferencesFromLocalStorage(userId: string): UserNotificationPreferences {

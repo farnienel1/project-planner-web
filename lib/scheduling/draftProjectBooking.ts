@@ -5,7 +5,7 @@ import { clockText } from '@/lib/warnings/clashIntervals'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
 import { slotKey, slotToFirestore, type ScheduleDateSlot } from '@/lib/scheduling/scheduleUtils'
 import type { SchedulablePerson, SchedulablePersonKind } from '@/lib/scheduling/scheduleRosterUtils'
-import { ORPHAN_BOOKING_LABEL, bookingRequestClashIds, isSameBookingRequest, normalizeDocumentId, type BookingLeaveConflict, type BookingReplaceRef, type PayrollTimePolicyState } from '@/lib/canonical'
+import { ORPHAN_BOOKING_LABEL, bookingConflictAnswerHolds, bookingRequestClashIds, isSameBookingRequest, normalizeDocumentId, type BookingLeaveConflict, type BookingReplaceRef, type PayrollTimePolicyState } from '@/lib/canonical'
 import { dayKey as orgDayKey } from '@/lib/ios-parity/londonTime'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { calendarDayKey, organizationMidnightOfCalendarDate } from '@/lib/orgTime/organizationWeek'
@@ -30,6 +30,8 @@ export type DraftBookingPerson = {
   leaveByDay?: Record<string, BookingLeaveConflict>
   /** Rulebook 1.41.0 §5: on a `clash_replace` day, the overlapping bookings Replace removes with the new booking. */
   replaceByDay?: Record<string, BookingReplaceRef[]>
+  /** The bookings (ids in lower case) the booker was asked about when they gave the day its ✓. */
+  acceptedByDay?: Record<string, string[]>
 }
 
 export type WizardStep = 'dates' | 'pick-person' | 'review'
@@ -283,10 +285,14 @@ function withoutReplace(person: DraftBookingPerson, dateKey: string): Record<str
   return next
 }
 
+const clashIds = (person: DraftBookingPerson, dateKey: string) =>
+  (person.clashByDay[dateKey] || []).map((clash) => clash.existingBookingId.toLowerCase())
+
 export function acceptDayClash(person: DraftBookingPerson, dateKey: string): DraftBookingPerson {
   return {
     ...person,
     dayStates: { ...person.dayStates, [dateKey]: 'clash_accepted' },
+    acceptedByDay: { ...(person.acceptedByDay ?? {}), [dateKey]: clashIds(person, dateKey) },
     replaceByDay: withoutReplace(person, dateKey),
   }
 }
@@ -343,15 +349,52 @@ export function carryDayDecisions(previous: DraftBookingPerson, rebuilt: DraftBo
     // 1.41.0: a Replace is kept only while the day still clashes with exactly the bookings it would remove.
     const refs = previous.replaceByDay?.[key]
     if (state === 'clash_pending' && before === 'clash_replace' && refs?.length) {
-      const now = new Set((rebuilt.clashByDay[key] || []).map((c) => c.existingBookingId.toLowerCase()))
-      const same = now.size === refs.length && refs.every((ref) => now.has(ref.bookingId.toLowerCase()))
-      if (same) {
+      const clashBookingIds = clashIds(rebuilt, key)
+      if (bookingConflictAnswerHolds({ value: 'replace', answeredFor: refs.map((ref) => ref.bookingId), clashBookingIds })) {
         dayStates[key] = 'clash_replace'
         replaceByDay[key] = refs
       }
     }
   }
   return { ...rebuilt, dayStates, ...(Object.keys(replaceByDay).length ? { replaceByDay } : {}) }
+}
+
+/**
+ * The same days read again because the bookings changed while the form is open (a colleague's booking, or an earlier day's
+ * bookings coming in). What was answered stays, and a day dropped with ✕ stays dropped when its clash goes; a day that
+ * now overlaps a booking nobody was asked about waits for an answer. When that booking goes again (this form's own, for a
+ * moment, when the server refuses it), the ✓ given for the others counts as before.
+ */
+export function carryDayDecisionsOverNewBookings(previous: DraftBookingPerson, rebuilt: DraftBookingPerson): DraftBookingPerson {
+  const carried = carryDayDecisions(previous, rebuilt)
+  const dayStates = { ...carried.dayStates }
+  const acceptedByDay: Record<string, string[]> = {}
+  for (const key of Object.keys(dayStates)) {
+    const before = previous.dayStates[key]
+    if (before === 'removed') dayStates[key] = 'removed'
+    const accepted = before === 'clash_accepted' || before === 'clash_pending'
+      ? previous.acceptedByDay?.[key] ?? (before === 'clash_accepted' ? clashIds(previous, key) : undefined)
+      : undefined
+    if (!accepted) continue
+    acceptedByDay[key] = accepted
+    if (dayStates[key] !== 'clash_accepted' && dayStates[key] !== 'clash_pending') continue
+    const holds = bookingConflictAnswerHolds({ value: 'confirm', answeredFor: accepted, clashBookingIds: clashIds(rebuilt, key) })
+    dayStates[key] = holds ? 'clash_accepted' : 'clash_pending'
+  }
+  return { ...carried, dayStates, ...(Object.keys(acceptedByDay).length ? { acceptedByDay } : {}) }
+}
+
+/** Days this page has saved itself (rulebook §37, 1.199.0): done, so their own booking is no question. */
+export function savedDaysAreDone(person: DraftBookingPerson, savedDayKeys: ReadonlyArray<string>): DraftBookingPerson {
+  if (savedDayKeys.length === 0) return person
+  const done = new Set(savedDayKeys)
+  const others = <T>(byDay: Record<string, T> | undefined) => Object.fromEntries(Object.entries(byDay ?? {}).filter(([key]) => !done.has(key)))
+  return {
+    ...person,
+    dayStates: { ...person.dayStates, ...Object.fromEntries(savedDayKeys.map((key) => [key, 'free' as const])) },
+    clashByDay: others(person.clashByDay),
+    leaveByDay: others(person.leaveByDay),
+  }
 }
 
 /** A person stays in the request while any day is bookable or still waiting for ✓ / ✕. */
@@ -381,17 +424,4 @@ export function markReplaced(replaces: ReadonlyArray<BookingReplaceRef> | null |
 
 function replaceKey(ref: BookingReplaceRef): string {
   return `${ref.collection}/${ref.bookingId}`.toLowerCase()
-}
-
-/**
- * Re-review 1.41 #6: when a multi-day save stops part way (a refused Replace, a cancelled signed-timesheet confirm),
- * the message names the days already saved instead of saying nothing was saved. `saved` are display labels.
- */
-export function partialSaveMessage(message: string, saved: ReadonlyArray<string>): string {
-  if (saved.length === 0) return message
-  const stopped = message
-    .replace(/\s*—\s*nothing was saved\.?/i, '.')
-    .replace(/\s*Nothing was saved\.?/i, '')
-    .trim()
-  return `${stopped} Already saved: ${saved.join('; ')}. The rest were not saved.`
 }

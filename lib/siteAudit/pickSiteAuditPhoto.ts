@@ -21,9 +21,11 @@ export async function pickSiteAuditPhotos(
   timeZone: string,
   pick: (file: File, timeZone: string) => Promise<PickedSiteAuditPhoto> = pickSiteAuditPhoto
 ): Promise<{ photos: PickedSiteAuditPhoto[]; error: string | null }> {
+  // The browser's own list empties as soon as the page clears its file box, so it is copied before the first wait.
+  const picked = [...files]
   const photos: PickedSiteAuditPhoto[] = []
   let error: string | null = null
-  for (const file of files) {
+  for (const file of picked) {
     try {
       photos.push(await pick(file, timeZone))
     } catch (reason: unknown) {

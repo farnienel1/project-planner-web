@@ -1,5 +1,5 @@
 import { personSignatureName } from '@/lib/canonical'
-import { collection, doc, getDoc, getDocs, query, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore'
+import { collection, deleteField, doc, getDoc, getDocs, query, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore'
 import { withTimeout } from '@/lib/client/withTimeout'
 import { companyLogoWriteFields } from '@/lib/canonical/companyLogo'
 import { organizationCreateFields } from '@/lib/canonical/createDocuments'
@@ -29,6 +29,8 @@ import {
   pickPendingOrganizationToReuse,
   shouldSwitchUserToNewOrganization,
   subscriptionStatusFromOrgData,
+  unfinishedOrganizationUpdateFields,
+  type SetupAnswersGiven,
 } from '@/lib/orgSetup/pendingOrganizationReuse'
 import {
   ExistingProjectPlannerLoginError,
@@ -46,6 +48,8 @@ export type CreateOrganizationInput = {
   organizationName: string
   planKey: SubscriptionPlanKey
   orgSetupSettings?: OrgSetupSettings
+  /** The set-up steps filled in on this visit (all, when left out): a second try leaves the others as saved. */
+  setupAnswersGiven?: SetupAnswersGiven
   /** Test activation: skip logo, dashboard seed, and other non-essential writes. */
   skipOptionalAssets?: boolean
   /** Signed-in users creating another firm from Switch organisation. */
@@ -151,7 +155,6 @@ export async function createPendingOrganization(
 
   let reusedPendingOrganization = false
   let organizationId = crypto.randomUUID()
-  let reusedCreatedAt: Date | null = null
   try {
     const creatorSnap = await getDocs(
       query(collection(db, 'organizations'), where('creatorUserId', '==', userId))
@@ -174,7 +177,6 @@ export async function createPendingOrganization(
     if (reusable) {
       organizationId = reusable.id
       reusedPendingOrganization = true
-      reusedCreatedAt = reusable.createdAt ?? now
     }
   } catch {
     // Index / permission: mint a new pending org rather than blocking Activate.
@@ -191,23 +193,27 @@ export async function createPendingOrganization(
     creatorUserId?: string
   }
 
+  const organizationRef = doc(db, 'organizations', organizationId)
+  // Rulebook 1.9.0 `organizationCreateFields`: the shared organisation create shape.
+  const createFields =
+    organizationCreateFields({
+      name: input.organizationName,
+      creatorUserId: userId,
+      planKey: input.planKey,
+      createdAt: now,
+      updatedAt: now,
+      settings: nestedSettings,
+      setupFields: topLevelSetupFields,
+    }) ?? {}
+  const answersGiven = input.setupAnswersGiven ?? { companyDetails: true, features: true }
+  const secondTry = unfinishedOrganizationUpdateFields(createFields, answersGiven)
   await withTimeout(
-    setDoc(
-      doc(db, 'organizations', organizationId),
-      // Rulebook 1.9.0 `organizationCreateFields`: the shared organisation create shape.
-      sanitizeForFirestore(
-        organizationCreateFields({
-          name: input.organizationName,
-          creatorUserId: userId,
-          planKey: input.planKey,
-          createdAt: reusedCreatedAt ?? now,
-          updatedAt: now,
-          settings: nestedSettings,
-          setupFields: topLevelSetupFields,
-        }) ?? {}
-      ) as Record<string, unknown>,
-      { merge: reusedPendingOrganization }
-    ),
+    reusedPendingOrganization
+      ? updateDoc(organizationRef, {
+          ...(sanitizeForFirestore(secondTry.set) as Record<string, unknown>),
+          ...Object.fromEntries(secondTry.remove.map((field) => [field, deleteField()])),
+        })
+      : setDoc(organizationRef, sanitizeForFirestore(createFields) as Record<string, unknown>),
     6000,
     'Could not save the organisation. Click Activate again — your details are still on this page.'
   )
@@ -277,8 +283,11 @@ export async function createPendingOrganization(
     'Could not save the organisation email. Refresh this page, then click Activate again.'
   )
 
-  const notificationPreferences = input.orgSetupSettings?.features.notificationPreferences
-  const annualLeaveDefaults = input.orgSetupSettings?.features.annualLeaveDefaults
+  // A second try leaves the founder's own copy of an untouched step as saved, like the company's.
+  const features =
+    reusedPendingOrganization && existingUser && !answersGiven.features ? undefined : input.orgSetupSettings?.features
+  const notificationPreferences = features?.notificationPreferences
+  const annualLeaveDefaults = features?.annualLeaveDefaults
   const founderFields = founderPermissionFields()
   const leaveFields = annualLeaveDefaults
     ? {

@@ -1,5 +1,5 @@
-import { randomBytes } from 'crypto'
 import { NextRequest } from 'next/server'
+import type Stripe from 'stripe'
 import { getAppBaseUrl, getStripe } from '@/lib/stripe/stripe'
 import { createBillingPortalSession } from '@/lib/stripe/billingPortal'
 import { getResolvedSubscriptionPlan } from '@/lib/stripe/enrichPlansFromStripe'
@@ -21,17 +21,10 @@ import { clampString, isValidEmail, isValidUuid } from '@/lib/security/validatio
 import { bearerToken, firestoreGet, firestorePatch, readString, restFieldsToPlain } from '@/lib/owner/firestoreRest'
 import { requireOrgAccessForUser } from '@/lib/security/requireOrgAccess'
 import { CHECKOUT_SUBMIT_MESSAGE, checkoutPurchaseEmailKind, parseOrgBilling } from '@/lib/stripe/billing'
+import { checkoutIntegrationIdentifier, stripeRequestKey } from '@/lib/stripe/requestKey'
 import { firestoreValue } from '@/lib/stripe/writeOrgBilling'
 
 export const runtime = 'nodejs'
-
-function checkoutIntegrationIdentifier(): string {
-  const alphabet = 'abcdefghijklmnopqrstuvwxyz'
-  const bytes = randomBytes(8)
-  let suffix = ''
-  for (let i = 0; i < 8; i++) suffix += alphabet[bytes[i]! % 26]
-  return `projectplanner_checkout_${suffix}`
-}
 
 type CheckoutBody = {
   planKey?: string
@@ -113,14 +106,14 @@ export async function POST(request: NextRequest) {
 
     let customerId = billing?.stripeCustomerId || undefined
     if (!customerId) {
-      const customer = await stripe.customers.create(
-        {
-          email,
-          name: organizationName || readString(orgDoc.fields, 'name') || undefined,
-          metadata: { organization_id: organizationId, organizationId },
-        },
-        { idempotencyKey: `customer-create-${organizationId}` }
-      )
+      const newCustomer: Stripe.CustomerCreateParams = {
+        email,
+        name: organizationName || readString(orgDoc.fields, 'name') || undefined,
+        metadata: { organization_id: organizationId, organizationId },
+      }
+      const customer = await stripe.customers.create(newCustomer, {
+        idempotencyKey: stripeRequestKey(`customer-create-${organizationId}`, newCustomer),
+      })
       customerId = customer.id
       await firestorePatch(
         token,
@@ -145,46 +138,46 @@ export async function POST(request: NextRequest) {
       accountConfirmed: typeof confirmedField?.booleanValue === 'boolean' ? confirmedField.booleanValue : undefined,
     })
 
-    const session = await stripe.checkout.sessions.create(
-      {
-        mode: 'subscription',
-        customer: customerId,
-        client_reference_id: organizationId,
-        line_items: [{ price: plan.priceId, quantity: 1 }],
-        allow_promotion_codes: false,
-        billing_address_collection: 'required',
-        tax_id_collection: { enabled: true },
-        customer_update: { address: 'auto', name: 'auto' },
-        automatic_tax: { enabled: automaticTaxEnabled() },
-        payment_method_collection: requiresCard ? 'always' : 'if_required',
-        custom_text: {
-          submit: { message: CHECKOUT_SUBMIT_MESSAGE },
-        },
+    const checkout: Stripe.Checkout.SessionCreateParams = {
+      mode: 'subscription',
+      customer: customerId,
+      client_reference_id: organizationId,
+      line_items: [{ price: plan.priceId, quantity: 1 }],
+      allow_promotion_codes: false,
+      billing_address_collection: 'required',
+      tax_id_collection: { enabled: true },
+      customer_update: { address: 'auto', name: 'auto' },
+      automatic_tax: { enabled: automaticTaxEnabled() },
+      payment_method_collection: requiresCard ? 'always' : 'if_required',
+      custom_text: {
+        submit: { message: CHECKOUT_SUBMIT_MESSAGE },
+      },
+      metadata: {
+        organizationId,
+        organization_id: organizationId,
+        userId: user.uid,
+        planKey,
+        purchaseEmail,
+      },
+      subscription_data: {
+        trial_period_days: trialUsed ? undefined : TRIAL_DAYS,
         metadata: {
           organizationId,
           organization_id: organizationId,
           userId: user.uid,
           planKey,
-          purchaseEmail,
         },
-        subscription_data: {
-          trial_period_days: trialUsed ? undefined : TRIAL_DAYS,
-          metadata: {
-            organizationId,
-            organization_id: organizationId,
-            userId: user.uid,
-            planKey,
-          },
-          trial_settings: {
-            end_behavior: { missing_payment_method: requiresCard ? 'cancel' : 'pause' },
-          },
+        trial_settings: {
+          end_behavior: { missing_payment_method: requiresCard ? 'cancel' : 'pause' },
         },
-        success_url: `${baseUrl}/setup/success?session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${baseUrl}/setup?cancelled=1`,
-        integration_identifier: checkoutIntegrationIdentifier(),
       },
-      { idempotencyKey: `checkout-${organizationId}-${planKey}-${bucket}` }
-    )
+      success_url: `${baseUrl}/setup/success?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${baseUrl}/setup?cancelled=1`,
+      integration_identifier: checkoutIntegrationIdentifier(organizationId, planKey),
+    }
+    const session = await stripe.checkout.sessions.create(checkout, {
+      idempotencyKey: stripeRequestKey(`checkout-${organizationId}-${planKey}-${bucket}`, checkout),
+    })
 
     if (!session.url) {
       return jsonError('Stripe did not return a checkout URL', 500)

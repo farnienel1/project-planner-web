@@ -146,6 +146,15 @@ test('P243: qualification reminders 3 months, 1 month, 1 week and 1 day before, 
   assert.equal(managed[0].body, 'Pat Lee: IPAF expires on 31 May 2026.')
 })
 
+test('1.200.0: a visitor whose entry stands on the address this company gave them is reminded, and so is their line manager', () => {
+  const visitor = { ...pat, email: 'pat@home-company.test', assignedManagerUserIds: ['U-LM'] }
+  const run = (viewer: typeof pat | typeof lou, emailClaims?: Record<string, string>) =>
+    qualificationExpiryReminders({ viewer, people: [visitor, lou], operatives: [row], nowMs: Date.UTC(2026, 0, 1), timeZone: zone, emailClaims }).length
+  assert.deepEqual([run(visitor), run(lou)], [0, 0])
+  assert.deepEqual([run(visitor, { 'pat@x.test': 'U-OP' }), run(lou, { 'pat@x.test': 'U-OP' })], [4, 4])
+  assert.equal(run(lou, { 'pat@x.test': 'U-ELSE' }), 0)
+})
+
 test('P243: no reminders from an inactive row, for an inactive person, or for someone else\'s report', () => {
   const now = Date.UTC(2026, 0, 1)
   assert.deepEqual(qualificationExpiryReminders({ viewer: pat, people: [pat], operatives: [{ ...row, isActive: false }], nowMs: now, timeZone: zone }), [])

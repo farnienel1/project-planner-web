@@ -98,6 +98,7 @@ import {
   variationNumberChangeWrites,
   type VariationNumberChangeAsk,
 } from '@/lib/variations/variationNumberChange'
+import type { StillWanted } from '@/lib/variations/variationSaveLimit'
 import { formatVoNumber, newVariationNumberChoice, nextFreeVoNumber, orderForTrackerEnable } from '@/lib/variations/variationNumbering'
 import {
   fallbackItemMaps,
@@ -406,7 +407,8 @@ async function persistVariationDocument(
   variation: Variation,
   base?: Variation | null,
   /** The changed fields when the rulebook worked them out for this action (`variationStatusChangeFields`). */
-  change?: DocumentWriteFields | null
+  change?: DocumentWriteFields | null,
+  stillWanted?: StillWanted
 ): Promise<VariationSaveOutcome> {
   const itemRef = itemCopyRef(organizationId, variation.id)
   const collectionRef = variationRef(organizationId, variation.id)
@@ -425,6 +427,7 @@ async function persistVariationDocument(
           ? { set: variationToFirestore(variation), remove: [] }
           : (change ?? variationEditWriteFields(base ?? variationFromFirestore(variation.id, stored), variation, stored))
         if (Object.keys(write.set).length === 0 && write.remove.length === 0) return
+        stillWanted?.()
         const stamp = { updatedAt: serverTimestamp(), ...metadata }
         const fields = { ...firestoreUpdateFields(write), ...stamp }
         if (stored) transaction.update(collectionRef, fields)
@@ -519,7 +522,9 @@ export function subscribeParentVariations(
         )
         publish('collection')
       },
-      () => {
+      // Refused by the security rules: every save also writes the job's log, read below. Any other failure is said.
+      (error) => {
+        if (!isPermissionDenied(error)) return onError?.(error)
         sources.collection = []
         publish('collection')
       }
@@ -540,7 +545,7 @@ export function subscribeParentVariations(
         sources.items = itemCopiesOfJob(snap.docs, parentId)
         publish('items')
       },
-      () => publish('items')
+      (error) => (isPermissionDenied(error) ? publish('items') : onError?.(error))
     ),
   ]
   return () => {
@@ -689,6 +694,9 @@ async function saveVariationNotices(organizationId: string, notices: VariationNo
   )
 }
 
+/** The new variations whose managers were told, in this tab. */
+const announced = new Set<string>()
+
 /**
  * Adds a variation. Rulebook 1.168.0 (§22 "Saving a variation"): ONE transaction reads the job's log
  * (`settings/variations_{jobId}`) and its `variations`, makes the variation from the screen's rows plus those
@@ -723,6 +731,7 @@ export async function createVariation(input: {
   managerIds?: string[]
   existingRows?: Variation[]
   tracker?: VariationTracker
+  stillWanted?: StillWanted
 }): Promise<Variation & { saveOutcome: VariationSaveOutcome }> {
   if (!db) throw new Error('Firestore not configured')
   const id = input.id ?? newUuid()
@@ -777,6 +786,7 @@ export async function createVariation(input: {
     // A new variation has neither date yet and no removed evidence: the screen's copy leaves them off.
     const { submittedAt: _submittedAt, closedAt: _closedAt, removedEvidence: _removedEvidence, ...row } = variationFromSaveRow(created.row)
     const map = variationToFirestore(row)
+    input.stillWanted?.()
     transaction.set(variationRef(input.organizationId, id), map, { merge: true })
     transaction.set(itemRef, { ...map, ...variationItemCopyFields(row, input.organizationId) }, { merge: true })
     writeLogIn(transaction, input.organizationId, input, log, [storedEntry(map)], full)
@@ -796,9 +806,11 @@ export async function createVariation(input: {
       customLines: input.customLines ?? stored.customLines,
       subcontractorLines: input.subcontractorLines ?? stored.subcontractorLines,
     }
-    outcome = await updateVariation({ organizationId: input.organizationId, variation: draft, actorUid: input.actor.uid, base: stored })
+    outcome = await updateVariation({ organizationId: input.organizationId, variation: draft, actorUid: input.actor.uid, base: stored, stillWanted: input.stillWanted })
   }
-  if (input.users) {
+  // Once for each variation, however often Save is pressed: the answer to an earlier press can come after this one's.
+  if (input.users && !announced.has(id)) {
+    announced.add(id)
     void saveVariationNotices(
       input.organizationId,
       variationAddedNotices({
@@ -822,9 +834,10 @@ export async function updateVariation(input: {
   variation: Variation
   actorUid: string
   base: Variation | null
+  stillWanted?: StillWanted
 }): Promise<VariationSaveOutcome> {
   const next = withCounters({ ...input.variation, updatedByUid: input.actorUid, updatedAt: new Date() })
-  return persistVariationDocument(input.organizationId, next, input.base ? withCounters(input.base) : null)
+  return persistVariationDocument(input.organizationId, next, input.base ? withCounters(input.base) : null, null, input.stillWanted)
 }
 
 /**
@@ -972,6 +985,7 @@ export async function setVariationStatus(input: {
   variation: Variation
   status: VariationStatus
   actor: { uid: string; name: string }
+  stillWanted?: StillWanted
 }): Promise<Variation> {
   // Rulebook 1.146.0 `variationStatusChangeFields`: Submitted / Closed lock the number, Open clears the lock in the
   // same write; `variationRowWithStatus` is the variation as the screen then holds it.
@@ -982,7 +996,7 @@ export async function setVariationStatus(input: {
   await persistVariationDocument(input.organizationId, next, withCounters(input.variation), {
     set: firestoreSaveFields({ fields: write.set, timestampFields: write.timestampFields }),
     remove: write.remove,
-  })
+  }, input.stillWanted)
   return next
 }
 

@@ -34,6 +34,7 @@ import { notifyClientCreated } from '@/lib/notifications/companyActivity'
 import { EmptyState, IosFormModal, PageHeader } from '@/components/ios/primitives'
 import { WorkCards } from '@/components/projects/WorkCard'
 import { afterPrimaryWrite } from '@/lib/client/afterPrimaryWrite'
+import { usePageOpen } from '@/lib/client/usePageOpen'
 import { tidyUkPostcodesInText } from '@/lib/maps/ukPostcode'
 import { canDeleteClient, clientsListOrder } from '@/lib/canonical'
 
@@ -136,6 +137,7 @@ function ClientInfo({ client }: { client: Client }) {
 
 export function ClientsScreen({ selectedId }: { selectedId?: string }) {
   const router = useRouter()
+  const pageOpen = usePageOpen()
   const { navigate: navigateTo, prefetch, pendingHref } = usePendingNavigation()
   const { user, organization } = useAuthStore()
   const { clients, projects, smallWorks, loadClients, loadProjects, loadSmallWorks, createClient, updateClient, deleteClient, clientsLoadedOrgId, clientsError, error: storeError } =
@@ -258,7 +260,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
       }))
       setCreateOpen(false)
       setCreatedAlert(`Client '${created.name}' has been created successfully!`)
-      router.push(`/dashboard/clients/${created.id}`)
+      if (pageOpen.current) router.push(`/dashboard/clients/${created.id}`)
     } catch (err: unknown) {
       setError(plainErrorMessage(err, 'Failed to create client'))
     } finally {
@@ -288,7 +290,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
       await deleteClient(organization.id, selected.id)
       setDeleteOpen(false)
       setEditing(null)
-      router.push('/dashboard/clients')
+      if (pageOpen.current) router.push('/dashboard/clients')
     } catch (err: unknown) {
       setError(plainErrorMessage(err, 'Failed to delete client'))
     } finally {
@@ -409,6 +411,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
           title="New Client"
           error={error}
           onCancel={() => setCreateOpen(false)}
+          saving={saving}
           footer={
             <button
               type="submit"
@@ -431,6 +434,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
           title="Edit Client"
           error={error}
           onCancel={() => setEditing(null)}
+          saving={saving}
           footer={
             <div className="space-y-3">
               <button
@@ -467,6 +471,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
           title="Delete Client"
           error={error}
           onCancel={() => setDeleteOpen(false)}
+          saving={saving}
           footer={
             <div className="flex gap-3">
               <button

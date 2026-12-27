@@ -20,6 +20,8 @@ const CACHE_KEY = 'pp.geocode.cache.v3'
 const MIN_INTERVAL_MS = 100
 
 export type GeoPoint = { latitude: number; longitude: number }
+/** The service that looks an address up gave no answer (no signal, too busy), so nothing is known about the address. */
+type NoAnswer = 'noAnswer'
 
 export type ReverseGeocodeResult = {
   displayName: string
@@ -98,20 +100,21 @@ async function fetchSiteCoordinateFromApi(input: {
   postcode?: string
   siteName?: string
   siteAddress?: string
-}, country: string): Promise<GeoPoint | null> {
+}, country: string): Promise<GeoPoint | NoAnswer | null> {
   try {
     const response = await geocodeApiFetch('/api/geocode', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(country === 'GB' ? { site: input } : { site: input, country }),
     })
-    if (!response.ok) return null
+    // 404 is its "not found".
+    if (!response.ok) return response.status === 404 ? null : 'noAnswer'
     const data = (await response.json()) as { latitude?: number; longitude?: number }
     if (data.latitude == null || data.longitude == null) return null
     if (!Number.isFinite(data.latitude) || !Number.isFinite(data.longitude)) return null
     return { latitude: data.latitude, longitude: data.longitude }
   } catch {
-    return null
+    return 'noAnswer'
   }
 }
 
@@ -141,10 +144,10 @@ async function resolveSiteCoordinateInternal(input: {
   postcode?: string
   siteName?: string
   siteAddress?: string
-}, country: string): Promise<GeoPoint | null> {
+}, country: string): Promise<GeoPoint | NoAnswer | null> {
   const fromApi = await fetchSiteCoordinateFromApi(input, country)
-  if (fromApi) return fromApi
-  return geocodeWithClientFallback(input, country)
+  if (fromApi && fromApi !== 'noAnswer') return fromApi
+  return (await geocodeWithClientFallback(input, country)) ?? fromApi
 }
 
 async function resolveQueryCoordinateInternal(query: string, country: string): Promise<GeoPoint | null> {
@@ -180,6 +183,18 @@ export async function geocodeSiteProject(input: {
   siteName?: string
   siteAddress?: string
 }, countryCode?: string | null): Promise<GeoPoint | null> {
+  const found = await lookUpSite(input, countryCode)
+  return found === 'noAnswer' ? null : found
+}
+
+async function lookUpSite(input: {
+  addressLine1?: string
+  addressLine2?: string
+  townCity?: string
+  postcode?: string
+  siteName?: string
+  siteAddress?: string
+}, countryCode?: string | null): Promise<GeoPoint | NoAnswer | null> {
   const country = normalizeCompanyCountryCode(countryCode) || 'GB'
   const full = formatSiteAddress(input)
   if (!isMappableSiteAddress(full) && !isMappableSiteAddress(input.siteAddress || '')) {
@@ -191,7 +206,7 @@ export async function geocodeSiteProject(input: {
   if (cacheKey && cache[cacheKey]) return cache[cacheKey]
 
   const coords = await scheduleGeocode(() => resolveSiteCoordinateInternal(input, country))
-  if (!coords) return null
+  if (!coords || coords === 'noAnswer') return coords
 
   if (cacheKey) {
     cache[cacheKey] = coords
@@ -201,6 +216,7 @@ export async function geocodeSiteProject(input: {
   return coords
 }
 
+/** As `geocodeSiteProject`, and tells an address that is not known (null) from a look-up without an answer. */
 export async function resolveSiteCoordinate(
   input: {
     addressLine1?: string
@@ -212,9 +228,9 @@ export async function resolveSiteCoordinate(
   },
   stored?: GeoPoint | null,
   countryCode?: string | null
-): Promise<GeoPoint | null> {
+): Promise<GeoPoint | NoAnswer | null> {
   if (stored) return stored
-  return geocodeSiteProject(input, countryCode)
+  return lookUpSite(input, countryCode)
 }
 
 export async function reverseGeocode(latitude: number, longitude: number): Promise<ReverseGeocodeResult | null> {

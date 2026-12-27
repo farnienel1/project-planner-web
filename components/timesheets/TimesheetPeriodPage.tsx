@@ -243,6 +243,7 @@ import {
 } from '@/lib/canonical'
 import { useOrganizationCurrency } from '@/lib/stores/organizationDocumentStore'
 import { useHolidayStore } from '@/lib/stores/holidayStore'
+import { HeldWhileSaving } from '@/components/ui/HeldWhileSaving'
 import { ClaimEvidencePicker, EvidenceLinks, resolveEvidenceSlots, slotsFromEvidence, type EvidenceSlot } from '@/components/claims/ClaimEvidencePicker'
 import { deleteOwnClaimFiles, discardClaimEvidence, storedFileBytes } from '@/lib/payeClaims/payeClaimsData'
 import { PDF_LOAD_FAILED_MESSAGE, loadExportModule } from '@/lib/pdf/loadExportModule'
@@ -412,6 +413,8 @@ export function TimesheetPeriodPage({
   const [managerSignOpen, setManagerSignOpen] = useState(false)
   const [signature, setSignature] = useState<string | null>(null)
   const [extraMode, setExtraMode] = useState<'priceWork' | 'expense' | null>(null)
+  /** Counts the add / edit forms that were cancelled. */
+  const extraFormRound = useRef(0)
   const [editingLineId, setEditingLineId] = useState<string | null>(null)
   const [hoursStart, setHoursStart] = useState('07:30')
   const [hoursEnd, setHoursEnd] = useState('16:00')
@@ -1334,6 +1337,8 @@ export function TimesheetPeriodPage({
     priceWork?: TimesheetDraft['priceWorkEntries'][number]
     expense?: TimesheetDraft['expenseEntries'][number]
   }): Promise<boolean> => {
+    // Cancelled while it saved: another form may be open by the time it is done.
+    const round = extraFormRound.current
     // Nothing is saved without an organisation (`persist` returns early), so no sound and the form stays open.
     if (!organization?.id) return false
     // Review of #347: still loading the pay inputs is not a refusal — the message `persist` would give, no sound.
@@ -1356,9 +1361,11 @@ export function TimesheetPeriodPage({
         return false
       }
       feedback('timesheetSaved')
-      setExtraMode(null)
-      setEditingEntryId(null)
-      setLateEditing(false)
+      if (extraFormRound.current === round) {
+        setExtraMode(null)
+        setEditingEntryId(null)
+        setLateEditing(false)
+      }
       return true
     }
     const next =
@@ -1373,8 +1380,10 @@ export function TimesheetPeriodPage({
       return false
     }
     feedback('timesheetSaved')
-    setExtraMode(null)
-    setEditingEntryId(null)
+    if (extraFormRound.current === round) {
+      setExtraMode(null)
+      setEditingEntryId(null)
+    }
     return true
   }
 
@@ -2788,6 +2797,7 @@ export function TimesheetPeriodPage({
           }
           timeZone={timeZone}
           onCancel={() => {
+            extraFormRound.current += 1
             setExtraMode(null)
             setEditingEntryId(null)
             setLateEditing(false)
@@ -4059,6 +4069,8 @@ function ExtraForm({
   const [evidence, setEvidence] = useState<EvidenceSlot[]>(() => slotsFromEvidence(initial?.evidence))
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  /** Cancel was pressed: an entry whose files are still going up is not saved behind the closed form. */
+  const cancelled = useRef(false)
   const [entryId] = useState(() => initial?.id ?? newUuid())
   /** The rulebook's entry (`timesheetEntryDraft`) from what is typed so far, or what is still missing. */
   const entryWith = (list: ReadonlyArray<unknown>) =>
@@ -4094,7 +4106,7 @@ function ExtraForm({
     const uploaded: PayeClaimEvidence[] = []
     let saved = false
     try {
-      const list = await resolveEvidenceSlots(evidence, uploaded)
+      const list = await resolveEvidenceSlots(evidence, uploaded, () => cancelled.current)
       const { priceWork: priceWorkEntry, expense } = entryWith(list)
       saved = await onSave(priceWork ? { priceWork: priceWorkEntry } : { expense })
     } catch (err: unknown) {
@@ -4132,11 +4144,18 @@ function ExtraForm({
             {priceWork ? <BriefcaseIcon /> : <ReceiptPercentIcon />}
           </IconTile>
           <h2 id="ts-extra-form-title">{heading}</h2>
-          <PuButton size="sm" onClick={onCancel}>
+          <PuButton
+            size="sm"
+            onClick={() => {
+              cancelled.current = true
+              onCancel()
+            }}
+          >
             Cancel
           </PuButton>
         </div>
         <div className="pu-modal-b">
+          <HeldWhileSaving saving={saving}>
           <label className="pu-form-label">
             {mode === 'expense' ? 'Expense name' : 'Price work name'}
             <input value={title} onChange={(e) => setTitle(e.target.value)} className="pu-inp" />
@@ -4228,6 +4247,7 @@ function ExtraForm({
               ) : null}
             </div>
           ) : null}
+          </HeldWhileSaving>
           {startExpense?.receiptName && (startExpense.evidence?.length ?? 0) === 0 ? (
             <span className="pu-sub">
               {startExpense.receiptName} · {CLAIM_EVIDENCE_LEGACY_RECEIPT_NOTE}

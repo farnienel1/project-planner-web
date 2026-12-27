@@ -67,6 +67,41 @@ export function pickPendingOrganizationToReuse(
   return pickReusablePendingOrganization(orgs, userId, organizationName)
 }
 
+/** The set-up steps the person filled in on this visit. The other step only holds what an empty form starts with. */
+export type SetupAnswersGiven = { companyDetails: boolean; features: boolean }
+
+/** Written once, when the company is made (`organizationCreateFields`, rulebook §14, §16). */
+const WRITTEN_AT_CREATE_ONLY = new Set(['members', 'creatorUserId', 'subscription', 'billing', 'teamOnboarding', 'createdAt'])
+const FEATURE_FIELDS = new Set(['payrollTimePolicy', 'annualLeaveDefaults', 'warningDetection', 'invoicing'])
+const FEATURE_SETTINGS = new Set(['myScheduleOptions', 'materialCutOff'])
+const OPTIONAL_ADDRESS_LINES = ['officeAddressLine2', 'officeCounty', 'officePostcode']
+
+/**
+ * What a second try writes on the company the first try made: a partial update of its name, settings and set-up
+ * answers (`created` is the `organizationCreateFields` shape of this try). The fields written at create only are left
+ * alone; the security rules refuse the whole save when `billing` is sent again. A step the person did not touch on this
+ * visit is left as saved: after the payment page the forms are empty again, and would replace the first answers.
+ */
+export function unfinishedOrganizationUpdateFields(
+  created: Record<string, unknown>,
+  given: SetupAnswersGiven
+): { set: Record<string, unknown>; remove: string[] } {
+  const set: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(created)) {
+    if (WRITTEN_AT_CREATE_ONLY.has(key)) continue
+    if (key === 'settings') {
+      for (const [name, setting] of Object.entries((value || {}) as Record<string, unknown>)) {
+        if (FEATURE_SETTINGS.has(name) ? given.features : given.companyDetails) set[`settings.${name}`] = setting
+      }
+    } else if (key === 'name' || key === 'updatedAt' || (FEATURE_FIELDS.has(key) ? given.features : given.companyDetails)) {
+      set[key] = value
+    }
+  }
+  // A new address never keeps a line of the address before it.
+  const remove = 'officeAddressLine1' in set ? OPTIONAL_ADDRESS_LINES.filter((line) => !(line in set)) : []
+  return { set, remove }
+}
+
 /**
  * Switch the signed-in user onto a newly created pending org only when they do not
  * already have a paid/complete organisation. Additional-org setup must not yank them

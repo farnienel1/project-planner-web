@@ -66,6 +66,7 @@ import {
   type BookingConflictRow,
 } from '@/components/scheduling/BookingConflictRows'
 import { useLeaveConflictCheck } from '@/components/scheduling/useLeaveConflictCheck'
+import { useFormWindow } from '@/lib/ui/formWindow'
 import { dayKey as orgDayKey } from '@/lib/ios-parity/londonTime'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { worksInTab, worksListSearch, worksTabCounts } from '@/lib/canonical'
@@ -282,6 +283,13 @@ export function MyScheduleSelfBookingScreen({
   const [projectStatus, setProjectStatus] = useState<JobFilter>('active')
   const [smallStatus, setSmallStatus] = useState<JobFilter>('active')
   const [bookSheetDay, setBookSheetDay] = useState<Date | null>(null)
+  // Not closed under a save or the "Check these days" question asked from it. That question stands outside the sheet, so
+  // the sheet lets go of the Tab key until it is answered.
+  const { windowRef: bookSheetRef, background: bookSheetBackground } = useFormWindow({
+    open: bookSheetDay !== null && leaveGate.dialog === null,
+    saving: busy || leaveGate.dialog !== null,
+    onClose: () => setBookSheetDay(null),
+  })
   const [editingBookingId, setEditingBookingId] = useState<string | null>(null)
   const [savingEdit, setSavingEdit] = useState(false)
 
@@ -666,7 +674,9 @@ export function MyScheduleSelfBookingScreen({
   const filteredProjects = worksListSearch(worksInTab(bookableProjects, projectStatus, undefined, timeZone), projectQuery)
   const filteredSmallWorks = worksListSearch(worksInTab(bookableSmallWorks, smallStatus, undefined, timeZone), smallQuery)
 
-  function SlotPicker({
+  // Plain functions, not components of their own: as components they were made anew at every change, and the hours bar
+  // under the pointer with them.
+  function slotPicker({
     locKey,
     type,
     locationId,
@@ -722,7 +732,7 @@ export function MyScheduleSelfBookingScreen({
     )
   }
 
-  function LocationRow({
+  function locationRow({
     locKey,
     name,
     type,
@@ -737,7 +747,7 @@ export function MyScheduleSelfBookingScreen({
   }) {
     const open = expandedLoc === locKey
     return (
-      <div>
+      <div key={locKey}>
         <button
           type="button"
           onClick={() => setExpandedLoc(open ? null : locKey)}
@@ -751,7 +761,7 @@ export function MyScheduleSelfBookingScreen({
           </span>
           <Chevron open={open} />
         </button>
-        <SlotPicker locKey={locKey} type={type} locationId={locationId} customLocationName={customLocationName} />
+        {slotPicker({ locKey, type, locationId, customLocationName })}
       </div>
     )
   }
@@ -949,14 +959,16 @@ export function MyScheduleSelfBookingScreen({
       {bookSheetDay ? (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center"
-          onClick={() => setBookSheetDay(null)}
+          {...bookSheetBackground}
         >
           <div
+            ref={bookSheetRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-label="Book yourself in"
             className="card pad"
-            style={{ width: '100%', maxWidth: 1100, maxHeight: '88vh', overflow: 'auto' }}
+            style={{ width: '100%', maxWidth: 1100, maxHeight: '88vh', overflow: 'auto', outline: 'none' }}
             onClick={(event) => event.stopPropagation()}
           >
             <div className="row" style={{ marginBottom: 12 }}>
@@ -974,15 +986,9 @@ export function MyScheduleSelfBookingScreen({
           {filteredOther.length === 0 ? (
             <p className="muted small">No locations match that search.</p>
           ) : (
-            filteredOther.map((loc) => (
-              <LocationRow
-                key={loc.key}
-                locKey={loc.key}
-                name={loc.name}
-                type={loc.type}
-                customLocationName={loc.custom}
-              />
-            ))
+            filteredOther.map((loc) =>
+              locationRow({ locKey: loc.key, name: loc.name, type: loc.type, customLocationName: loc.custom })
+            )
           )}
         </BookColumn>
         <BookColumn title="Projects" hue="proj" count={filteredProjects.length}>
@@ -991,15 +997,9 @@ export function MyScheduleSelfBookingScreen({
           {filteredProjects.length === 0 ? (
             <p className="muted small">No projects in this filter.</p>
           ) : (
-            filteredProjects.map((project) => (
-              <LocationRow
-                key={project.id}
-                locKey={`project:${project.id}`}
-                name={projectLabel(project)}
-                type="project"
-                locationId={project.id}
-              />
-            ))
+            filteredProjects.map((project) =>
+              locationRow({ locKey: `project:${project.id}`, name: projectLabel(project), type: 'project', locationId: project.id })
+            )
           )}
         </BookColumn>
         <BookColumn title="Small works" hue="sw" count={filteredSmallWorks.length}>
@@ -1008,15 +1008,9 @@ export function MyScheduleSelfBookingScreen({
           {filteredSmallWorks.length === 0 ? (
             <p className="muted small">No small works in this filter.</p>
           ) : (
-            filteredSmallWorks.map((project) => (
-              <LocationRow
-                key={project.id}
-                locKey={`sw:${project.id}`}
-                name={projectLabel(project)}
-                type="small_work"
-                locationId={project.id}
-              />
-            ))
+            filteredSmallWorks.map((project) =>
+              locationRow({ locKey: `sw:${project.id}`, name: projectLabel(project), type: 'small_work', locationId: project.id })
+            )
           )}
         </BookColumn>
             </div>

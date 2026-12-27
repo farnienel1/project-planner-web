@@ -32,6 +32,7 @@ import { dayKey } from '@/lib/ios-parity/londonTime'
 import { notifyCompanyActivity } from '@/lib/notifications/companyActivity'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { normalizeDocumentId } from '@/lib/canonical'
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { feedback } from '@/lib/feedbackSounds/feedback'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import { WarningCardActions, WarningDismissButton, WarningDismissDialog } from '@/components/warnings/WarningCardActions'
@@ -290,11 +291,14 @@ function LeaveCard({
 
 function QualificationCard({
   warning,
+  error,
   onDismiss,
   operativeHref,
   showOpenOperative,
 }: {
   warning: QualificationExpiryWarning
+  /** Why the last Dismiss of this one was refused. */
+  error?: string | null
   onDismiss?: (warning: QualificationExpiryWarning) => Promise<void>
   operativeHref: string
   showOpenOperative: boolean
@@ -332,6 +336,7 @@ function QualificationCard({
       <div className="card-b stack" style={{ gap: 10 }}>
         <p><Words runs={card.sentence} /></p>
         {card.note ? <p className="muted small">{card.note}</p> : null}
+        {error ? <p className="small font-semibold text-(--red)" role="alert">{error}</p> : null}
         <WarningCardActions
           primary={
             showOpenOperative ? (
@@ -426,6 +431,9 @@ export function WarningsScreen({
 }) {
   const [filter, setFilter] = useState<FilterChip>('all')
   const [busyId, setBusyId] = useState<string | null>(null)
+  // Kept here, by warning: a refused step can take its card off the list for a moment and put it back as a new one.
+  const [refused, setRefused] = useState<{ id: string; text: string } | null>(null)
+  const refusedText = (id: string) => (refused?.id === id ? refused.text : null)
   // Owner decision 8 Dec 2026 ("Any admin or manager"), applied to Warnings too (owner confirmed 8 Dec): Book labour is
   // rulebook §2 `canScheduleOperatives` (`canOpenJobScheduling`: no user yet reads false), the rule the Book labour
   // flow itself checks and iOS `WarningsDetailView` uses — not admin access or the stored manager flag.
@@ -538,6 +546,15 @@ export function WarningsScreen({
     ]
   )
 
+  const dismissQualification = async (warning: QualificationExpiryWarning) => {
+    setRefused(null)
+    try {
+      await onDismissQualification?.(warning)
+    } catch (caught) {
+      setRefused({ id: warning.id, text: plainErrorMessage(caught, WARNING_DISMISS_COPY.failed) })
+    }
+  }
+
   const handleAccept = async (clash: {
     id: string
     bookingAId: string
@@ -546,14 +563,17 @@ export function WarningsScreen({
     pairs?: Array<{ bookingAId: string; bookingBId: string }>
   }) => {
     setBusyId(clash.id)
+    setRefused(null)
     try {
       await onAcceptClash(clash)
+    } catch (caught) {
+      setRefused({ id: clash.id, text: plainErrorMessage(caught, 'Could not approve this clash.') })
     } finally {
       setBusyId(null)
     }
   }
 
-  const handleRemoveEntry = async (entry: ClashTimelineEntry) => {
+  const handleRemoveEntry = async (entry: ClashTimelineEntry, clashId: string) => {
     const label = displayTitle(entry)
     // Rulebook §2 (1.33.0): bookings are deleted (with the tombstone), never cancelled; only offered when
     // `bookingRemoveAction` is `delete`.
@@ -561,14 +581,15 @@ export function WarningsScreen({
     if (!window.confirm(`Delete the booking for ${label}?`)) return
     const id = entry.managerBookingId || entry.bookingId
     setBusyId(id)
+    setRefused(null)
     try {
       if (entry.managerBookingId) await onDeleteManagerBooking(entry.managerBookingId)
       else await onDeleteBooking(entry.bookingId)
       feedback('bookingDeleted')
-    } catch (error) {
-      // Owner decision 8: the refusal sound, then the error goes where it went before.
+    } catch (caught) {
+      // Owner decision 8: the refusal sound, and the reason on the clash's card.
       feedback('actionRefused')
-      throw error
+      setRefused({ id: clashId, text: plainErrorMessage(caught, 'Could not delete this booking.') })
     } finally {
       setBusyId(null)
     }
@@ -733,7 +754,8 @@ export function WarningsScreen({
             <QualificationCard
               key={item.warning.id}
               warning={item.warning}
-              onDismiss={onDismissQualification}
+              error={refusedText(item.warning.id)}
+              onDismiss={onDismissQualification ? dismissQualification : undefined}
               operativeHref={editUserHrefForOperative(item.warning.operativeId, operatives, users)}
               showOpenOperative={canOpenOperativeFromWarning(
                 user,
@@ -768,8 +790,9 @@ export function WarningsScreen({
                 busyId === item.warning.bookingAId ||
                 busyId === item.warning.bookingBId
               }
+              error={refusedText(item.warning.id)}
               onApprove={() => handleAccept(item.warning)}
-              onRemove={handleRemoveEntry}
+              onRemove={(entry) => handleRemoveEntry(entry, item.warning.id)}
               canRemove={canRemoveClashEntry}
               onDismiss={dismissFor(managerClashDismissRequest(item.warning, timeZone))}
             />
@@ -787,8 +810,9 @@ export function WarningsScreen({
               busyId === item.warning.bookingAId ||
               busyId === item.warning.bookingBId
             }
+            error={refusedText(item.warning.id)}
             onApprove={() => handleAccept(item.warning)}
-            onRemove={handleRemoveEntry}
+            onRemove={(entry) => handleRemoveEntry(entry, item.warning.id)}
             canRemove={canRemoveClashEntry}
             onDismiss={dismissFor(operativeClashDismissRequest(item.warning, timeZone))}
           />

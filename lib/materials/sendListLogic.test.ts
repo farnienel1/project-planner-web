@@ -101,3 +101,17 @@ test('plain-text greeting uses the full contact name', () => {
   assert.equal(supplierGreeting('Alex Smith', false), 'Alex')
   assert.equal(supplierGreeting('  ', false), 'there')
 })
+
+test('an open send sheet keeps what the person ticked when a colleague changes the list', async () => {
+  const { sendListTicks } = await import('./sendListLogic.ts')
+  const rows = (...ids: string[]) => ids.map((id) => ({ id }))
+  const ticks = (input: Parameters<typeof sendListTicks>[0]) => [...sendListTicks(input)]
+  const chosen = new Set(['cable', 'clips'])
+  const opening = new Set(['cable', 'socket', 'clips'])
+  // The socket was unticked: it stays so when the same lines come in anew.
+  assert.deepEqual(ticks({ before: rows('cable', 'socket', 'clips'), now: rows('cable', 'socket', 'clips'), chosen, opening }), ['cable', 'clips'])
+  // A line added meanwhile is not ordered unseen; a removed one is gone.
+  assert.deepEqual(ticks({ before: rows('cable', 'socket', 'clips'), now: rows('cable', 'socket', 'pipe'), chosen, opening: new Set(['cable', 'socket', 'pipe']) }), ['cable'])
+  // Opened before the lines were here.
+  assert.deepEqual(ticks({ before: [], now: rows('cable', 'socket', 'clips'), chosen: new Set(), opening }), ['cable', 'socket', 'clips'])
+})
