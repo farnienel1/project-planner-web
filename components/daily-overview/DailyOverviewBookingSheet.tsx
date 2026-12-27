@@ -27,6 +27,7 @@ import { bookableWorks } from '@/lib/access/workAccess'
 import { useDeadlineAssignedProjectIds } from '@/lib/deadlines/useDeadlineAssignedProjectIds'
 import { findOperativeForUser } from '@/lib/operatives/operativeRosterUtils'
 import { bookingRowUserId } from '@/lib/daily-overview/bookingRowUser'
+import { rateOnScreen } from '@/lib/daily-overview/bookingSheetRate'
 import { splitBookingMoveCatalogues } from '@/lib/projects/bookingMoveCatalogues'
 import { bookingBookedByText, worksInTab, worksTabCounts } from '@/lib/canonical'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
@@ -127,19 +128,23 @@ export function DailyOverviewBookingSheet({
   const storedSlot = sheetSlotChoiceFromRaw(row.timeSlotRaw, row)
   const [slot, setSlot] = useState<ScheduleSlotChoice>(storedSlot)
   // Rulebook 1.29.0 §25: the labour booking's own overtime rate (`otMultiplierOverride`; null = the organisation's).
-  const storedRate = (() => {
+  const rateNow = (() => {
     const stored =
       bookings.find((entry) => entry.id === row.bookingId)?.otMultiplierOverride ??
       managerSiteBookings.find((entry) => entry.id === row.bookingId)?.otMultiplierOverride
     return typeof stored === 'number' ? stored : null
   })()
-  const [overtimeRate, setOvertimeRate] = useState<number | null>(storedRate)
+  // The stored rate the field was last filled from.
+  const [rateSeen, setRateSeen] = useState<number | null>(rateNow)
+  const [overtimeRate, setOvertimeRate] = useState<number | null>(rateNow)
+  // A rate picked in this sheet stays, also after a save of it was refused and the stored one is back.
+  const [ratePicked, setRatePicked] = useState(false)
   // Rulebook 1.32.0 (review fix r274 S4): the rate travels with every save — hours, another job, Other — and with a
   // move to the other collection (a new document); never stored when it equals the organisation's (decision A).
   const { data: rateOrgDocument } = useOrganizationDocument()
   const rateFields = (newDocument: boolean) =>
     overtimeMultiplierMoveFields({
-      stored: storedRate,
+      stored: rateNow,
       chosen: overtimeRate,
       organizationMultiplier: organizationOvertimeMultiplier(rateOrgDocument ?? {}, bookingDayKey(day), timeZone),
       newDocument,
@@ -175,9 +180,15 @@ export function DailyOverviewBookingSheet({
     const storedBreakRemoved = operative?.isBreakRemoved === true || manager?.isBreakRemoved === true
     setBreakRemoved(storedBreakRemoved)
     setOpenedBreakRemoved(storedBreakRemoved)
+    setRateSeen(rateNow)
+    setOvertimeRate(rateNow)
+    setRatePicked(false)
     setSlot(sheetSlotChoiceFromRaw(row.timeSlotRaw, row))
     setWorkStartTime(row.workStartTime || prefill.start)
     setWorkEndTime(row.workEndTime || prefill.end)
+  } else if (rateNow !== rateSeen) {
+    setRateSeen(rateNow)
+    setOvertimeRate(rateOnScreen({ shown: overtimeRate, picked: ratePicked, now: rateNow }))
   }
 
   // Until the hours are edited, a booking with no clock times follows the day's prefill as it loads.
@@ -610,7 +621,10 @@ export function DailyOverviewBookingSheet({
               workEndTime={workEndTime}
               isBreakRemoved={breakRemoved}
               value={overtimeRate}
-              onChange={setOvertimeRate}
+              onChange={(rate) => {
+                setOvertimeRate(rate)
+                setRatePicked(true)
+              }}
             />
           ) : null}
           </>

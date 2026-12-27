@@ -8,6 +8,7 @@ import {
   organizationCurrentWeekStart,
   organizationTodayCalendarDate,
   organizationWeekStartInstant,
+  organizationTimeText,
   weekCommencingLabel,
 } from './organizationWeek.ts'
 import { format } from 'date-fns'
@@ -87,5 +88,21 @@ test('1.36.0 review: an older stored week commencing reads as before for a brows
     for (const old of [new Date(2026, 10, 9), new Date(2026, 6, 13), new Date(2026, 2, 30)]) {
       assert.equal(weekCommencingLabel(old, 'd MMM yyyy', 'Europe/London'), format(old, 'd MMM yyyy'))
     }
+  })
+})
+
+test('a moment is shown in the company\'s time, whatever the computer\'s clock says', () => {
+  const signed = new Date('2026-12-26T23:40:00Z')
+  for (const browser of ['Europe/London', 'America/New_York', 'Pacific/Auckland']) {
+    inBrowserZone(browser, () => {
+      assert.equal(organizationTimeText(signed, 'd MMM HH:mm', 'Europe/London'), '26 Dec 23:40')
+      assert.equal(organizationTimeText(signed, 'd MMM yyyy HH:mm', 'Pacific/Auckland'), '27 Dec 2026 12:40')
+      assert.equal(organizationTimeText(signed, 'd MMM yyyy, HH:mm', 'Europe/London'), '26 Dec 2026, 23:40')
+      assert.equal(organizationTimeText(signed, 'EEE d MMM yyyy', 'Europe/London'), 'Sat 26 Dec 2026')
+    })
+  }
+  // 02:30 does not exist in New York on 8 March; the company's own 02:30 is still written.
+  inBrowserZone('America/New_York', () => {
+    assert.equal(organizationTimeText(new Date('2026-03-08T02:30:00Z'), 'd MMM HH:mm', 'Europe/London'), '8 Mar 02:30')
   })
 })

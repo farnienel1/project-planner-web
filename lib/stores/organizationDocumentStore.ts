@@ -11,6 +11,7 @@ import { useEffect } from 'react'
 import { create } from 'zustand'
 import { doc, onSnapshot, type DocumentData, type Unsubscribe } from 'firebase/firestore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
+import { keepListening } from '@/lib/firebase/keepListening'
 import { organizationTimeZone, resolveOrganizationCurrency } from '@/lib/canonical'
 import { organizationIdsMatch, withSuperAdminHere } from '@/lib/orgMembership/webActiveOrg'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -51,10 +52,14 @@ function startListening(organizationId: string) {
   listeningTo = organizationId
   useOrganizationDocumentStore.setState({ organizationId, data: null, loaded: false, error: null })
   if (!organizationId) return
-  unsubscribe = onSnapshot(
+  // A failed read is asked again, so the time zone, the currency and the subscription keep following the company.
+  unsubscribe = keepListening((heard, failed) => onSnapshot(
     doc(getFirebaseDb(), 'organizations', organizationId),
     (snap) => {
       if (listeningTo !== organizationId) return
+      // Asked again without a signal: this browser may answer "nothing here" for a company that is on screen.
+      if (!snap.exists() && snap.metadata.fromCache && useOrganizationDocumentStore.getState().data) return
+      heard()
       const data = snap.exists() ? snap.data() : null
       setActiveOrganizationTimeZone(organizationTimeZone(data && typeof data.countryCode === 'string' ? data.countryCode : null))
       // 1.28.0: a live creator change (Change Super Admin) reaches `rulebookPerson` too.
@@ -85,11 +90,12 @@ function startListening(organizationId: string) {
     (error) => {
       if (listeningTo !== organizationId) return
       useOrganizationDocumentStore.setState({ loaded: true, error: error.message })
+      failed()
     }
-  )
+  ))
 }
 
-/** Listens again when the server refused the listener before the document ever came (Retry on a page that needs it). */
+/** Asks at once, instead of at the next try, for a document that never came (Retry on a page that needs it). */
 export function retryOrganizationDocument(): void {
   const { data, error } = useOrganizationDocumentStore.getState()
   if (!listeningTo || data || !error) return

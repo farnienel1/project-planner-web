@@ -14,7 +14,7 @@
  */
 import { format } from 'date-fns'
 import { isWeekendDayKey, organizationWeekDayKeys } from '@/lib/canonical'
-import { dateFromDayKeyInZone, dayKeyInZone } from '@/lib/orgTime/zoneTime'
+import { dateFromDayKeyInZone, dayKeyInZone, partsInZone } from '@/lib/orgTime/zoneTime'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 
 const pad = (value: number) => String(value).padStart(2, '0')
@@ -95,4 +95,12 @@ export function weekCommencingCalendarDate(weekCommencing: Date, timeZone?: stri
 /** `weekCommencingCalendarDate` formatted with a date-fns pattern (e.g. 'd MMM yyyy'). */
 export function weekCommencingLabel(weekCommencing: Date, pattern: string, timeZone?: string | null): string {
   return format(weekCommencingCalendarDate(weekCommencing, timeZone), pattern)
+}
+
+/** A stored moment (sent, signed, uploaded) in the company's time, with a date-fns pattern: 'd MMM yyyy', 'd MMM HH:mm'. */
+export function organizationTimeText(at: Date, pattern: string, timeZone?: string | null): string {
+  const zone = organizationZoneOr(timeZone)
+  const { h, min } = partsInZone(at, zone)
+  // The clock goes in as it is: this computer's own calendar may skip that hour (clocks going forward).
+  return format(calendarDateOfKey(dayKeyInZone(at, zone)), pattern.replace('HH:mm', `'${pad(h)}:${pad(min)}'`))
 }

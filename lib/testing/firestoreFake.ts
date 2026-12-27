@@ -117,7 +117,23 @@ function write(op: 'set' | 'merge' | 'update', path: string, data: Data) {
   store.set(path, next)
 }
 
+/** The name of a field inside a map, as the web SDK's class of the same name. */
+class FieldPath {
+  constructor(readonly map: string, readonly field: string) {}
+}
+/** An update given as one object, or as field, value, field, value. */
+const fieldsOf = (given: unknown[]): Data => {
+  if (given.length === 1) return given[0] as Data
+  const data: Data = {}
+  for (let i = 0; i < given.length; i += 2) {
+    const name = given[i] as string | FieldPath
+    data[name instanceof FieldPath ? `${name.map}.${name.field}` : name] = given[i + 1]
+  }
+  return data
+}
+
 const firestore = {
+  FieldPath,
   Timestamp: FakeTimestamp,
   deleteField: () => sentinel('deleteField'),
   serverTimestamp: () => sentinel('serverTimestamp'),
@@ -162,7 +178,7 @@ const firestore = {
           return ruled(ref)
         },
         set: (ref: Ref, data: Data, options?: { merge?: boolean }) => staged.push([options?.merge ? 'merge' : 'set', ref.path, data]),
-        update: (ref: Ref, data: Data) => staged.push(['update', ref.path, data]),
+        update: (ref: Ref, ...given: unknown[]) => staged.push(['update', ref.path, fieldsOf(given)]),
         delete: (ref: Ref) => staged.push(['delete', ref.path, {}]),
       })
       const other = trouble.meanwhile.shift()

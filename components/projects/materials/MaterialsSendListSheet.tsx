@@ -6,7 +6,6 @@
 import { MATERIAL_ORDER_TYPED_RECIPIENTS_MAX, MATERIAL_ORDER_TYPED_RECIPIENTS_MESSAGE } from '@/lib/canonical/materialOrderAccess'
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import { format } from 'date-fns'
 import {
   CheckCircleIcon,
   ChevronDownIcon,
@@ -22,6 +21,7 @@ import { jsonAuthHeaders } from '@/lib/security/clientAuthHeaders'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { formatSiteAddress } from '@/lib/maps/siteAddress'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
+import { organizationTimeText } from '@/lib/orgTime/organizationWeek'
 import { loadOrganizationDetails } from '@/lib/settings/organizationSettings'
 import { ErrorBanner } from '@/components/dashboard/PageShell'
 import { FormInput } from '@/components/forms/FormShell'
@@ -598,7 +598,7 @@ export function MaterialsSendListSheet({
                         <span className="mt-1 flex flex-wrap items-center gap-1.5">
                           <StatusPill label={materialStatusLabel(item.status)} tone={materialStatusTone(item.status)} />
                           {item.lastSentAt && (
-                            <span className="text-[10px] text-slate-400">{format(item.lastSentAt, 'd MMM HH:mm')}</span>
+                            <span className="text-[10px] text-slate-400">{organizationTimeText(item.lastSentAt, 'd MMM HH:mm', timeZone)}</span>
                           )}
                         </span>
                       </span>

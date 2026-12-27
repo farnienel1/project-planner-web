@@ -1160,8 +1160,8 @@ export function AddUserScreen() {
         <SaveButton saving={saving} saved={saved} onClick={() => handleSubmit()} />
         <p className="mt-3 text-center text-xs text-slate-400">
           {ghostOn
-            ? 'Creates a ghost operative (no login, no invitation) — iOS compatible.'
-            : 'Creates invitation, user profile and organisation email mapping in Firebase — iOS compatible.'}
+            ? 'Creates a ghost operative (no login, no invitation).'
+            : 'Creates the user and sends the invitation.'}
         </p>
       </div>
     </form>

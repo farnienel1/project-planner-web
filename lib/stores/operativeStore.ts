@@ -10,9 +10,9 @@ import {
   deleteField,
   doc,
   FieldPath,
-  updateDoc,
   limit,
   query,
+  runTransaction,
   serverTimestamp,
   where,
   writeBatch,
@@ -414,47 +414,53 @@ export const useOperativeStore = create<OperativeState>((set, get) => ({
       if (get().operativesLoadedOrgId !== organizationId) throw new Error(OPERATIVE_ROWS_NOT_LOADED_MESSAGE)
       await refuseDuplicateOperativeRow(organizationId, operative, get().operatives)
     }
-    const patch = operativeQualificationPatch({ baseline, draft: operative, live: existing })
-    const mergedOperative: Operative = {
-      ...existing,
-      ...operative,
-      id,
-      organizationId,
-      qualifications: patch.qualifications,
-      qualificationExpiryDates: patch.qualificationExpiryDates,
-      qualificationCertificateURLs: patch.qualificationCertificateURLs,
-      updatedAt: new Date(),
+    // The person's own changes, over the row as it is in `live`.
+    const mergeOver = (live: Operative | undefined) => {
+      const patch = operativeQualificationPatch({ baseline: baseline ?? existing, draft: operative, live })
+      const merged: Operative = {
+        ...existing,
+        ...operative,
+        id,
+        organizationId,
+        qualifications: patch.qualifications,
+        qualificationExpiryDates: patch.qualificationExpiryDates,
+        qualificationCertificateURLs: patch.qualificationCertificateURLs,
+        updatedAt: new Date(),
+      }
+      return { patch, merged, payload: serializeOperative({ ...merged, organizationId }, { currencyCode: currentOrganizationCurrency() }) }
     }
-    const payload = serializeOperative({ ...mergedOperative, organizationId }, { currencyCode: currentOrganizationCurrency() })
     const ref = doc(db, 'organizations', organizationId, 'operatives', id)
+    let saved = mergeOver(existing)
     operativeMutationEpoch += 1
     try {
       // Owner issue 16: never wait for ever — a write the server does not confirm in time is reported, not hung on.
       if (existing) {
-        // Review of #415: the maps are written key by key (field paths), so a superseded spelling of an id, a cleared
-        // expiry and a removed certificate are deleted on the server too; keys this save did not change are not sent.
-        const more: unknown[] = []
-        for (const write of patch.mapWrites) {
-          more.push(
-            new FieldPath(write.field, write.key),
-            'delete' in write ? deleteField() : write.value instanceof Date ? asTimestamp(write.value) : write.value
-          )
-        }
-        if (patch.qualificationsChanged) more.push('qualifications', payload.qualifications)
-        if (more.length === 0) return id
-        more.push('updatedAt', payload.updatedAt)
-        const [firstField, firstValue, ...rest] = more as [string | FieldPath, unknown, ...unknown[]]
-        try {
-          await confirmQualificationWrite(updateDoc(ref, firstField, firstValue, ...rest))
-        } catch (error) {
+        if (!saved.patch.qualificationsChanged && saved.patch.mapWrites.length === 0) return id
+        // The list goes as a whole, so it is made again from the row as the server has it now: a save that waited for the
+        // connection never puts back what somebody else changed in the meantime.
+        await confirmQualificationWrite(runTransaction(db, async (transaction) => {
+          const snap = await transaction.get(ref)
           // §1: an edit of a row deleted on another device is refused, never re-created.
-          if (typeof error === 'object' && error && (error as { code?: string }).code === 'not-found') {
-            throw new Error(EDIT_OF_MISSING_DOCUMENT_MESSAGE)
+          if (!snap.exists()) throw new Error(EDIT_OF_MISSING_DOCUMENT_MESSAGE)
+          const stored = parseOperative(id, snap.data(), organizationId)
+          saved = mergeOver(stored.ok ? stored.value : existing)
+          // Review of #415: the maps are written key by key (field paths), so a superseded spelling of an id, a cleared
+          // expiry and a removed certificate are deleted on the server too; keys this save did not change are not sent.
+          const more: unknown[] = []
+          for (const write of saved.patch.mapWrites) {
+            more.push(
+              new FieldPath(write.field, write.key),
+              'delete' in write ? deleteField() : write.value instanceof Date ? asTimestamp(write.value) : write.value
+            )
           }
-          throw error
-        }
+          if (saved.patch.qualificationsChanged) more.push('qualifications', saved.payload.qualifications)
+          if (more.length === 0) return
+          more.push('updatedAt', saved.payload.updatedAt)
+          const [firstField, firstValue, ...rest] = more as [string | FieldPath, unknown, ...unknown[]]
+          transaction.update(ref, firstField, firstValue, ...rest)
+        }))
       } else {
-        const created = newQualificationRow(mergedOperative, payload, {
+        const created = newQualificationRow(saved.merged, saved.payload, {
           organizationId,
           currencyCode: currentOrganizationCurrency(),
           privatePay: privatePayFor(organizationId),
@@ -464,7 +470,8 @@ export const useOperativeStore = create<OperativeState>((set, get) => ({
     } finally {
       operativeMutationEpoch += 1
     }
-    set({ operatives: [...get().operatives.filter((row) => row.id !== id), mergedOperative] })
+    const { merged } = saved
+    set({ operatives: [...get().operatives.filter((row) => row.id !== id), merged] })
     return id
   },
 

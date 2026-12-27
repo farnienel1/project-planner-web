@@ -192,4 +192,8 @@ test('formatCertificateSaveError explains Storage permission failures', () => {
   const err = Object.assign(new Error('Unauthorized'), { code: 'storage/unauthorized' })
   assert.match(formatCertificateSaveError(err), /Storage permissions/)
   assert.equal(formatCertificateSaveError(new Error('You must be signed in to upload files.')), 'You must be signed in to upload files.')
+  assert.equal(
+    formatCertificateSaveError(Object.assign(new Error('Connection failed.'), { code: 'unavailable' })),
+    'Could not save qualifications. Check your connection and try again.'
+  )
 })

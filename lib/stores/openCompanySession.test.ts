@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict'
 import Module from 'node:module'
 import { beforeEach, mock, test } from 'node:test'
-import { FakeTimestamp, hidden, listened, listeners, loadWithFakeFirestore, resetFirestore, store, unreadable } from '../testing/firestoreFake.ts'
+import { FakeTimestamp, hidden, listened, listenerRefusals, listeners, loadWithFakeFirestore, resetFirestore, store, unreadable } from '../testing/firestoreFake.ts'
 
 type Data = Record<string, unknown>
 type Signed = { uid: string; email: string; getIdToken: () => Promise<string>; getIdTokenResult: () => Promise<unknown> }
@@ -108,6 +108,24 @@ for (const [opened, chosenElsewhere, role] of [[HOME, VISITED, 'admin'], [VISITE
     assert.equal(useAuthStore.getState().user?.firstName, 'Samuel', 'their own change still arrives')
   })
 }
+
+test('one failed read of the own account: it is asked again, and a changed role still arrives without a reload', async () => {
+  world('superAdmin', null, { remembered: HOME })
+  await opens()
+  const asked = () => listened.filter((entry) => entry.path === ACCOUNT).length
+  const before = asked()
+  mock.timers.enable({ apis: ['setTimeout'] })
+  listenerRefusals.get(ACCOUNT)!(new Error('unavailable'))
+  mock.timers.tick(2_000)
+  assert.equal(asked(), before + 1)
+  accountChanges({ firstName: 'Samuel' })
+  assert.equal(useAuthStore.getState().user?.firstName, 'Samuel')
+  listenerRefusals.get(ACCOUNT)!(new Error('unavailable'))
+  auth.currentUser = null
+  await tell(null)
+  mock.timers.tick(200_000)
+  assert.equal(asked(), before + 1, 'nobody signed in: the account is not asked for again')
+})
 
 const { ORGANIZATION_NOT_MEMBER_MESSAGE, ORGANIZATION_OPEN_REFUSED_MESSAGE, WRITE_TIMINGS } = canonical
 const opening = () => useAuthStore.getState().companyOpening
