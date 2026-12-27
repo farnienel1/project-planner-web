@@ -601,6 +601,14 @@ export function paymentRunHistoryAfterChange(input: {
   return [snapshot, ...rest].slice(0, 24)
 }
 
+/**
+ * 1.200.0: how many days before the start of a payment run lies a day of the run before it: a whole week for a weekly
+ * run (one of fewer than seven days leaves the day before on no run), one day for date ranges.
+ */
+export function paymentRunStepBackDays(paymentRunMode: string | null | undefined): number {
+  return paymentRunMode === 'recurring_timeframe' ? 7 : 1
+}
+
 export function timesheetPaymentRunPeriodsFromWindow(input: TimesheetPaymentRunWindow & {
   referenceDayKey: string
   lookbackCount?: number
@@ -612,8 +620,9 @@ export function timesheetPaymentRunPeriodsFromWindow(input: TimesheetPaymentRunW
   const current = timesheetPeriodFromInvoicing(input)
   const periods: Array<{ startDayKey: string; endDayKey: string }> = input.includeCurrent === false ? [] : [current]
   let cursor = current.startDayKey
+  const back = -paymentRunStepBackDays(input.paymentRunMode)
   for (let step = 0; step < lookback; step += 1) {
-    const previousRef = addDaysInZone(dateFromDayKeyInZone(cursor, timeZone), -1, timeZone)
+    const previousRef = addDaysInZone(dateFromDayKeyInZone(cursor, timeZone), back, timeZone)
     const previous = invoicingPeriod({
       referenceIso: previousRef.toISOString(),
       timeZone,

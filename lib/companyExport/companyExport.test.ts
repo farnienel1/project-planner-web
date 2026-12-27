@@ -17,7 +17,7 @@ import {
   sanitizeDocument,
 } from './sources'
 import { exportDocument, exportValue, isoInZone } from './values'
-import { loadWithFakeFirestore, refused, resetFirestore, store } from '../testing/firestoreFake'
+import { hidden, loadWithFakeFirestore, refused, resetFirestore, store, unreadable } from '../testing/firestoreFake'
 
 const LONDON = 'Europe/London'
 
@@ -458,4 +458,19 @@ test('37: the old copy of a job\'s health & safety is left out once it was moved
   } finally {
     store.get = read
   }
+})
+
+test('a member whose own record could not be read is under "Could not be read"; one the rules hide is not', async () => {
+  const { runCompanyExport } = loadWithFakeFirestore<typeof import('./runCompanyExport')>('../companyExport/runCompanyExport.ts')
+  resetFirestore({
+    'organizations/o1': { name: 'Acme Ltd', countryCode: 'GB', creatorUserId: 'founder', members: { founder: 'admin', visitor: 'operative', hiddenOne: 'operative' } },
+    'users/founder': { organizationId: 'o1' },
+  })
+  unreadable.add('users/visitor')
+  hidden.add('users/hiddenOne')
+  const result = await runCompanyExport({ db: {} as never, organizationId: 'o1', creatorUserId: 'founder', viewer: { id: 'founder', organizationId: 'o1' } as never, includeNotifications: false })
+  assert.deepEqual(result.problems, [{ collectionPath: 'users/visitor', message: 'no connection users/visitor' }])
+  const readme = new TextDecoder().decode(unzipSync(new Uint8Array(await result.blob.arrayBuffer()))['README.txt'])
+  assert.match(readme, /Could not be read[\s\S]*- users\/visitor: no connection/)
+  assert.doesNotMatch(readme, /hiddenOne/)
 })

@@ -193,6 +193,7 @@ export async function runCompanyExport(options: {
     } catch (error) {
       if (error instanceof CompanyExportCancelled) throw error
       // A member whose users document names another company and that the rules do not let us read: skipped.
+      if (!isPermissionDenied(error)) problems.push({ collectionPath: `users/${userId}`, message: errorMessage(error) })
     }
   }
   step += 1

@@ -314,19 +314,29 @@ function ClaimList(props: Omit<Props, 'range'> & { range: { start: string; end: 
   const reviewer = !mine && canReviewPayeClaims(viewerPerson, subjectPerson, roster)
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => listenPayeClaimReviews(organizationId, personIds, setReviews), [organizationId, idsKey])
+  // The total and Generate wait until every record of the person has answered.
   useEffect(
-    () =>
-      listenPersonPayeClaims(
+    () => {
+      const stop = listenPersonPayeClaims(
         organizationId,
         personIds,
         kind,
         props.timeZone,
-        (rows) => {
+        (rows, { answered, refused }) => {
           setItems(rows)
-          setLoaded(true)
+          setLoaded(answered)
+          if (answered) setError(refused ? 'Items added under another login could not be read, so the total may be too small.' : null)
         },
-        (e) => setError(plainErrorMessage(e, 'Could not load these items'))
-      ),
+        (e) => {
+          setLoaded(false)
+          setError(plainErrorMessage(e, 'Could not load these items'))
+        }
+      )
+      return () => {
+        stop()
+        setLoaded(false)
+      }
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [organizationId, idsKey, kind, props.timeZone]
   )
@@ -356,7 +366,7 @@ function ClaimList(props: Omit<Props, 'range'> & { range: { start: string; end: 
       setBusy(false)
     }
   }
-  const ready = payeClaimReportReady(inRange)
+  const ready = loaded && payeClaimReportReady(inRange)
   const writable = mine && canWritePayeClaim(props.viewerUser.id, { userId: subject.id })
 
   const generate = async () => {
@@ -431,7 +441,7 @@ function ClaimList(props: Omit<Props, 'range'> & { range: { start: string; end: 
           </div>
         )
       })}
-      {inRange.length > 0 ? (
+      {loaded && inRange.length > 0 ? (
         <p className="small">
           <b>Total {formatMoney(payeClaimsTotal(inRange), currency)}</b>
         </p>

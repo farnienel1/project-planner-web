@@ -2068,6 +2068,23 @@ test('timesheet submission defaults are 3 days before pay at 08:00 and close of 
     false
   )
 
+  // 1.200.0: due until the deadline it names (close of play on the 19th), never after it.
+  const pay20At = (referenceIso: string) =>
+    dueTimesheetSubmissionNotices({ ...halfMonth, referenceIso, timeZone: 'Europe/London' }).some((row) => row.paymentDayKey === '2026-10-20')
+  assert.equal(pay20At('2026-10-19T17:00:00+01:00'), true)
+  assert.equal(pay20At('2026-10-19T17:01:00+01:00'), false)
+  assert.equal(pay20At('2026-10-27T09:00:00+00:00'), false)
+  // A reminder set to a day after its own deadline still reaches people, until the end of the payday.
+  const lateReminder = (referenceIso: string) =>
+    dueTimesheetSubmissionNotices({
+      ...halfMonth,
+      timesheetSubmission: [{ ...pay20, notifyCustomised: true, notifyDay: 20, timesheetDeadlineDay: 19 }, pay5],
+      referenceIso,
+      timeZone: 'Europe/London',
+    }).some((row) => row.paymentDayKey === '2026-10-20')
+  assert.equal(lateReminder('2026-10-20T09:00:00+01:00'), true)
+  assert.equal(lateReminder('2026-10-21T09:00:00+01:00'), false)
+
   const afterMonthWrap = dueTimesheetSubmissionNotices({
     ...halfMonth,
     referenceIso: '2026-11-02T08:00:00+00:00',
@@ -9022,7 +9039,10 @@ test('1.12.2 accountTypeSyncState: a half-applied user type is found and repaire
   assert.equal(r3Levels.accountTypeSyncState({ person: manager, organizationId: 'ORG', members: { T1: 'member' } }).inSync, true)
   const admin = { id: 'A1', organizationId: 'organizations/ORG', role: 'admin', adminAccess: true }
   assert.equal(r3Levels.accountTypeSyncState({ person: admin, organizationId: 'ORG', members: { A1: 'member' } }).repair, 'admin')
-  assert.equal(r3Levels.accountTypeSyncState({ person: admin, organizationId: 'ORG', members: {} }).repair, 'admin')
+  // 1.200.0: no entry of the person (somebody who joined their own company by an invitation) is no half save by itself.
+  assert.equal(r3Levels.accountTypeSyncState({ person: admin, organizationId: 'ORG', members: {} }).inSync, true)
+  assert.equal(r3Levels.accountTypeSyncState({ person: admin, organizationId: 'ORG', members: {}, membership: { role: 'admin' } }).inSync, true)
+  assert.equal(r3Levels.accountTypeSyncState({ person: admin, organizationId: 'ORG', members: {}, membership: { role: 'operative' } }).repair, 'admin')
   // The membership is checked too when it is known.
   assert.equal(
     r3Levels.accountTypeSyncState({ person: manager, organizationId: 'ORG', members: { T1: 'manager' }, membership: { role: 'admin' } }).repair,
@@ -23786,7 +23806,7 @@ test('1.125.0 P187: every clashing day dropped, and what the screen says', () =>
     kind: 'notSaved', title: 'Booking not saved', message: 'This booking could not be saved.', clearsSelection: false, closesScreen: false,
   })
   const part = r1125.bookingSaveOutcome({ results: [{ status: 'queued' }, { status: 'refused', message: 'No.' }] })
-  assert.deepEqual([part?.kind, part?.title, part?.message, part?.closesScreen], ['savedWithProblem', 'Some bookings not saved', 'No.', true])
+  assert.deepEqual([part?.kind, part?.title, part?.message, part?.closesScreen], ['savedWithProblem', 'Some bookings not saved', 'No.', false])
   assert.equal(r1125.bookingSaveOutcome({ results: [{ status: 'saved' }, { status: 'queued' }] })?.message, r1125.PENDING_SYNC_MESSAGE)
   assert.equal(r1125.bookingSaveOutcome({ results: [{ status: 'saved' }] })?.title, 'Booking Confirmed')
   assert.equal(r1125.bookingSaveOutcome({ results: [{ status: 'saved' }], edit: true })?.title, 'Booking saved')
@@ -24604,8 +24624,8 @@ test('1.132.0 group 1: P299, P31, rows 1, 3, 5 and the trial test', () => {
   const admin = { id: 'U1', organizationId: 'O1', role: 'admin', adminAccess: true }
   assert.equal(R112.accountTypeSyncState({ person: admin, organizationId: 'O1', members: null }).inSync, true)
   assert.equal(R112.accountTypeSyncState({ person: admin, organizationId: 'O1', members: undefined }).inSync, true)
-  assert.equal(R112.accountTypeSyncState({ person: admin, organizationId: 'O1', members: {} }).repair, 'admin')
-  assert.equal(R112.accountTypeSyncState({ person: admin, organizationId: 'O1', members: { OTHER: 'manager' } }).inSync, false)
+  assert.equal(R112.accountTypeSyncState({ person: admin, organizationId: 'O1', members: {} }).inSync, true) // 1.200.0
+  assert.equal(R112.accountTypeSyncState({ person: admin, organizationId: 'O1', members: { OTHER: 'manager' } }).inSync, true)
   assert.equal(R112.accountTypeSyncState({ person: { ...admin, sameEmailUserIds: ['U2'] }, organizationId: 'O1', members: { u2: 'admin' } }).inSync, true)
   assert.equal(R112.accountTypeSyncState({ person: { ...admin, sameEmailUserIds: ['U2'] }, organizationId: 'O1', members: { U2: 'manager' } }).repair, 'admin')
 
@@ -25870,4 +25890,100 @@ test('the same sub contractor booking is made once: an exact repeat is refused, 
   })
   assert.deepEqual(subcontractorBookingSavePlan({}), { create: [], alreadySaved: [], skipSame: [], message: null })
   assert.doesNotMatch(SUBCONTRACTOR_BOOKING_REPEAT_MESSAGE, /\bnot saved|fail/i)
+})
+
+test('1.200.0 §37: a partly refused booking keeps its page open and names who was refused and who is saved', () => {
+  const part = r1125.bookingSaveOutcome({
+    results: [{ status: 'saved', label: 'Ann Admin' }, { status: 'refused', message: 'You need a signal for this', label: 'Ben Bell' }, { status: 'queued', label: ' Cat Cole ' }],
+  })
+  assert.deepEqual(part, {
+    kind: 'savedWithProblem',
+    title: 'Some bookings not saved',
+    message: 'Ben Bell: You need a signal for this. Already saved: Ann Admin; Cat Cole. The rest were not saved.',
+    clearsSelection: false,
+    closesScreen: false,
+  })
+  // An edit of a booking closes as before, and a caller that gives no names gets the reason alone.
+  assert.equal(r1125.bookingSaveOutcome({ results: [{ status: 'saved' }, { status: 'refused', message: 'No.' }], edit: true })?.closesScreen, true)
+  assert.equal(r1125.bookingSaveOutcome({ results: [{ status: 'saved' }, { status: 'refused', message: 'No.' }] })?.message, 'No.')
+  assert.equal(r1125.partialSaveMessage('Not replaced — nothing was saved.', ['Ann — Mon 17 Nov']), 'Not replaced. Already saved: Ann — Mon 17 Nov. The rest were not saved.')
+  assert.equal(r1125.partialSaveMessage('Why?', []), 'Why?')
+  // Nobody knows whether the stopped one went through: it is not also called not saved.
+  for (const words of [r1125.BOOKING_REPLACE_NOT_CONFIRMED_MESSAGE, r1125.SUBCONTRACTOR_BOOKING_UNKNOWN_MESSAGE]) {
+    assert.equal(r1125.partialSaveMessage(`Ben Bell: ${words}`, ['Ann Admin']), `Ben Bell: ${words} Already saved: Ann Admin.`)
+  }
+  // Every refused one is named, and with one of them unanswered nothing is called not saved, in either order.
+  const unknown = r1125.SUBCONTRACTOR_BOOKING_UNKNOWN_MESSAGE
+  const ann = { status: 'saved' as const, label: 'Ann' }
+  const ben = { status: 'refused' as const, label: 'Ben', message: 'Not allowed.' }
+  const cat = { status: 'refused' as const, label: 'Cat', message: unknown }
+  assert.equal(r1125.bookingSaveOutcome({ results: [ann, ben, cat] })?.message, `Ben: Not allowed. Cat: ${unknown} Already saved: Ann.`)
+  assert.equal(r1125.bookingSaveOutcome({ results: [ann, cat, ben] })?.message, `Cat: ${unknown} Ben: Not allowed. Already saved: Ann.`)
+  assert.equal(
+    r1125.bookingSaveOutcome({ results: [ann, ben, { ...ben, label: 'Dan' }] })?.message,
+    'Ben; Dan: Not allowed. Already saved: Ann. The rest were not saved.'
+  )
+  assert.equal(r1125.bookingSaveOutcome({ results: [ben, cat] })?.message, `Ben: Not allowed. Cat: ${unknown}`)
+  // A reason that is only "Nothing was saved." still says something, and an edit gets the reason alone.
+  assert.equal(r1125.partialSaveMessage('Ben: Nothing was saved.', ['Ann']), 'Ben: This booking could not be saved. Already saved: Ann. The rest were not saved.')
+  assert.equal(r1125.partialSaveMessage('Nothing was saved.', ['Ann']), 'This booking could not be saved. Already saved: Ann. The rest were not saved.')
+  assert.equal(r1125.bookingSaveOutcome({ results: [ann, ben], edit: true })?.message, 'Not allowed.')
+  // Several reasons: each one loses its own "nothing was saved".
+  const refusedBecause = (label: string, message: string) => ({ status: 'refused' as const, label, message })
+  assert.equal(
+    r1125.bookingSaveOutcome({ results: [ann, refusedBecause('Ben', 'Nothing was saved.'), refusedBecause('Cat', 'On leave — nothing was saved.')] })?.message,
+    'Ben: This booking could not be saved. Cat: On leave. Already saved: Ann. The rest were not saved.'
+  )
+  const replaced = r1125.bookingSaveOutcome({
+    results: [ann, refusedBecause('Ben', r1125.BOOKING_REPLACE_NOT_SAVED_MESSAGE), refusedBecause('Cat', r1125.BOOKING_REPLACE_NOT_SHOWN_MESSAGE)],
+  })?.message
+  assert.doesNotMatch(replaced ?? '', /nothing was saved/i)
+})
+
+test('1.200.0 §13: a weekly reminder is due from the hour it is set for, whatever the days, and every month has its own', () => {
+  const days = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
+  const wrong: string[] = []
+  for (const payday of days) for (const notify of days) for (const deadline of days) {
+    const first = new Map<string, string>()
+    for (let day = 1; day <= 28; day += 1) {
+      const today = `2027-02-${String(day).padStart(2, '0')}`
+      for (const row of dueTimesheetSubmissionNotices({
+        paymentRunMode: 'recurring_timeframe',
+        recurringRunStartDay: 'monday',
+        recurringRunEndDay: 'sunday',
+        recurringPaymentDay: payday,
+        timesheetSubmission: [{ ...defaultTimesheetSubmissionFromPaymentWeekday(payday), notifyWeekday: notify, timesheetDeadlineWeekday: deadline, notifyCustomised: true }],
+        referenceIso: `${today}T08:00:00Z`,
+        timeZone: 'Europe/London',
+      })) {
+        if (!first.has(row.paymentDayKey)) first.set(row.paymentDayKey, `${today}|${row.notifyDayKey}`)
+      }
+    }
+    for (const [pay, answer] of first) if (pay > '2027-02-09' && answer.split('|')[0] !== answer.split('|')[1]) wrong.push(`${payday}/${notify}/${deadline} ${pay} ${answer}`)
+    if (![...first.keys()].some((pay) => pay > '2027-02-09' && pay < '2027-02-22')) wrong.push(`${payday}/${notify}/${deadline} never`)
+  }
+  assert.deepEqual(wrong, [])
+
+  const monthEnd = (referenceIso: string) => dueTimesheetSubmissionNotices({
+    paymentRunMode: 'date_ranges',
+    paymentRunDateRanges: [{ startDay: 1, endDay: 31 }],
+    paymentDates: [31],
+    timesheetSubmission: [{ ...defaultTimesheetSubmissionFromPaymentDay(31), notifyDay: 29, timesheetDeadlineDay: 30, notifyCustomised: true }],
+    referenceIso,
+    timeZone: 'Europe/London',
+  }).map((row) => [row.paymentDayKey, row.notifyDayKey, row.deadlineDayKey])
+  assert.deepEqual(monthEnd('2027-01-29T09:00:00Z'), [['2027-01-31', '2027-01-29', '2027-01-30']])
+  assert.deepEqual(monthEnd('2027-02-28T09:00:00Z'), [['2027-02-28', '2027-02-28', '2027-02-28']], 'not on 29 January')
+
+  const april = dueTimesheetSubmissionNotices({
+    paymentRunMode: 'date_ranges',
+    paymentRunDateRanges: [{ startDay: 1, endDay: 15 }],
+    paymentDates: [31],
+    timesheetSubmission: [defaultTimesheetSubmissionFromPaymentDay(31)],
+    referenceIso: '2027-04-28T09:00:00+01:00',
+    timeZone: 'Europe/London',
+  })
+  assert.deepEqual(april.map((row) => [row.deadlineDayKey, row.message]), [
+    ['2027-04-29', 'Timesheets need to be submitted by close of play on the 29th for payment on the 30th.'],
+  ])
 })

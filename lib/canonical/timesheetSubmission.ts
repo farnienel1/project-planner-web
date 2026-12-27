@@ -78,7 +78,6 @@ export type TimesheetSubmissionScanInput = {
 }
 
 const MONTH_CYCLE = 31
-const GRACE_DAYS_AFTER_PAYMENT = 7
 
 function pad2(value: number): string {
   return String(value).padStart(2, '0')
@@ -397,12 +396,17 @@ export function paymentWeekdayAfterPeriodEnd(
   return dayKeyInZone(pay, zone)
 }
 
-function relatedMonthDayToPayment(paymentDayKey: string, relatedDay: number, timeZone: string): string {
+/**
+ * The reminder's or deadline's day beside a payday: the same month up to the payday, else the month before. 1.200.0: "up to"
+ * is asked of the day in the settings (`paymentDay`), so a payday on the 31st that falls on 28 February keeps a reminder on
+ * the 29th in February (its last day), not on 29 January.
+ */
+function relatedMonthDayToPayment(paymentDayKey: string, paymentDay: number, relatedDay: number, timeZone: string): string {
   const payment = dateFromDayKeyInZone(paymentDayKey, timeZone)
   const { y, m, d } = partsInZone(payment, timeZone)
   const day = monthDayOrZero(relatedDay)
   if (day <= 0) return paymentDayKey
-  if (day <= d) return clampMonthDayInZone(y, m, day, timeZone)
+  if (day <= Math.max(d, paymentDay)) return clampMonthDayInZone(y, m, day, timeZone)
   const prev = shiftYearMonth(y, m, -1)
   return clampMonthDayInZone(prev.y, prev.m, day, timeZone)
 }
@@ -424,6 +428,7 @@ function instantOnDay(dayKey: string, hour: number, minute: number, timeZone: st
 
 function resolveDateRangeInstants(
   paymentDayKey: string,
+  paymentDay: number,
   settings: TimesheetSubmissionSettings,
   timeZone: string
 ): { deadlineDayKey: string; notifyDayKey: string } {
@@ -435,8 +440,8 @@ function resolveDateRangeInstants(
     }
   }
   return {
-    deadlineDayKey: relatedMonthDayToPayment(paymentDayKey, settings.timesheetDeadlineDay, timeZone),
-    notifyDayKey: relatedMonthDayToPayment(paymentDayKey, settings.notifyDay, timeZone),
+    deadlineDayKey: relatedMonthDayToPayment(paymentDayKey, paymentDay, settings.timesheetDeadlineDay, timeZone),
+    notifyDayKey: relatedMonthDayToPayment(paymentDayKey, paymentDay, settings.notifyDay, timeZone),
   }
 }
 
@@ -479,9 +484,8 @@ function noticeFromInstants(input: {
   timeZone: string
 }): TimesheetSubmissionNotice {
   const paymentDay = partsInZone(dateFromDayKeyInZone(input.paymentDayKey, input.timeZone), input.timeZone).d
-  const deadlineDay =
-    monthDayOrZero(input.settings.timesheetDeadlineDay) ||
-    partsInZone(dateFromDayKeyInZone(input.deadlineDayKey, input.timeZone), input.timeZone).d
+  // 1.200.0: the day the deadline falls on this time, not the one in the settings (payday 31 in April: the 29th, not the 30th).
+  const deadlineDay = partsInZone(dateFromDayKeyInZone(input.deadlineDayKey, input.timeZone), input.timeZone).d
   const message = timesheetSubmissionNoticeCopy({
     mode: input.mode,
     deadlineDay,
@@ -506,14 +510,18 @@ function noticeFromInstants(input: {
   }
 }
 
-function isDue(now: Date, notifyAt: Date, paymentDayKey: string, timeZone: string): boolean {
+/**
+ * 1.200.0: due until the deadline it names, never after it ("… by close of play on the 19th" on the 27th, to a company
+ * that filled in its paydays that day). A reminder set at or after its own deadline is due until the end of the payday.
+ */
+function isDue(now: Date, notifyAt: Date, deadlineAt: Date, paymentDayKey: string, timeZone: string): boolean {
   if (now.getTime() < notifyAt.getTime()) return false
-  const latest = addDaysInZone(dateFromDayKeyInZone(paymentDayKey, timeZone), GRACE_DAYS_AFTER_PAYMENT, timeZone)
-  return dayKeyInZone(now, timeZone) <= dayKeyInZone(latest, timeZone)
+  if (deadlineAt.getTime() > notifyAt.getTime()) return now.getTime() <= deadlineAt.getTime()
+  return dayKeyInZone(now, timeZone) <= paymentDayKey
 }
 
 /**
- * Reminders whose notify-at has arrived in the organisation zone (default London).
+ * Reminders whose notify-at has arrived in the organisation zone (default London) and whose deadline has not passed.
  * One row per payment occurrence. Dedup keys include organisation id + occurrence.
  */
 export function dueTimesheetSubmissionNotices(input: TimesheetSubmissionScanInput): TimesheetSubmissionNotice[] {
@@ -524,7 +532,8 @@ export function dueTimesheetSubmissionNotices(input: TimesheetSubmissionScanInpu
 
   const consider = (notice: TimesheetSubmissionNotice, settings: TimesheetSubmissionSettings) => {
     const notifyAt = instantOnDay(notice.notifyDayKey, settings.notifyHour, settings.notifyMinute, timeZone)
-    if (!isDue(now, notifyAt, notice.paymentDayKey, timeZone)) return
+    const deadlineAt = instantOnDay(notice.deadlineDayKey, notice.deadlineHour, notice.deadlineMinute, timeZone)
+    if (!isDue(now, notifyAt, deadlineAt, notice.paymentDayKey, timeZone)) return
     found.set(notice.occurrenceKey, notice)
   }
 
@@ -534,8 +543,9 @@ export function dueTimesheetSubmissionNotices(input: TimesheetSubmissionScanInpu
       defaultTimesheetSubmissionFromPaymentWeekday(input.recurringPaymentDay || 'friday')
     const anchors = [
       now,
-      addDaysInZone(now, -8, timeZone),
-      addDaysInZone(now, 8, timeZone),
+      // Exactly a week each way: 8 days back the day after a period ends was in the period before the one just ended.
+      addDaysInZone(now, -7, timeZone),
+      addDaysInZone(now, 7, timeZone),
     ]
     for (const anchor of anchors) {
       const period = invoicingPeriod({
@@ -580,7 +590,7 @@ export function dueTimesheetSubmissionNotices(input: TimesheetSubmissionScanInpu
       if (!paymentDayKey) return
       const settings =
         input.timesheetSubmission?.[index] ?? defaultTimesheetSubmissionFromPaymentDay(paymentDay)
-      const instants = resolveDateRangeInstants(paymentDayKey, settings, timeZone)
+      const instants = resolveDateRangeInstants(paymentDayKey, paymentDay, settings, timeZone)
       consider(
         noticeFromInstants({
           runIndex: index,

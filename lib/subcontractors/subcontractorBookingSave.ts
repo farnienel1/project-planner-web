@@ -13,6 +13,7 @@ import {
   OFFLINE_ONLINE_ONLY_MESSAGE,
   parseSubcontractorBookingDocument,
   SUBCONTRACTOR_BOOKING_UNKNOWN_MESSAGE,
+  partialSaveMessage,
   subcontractorBookingSavePlan,
   type NewRecordOutcome,
   type SubcontractorBookingCreateInput,
@@ -22,7 +23,6 @@ import { serverCopyOf } from '@/lib/firebase/newRecordWrite'
 import { newUppercaseUuid } from '@/lib/ios-parity/uuid'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
-import { partialSaveMessage } from '@/lib/scheduling/draftProjectBooking'
 import { createSubcontractorBooking } from '@/lib/subcontractors/subcontractorBookingWrite'
 import { WRITE_CONFIRM_TIMEOUT_MS } from '@/lib/works/watchWrite'
 

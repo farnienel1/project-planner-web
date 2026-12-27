@@ -1,6 +1,7 @@
 import { createUserWithEmailAndPassword, type Auth } from 'firebase/auth'
 import { withTimeout } from '@/lib/client/withTimeout'
 import { completeEmailSignIn, waitForAuthSession } from '@/lib/auth/completeEmailSignIn'
+import { withSignedOutFlagLifted } from '@/lib/auth/mfa/mfaClient'
 import { getFirebaseAuth } from '@/lib/firebase/ensureFirebase'
 import { shouldAttemptCreateUserAfterSignInFailure } from '@/lib/orgSetup/authSetupErrors'
 import { ExistingProjectPlannerLoginError } from '@/lib/orgSetup/existingLogin'
@@ -42,6 +43,10 @@ export async function resolveAuthUserIdForOrgSetup(
     if (isLiveOrgAlreadyMemberError(lookupError)) throw lookupError
   }
 
+  return withSignedOutFlagLifted(() => signInOrCreate(auth, emailLower, password))
+}
+
+async function signInOrCreate(auth: Auth, emailLower: string, password: string): Promise<string> {
   const authBusyMessage =
     'Signing in is taking too long. Check your connection, refresh this page, then click Activate again.'
 
