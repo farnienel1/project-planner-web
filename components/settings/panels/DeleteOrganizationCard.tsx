@@ -84,7 +84,7 @@ export function DeleteOrganizationCard() {
               </p>
             ))}
             <p className="text-xs text-slate-500">
-              Need a copy of your data first? There is no export in the app yet — email info@projectplanner.us before you delete.
+              Need a copy of your data first? Use Export company data in Settings before you delete.
             </p>
             {error ? <ErrorBanner message={error} /> : null}
             <label className="block text-sm text-slate-700">

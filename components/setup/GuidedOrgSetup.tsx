@@ -310,7 +310,7 @@ function NoteBox({ children }: { children: React.ReactNode }) {
 function UsersSetupNote() {
   return (
     <NoteBox>
-      Once you are signed into the web app, you will be guided to the <strong>Manage Users</strong> page. In here,
+      Once you are signed in, you will be guided to the <strong>Manage Users</strong> page. In here,
       you will be able to set up all users for your organisation. Admin, manager and operative levels are available.
     </NoteBox>
   )

@@ -165,7 +165,7 @@ const TOPICS: Topic[] = [
           'If you have a line manager: “If you don’t agree with the hours shown, contact your line manager…”',
           'If you have no line manager (typical admin/founder): amend the booking schedule yourself, then Continue to sign. You do not need a counter-signature.',
           'Continue to sign is blue. Type your name to sign in handwriting, or draw in the box — you can do both. The apps show the same signature. Generate Timesheet stays grey until you have signed, and until your line manager has counter-signed if you have one. It turns green when the timesheet is fully approved.',
-          'Generate Timesheet builds a PDF titled Timesheet that matches the iPhone (company, name, period, day-by-day job, hours and rates). Download timesheet saves the PDF to your computer; Share timesheet opens the device share sheet and shows only when the browser can share files. Generating it does not export the sheet; line managers export PDFs from Signed off.',
+          'Generate Timesheet builds a PDF titled Timesheet (company, name, period, day-by-day job, hours and rates). Download timesheet saves the PDF to your computer; Share timesheet opens the device share sheet and shows only when the browser can share files. Generating it does not export the sheet; line managers export PDFs from Signed off.',
         ],
       },
       {
@@ -356,7 +356,7 @@ const TOPICS: Topic[] = [
         summary: 'Country, working hours, invoicing, leave.',
         href: '/dashboard/settings',
         body: [
-          'Company region/country drives bank holidays and the calendar used for pay runs on web.',
+          'Company region/country drives bank holidays and the calendar used for pay runs.',
           'Working hours set standard paid hours, unpaid break and overtime multipliers.',
           'Invoicing sets payment-run date ranges or a recurring week, plus payout days and the note shown on timesheets.',
         ],

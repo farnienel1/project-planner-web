@@ -10,6 +10,7 @@ import {
   PLAN_KEYS,
   getSubscriptionPlanDisplayOptions,
   normalizePlanKey,
+  PRICES_NOT_LOADED,
   stripeNotConfiguredMessage,
 } from '@/lib/stripe/plans'
 import { MARKETING_PLANS } from '@/lib/marketing/content'
@@ -216,7 +217,7 @@ export function OrgSetupWizard() {
             setPricingMessage(
               data.pricingError ||
                 data.error ||
-                'Could not load live Stripe prices. Showing default plans.'
+                PRICES_NOT_LOADED
             )
           }
         }
@@ -225,7 +226,7 @@ export function OrgSetupWizard() {
           setPlans(getSubscriptionPlanDisplayOptions(false))
           setPricingLoaded(false)
           setPricingMessage(
-            'Could not reach the plans API. Check that npm run dev is running from the project folder.'
+            `${PRICES_NOT_LOADED} Check your connection, then refresh the page.`
           )
         }
       } finally {

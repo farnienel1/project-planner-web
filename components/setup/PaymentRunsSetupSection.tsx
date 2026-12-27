@@ -274,7 +274,7 @@ export function PaymentRunsSetupSection({
             onChange={(e) => patch({ noteToUsers: e.target.value })}
           />
           <p className="text-xs leading-relaxed text-slate-400">
-            These notes appear on operative timesheet pages in the web and iOS apps.
+            These notes appear on operative timesheet pages, on the website and in the apps.
           </p>
         </div>
       </SetupCard>
