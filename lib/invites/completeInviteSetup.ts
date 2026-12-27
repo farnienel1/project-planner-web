@@ -16,6 +16,7 @@ import {
 } from 'firebase/auth'
 import { deleteDoc, doc, getDoc, runTransaction, serverTimestamp, setDoc, Timestamp, updateDoc, writeBatch } from 'firebase/firestore'
 import { waitForOrganizationClaims } from '@/lib/auth/authClaimsRefresh'
+import { withSignedOutFlagLifted } from '@/lib/auth/mfa/mfaClient'
 import { getFirebaseAuth, getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import { isValidUuid } from '@/lib/security/validation'
 import { ensurePrimaryOrgMembership } from '@/lib/orgMembership/membershipService'
@@ -179,6 +180,11 @@ async function authWithPassword(email: string, password: string): Promise<UserCr
   }
 }
 
+/** The login of the person invited, made new or signed in, also where somebody signed out in this browser before. */
+export function logInForInvitation(email: string, password: string): Promise<UserCredential> {
+  return withSignedOutFlagLifted(() => authWithPassword(email, password))
+}
+
 /**
  * Own-email claim only, read after Auth exists. A denied read is not "no claim":
  * falling through would write a profile without the placeholder, so let it surface.
@@ -270,7 +276,7 @@ export async function completeInvitationPasswordSetup(params: {
     throw new Error('Invitation not found')
   }
 
-  const authResult = await authWithPassword(email, params.password)
+  const authResult = await logInForInvitation(email, params.password)
   const authUid = authResult.user.uid
   const db = getFirebaseDb()
   const now = Timestamp.now()

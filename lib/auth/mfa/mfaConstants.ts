@@ -5,10 +5,14 @@ export const MFA_SIGNED_OUT_KEY = 'pp.signedOut'
 export const ACCOUNT_DELETE_ROW_ID = 'delete-account'
 export const ACCOUNT_DELETE_SETTINGS_PATH = `/dashboard/settings#${ACCOUNT_DELETE_ROW_ID}` as const
 
+/** Settings → Billing, where the email about a failed payment sends an admin. */
+export const BILLING_SETTINGS_PATH = '/dashboard/settings/billing' as const
+
 export const POST_AUTH_PATHS = [
   '/dashboard',
   '/dashboard/change-organisation',
   ACCOUNT_DELETE_SETTINGS_PATH,
+  BILLING_SETTINGS_PATH,
   '/developer',
 ] as const
 export type PostAuthPath = (typeof POST_AUTH_PATHS)[number]
@@ -27,8 +31,9 @@ export function postSignOutHref(pathname?: string | null): '/login' | '/develope
 }
 
 export function safePostMfaPath(next: string | undefined | null, fallback: PostAuthPath = '/dashboard'): PostAuthPath {
-  // One fixed address, matched whole: nothing from the link itself is ever used as the destination.
+  // Two fixed addresses, matched whole: nothing from the link itself is ever used as the destination.
   if ((next || '').trim() === ACCOUNT_DELETE_SETTINGS_PATH) return ACCOUNT_DELETE_SETTINGS_PATH
+  if ((next || '').trim() === BILLING_SETTINGS_PATH) return BILLING_SETTINGS_PATH
   const path = (next || '').trim().split('?')[0]
   if (path === '/developer' || path.startsWith('/developer/')) return '/developer'
   if (path === '/dashboard/change-organisation') return '/dashboard/change-organisation'

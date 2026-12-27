@@ -65,7 +65,7 @@ test('a Deleted-user tombstone is not the invite placeholder', () => {
 test('Continue order: Auth, own-email claim read, placeholder read, users/{authUid}, claim to authUid, placeholder delete, invitation used', () => {
   const body = source.slice(source.indexOf('export async function completeInvitationPasswordSetup'))
   const steps = [
-    'authWithPassword(email',
+    'logInForInvitation(email',
     'claimedUserIdAfterSignIn(record.organizationId, email)',
     'loadPlaceholderIfOwnInvite(hintedId)',
     // 1.26.0: the users document is `sharedDocumentPayWrite(nextUser, …)` (no pay while `privatePay` is on).

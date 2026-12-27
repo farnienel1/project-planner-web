@@ -9,6 +9,8 @@ import {
   type MfaStartResult,
 } from '@/lib/auth/mfa/mfaConstants'
 import { extractMfaCode } from '@/lib/auth/mfa/mfaCode'
+import { isTimeoutError } from '@/lib/client/withTimeout'
+import { noteWebIdleActivity } from '@/lib/auth/webIdleSession'
 
 export { MFA_GATE_KEY, MFA_SIGNED_OUT_KEY, mfaGateMatches, mfaVerifyHref, safePostMfaPath }
 
@@ -42,6 +44,25 @@ export function readSignedOutFlag(): boolean {
     return window.localStorage.getItem(MFA_SIGNED_OUT_KEY) === '1'
   } catch {
     return false
+  }
+}
+
+/**
+ * A login made away from the sign-in page: an invitation accepted, a company set up. The signed-out mark an earlier
+ * sign-out left in this browser is lifted for it, else the watcher (`authStore`) signs the new login out the moment it
+ * is there. The mark comes back when no login was made, so an attempt that fails leaves the browser as signed out as it
+ * was; not after a time-out, because the login may still arrive. It is a new login, so the half hour without a press
+ * begins again, as at Sign in: a tab left open longer would sign it out at once.
+ */
+export async function withSignedOutFlagLifted<T>(logIn: () => Promise<T>): Promise<T> {
+  const wasSignedOut = readSignedOutFlag()
+  if (wasSignedOut) writeSignedOutFlag(false)
+  noteWebIdleActivity()
+  try {
+    return await logIn()
+  } catch (error) {
+    if (wasSignedOut && !isTimeoutError(error)) writeSignedOutFlag(true)
+    throw error
   }
 }
 

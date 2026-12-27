@@ -10,13 +10,13 @@ import {
 } from '@/lib/stripe/writeOrgBilling'
 import { billingEmailRecipientUids, processStripeEventOnce } from '@/lib/stripe/webhookProcessing'
 import { sendProjectPlannerEmail } from '@/lib/email/resendClient'
+import { BILLING_SETTINGS_PATH } from '@/lib/auth/mfa/mfaConstants'
 import {
   billingPurchaseEmailSubject,
   buildBillingPurchaseEmailHtml,
   buildPaymentFailedEmailHtml,
   buildTrialWillEndEmailHtml,
 } from '@/lib/email/billingPurchaseEmail'
-import { createBillingPortalSession } from '@/lib/stripe/billingPortal'
 import { readString } from '@/lib/owner/firestoreRest'
 import {
   billingIntervalFromPlanKey,
@@ -130,22 +130,6 @@ async function sendCheckoutPurchaseEmail(session: Stripe.Checkout.Session, organ
   })
 }
 
-async function portalLink(customerId?: string | null): Promise<string> {
-  const base = getAppBaseUrl()
-  if (!customerId) return `${base}/dashboard/settings/billing`
-  try {
-    const stripe = getStripe()
-    const session = await createBillingPortalSession(
-      stripe,
-      customerId,
-      `${base}/dashboard/settings/billing`
-    )
-    return session.url || `${base}/dashboard/settings/billing`
-  } catch {
-    return `${base}/dashboard/settings/billing`
-  }
-}
-
 export async function POST(request: NextRequest) {
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET
   if (!webhookSecret) {
@@ -235,7 +219,6 @@ export async function POST(request: NextRequest) {
       }
 
       if (event.type === 'invoice.payment_failed') {
-        const invoice = event.data.object as Stripe.Invoice
         const subscriptionId = subscriptionIdFromEvent(event)
         if (subscriptionId) {
           const synced = await syncSubscriptionToOrg(subscriptionId, {
@@ -243,14 +226,13 @@ export async function POST(request: NextRequest) {
             lastPaymentFailedAt: new Date(),
           })
           if (synced?.organizationId) {
-            const customerId =
-              typeof invoice.customer === 'string' ? invoice.customer : invoice.customer?.id
-            const link = await portalLink(customerId)
             await sendBillingEmail(
               synced.organizationId,
               'Project Planner payment failed',
-              // Transactional: no marketing content
-              buildPaymentFailedEmailHtml(link)
+              // Transactional: no marketing content. The website's own page, never a Stripe address: that one stops
+              // working soon after it is made, and this email is often opened later. By way of Sign in, which goes
+              // straight on for somebody who is signed in.
+              buildPaymentFailedEmailHtml(`${getAppBaseUrl()}/login?next=${encodeURIComponent(BILLING_SETTINGS_PATH)}`)
             )
           }
         }
