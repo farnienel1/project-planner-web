@@ -75,3 +75,11 @@ test('uploadPickError leaves a large photo to the redraw, never a large PDF', as
   assert.match(uploadPickError({ name: 'huge.jpg', type: 'image/jpeg', size: 41 * MB }, 'siteAudit') ?? '', /over 40 MB/)
   assert.match(uploadPickError({ name: 'big.svg', type: 'image/svg+xml', size: 1 }, 'work') ?? '', /cannot be uploaded/)
 })
+
+test('files added together never get the same stored name', async () => {
+  const { generatedStorageFileName } = await import('./uploadLimits.ts')
+  const names = Array.from({ length: 200 }, () => generatedStorageFileName('scan.pdf', 'UidAbc123'))
+  assert.equal(new Set(names).size, 200)
+  assert.match(names[0], /^UidAbc123_\d{13}\.pdf$/)
+  assert.equal(generatedStorageFileName('scan.pdf', 'UidAbc123', 1_775_000_000_000), 'UidAbc123_1775000000000.pdf')
+})
