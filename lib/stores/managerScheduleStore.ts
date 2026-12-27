@@ -231,6 +231,7 @@ export const useManagerScheduleStore = create<ManagerScheduleState>((set, get) =
   saveManagerSiteBooking: async (organizationId: string, booking: SaveManagerSiteBookingInput, options) => {
     const firestore = requireDb()
     if (!organizationId.trim()) throw new Error('Missing organisation for booking')
+    const captured = captureOrganizationContext()
     const { next, payload } = await managerSiteBookingCreate(organizationId, { ...booking, bookedByUserId: auth?.currentUser?.uid || undefined })
     // Rulebook §1 / 1.9.0: a create carries write metadata (`writeMetadataFields`). 1.20.2: a fresh id and a plain
     // create write (no merge), so it can never land on an existing booking.
@@ -251,8 +252,10 @@ export const useManagerScheduleStore = create<ManagerScheduleState>((set, get) =
     } else {
       await setDoc(doc(firestore, 'organizations', organizationId, 'managerSiteBookings', next.id), createFields)
     }
-    const without = get().managerSiteBookings.filter((row) => row.id !== next.id)
-    set({ managerSiteBookings: [...without, next] })
+    // Another company opened while this was written: its list is not touched (here, in an edit and in a delete).
+    if (organizationContextStillCurrent(organizationId, captured)) {
+      set({ managerSiteBookings: [...get().managerSiteBookings.filter((row) => row.id !== next.id), next] })
+    }
     // Point 66: the manager is told, unless they booked themselves (`bookingCreatedNotices`).
     void import('@/lib/stores/bookingStore').then(({ notifyBookingCreatedSoon }) => notifyBookingCreatedSoon(next)).catch(() => undefined)
   },
@@ -261,6 +264,7 @@ export const useManagerScheduleStore = create<ManagerScheduleState>((set, get) =
     const firestore = requireDb()
     const existing = get().managerSiteBookings.find((row) => row.id === bookingId)
     if (!existing) throw new Error('Booking not found')
+    const captured = captureOrganizationContext()
     const next: ManagerSiteBooking = {
       ...existing,
       ...updates,
@@ -316,15 +320,16 @@ export const useManagerScheduleStore = create<ManagerScheduleState>((set, get) =
       }
       throw error
     }
-    set({
-      managerSiteBookings: get().managerSiteBookings.map((row) => (row.id === bookingId ? next : row)),
-    })
+    if (organizationContextStillCurrent(organizationId, captured)) {
+      set({ managerSiteBookings: get().managerSiteBookings.map((row) => (row.id === bookingId ? next : row)) })
+    }
     notifyOvertimeReopenedSoon(organizationId, existing, next)
   },
 
   deleteManagerSiteBooking: async (organizationId: string, bookingId: string) => {
     const firestore = requireDb()
     const removed = get().managerSiteBookings.find((booking) => booking.id === bookingId)
+    const captured = captureOrganizationContext()
     const result = await deleteBookingWithTombstone(firestore, { organizationId, collection: 'managerSiteBookings', bookingId })
     if (removed) {
       notifyOvertimeReopenedSoon(organizationId, removed, null)
@@ -335,9 +340,9 @@ export const useManagerScheduleStore = create<ManagerScheduleState>((set, get) =
     }
     forgetOrgPlanDoc('managerSiteBookings', organizationId, bookingId)
     forgetOrgCollectionDoc('managerSiteBookings', organizationId, bookingId)
-    set({
-      managerSiteBookings: get().managerSiteBookings.filter((booking) => booking.id !== bookingId),
-    })
+    if (organizationContextStillCurrent(organizationId, captured)) {
+      set({ managerSiteBookings: get().managerSiteBookings.filter((booking) => booking.id !== bookingId) })
+    }
   },
 }))
 

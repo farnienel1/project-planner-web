@@ -21,7 +21,8 @@ import { useDailyOverviewModel } from '@/lib/daily-overview/useDailyOverviewMode
 import { officeCentreFromOrganization, siteMapJobSummary } from '@/lib/maps/siteMapView'
 import { siteMapUnplacedReason } from '@/lib/canonical'
 import { userCanEditJob } from '@/lib/access/bookingAccess'
-import { LoadingSpinner } from '@/components/dashboard/PageShell'
+import { ErrorBanner, LoadingSpinner } from '@/components/dashboard/PageShell'
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { SiteMapBoard } from '@/components/site-map/SiteMapBoard'
 import { SetSitePinButton } from '@/components/site-map/SetSitePinButton'
 import { SiteMapJobSummaryCard } from '@/components/site-map/SiteMapJobSummaryCard'
@@ -47,6 +48,7 @@ export default function SiteMapPage() {
   const [selectedPinId, setSelectedPinId] = useState<string | null>(null)
   const [includeCompleted, setIncludeCompleted] = useState(false)
   const [subcontractorBookings, setSubcontractorBookings] = useState<SubcontractorBookingRow[]>([])
+  const [subcontractorBookingsError, setSubcontractorBookingsError] = useState<string | null>(null)
   const day = useMemo(() => dateFromDayKey(selectedDate, timeZone), [selectedDate, timeZone])
   const allowed = Boolean(user && canViewSiteMap(user))
   // Today moves on at the organisation's midnight (and once the organisation zone is known): a viewer on the old
@@ -94,11 +96,22 @@ export default function SiteMapPage() {
   const [prevSubcontractorWatchKey, setPrevSubcontractorWatchKey] = useState(subcontractorWatchKey)
   if (prevSubcontractorWatchKey !== subcontractorWatchKey) {
     setPrevSubcontractorWatchKey(subcontractorWatchKey)
-    if (subcontractorWatchKey) setSubcontractorBookings([])
+    if (subcontractorWatchKey) {
+      setSubcontractorBookings([])
+      setSubcontractorBookingsError(null)
+    }
   }
   useEffect(() => {
     if (!organization?.id || !allowed) return
-    return watchSubcontractorBookings(organization.id, setSubcontractorBookings, () => setSubcontractorBookings([]))
+    return watchSubcontractorBookings(
+      organization.id,
+      (rows) => {
+        setSubcontractorBookings(rows)
+        setSubcontractorBookingsError(null)
+      },
+      // The rows shown stay: a list that could not be read is not "none booked".
+      (error) => setSubcontractorBookingsError(plainErrorMessage(error, 'Failed to load bookings'))
+    )
   }, [organization?.id, allowed])
 
   // A past day reaches before the launch booking download.
@@ -174,6 +187,7 @@ export default function SiteMapPage() {
         <SiteMapLegend />
         <SiteMapCompletedToggle checked={includeCompleted} onChange={setIncludeCompleted} />
       </div>
+      {subcontractorBookingsError ? <div role="alert"><ErrorBanner message={subcontractorBookingsError} /></div> : null}
       {locating ? <p className="muted small">Locating sites on map…</p> : null}
       <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
         <SiteMapBoard

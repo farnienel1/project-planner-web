@@ -358,6 +358,7 @@ export function ScheduleSubcontractorForm({
           onSlotChange={handleSlotChange}
           onRemove={handleRemoveDate}
           accent="purple"
+          showBreak={false}
         />
       </section>
 

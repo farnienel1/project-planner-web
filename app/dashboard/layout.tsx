@@ -1,12 +1,13 @@
 'use client'
 
 import { plainErrorMessage } from '@/lib/errors/plainError'
-import { useEffect, useRef } from 'react'
+import { Fragment, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import type { User } from '@/types'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
+import { usePagesDrawnInZone } from '@/lib/orgTime/pagesDrawnInZone'
 import { AppShell } from '@/components/shell/AppShell'
 import { BillingReadOnlyBanner } from '@/components/billing/BillingReadOnlyBanner'
 import { ProductAnalyticsProvider } from '@/components/analytics/ProductAnalyticsProvider'
@@ -130,7 +131,7 @@ export default function DashboardLayout({
 function CompanyGate({ user, children }: { user: User; children: React.ReactNode }) {
   const pathname = usePathname()
   const organization = useAuthStore((state) => state.organization)
-  useOrganizationDocument()
+  const zone = usePagesDrawnInZone(useOrganizationDocument())
 
   // Rulebook 1.15.0 §20 (`organizationDeletionState`): a deleted organisation is locked until it is restored or erased;
   // the platform owner is never locked out.
@@ -161,7 +162,7 @@ function CompanyGate({ user, children }: { user: User; children: React.ReactNode
       <PasskeyReminder />
       {/* A page that shows nothing yet (the company or its lists are on their way) says "Loading…", never a blank screen. */}
       <div className="page-content">
-        <ProductAnalyticsProvider>{children}</ProductAnalyticsProvider>
+        <ProductAnalyticsProvider>{zone ? <Fragment key={zone}>{children}</Fragment> : null}</ProductAnalyticsProvider>
       </div>
     </AppShell>
   )
