@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { ErrorBanner } from '@/components/dashboard/PageShell'
 
 export function FormLabel({ children, required }: { children: React.ReactNode; required?: boolean }) {
   return (
@@ -54,15 +55,23 @@ export function FormActions({
   submitLabel,
   cancelHref,
   disabled = false,
+  error,
 }: {
   saving: boolean
   submitLabel: string
   cancelHref: string
   /** Disables submit without the "Saving…" label (e.g. while the form's starting values reload). */
   disabled?: boolean
+  /** Why the save was refused: above the button that was pressed, not at the top of a long form. */
+  error?: string | null
 }) {
   return (
     <div className="flex flex-wrap gap-3 pt-4">
+      {error ? (
+        <div role="alert" className="basis-full">
+          <ErrorBanner message={error} />
+        </div>
+      ) : null}
       <button
         type="submit"
         disabled={saving || disabled}

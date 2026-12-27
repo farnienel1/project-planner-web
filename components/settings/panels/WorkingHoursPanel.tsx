@@ -55,7 +55,7 @@ import {
   FormField,
   SaveButton,
   SuccessBanner,
-  ErrorBanner,
+  
   ToggleRow,
   Segmented,
   Stepper,
@@ -564,11 +564,6 @@ export function WorkingHoursPanel({ onBack }: { onBack: () => void }) {
         onBack={() => requestLeave(onBack)}
       />
 
-      {error && (
-        <div className="mb-4">
-          <ErrorBanner message={error} />
-        </div>
-      )}
       {saved && (
         <div className="mb-4">
           <SuccessBanner message={savedMessage} />
@@ -714,7 +709,7 @@ export function WorkingHoursPanel({ onBack }: { onBack: () => void }) {
       ) : null}
       </SettingsFormBody>
 
-      <SaveBar dirty={dirty} hint={settingsSaveBarHint(loadState)}>
+      <SaveBar dirty={dirty} hint={settingsSaveBarHint(loadState)} error={error}>
         <SaveButton saving={saving} saved={saved} dirty={dirty} onClick={openSave} />
       </SaveBar>
 

@@ -857,9 +857,11 @@ export function BookLabourFlowScreen({
       </PageBand>
 
       {errorBanner ? (
-        <Note tone="red" role="alert">
-          {errorBanner}
-        </Note>
+        <div className="stay-in-view">
+          <Note tone="red" role="alert">
+            {errorBanner}
+          </Note>
+        </div>
       ) : null}
 
       {phase.kind === 'pickPerson' && (

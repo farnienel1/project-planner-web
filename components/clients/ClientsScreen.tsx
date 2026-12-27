@@ -402,6 +402,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
       {createOpen ? (
         <IosFormModal
           title="New Client"
+          error={error}
           onCancel={() => setCreateOpen(false)}
           footer={
             <button
@@ -423,6 +424,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
       {editing && selected ? (
         <IosFormModal
           title="Edit Client"
+          error={error}
           onCancel={() => setEditing(null)}
           footer={
             <div className="space-y-3">
@@ -437,7 +439,10 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
               {canDelete ? (
                 <button
                   type="button"
-                  onClick={() => setDeleteOpen(true)}
+                  onClick={() => {
+                    setError(null)
+                    setDeleteOpen(true)
+                  }}
                   className="btn danger block"
                 >
                   Delete Client
@@ -455,6 +460,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
       {deleteOpen && selected ? (
         <IosFormModal
           title="Delete Client"
+          error={error}
           onCancel={() => setDeleteOpen(false)}
           footer={
             <div className="flex gap-3">

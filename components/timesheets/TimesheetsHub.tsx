@@ -428,7 +428,16 @@ export function TimesheetsHub() {
     const minePastPeriods = pastPeriods.filter(
       (period) => timesheetDayKeysForPeriod(subject, period.start, period.end, timeZone).length > 0
     )
-    if (!showMine && minePastPeriods.length === 0 && !periodParam) return null
+    // Help links here for everyone: somebody who has no My Timesheets is told so, never shown an empty page. The payment
+    // settings decide it too, so the answer waits for them.
+    if (!showMine && minePastPeriods.length === 0 && !periodParam) {
+      return (
+        <PageShell className="pb-10">
+          <PageBand eyebrow="Timesheets" title="My Timesheets" />
+          {detailsLoad === 'loading' || usersLoading ? <p className="muted">Loading…</p> : <DisabledCard />}
+        </PageShell>
+      )
+    }
     const mineBackHref = timesheetNestedParentHref({ surface: 'mine', hasDetail: Boolean(periodParam) })
     return (
       <PageShell className="pb-10">
@@ -460,7 +469,8 @@ export function TimesheetsHub() {
   }
 
   if (surface === 'team') {
-    if (user && !showTeam) return null
+    // Somebody without User Timesheets is on the way to the main page (the effect above).
+    if (user && !showTeam) return <p className="muted">Opening timesheets…</p>
     const tab = TEAM_TABS.some((item) => item.id === tabParam) ? tabParam : 'awaiting'
     // Only someone on this viewer's User Timesheets (`userTimesheetSubjects`) opens from the link.
     // 1.31.0: on the Exported tab, the people of `exportedTimesheetHistorySubjects` (the viewer's own exported sheets

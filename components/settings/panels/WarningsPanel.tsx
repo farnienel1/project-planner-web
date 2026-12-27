@@ -44,7 +44,6 @@ import {
   Toggle,
   SaveButton,
   SuccessBanner,
-  ErrorBanner,
   SaveBar,
 } from '@/components/settings/primitives'
 import { useSettingsDirty, useSettingsLeave } from '@/components/settings/SettingsDirty'
@@ -328,11 +327,6 @@ export function WarningsPanel({ onBack }: { onBack: () => void }) {
     <div className="mx-auto max-w-2xl pb-12">
       <PanelHeader title="Warnings" onBack={handleBack} />
 
-      {error && (
-        <div className="mt-4">
-          <ErrorBanner message={error} />
-        </div>
-      )}
       {saved && (
         <div className="mt-4">
           <SuccessBanner message="Warning settings saved" />
@@ -621,7 +615,7 @@ export function WarningsPanel({ onBack }: { onBack: () => void }) {
         </div>
       </SettingsCard>
 
-      <SaveBar dirty={canSave}>
+      <SaveBar dirty={canSave} error={error}>
         <SaveButton saving={saving} saved={saved} dirty={canSave} onClick={requestSave} />
       </SaveBar>
     </div>

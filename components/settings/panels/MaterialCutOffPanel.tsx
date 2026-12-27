@@ -17,7 +17,7 @@ import {
   SettingsRow,
   Toggle,
   SuccessBanner,
-  ErrorBanner,
+  
   SaveBar,
   SaveButton,
 } from '@/components/settings/primitives'
@@ -107,7 +107,6 @@ export function MaterialCutOffPanel({ onBack }: { onBack: () => void }) {
       <PanelHeader title="Material cut-off" onBack={() => requestLeave(onBack)} />
 
       {feedback?.kind === 'success' && <SuccessBanner message={feedback.msg} />}
-      {feedback?.kind === 'error' && <ErrorBanner message={feedback.msg} />}
 
       <SettingsFormBody state={loadState} className="space-y-6">
       <p className="text-[15px] leading-6 text-slate-500">
@@ -193,7 +192,7 @@ export function MaterialCutOffPanel({ onBack }: { onBack: () => void }) {
 
       </SettingsFormBody>
 
-      <SaveBar dirty={dirty} hint={settingsSaveBarHint(loadState)}>
+      <SaveBar dirty={dirty} hint={settingsSaveBarHint(loadState)} error={feedback?.kind === 'error' ? feedback.msg : null}>
         <SaveButton saving={saving} saved={saved} dirty={dirty} onClick={save} />
       </SaveBar>
     </div>

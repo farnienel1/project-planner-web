@@ -202,7 +202,10 @@ export function JobTypesScreen() {
           <div className="flex justify-center">
             <button
               type="button"
-              onClick={() => setAddOpen(true)}
+              onClick={() => {
+                setError(null)
+                setAddOpen(true)
+              }}
               className="rounded-xl bg-(--blue) px-5 py-2.5 text-[15px] font-semibold text-white"
             >
               Add Your First Job Type
@@ -232,6 +235,7 @@ export function JobTypesScreen() {
       {addOpen ? (
         <IosFormModal
           title="Add New Job Type"
+          error={error}
           onCancel={() => setAddOpen(false)}
           footer={
             <button

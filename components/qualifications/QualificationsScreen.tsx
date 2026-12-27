@@ -8,6 +8,7 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { AcademicCapIcon } from '@heroicons/react/24/solid'
 import { useAuthStore } from '@/lib/stores/authStore'
+import { listAnswered } from '@/lib/stores/listsAnswered'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useRosterDocuments } from '@/lib/stores/siteAuditStore'
 import {
@@ -39,7 +40,7 @@ type Tab = 'organisation' | 'mine'
 
 export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) {
   const { user, organization } = useAuthStore()
-  const { operatives, operativesLoadedOrgId, loadOperatives, patchOperativeQualifications } = useOperativeStore()
+  const { operatives, operativesLoadedOrgId, error: operativesError, loadOperatives, patchOperativeQualifications } = useOperativeStore()
   const canManageOrg = canManageOrganisationQualifications(user)
   const canOpenHub = canAccessQualificationsHub(user) || canViewMyQualifications(user)
   const [tab, setTab] = useState<Tab>(initialTab || (canManageOrg ? 'organisation' : 'mine'))
@@ -262,7 +263,7 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
                   title="No Qualifications Added Yet"
                   subtitle="Add organisation qualification templates. Staff can then assign them on My Qualifications, with their own expiry dates and certificates."
                   action={
-                    <Button variant="primary" onClick={() => setAddOpen(true)}>
+                    <Button variant="primary" onClick={() => { setError(null); setAddOpen(true) }}>
                       Create New Qualification
                     </Button>
                   }
@@ -311,6 +312,8 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
             </div>
           )}
         </div>
+      ) : !listAnswered(operativesLoadedOrgId, organization?.id, error || operativesError) ? (
+        <p className="text-[15px] text-(--ink3)">Loading…</p>
       ) : (
         <OperativeQualificationsEditor
           linked={linked}
@@ -337,7 +340,7 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
       )}
 
       {addOpen ? (
-        <IosFormModal title="Add Qualification" onCancel={() => setAddOpen(false)} footer={
+        <IosFormModal title="Add Qualification" error={error} onCancel={() => setAddOpen(false)} footer={
           <button type="submit" form="add-qual" disabled={saving || !qualificationNameCheck({ name: newName, library: templates }).canSave} className="w-full rounded-xl bg-(--blue) py-3 text-[16px] font-semibold text-white disabled:opacity-50">
             Save
           </button>

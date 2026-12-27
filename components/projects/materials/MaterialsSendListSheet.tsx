@@ -552,7 +552,11 @@ export function MaterialsSendListSheet({
         </header>
 
         <div className="flex-1 space-y-4 overflow-y-auto p-4 pb-4">
-          {error && <ErrorBanner message={error} />}
+          {error ? (
+            <div className="stay-in-view in-panel" role="alert">
+              <ErrorBanner message={error} />
+            </div>
+          ) : null}
 
           <FeatureCard className="p-3">
             <div className="flex items-center gap-2">

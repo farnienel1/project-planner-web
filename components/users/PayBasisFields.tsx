@@ -149,7 +149,10 @@ export function shownPayChoice(
   opened?: number | null
 ): { payBasis: 'day' | 'hourly'; amount: string } {
   const stored = payChoiceFromProfile(profile)
-  if (!typed || !typed.amount.trim()) return stored
+  if (!typed) return stored
+  // Nothing typed (yet): the chosen basis stays while the profile holds no rate, so an hourly rate that is emptied and
+  // typed again never becomes a day rate.
+  if (!typed.amount.trim()) return stored.amount ? stored : typed
   if (typedPayRateError(typed.amount, opened)) return typed
   const rates = payChoiceToRates(typed.payBasis, typed.amount, opened)
   const held = payChoiceToRates(stored.payBasis, stored.amount, Number(stored.amount))

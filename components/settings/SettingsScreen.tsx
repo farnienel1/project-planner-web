@@ -50,7 +50,6 @@ import {
   SettingsRow,
   SaveButton,
   SuccessBanner,
-  ErrorBanner,
   FormField,
   Input,
   Select,
@@ -455,9 +454,8 @@ function ProfilePanel({ onBack }: { onBack: () => void }) {
         )}
       </div>
 
-      {error && <ErrorBanner message={error} />}
       {saved && <SuccessBanner message="Profile updated." />}
-      <SaveBar dirty={dirty}>
+      <SaveBar dirty={dirty} error={error}>
         <SaveButton saving={saving} saved={saved} dirty={dirty} onClick={save} />
       </SaveBar>
     </div>
@@ -546,10 +544,9 @@ function PasswordPanel({ onBack }: { onBack: () => void }) {
         </FormField>
       </div>
 
-      {error && <ErrorBanner message={error} />}
       {saved && <SuccessBanner message="Password changed successfully." />}
       {passkeysRemoved && <SuccessBanner message={PASSKEYS_REMOVED_NOTICE} />}
-      <SaveBar dirty={dirty} hint={dirty ? 'Change your password, or leave to discard what you typed.' : 'Enter your current password and a new one.'}>
+      <SaveBar dirty={dirty} hint={dirty ? 'Change your password, or leave to discard what you typed.' : 'Enter your current password and a new one.'} error={error}>
         <SaveButton
           saving={saving}
           saved={saved}

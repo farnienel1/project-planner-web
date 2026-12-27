@@ -282,7 +282,7 @@ export function SiteAuditCreateFlow({ project, personal, onClose, onCreated, onC
             {liveSummary.label}. You can leave this page — the audit keeps uploading and stays listed until it is saved.
           </p>
         ) : null}
-        {error ? <p className="mb-3 rounded-lg bg-(--red-t) px-3 py-2 text-xs font-medium text-(--red)">{error}</p> : null}
+        {error ? <p role="alert" className="stay-in-view mb-3 rounded-lg bg-(--red-t) px-3 py-2 text-xs font-medium text-(--red)">{error}</p> : null}
 
         {step === 2 ? (
           <div className="space-y-4">

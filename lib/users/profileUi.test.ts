@@ -156,6 +156,11 @@ test('P778: a pay rate typed "1,250" is 1,250, an unclear one is never a rate, a
   for (const amount of ['1,250', '1250.', '1,25']) assert.equal(shownPayChoice({ payBasis: 'day', amount }, profile).amount, amount)
   assert.equal(shownPayChoice({ payBasis: 'day', amount: '300' }, profile).amount, '1250')
   assert.equal(shownPayChoice(null, profile).amount, '1250')
+  // An hourly rate emptied to type another, or Hourly rate pressed before any amount: the choice stays Hourly.
+  const none = { ...profile, ...payChoiceToRates('hourly', '') }
+  assert.deepEqual(shownPayChoice({ payBasis: 'hourly', amount: '' }, none, 20), { payBasis: 'hourly', amount: '' })
+  assert.deepEqual(shownPayChoice({ payBasis: 'hourly', amount: ' ' }, {}), { payBasis: 'hourly', amount: ' ' })
+  assert.equal(shownPayChoice({ payBasis: 'hourly', amount: '' }, profile).payBasis, 'day')
   // A rate stored with parts of a penny opens and saves as it is; the same text typed as a new rate is refused.
   const old = { payBasis: 'hourly', hourlyRate: 18.375 } as never
   assert.equal(payChoiceFromProfile(old).amount, '18.375')

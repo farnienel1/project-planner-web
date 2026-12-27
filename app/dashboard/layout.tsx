@@ -158,7 +158,10 @@ function CompanyGate({ user, children }: { user: User; children: React.ReactNode
       <BillingReadOnlyBanner />
       <AnalyticsConsentHost autoPrompt />
       <PasskeyReminder />
-      <ProductAnalyticsProvider>{children}</ProductAnalyticsProvider>
+      {/* A page that shows nothing yet (the company or its lists are on their way) says "Loading…", never a blank screen. */}
+      <div className="page-content">
+        <ProductAnalyticsProvider>{children}</ProductAnalyticsProvider>
+      </div>
     </AppShell>
   )
 }
