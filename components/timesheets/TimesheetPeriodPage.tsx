@@ -189,11 +189,14 @@ import { formatAbbreviatedDayInZone, formatStampInZone } from '@/lib/orgTime/zon
 import { formatTimesheetHours, overtimeHoursBeyondPaidStandard, overtimeHoursText, paidBookedHours, shownOvertimeRate } from '@/lib/timesheets/timesheetHours'
 import { dateFromDayKey, dayKey } from '@/lib/ios-parity/londonTime'
 import { HoursTimelinePicker } from '@/components/scheduling/HoursTimelinePicker'
-import { confirmCustomHoursBreak } from '@/lib/scheduling/bookingSlotRules'
+import { confirmCustomHoursBreak, hoursBreakdownForDates } from '@/lib/scheduling/bookingSlotRules'
 import {
   bookingIdFromLineId,
+  bookingLinesAmount,
   initialHoursChoice,
   payrollLineEdit,
+  untouchedHalfDay,
+  type PayrollHoursChoice,
 } from '@/lib/timesheets/payrollLineBookingLookup'
 import { draftAfterAmountEdit } from '@/lib/timesheets/managerReviewSave'
 import {
@@ -415,7 +418,7 @@ export function TimesheetPeriodPage({
   const [hoursBreakRemoved, setHoursBreakRemoved] = useState(false)
   const [hoursOt, setHoursOt] = useState('')
   // Rulebook 1.72.0: the times Edit hours opened with (a Full day with no clock times keeps its slot when unchanged).
-  const [hoursInitial, setHoursInitial] = useState<{ start: string; end: string } | null>(null)
+  const [hoursInitial, setHoursInitial] = useState<PayrollHoursChoice | null>(null)
   const [removingLine, setRemovingLine] = useState<TimesheetPayrollLineItem | null>(null)
   // Owner answer 23 Nov (#416 Q3): ✕ on an overtime line trims the booking to its standard part, after this confirm.
   const [trimmingOvertime, setTrimmingOvertime] = useState<Extract<TimesheetReviewOvertimeStrike, { kind: 'trim' }> | null>(null)
@@ -1413,7 +1416,7 @@ export function TimesheetPeriodPage({
       }
     setHoursStart(choice.startTime)
     setHoursEnd(choice.endTime)
-    setHoursInitial({ start: choice.startTime, end: choice.endTime })
+    setHoursInitial(choice)
     setHoursBreakRemoved(choice.breakRemoved)
     // 1.46.0: the line's own multiplier (the booking's overtime rate, else the organisation's for that day).
     const openedOt = line.isOvertimeLine ? String(line.otMultiplier ?? organizationRateOn(line.date)) : ''
@@ -1490,7 +1493,7 @@ export function TimesheetPeriodPage({
       overtimeRate: row.isOvertimeLine
         ? { typed: typedOvertimeRate(row, hoursOt), opened: hoursOtOpened, organizationMultiplier: organizationRateOn(row.date) }
         : null,
-      slotWindow: hoursInitial,
+      slotWindow: hoursInitial && { start: hoursInitial.startTime, end: hoursInitial.endTime },
       timeZone,
       sheetRecord: reviewSheetRecord(),
     })
@@ -2798,6 +2801,7 @@ export function TimesheetPeriodPage({
           end={hoursEnd}
           breakRemoved={hoursBreakRemoved}
           otText={hoursOt}
+          halfDay={untouchedHalfDay(hoursInitial, { startTime: hoursStart, endTime: hoursEnd })}
           policy={(() => {
             const editing = payroll.lineItems.find((item) => item.id === editingLineId)
             return editing ? policyOnDay(editing.date) : payrollPolicy
@@ -3847,6 +3851,7 @@ function EditHoursSheet({
   end,
   breakRemoved,
   otText,
+  halfDay,
   policy,
   timeZone,
   onStart,
@@ -3863,6 +3868,8 @@ function EditHoursSheet({
   end: string
   breakRemoved: boolean
   otText: string
+  /** A stored AM or PM whose times nobody has changed: shown as it is paid, by its slot. */
+  halfDay: 'AM' | 'PM' | null
   policy: OrgPayrollTimePolicy
   timeZone: string
   onStart: (value: string) => void
@@ -3877,9 +3884,10 @@ function EditHoursSheet({
   const typedRate = typedOvertimeRate(line, otText)
   // The hours shown are priced as the amount is (`payrollLineEdit`): the typed rate, else the booking's own.
   const shownRate = shownOvertimeRate(line, typedRate)
-  const paid = paidBookedHours('customHours', start, end, policy, breakRemoved, line.date, shownRate)
-  const ot = overtimeHoursBeyondPaidStandard(line.date, 'customHours', start, end, policy, breakRemoved, shownRate)
-  const otHoursText = overtimeHoursText(line.date, 'customHours', start, end, policy, breakRemoved, shownRate)
+  const slot = halfDay ?? 'customHours'
+  const paid = paidBookedHours(slot, start, end, policy, breakRemoved, line.date, shownRate)
+  const ot = overtimeHoursBeyondPaidStandard(line.date, slot, start, end, policy, breakRemoved, shownRate)
+  const otHoursText = overtimeHoursText(line.date, slot, start, end, policy, breakRemoved, shownRate)
   // 1.46.0: the booking as edited, priced by the rulebook (`revisedPayrollLineAmounts`), standard and overtime together.
   const edit = payrollLineEdit({
     row: line,
@@ -3892,7 +3900,7 @@ function EditHoursSheet({
     timeZone,
     employment,
   })
-  const amount = edit.amounts?.total ?? null
+  const amount = halfDay ? bookingLinesAmount(line, lines) : (edit.amounts?.total ?? null)
   return (
     <Modal
       labelledBy="ts-edit-hours-title"
@@ -3927,6 +3935,7 @@ function EditHoursSheet({
           onBreak={onBreak}
           showBreak={!line.isOvertimeLine}
           otMultiplierOverride={shownRate}
+          shownHours={halfDay ? hoursBreakdownForDates([line.date], { timeSlot: halfDay }, policy) : null}
         />
       </div>
       {line.isOvertimeLine ? (

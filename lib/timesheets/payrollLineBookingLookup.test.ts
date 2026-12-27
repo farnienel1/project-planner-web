@@ -1,12 +1,19 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DEFAULT_PAYROLL_POLICY } from '../settings/organizationSettings.ts'
+import type { Booking } from '../../types/index.ts'
+import { weekendCustomHoursDefault } from '../canonical/index.ts'
+import { paidBookedHours } from './timesheetHours.ts'
+import { timesheetReviewBookingEditWrites } from '../canonical/timesheetReviewBookingWrites.ts'
 import type { TimesheetPayrollLineItem } from './timesheetPayrollCollector.ts'
 import {
   bookingIdFromLineId,
+  bookingLinesAmount,
   initialHoursChoice,
   payrollLineEdit,
   timesFromPayrollLineDetails,
+  untouchedHalfDay,
+  type PayrollHoursChoice,
 } from './payrollLineBookingLookup.ts'
 
 function line(partial: Partial<TimesheetPayrollLineItem> & { id: string }): TimesheetPayrollLineItem {
@@ -83,6 +90,79 @@ test('initialHoursChoice prefers the live booking then the line details', () => 
     endTime: '16:00',
     breakRemoved: false,
   })
+})
+
+const MONDAY = '2026-09-21'
+const SATURDAY = '2026-09-26'
+const storedSlot = (timeSlot: string, dayKey = MONDAY, isBreakRemoved = false) => ({
+  id: 'b1',
+  operativeId: 'op1',
+  projectId: 'p1',
+  date: new Date(`${dayKey}T08:00:00Z`),
+  timeSlot: timeSlot as Booking['timeSlot'],
+  bookedBy: 'Ada',
+  status: 'Confirmed' as const,
+  isBreakRemoved,
+  createdAt: new Date(),
+  updatedAt: new Date(),
+})
+const openedOn = (timeSlot: string, dayKey = MONDAY, isBreakRemoved = false) =>
+  initialHoursChoice({
+    row: line({ id: 'op-b1-normal', details: timeSlot }),
+    operativeBooking: storedSlot(timeSlot, dayKey, isBreakRemoved),
+    policy: DEFAULT_PAYROLL_POLICY,
+  })!
+const writesFor = (timeSlot: string, opened: PayrollHoursChoice, change: Partial<PayrollHoursChoice> = {}, isBreakRemoved = false) => {
+  const now = { ...opened, ...change }
+  const answer = timesheetReviewBookingEditWrites({
+    booking: { id: 'b1', collection: 'bookings', timeSlot, date: MONDAY, status: 'Confirmed', isBreakRemoved },
+    startTime: now.startTime,
+    endTime: now.endTime,
+    isBreakRemoved: now.breakRemoved,
+    slotWindow: { start: opened.startTime, end: opened.endTime },
+    timeZone: 'Europe/London',
+  })
+  assert.ok(answer.ok)
+  return { changed: answer.changed, set: answer.set }
+}
+
+test('a stored AM or PM with no times opens on its own half, and a new finish keeps its start', () => {
+  assert.deepEqual(openedOn('AM'), { startTime: '07:30', endTime: '12:00', breakRemoved: false, halfDay: 'AM' })
+  assert.deepEqual(openedOn('PM'), { startTime: '12:30', endTime: '16:00', breakRemoved: false, halfDay: 'PM' })
+  const pm = openedOn('PM')
+  assert.equal(writesFor('PM', pm).changed, false)
+  assert.deepEqual(writesFor('PM', pm, { endTime: '17:00' }).set, { timeSlot: 'CUSTOM_HOURS', workStartTime: '12:30', workEndTime: '17:00' })
+})
+
+test('a stored Full day opens on its own day and its own break, and an untouched save writes nothing', () => {
+  assert.deepEqual(openedOn('FULL DAY'), { startTime: '07:30', endTime: '16:00', breakRemoved: false })
+  // The person worked through the break: it opened with the break on, and Save took 0.5 hours away.
+  const noBreak = openedOn('FULL DAY', MONDAY, true)
+  assert.equal(noBreak.breakRemoved, true)
+  assert.equal(writesFor('FULL DAY', noBreak, {}, true).changed, false)
+  assert.equal(writesFor('FULL DAY', openedOn('FULL DAY'), {}, true).set.isBreakRemoved, false, 'what it did before')
+  // A Saturday opens on Saturday's hours, not Monday to Friday's.
+  const saturday = openedOn('FULL DAY', SATURDAY)
+  const own = weekendCustomHoursDefault(DEFAULT_PAYROLL_POLICY, SATURDAY, 'Europe/London')
+  assert.ok(own)
+  assert.deepEqual([saturday.startTime, saturday.endTime], [own.start, own.end])
+  assert.notEqual(saturday.endTime, '16:00')
+})
+
+test('an AM or PM is shown as it is paid until its times are changed', () => {
+  const am = openedOn('AM')
+  assert.equal(untouchedHalfDay(am, am), 'AM')
+  assert.equal(untouchedHalfDay(am, { ...am, endTime: '13:00' }), null)
+  // Only the break switched: Save keeps the slot, which is paid the same.
+  assert.equal(untouchedHalfDay(am, { ...am, breakRemoved: true } as PayrollHoursChoice), 'AM')
+  assert.deepEqual(writesFor('AM', am, { breakRemoved: true }).set, { timeSlot: 'AM', isBreakRemoved: true })
+  assert.equal(untouchedHalfDay(openedOn('FULL DAY'), openedOn('FULL DAY')), null)
+  const monday = new Date(`${MONDAY}T08:00:00Z`)
+  assert.equal(paidBookedHours('AM', am.startTime, am.endTime, DEFAULT_PAYROLL_POLICY, false, monday), 4)
+  const normal = line({ id: 'op-b1-normal', amount: 100 })
+  const lines = [normal, line({ id: 'op-b1-ot', amount: 25 }), line({ id: 'op-b2-normal', amount: 999 })]
+  assert.equal(bookingLinesAmount(normal, lines), 125)
+  assert.equal(bookingLinesAmount(line({ id: 'typed-by-hand', amount: 7 }), lines), 0)
 })
 
 // Rulebook 1.46.0 owner case: working day 07:00–16:00, 30 min unpaid 12:00–12:30, booking ×2, £250 a day.

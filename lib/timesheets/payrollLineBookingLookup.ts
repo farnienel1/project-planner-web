@@ -17,12 +17,14 @@ import {
   type RevisedPayrollLineAmounts,
 } from '@/lib/canonical/timesheetLineEdit'
 import type { EmploymentTypeUser } from '@/lib/canonical/userProfile'
+import { normalizeBookingTimeSlot } from '@/lib/canonical/bookings'
 import { signedTimesheetLineBooking } from '@/lib/canonical/timesheetBookingChanges'
 import {
   isTimesheetReviewBookingCollection,
   type TimesheetReviewBookingCollection,
 } from '@/lib/canonical/timesheetReviewBookingWrites'
 import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
+import { storedBookingTimesForDate } from '@/lib/scheduling/bookingSlotRules'
 import { TIMESHEET_OVERTIME_LINE_MIN_HOURS, type TimesheetPayrollLineItem } from '@/lib/timesheets/timesheetPayrollCollector'
 
 export type PayrollHoursChoice = {
@@ -30,6 +32,8 @@ export type PayrollHoursChoice = {
   endTime: string
   breakRemoved: boolean
   otMultiplierOverride?: number | null
+  /** The stored AM or PM these times stand for: it is paid by its slot until the times are changed. */
+  halfDay?: 'AM' | 'PM'
 }
 
 export function bookingIdFromLineId(lineId: string): string | null {
@@ -64,6 +68,24 @@ export function timesFromPayrollLineDetails(
   }
 }
 
+/**
+ * The stored AM or PM while Edit Hours still shows the times it opened on; null once they are changed. Only the times
+ * count: a Save that changes just the break keeps the slot, and a half day is paid the same with or without a break.
+ */
+export function untouchedHalfDay(
+  opened: PayrollHoursChoice | null,
+  now: { startTime: string; endTime: string }
+): 'AM' | 'PM' | null {
+  const same = opened != null && opened.startTime === now.startTime && opened.endTime === now.endTime
+  return (same && opened.halfDay) || null
+}
+
+/** What a booking is paid on the sheet: its standard line and, when it has one, its overtime line. */
+export function bookingLinesAmount(row: TimesheetPayrollLineItem, lines: ReadonlyArray<TimesheetPayrollLineItem>): number {
+  const bookingId = bookingIdFromLineId(row.id)
+  return lines.filter((line) => line.id === row.id || (bookingId != null && bookingIdFromLineId(line.id) === bookingId)).reduce((sum, line) => sum + line.amount, 0)
+}
+
 export function initialHoursChoice(input: {
   row: TimesheetPayrollLineItem
   operativeBooking?: Booking | null
@@ -83,6 +105,20 @@ export function initialHoursChoice(input: {
       startTime: managerBooking.workStartTime,
       endTime: managerBooking.workEndTime,
       breakRemoved: Boolean(managerBooking.isBreakRemoved),
+    }
+  }
+  // A stored Full day, AM or PM with no times of its own opens on its slot's times of its own day (`editSlotChoices`)
+  // with its own break. An AM or PM opened on the whole day; a Full day opened on Monday to Friday's hours with the
+  // unpaid break on, so an untouched Save took the pay for a break worked through away.
+  const named = operativeBooking ?? managerBooking
+  const slot = normalizeBookingTimeSlot(named?.timeSlot)
+  if (named && (slot === 'FULL DAY' || slot === 'AM' || slot === 'PM')) {
+    const { start, end } = storedBookingTimesForDate(named, policy)
+    return {
+      startTime: start,
+      endTime: end,
+      breakRemoved: Boolean(named.isBreakRemoved),
+      ...(slot === 'FULL DAY' ? {} : { halfDay: slot }),
     }
   }
   // 1.43.0: a line's details show only its own part (standard or overtime times), so the booking's whole times
