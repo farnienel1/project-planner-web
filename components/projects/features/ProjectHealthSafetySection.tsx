@@ -202,7 +202,8 @@ export function ProjectHealthSafetySection({
   const [otherFile, setOtherFile] = useState<File | null>(null)
   const [ramsSearch, setRamsSearch] = useState('')
   const [otherSearch, setOtherSearch] = useState('')
-  const [uploading, setUploading] = useState(false)
+  /** The form whose upload is running. It goes on when that form is closed, and only that form is held. */
+  const [uploading, setUploading] = useState<false | 'talk' | 'rams' | 'other'>(false)
   const [uploadProgress, setUploadProgress] = useState<number | null>(null)
   const onUploadProgress = (fraction: number) => setUploadProgress(fraction)
   const [uploadError, setUploadError] = useState<string | null>(null)
@@ -543,7 +544,7 @@ export function ProjectHealthSafetySection({
   const submitUploadTalk = async (e: FormEvent) => {
     e.preventDefault()
     if (!organization?.id || !uploadTitle.trim()) return
-    setUploading(true)
+    setUploading('talk')
     setUploadProgress(null)
     setUploadError(null)
     try {
@@ -609,7 +610,7 @@ export function ProjectHealthSafetySection({
   const addRams = async (e: FormEvent) => {
     e.preventDefault()
     if (!organization?.id || !data || !ramsTitle.trim()) return
-    setUploading(true)
+    setUploading('rams')
     setUploadProgress(null)
     setUploadError(null)
     try {
@@ -647,7 +648,7 @@ export function ProjectHealthSafetySection({
   const addOther = async (e: FormEvent) => {
     e.preventDefault()
     if (!organization?.id || !data || !otherTitle.trim()) return
-    setUploading(true)
+    setUploading('other')
     setUploadProgress(null)
     setUploadError(null)
     try {
@@ -1376,7 +1377,7 @@ export function ProjectHealthSafetySection({
             <HsPrimaryButton
               type="submit"
               tone="blue"
-              disabled={!uploadTitle.trim() || uploading}
+              disabled={!uploadTitle.trim() || uploading !== false}
               onClick={() => {
                 const form = document.getElementById('hs-upload-talk-form') as HTMLFormElement | null
                 form?.requestSubmit()
@@ -1387,7 +1388,7 @@ export function ProjectHealthSafetySection({
           }
         >
           <HsHero title="Upload a custom talk" subtitle="It stays with this job’s library" tone="blue" />
-          <form id="hs-upload-talk-form" inert={uploading} onSubmit={submitUploadTalk} className="space-y-4">
+          <form id="hs-upload-talk-form" inert={uploading === 'talk'} onSubmit={submitUploadTalk} className="space-y-4">
             <HsSectionLabel extra={<span className="text-[10px] font-medium text-[#A32D2D]">REQUIRED</span>}>
               Talk
             </HsSectionLabel>
@@ -1596,7 +1597,7 @@ export function ProjectHealthSafetySection({
             <HsPrimaryButton
               type="submit"
               tone="blue"
-              disabled={!ramsTitle.trim() || uploading}
+              disabled={!ramsTitle.trim() || uploading !== false}
               onClick={() => {
                 const form = document.getElementById('hs-upload-rams-form') as HTMLFormElement | null
                 form?.requestSubmit()
@@ -1607,7 +1608,7 @@ export function ProjectHealthSafetySection({
           }
         >
           <HsHero title="Upload RAMS" subtitle="You can add more than one copy for this job" tone="blue" />
-          <form id="hs-upload-rams-form" inert={uploading} onSubmit={addRams} className="space-y-4">
+          <form id="hs-upload-rams-form" inert={uploading === 'rams'} onSubmit={addRams} className="space-y-4">
             <HsSectionLabel extra={<span className="text-[10px] font-medium text-[#A32D2D]">REQUIRED</span>}>
               Title
             </HsSectionLabel>
@@ -1634,7 +1635,7 @@ export function ProjectHealthSafetySection({
             <HsPrimaryButton
               type="submit"
               tone="blue"
-              disabled={!otherTitle.trim() || uploading}
+              disabled={!otherTitle.trim() || uploading !== false}
               onClick={() => {
                 const form = document.getElementById('hs-upload-other-form') as HTMLFormElement | null
                 form?.requestSubmit()
@@ -1645,7 +1646,7 @@ export function ProjectHealthSafetySection({
           }
         >
           <HsHero title="Add Trade / Site Doc" subtitle="Policies, COSHH, permits and supporting files" tone="blue" />
-          <form id="hs-upload-other-form" inert={uploading} onSubmit={addOther} className="space-y-4">
+          <form id="hs-upload-other-form" inert={uploading === 'other'} onSubmit={addOther} className="space-y-4">
             <HsSectionLabel>Trade</HsSectionLabel>
             <HsChipRow chips={RAMS_TRADES} selected={otherTrade} onSelect={setOtherTrade} />
             <HsSectionLabel>Category</HsSectionLabel>

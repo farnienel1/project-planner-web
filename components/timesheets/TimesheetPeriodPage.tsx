@@ -413,6 +413,8 @@ export function TimesheetPeriodPage({
   const [managerSignOpen, setManagerSignOpen] = useState(false)
   const [signature, setSignature] = useState<string | null>(null)
   const [extraMode, setExtraMode] = useState<'priceWork' | 'expense' | null>(null)
+  /** Counts the add / edit forms that were cancelled. */
+  const extraFormRound = useRef(0)
   const [editingLineId, setEditingLineId] = useState<string | null>(null)
   const [hoursStart, setHoursStart] = useState('07:30')
   const [hoursEnd, setHoursEnd] = useState('16:00')
@@ -1335,6 +1337,8 @@ export function TimesheetPeriodPage({
     priceWork?: TimesheetDraft['priceWorkEntries'][number]
     expense?: TimesheetDraft['expenseEntries'][number]
   }): Promise<boolean> => {
+    // Cancelled while it saved: another form may be open by the time it is done.
+    const round = extraFormRound.current
     // Nothing is saved without an organisation (`persist` returns early), so no sound and the form stays open.
     if (!organization?.id) return false
     // Review of #347: still loading the pay inputs is not a refusal — the message `persist` would give, no sound.
@@ -1357,9 +1361,11 @@ export function TimesheetPeriodPage({
         return false
       }
       feedback('timesheetSaved')
-      setExtraMode(null)
-      setEditingEntryId(null)
-      setLateEditing(false)
+      if (extraFormRound.current === round) {
+        setExtraMode(null)
+        setEditingEntryId(null)
+        setLateEditing(false)
+      }
       return true
     }
     const next =
@@ -1374,8 +1380,10 @@ export function TimesheetPeriodPage({
       return false
     }
     feedback('timesheetSaved')
-    setExtraMode(null)
-    setEditingEntryId(null)
+    if (extraFormRound.current === round) {
+      setExtraMode(null)
+      setEditingEntryId(null)
+    }
     return true
   }
 
@@ -2789,6 +2797,7 @@ export function TimesheetPeriodPage({
           }
           timeZone={timeZone}
           onCancel={() => {
+            extraFormRound.current += 1
             setExtraMode(null)
             setEditingEntryId(null)
             setLateEditing(false)

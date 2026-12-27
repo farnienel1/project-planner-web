@@ -14,6 +14,8 @@ import { uploadVariationEvidenceFile, variationEvidencePath } from '@/lib/fireba
 import { prepareClientUpload, uploadedPhotoName } from '@/lib/security/stripPhotoLocation'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { MissingDocumentError } from '@/lib/firebase/partialWrite'
+import { isTimeoutError } from '@/lib/client/withTimeout'
+import { variationSaveInTime } from '@/lib/variations/variationSaveLimit'
 import {
   EVIDENCE_MAX_FILES,
   evidenceFileAllowed,
@@ -210,7 +212,8 @@ export function useVariationEditorSave({
     let warning: string | null = null
     try {
       if (editing === 'new') {
-        const created = await createVariation({
+        // A second press keeps what the first one saved after all (`createVariation` knows the id).
+        const created = await variationSaveInTime(createVariation({
           id: draft.id,
           organizationId,
           parentType,
@@ -230,7 +233,7 @@ export function useVariationEditorSave({
           managerIds: jobNoticeManagerIds(project, useOperativeStore.getState().managers, users),
           existingRows: rows,
           tracker: tracker ?? undefined,
-        })
+        }))
         saved = created
         warning = variationCopyWarning(created.saveOutcome)
       } else {
@@ -238,26 +241,28 @@ export function useVariationEditorSave({
         // from it are written, so a renumber, a status change or evidence linked meanwhile is never undone.
         saved = { ...editing, ...draft }
         warning = variationCopyWarning(
-          await updateVariation({ organizationId, actorUid: user.id, variation: saved, base: editing })
+          await variationSaveInTime(updateVariation({ organizationId, actorUid: user.id, variation: saved, base: editing }))
         )
       }
     } catch (err) {
       console.error('[variations] save failed', err)
-      throw err instanceof MissingDocumentError ? err : new Error(readableVariationError(err))
+      throw err instanceof MissingDocumentError || isTimeoutError(err) ? err : new Error(readableVariationError(err))
     }
     // A status picked on the summary before Edit is saved now, after the edits (owner 25 Nov), from the copy
     // just saved, so only the status fields are written.
     if (editing !== 'new' && editStatus && editStatus !== saved.status) {
       try {
-        saved = await setVariationStatus({
+        saved = await variationSaveInTime(setVariationStatus({
           organizationId,
           variation: saved,
           status: editStatus,
           actor: { uid: user.id, name: displayUser(user) },
-        })
+        }))
       } catch (err) {
         console.error('[variations] status save failed', err)
-        warning = `${saved.voNumber} updated, but its status was not changed: ${readableVariationError(err)}`
+        warning = isTimeoutError(err)
+          ? `${saved.voNumber} updated, but its status may not be changed yet. Check your connection and look at it again.`
+          : `${saved.voNumber} updated, but its status was not changed: ${readableVariationError(err)}`
       }
     }
     // The sheet closes now; evidence carries on uploading with its progress on the list.

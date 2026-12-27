@@ -344,7 +344,7 @@ export function VariationsWorkspace({
       {filter !== 'all' ? (
         <p className="muted small" style={{ margin: 0 }}>{VARIATION_STATUS_COPY[filter]}</p>
       ) : null}
-      {error ? <p className="muted" role="alert">{error}</p> : null}
+      {error || failed ? <p className="muted" role="alert">{error || VARIATIONS_NOT_LOADED}</p> : null}
       {loading ? <p className="muted">{VARIATIONS_LOADING}</p> : null}
       {rowsRead && visible.length === 0 ? (
         <div className="empty card pad">

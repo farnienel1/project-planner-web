@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
+import { isTimeoutError } from '../client/withTimeout'
 
 const read = (path: string) => readFileSync(join(process.cwd(), path), 'utf8')
 
@@ -19,4 +20,25 @@ test('so does Escape on the tracker', () => {
   const editor = read('components/variations/VariationEditor.tsx')
   assert.match(editor, /if \(!saveRunning\.current\) onClose\(\)/)
   assert.match(editor, /saveRunning\.current = true\s+await onSave\([\s\S]*?\.finally\(\(\) => \{\s+saveRunning\.current = false/)
+})
+
+test('a save that is never answered gives the sheet back, and says that it may still arrive', async () => {
+  const { variationSaveInTime, VARIATION_SAVE_LIMIT_MS, VARIATION_SAVE_TIMEOUT_MESSAGE } = await import('./variationSaveLimit')
+  assert.equal(VARIATION_SAVE_LIMIT_MS, 20_000)
+  await assert.rejects(variationSaveInTime(new Promise(() => undefined), 5), (error: Error) => isTimeoutError(error) && error.message === VARIATION_SAVE_TIMEOUT_MESSAGE)
+  assert.equal(await variationSaveInTime(Promise.resolve('saved'), 5), 'saved')
+  const editor = read('components/variations/VariationEditor.tsx')
+  for (const save of ['createVariation', 'updateVariation', 'setVariationStatus']) {
+    assert.match(editor, new RegExp(`await variationSaveInTime\\(${save}\\(`), save)
+    assert.doesNotMatch(editor, new RegExp(`await ${save}\\(`), save)
+  }
+  assert.match(editor, /isTimeoutError\(err\) \? err : new Error/)
+})
+
+test('a cancelled form that saves in the background closes no other form', () => {
+  const page = read('components/timesheets/TimesheetPeriodPage.tsx')
+  assert.equal(page.match(/if \(extraFormRound\.current === round\) \{\s+setExtraMode\(null\)/g)?.length, 2)
+  assert.match(page, /onCancel=\{\(\) => \{\s+extraFormRound\.current \+= 1/)
+  const safety = read('components/projects/features/ProjectHealthSafetySection.tsx')
+  assert.doesNotMatch(safety, /inert=\{uploading\}/)
 })
