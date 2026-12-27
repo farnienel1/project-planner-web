@@ -6,56 +6,14 @@
  * returns to what opened it. Also the small confirm dialog and the attachment viewer. Visual only.
  */
 
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { EllipsisHorizontalIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import { ReportFileLink } from '@/components/fileReports/ReportFileLink'
 import { safeExternalUrl, TASK_COPY } from '@/lib/canonical'
+import { useFocusTrap } from '@/lib/ui/formWindow'
 import '@/app/pages-ui.css'
 import '@/app/tasks-ui.css'
-
-const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-
-function useFocusTrap(open: boolean, onEscape: () => void) {
-  const ref = useRef<HTMLDivElement>(null)
-  const escapeRef = useRef(onEscape)
-  useEffect(() => {
-    escapeRef.current = onEscape
-  }, [onEscape])
-  useEffect(() => {
-    if (!open) return
-    const previous = document.activeElement as HTMLElement | null
-    const node = ref.current
-    const first = node?.querySelector<HTMLElement>('[data-autofocus]') ?? node?.querySelector<HTMLElement>(FOCUSABLE)
-    first?.focus()
-    const onKey = (event: KeyboardEvent) => {
-      if (!node) return
-      if (event.key === 'Escape') {
-        event.stopPropagation()
-        escapeRef.current()
-        return
-      }
-      if (event.key !== 'Tab') return
-      const items = [...node.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null)
-      if (items.length === 0) return
-      const firstItem = items[0]
-      const last = items[items.length - 1]
-      if (event.shiftKey && document.activeElement === firstItem) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault()
-        firstItem.focus()
-      }
-    }
-    node?.addEventListener('keydown', onKey)
-    return () => {
-      node?.removeEventListener('keydown', onKey)
-      if (previous && document.contains(previous)) previous.focus()
-    }
-  }, [open])
-  return ref
-}
 
 export function TaskDialog({
   open,

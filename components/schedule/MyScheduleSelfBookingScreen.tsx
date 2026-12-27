@@ -66,6 +66,7 @@ import {
   type BookingConflictRow,
 } from '@/components/scheduling/BookingConflictRows'
 import { useLeaveConflictCheck } from '@/components/scheduling/useLeaveConflictCheck'
+import { useFormWindow } from '@/lib/ui/formWindow'
 import { dayKey as orgDayKey } from '@/lib/ios-parity/londonTime'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { worksInTab, worksListSearch, worksTabCounts } from '@/lib/canonical'
@@ -282,6 +283,12 @@ export function MyScheduleSelfBookingScreen({
   const [projectStatus, setProjectStatus] = useState<JobFilter>('active')
   const [smallStatus, setSmallStatus] = useState<JobFilter>('active')
   const [bookSheetDay, setBookSheetDay] = useState<Date | null>(null)
+  // Not closed under a save or the "Check these days" question asked from it.
+  const { windowRef: bookSheetRef, background: bookSheetBackground } = useFormWindow({
+    open: bookSheetDay !== null,
+    saving: busy || leaveGate.dialog !== null,
+    onClose: () => setBookSheetDay(null),
+  })
   const [editingBookingId, setEditingBookingId] = useState<string | null>(null)
   const [savingEdit, setSavingEdit] = useState(false)
 
@@ -949,14 +956,16 @@ export function MyScheduleSelfBookingScreen({
       {bookSheetDay ? (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-4 sm:items-center"
-          onClick={() => setBookSheetDay(null)}
+          {...bookSheetBackground}
         >
           <div
+            ref={bookSheetRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-label="Book yourself in"
             className="card pad"
-            style={{ width: '100%', maxWidth: 1100, maxHeight: '88vh', overflow: 'auto' }}
+            style={{ width: '100%', maxWidth: 1100, maxHeight: '88vh', overflow: 'auto', outline: 'none' }}
             onClick={(event) => event.stopPropagation()}
           >
             <div className="row" style={{ marginBottom: 12 }}>

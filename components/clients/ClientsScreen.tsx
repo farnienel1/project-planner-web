@@ -411,6 +411,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
           title="New Client"
           error={error}
           onCancel={() => setCreateOpen(false)}
+          saving={saving}
           footer={
             <button
               type="submit"
@@ -433,6 +434,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
           title="Edit Client"
           error={error}
           onCancel={() => setEditing(null)}
+          saving={saving}
           footer={
             <div className="space-y-3">
               <button
@@ -469,6 +471,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
           title="Delete Client"
           error={error}
           onCancel={() => setDeleteOpen(false)}
+          saving={saving}
           footer={
             <div className="flex gap-3">
               <button

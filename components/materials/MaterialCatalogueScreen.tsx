@@ -30,6 +30,7 @@ import {
 } from '@/lib/materials/materialCatalogCSV'
 import { STARTER_CATALOGUE_FILENAME, starterCatalogueCsv } from '@/lib/materials/starterCatalogue'
 import { EmptyState, IosFormModal, PageHeader } from '@/components/ios/primitives'
+import { useFormWindow } from '@/lib/ui/formWindow'
 import { MATERIAL_CATEGORY_SUGGESTIONS } from '@/lib/materials/materialCategorySuggestions'
 
 const emptyDraft = (): Omit<MaterialCatalogItem, 'createdAt'> => ({
@@ -433,6 +434,7 @@ function MaterialEditor({
     <IosFormModal
       title={isNew ? 'New material' : 'Edit material'}
       onCancel={onCancel}
+      saving={saving}
       error={formError}
       footer={
         <button type="submit" form="material-editor" disabled={!form.name.trim() || saving} className="w-full rounded-xl bg-(--blue) py-3 font-semibold text-white disabled:opacity-50">
@@ -470,7 +472,10 @@ function MaterialEditor({
         {onDelete ? (
           <button type="button" onClick={() => {
               setFormError(null)
-              void onDelete().catch((error: unknown) => setFormError(plainErrorMessage(error, 'Could not delete material')))
+              setSaving(true)
+              void onDelete()
+                .catch((error: unknown) => setFormError(plainErrorMessage(error, 'Could not delete material')))
+                .finally(() => setSaving(false))
             }} className="text-sm font-semibold text-red-600">
             Remove
           </button>
@@ -492,6 +497,7 @@ function CsvSheet({
   const [busy, setBusy] = useState(false)
   const [replacePrompt, setReplacePrompt] = useState(false)
   const [suggestionsOpen, setSuggestionsOpen] = useState(false)
+  const { windowRef: suggestionsRef, background: suggestionsBackground } = useFormWindow({ open: suggestionsOpen, onClose: () => setSuggestionsOpen(false) })
   const updateInputRef = useRef<HTMLInputElement>(null)
   const replaceInputRef = useRef<HTMLInputElement>(null)
   const downloadBtn =
@@ -511,7 +517,7 @@ function CsvSheet({
   }
 
   return (
-    <IosFormModal title="Catalogue CSV" onCancel={onClose} width="md">
+    <IosFormModal title="Catalogue CSV" onCancel={onClose} saving={busy} width="md">
       <div className="space-y-6 text-sm">
         {replacePrompt ? (
           <section className="space-y-4">
@@ -645,12 +651,15 @@ function CsvSheet({
       {suggestionsOpen ? (
         <div
           className="fixed inset-0 z-60 flex items-center justify-center bg-[rgba(10,20,40,.45)] p-4"
-          onClick={() => setSuggestionsOpen(false)}
+          {...suggestionsBackground}
         >
           <div
+            ref={suggestionsRef}
+            tabIndex={-1}
             role="dialog"
+            aria-modal="true"
             aria-labelledby="category-suggestions-title"
-            className="flex max-h-[85vh] w-full max-w-[620px] flex-col overflow-hidden rounded-[24px] bg-(--card) shadow-(--sh-pop)"
+            className="flex max-h-[85vh] w-full max-w-[620px] flex-col overflow-hidden rounded-[24px] bg-(--card) shadow-(--sh-pop) outline-hidden"
             onClick={(event) => event.stopPropagation()}
           >
             <header className="px-6 pb-3 pt-[22px]">

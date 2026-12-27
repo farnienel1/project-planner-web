@@ -343,6 +343,7 @@ function WholesalerEditor({
       title={value.name ? 'Edit Wholesaler' : 'Add Wholesaler'}
       error={refused}
       onCancel={onCancel}
+      saving={saving}
       width="md"
       footer={
         <button type="submit" form="wholesaler-editor" disabled={!canSave || !changed || saving} className="w-full rounded-xl bg-(--blue) py-3 font-semibold text-white disabled:opacity-50">
@@ -436,7 +437,10 @@ function WholesalerEditor({
         {onDelete ? (
           <button type="button" onClick={() => {
               setRefused(null)
-              void onDelete().catch((error: unknown) => setRefused(plainErrorMessage(error, 'Could not delete this wholesaler. Try again.')))
+              setSaving(true)
+              void onDelete()
+                .catch((error: unknown) => setRefused(plainErrorMessage(error, 'Could not delete this wholesaler. Try again.')))
+                .finally(() => setSaving(false))
             }} className="block text-sm font-semibold text-red-600">
             Delete Wholesaler
           </button>

@@ -364,6 +364,7 @@ function FirmEditor({
       title={value.name ? 'Edit sub contractor' : 'New sub contractor'}
       error={refused}
       onCancel={onCancel}
+      saving={saving}
       footer={
         <button
           type="submit"
@@ -437,7 +438,10 @@ function FirmEditor({
         {onDelete ? (
           <button type="button" onClick={() => {
               setRefused(null)
-              void onDelete().catch((error: unknown) => setRefused(plainErrorMessage(error, 'Could not delete this sub contractor. Try again.')))
+              setSaving(true)
+              void onDelete()
+                .catch((error: unknown) => setRefused(plainErrorMessage(error, 'Could not delete this sub contractor. Try again.')))
+                .finally(() => setSaving(false))
             }} className="text-sm font-semibold text-red-600">
             Delete
           </button>
@@ -472,6 +476,7 @@ function OperativeEditor({
       title={value ? 'Edit operative' : 'Add operative'}
       error={refused}
       onCancel={onCancel}
+      saving={saving}
       footer={
         <button
           type="submit"

@@ -353,7 +353,7 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
       )}
 
       {addOpen ? (
-        <IosFormModal title="Add Qualification" error={error} onCancel={() => { setError(null); setAddOpen(false) }} footer={
+        <IosFormModal title="Add Qualification" error={error} saving={saving} onCancel={() => { setError(null); setAddOpen(false) }} footer={
           <button type="submit" form="add-qual" disabled={saving || !qualificationNameCheck({ name: newName, library: templates }).canSave} className="w-full rounded-xl bg-(--blue) py-3 text-[16px] font-semibold text-white disabled:opacity-50">
             Save
           </button>
