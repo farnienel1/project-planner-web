@@ -35,7 +35,7 @@ let companyAtStripe = ORG
 let saved: string[] = []
 let googleAnswers = true
 let customerAtStripe: 'there' | 'deleted' | 'unknown' = 'there'
-type Page = { id: string; url: string | null; status: 'open' | 'complete' | 'expired'; customer: unknown; metadata: Record<string, string> }
+type Page = { id: string; url: string | null; status: 'open' | 'complete' | 'expired'; customer: unknown; subscription?: string; metadata: Record<string, string> }
 let pages: Page[] = []
 /** Runs once, just before Stripe is asked to close a payment page. */
 let beforeClosing: ((page: Page) => void) | null = null
@@ -225,14 +225,53 @@ test('Back and pay again: the same payment page, not an error', async () => {
   assert.equal(checkouts().length, 1)
 })
 
-test('another plan is another request, and going back to the first plan is the first one again', async () => {
+test('Back, then the other plan: the page before it is closed, so only one can ever be paid', async () => {
   const month = await pay('month')
   const year = await pay('year')
   assert.notEqual(year, month)
-  assert.equal(await pay('month'), month)
+  assert.deepEqual(open(), [year])
   const [one, two] = checkouts()
   assert.notEqual(one.key, two.key)
   assert.notEqual(one.contents.integration_identifier, two.contents.integration_identifier)
+  const monthAgain = await pay('month')
+  assert.notEqual(monthAgain, month, 'not the closed page')
+  assert.deepEqual(open(), [monthAgain])
+})
+
+test('a first sign-up already paid for, and Start trial again: the page after that payment, and no second subscription', async () => {
+  // Paid, and the page after it could not confirm the payment: our copy still says pending.
+  await pay('month')
+  const paid = pages[0]
+  Object.assign(paid, { status: 'complete', url: null, subscription: 'sub_0', customer: 'cus_old' })
+  billing = { status: 'pending', stripeCustomerId: 'cus_old' }
+  othersAtStripe = ['trialing']
+  for (const plan of ['month', 'year']) assert.match(String(await pay(plan)), new RegExp(`/setup/success\\?session_id=${paid.id}$`))
+  assert.equal(checkouts().length, 1)
+
+  // Our copy knows of it already: the same page, and not Stripe's own.
+  billing = { status: 'trialing', stripeCustomerId: 'cus_old', stripeSubscriptionId: 'sub_0' }
+  assert.match(String(await pay('month')), new RegExp(`/setup/success\\?session_id=${paid.id}$`))
+  billing = { status: 'pending', stripeCustomerId: 'cus_old' }
+
+  // Paid in the other tab at the moment this one closes it.
+  othersAtStripe = []
+  pages = []
+  await pay('month')
+  const other = pages[0]
+  beforeClosing = (page) => Object.assign(page, { status: 'complete' })
+  assert.match(String(await pay('year')), new RegExp(`/setup/success\\?session_id=${other.id}$`))
+  assert.deepEqual(open(), [])
+})
+
+test('a first sign-up paid for that is behind or paused by now goes to Stripe, not to a page that refuses it for good', async () => {
+  await pay('month')
+  Object.assign(pages[0], { status: 'complete', url: null, subscription: 'sub_0', customer: 'cus_old' })
+  billing = { status: 'pending', stripeCustomerId: 'cus_old' }
+  for (const status of ['past_due', 'unpaid', 'paused']) {
+    othersAtStripe = [status]
+    assert.equal(await pay('month'), 'https://portal.stripe.test/p', status)
+  }
+  assert.equal(checkouts().length, 1)
 })
 
 test('a company given another name before the second try can still pay', async () => {

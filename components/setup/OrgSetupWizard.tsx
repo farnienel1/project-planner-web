@@ -39,7 +39,14 @@ import { activateOrganizationSubscription } from '@/lib/orgSetup/activateSubscri
 import { switchActiveOrganization } from '@/lib/orgMembership/membershipService'
 import { requestFounderConfirmEmail } from '@/lib/orgSetup/requestFounderConfirmEmail'
 import { saveFounderConfirmEmailPayload } from '@/lib/orgSetup/founderConfirmEmail'
-import { clearSetupWizardDraft, readSetupWizardDraft, saveSetupWizardDraft } from '@/lib/orgSetup/setupWizardDraft'
+import {
+  clearSetupWizardDraft,
+  setupDraftFor,
+  readSetupWizardDraft,
+  restoredOrgSetupSettings,
+  saveSetupWizardDraft,
+  setupSettingsToKeep,
+} from '@/lib/orgSetup/setupWizardDraft'
 import { saveGuidedSetupDraft } from '@/lib/orgSetup/persistGuidedSetup'
 import { jsonAuthHeaders } from '@/lib/security/clientAuthHeaders'
 import { HoneypotField } from '@/components/security/HoneypotField'
@@ -71,7 +78,12 @@ type PlanOption = ReturnType<typeof getSubscriptionPlanDisplayOptions>[number]
 
 const ACTIVATION_OVERALL_MS = 15000
 const ACTIVATION_TIMEOUT_MESSAGE =
-  'Activation is taking too long. Your details are saved on this tab — click Activate again. If it still sticks, open /setup in a new private window.'
+  'This is taking too long. Your answers are saved in this tab — press the button again. If it still sticks, open this page in a new private window.'
+/**
+ * The whole way from "Start trial" to the payment page. It has to outlast its longest single wait, the 20 seconds
+ * `waitForOrganizationClaims` gives the server to let the new login into its company.
+ */
+const CHECKOUT_OVERALL_MS = 50000
 
 const STEPS: { id: WizardStep; label: string }[] = [
   { id: 'account', label: 'Your Account' },
@@ -114,6 +126,8 @@ export function OrgSetupWizard() {
   const hasAuthSession = Boolean(firebaseUser)
   const creatingAdditionalOrg = Boolean(signedInUser)
   const signedInWithoutProfile = hasAuthSession && !creatingAdditionalOrg
+  // Back from the payment page the founder is signed in, but this is still their first company.
+  const addingToOtherCompanies = creatingAdditionalOrg && signedInUser?.accountConfirmed !== false
   const resumeOrgId = (searchParams.get('resumeOrgId') || '').trim()
   const wizardTopRef = useRef<HTMLDivElement>(null)
   const activationRunRef = useRef(0)
@@ -157,21 +171,32 @@ export function OrgSetupWizard() {
   const [guidedStepIndex, setGuidedStepIndex] = useState(0)
   const [draftReady, setDraftReady] = useState(false)
   const companyMade = useRef(false)
+  const personId = firebaseUser?.uid ?? ''
+  // The company of this set-up: opened with "Continue setup", or made by an earlier try.
+  const [companyId, setCompanyId] = useState(resumeOrgId)
+  // Whose set-up this is when the page opens. `SetupAuthGuard` opens a new one when somebody else signs in.
+  const [openedFor] = useState({ personId, resuming: resumeOrgId })
 
   useEffect(() => {
-    const draft = readSetupWizardDraft<WizardStep>()
+    const draft = setupDraftFor(readSetupWizardDraft<WizardStep>(), openedFor)
     if (draft) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- restores the saved wizard draft from browser storage after mount
+      if (draft.companyId) setCompanyId(draft.companyId)
       if (draft.firstName) setFirstName(draft.firstName)
       if (draft.surname) setSurname(draft.surname)
       if (draft.mobileNumber) setMobileNumber(draft.mobileNumber)
       if (draft.email) setEmail(draft.email)
       if (draft.organizationName) setOrganizationName(draft.organizationName)
       if (draft.planKey) setPlanKey(normalizePlanKey(draft.planKey))
-      if (draft.step && draft.step !== 'account') setStep(draft.step)
+      if (draft.settings) setOrgSetupSettings((empty) => restoredOrgSetupSettings(draft.settings!, empty))
+      if (draft.guided) setGuidedData((empty) => ({ ...empty, ...draft.guided }))
+      if (draft.step && draft.step !== 'account') {
+        setStep(draft.step)
+        setFarthestIndex(STEPS.findIndex((row) => row.id === draft.step))
+      }
     }
     setDraftReady(true)
-  }, [])
+  }, [openedFor])
 
   useEffect(() => {
     if (!draftReady) return
@@ -182,15 +207,56 @@ export function OrgSetupWizard() {
     }
     if (searchParams.get('cancelled') === '1') {
       setPaymentCancelled(true)
+      // Signed out meanwhile (too long on the payment page): the answers are gone with the login, so start at the first step.
+      if (!openedFor.personId) return
       setStep('review')
+      setFarthestIndex(STEPS.length - 1)
       setRenewConsent(false)
     }
-  }, [draftReady, searchParams])
+  }, [draftReady, searchParams, openedFor])
+
+  // The browser's own Back button can bring this page back as it was left: waiting for the payment page. Read again, it
+  // takes the answers from the draft.
+  useEffect(() => {
+    const cameBack = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload()
+    }
+    window.addEventListener('pageshow', cameBack)
+    return () => window.removeEventListener('pageshow', cameBack)
+  }, [])
 
   useEffect(() => {
     if (!draftReady || companyMade.current) return
-    saveSetupWizardDraft({ step, firstName, surname, mobileNumber, email, organizationName, planKey })
-  }, [draftReady, step, firstName, surname, mobileNumber, email, organizationName, planKey])
+    saveSetupWizardDraft({
+      ...(personId ? { personId } : {}),
+      ...(companyId ? { companyId } : {}),
+      step,
+      firstName,
+      surname,
+      mobileNumber,
+      email,
+      organizationName,
+      planKey,
+      // Only what was filled in: a step nobody touched stays "skipped" (`setupAnswersGiven`).
+      ...(orgSetupSettings === emptyOrgSetup ? {} : { settings: setupSettingsToKeep(orgSetupSettings, emptyOrgSetup) }),
+      ...(guidedData === emptyGuidedData ? {} : { guided: guidedData }),
+    })
+  }, [
+    draftReady,
+    personId,
+    companyId,
+    step,
+    firstName,
+    surname,
+    mobileNumber,
+    email,
+    organizationName,
+    planKey,
+    orgSetupSettings,
+    emptyOrgSetup,
+    guidedData,
+    emptyGuidedData,
+  ])
 
   useEffect(() => {
     let cancelled = false
@@ -489,7 +555,7 @@ export function OrgSetupWizard() {
       const gateError = await assertSignupGate()
       if (gateError) throw new Error(gateError)
     }
-    return createPendingOrganization({
+    const record = await createPendingOrganization({
       email: (auth.currentUser?.email || firebaseUser?.email || email).trim(),
       ...(signedIn ? {} : { password }),
       firstName: firstName.trim(),
@@ -498,7 +564,7 @@ export function OrgSetupWizard() {
       organizationName: organizationName.trim(),
       planKey,
       orgSetupSettings,
-      // Back from the payment page these forms are empty again; a second try must not save that over the answers.
+      // A step nobody filled in on this visit must not be saved over the answers of an earlier try.
       setupAnswersGiven: {
         companyDetails: orgSetupSettings.identity !== emptyOrgSetup.identity,
         features: orgSetupSettings.features !== emptyOrgSetup.features,
@@ -506,7 +572,11 @@ export function OrgSetupWizard() {
       skipOptionalAssets: options?.skipOptionalAssets === true,
       allowAdditionalOrganization: creatingAdditionalOrg,
       ...(resumeOrgId ? { resumeOrganizationId: resumeOrgId } : {}),
+      ...(companyId ? { madeOrganizationId: companyId } : {}),
     })
+    // Kept with the answers: the next try goes on with this company, and never makes a second one beside a paid one.
+    setCompanyId(record.organizationId)
+    return record
   }
 
   /** Test path: create org + activate without Stripe. Skip guided writes so this is fast. */
@@ -544,7 +614,7 @@ export function OrgSetupWizard() {
               activatedAt: new Date(),
             }),
             6000,
-            'Could not finish activating. Click Activate again — your details are still on this page.'
+            'Could not finish activating. Press the button again — your details are still on this page.'
           )
           if (record.isAdditionalOrganization) {
             await withTimeout(
@@ -634,6 +704,9 @@ export function OrgSetupWizard() {
       return
     }
 
+    const runId = activationRunRef.current + 1
+    activationRunRef.current = runId
+    setPaymentCancelled(false)
     setSubmitting(true)
     setSubmittingStatus('Creating your organisation…')
     try {
@@ -668,12 +741,14 @@ export function OrgSetupWizard() {
             throw new Error(checkoutData.error || 'Could not start Stripe checkout')
           }
 
-          window.location.href = checkoutData.url
+          // A try that was given up on, or replaced by a newer one, never opens a payment page afterwards.
+          if (activationRunRef.current === runId) window.location.href = checkoutData.url
         })(),
-        ACTIVATION_OVERALL_MS,
-        'Opening checkout is taking too long. Refresh this page, then try again.'
+        CHECKOUT_OVERALL_MS,
+        'Opening the payment page is taking too long. Nothing was charged. Check your connection, then try again.'
       )
     } catch (err) {
+      activationRunRef.current += 1
       if (reloadOnceOnStaleChunk(err)) return
       if (isLiveOrgAlreadyMemberError(err)) {
         setLiveOrgEmail(email.trim())
@@ -707,7 +782,7 @@ export function OrgSetupWizard() {
     selectedPlan?.priceLabel && selectedPlan.priceLabel !== '—'
       ? selectedPlan.priceLabel
       : marketingPlan
-        ? `£${marketingPlan.price}`
+        ? `£${marketingPlan.price.toLocaleString('en-GB')}`
         : selectedPlan?.priceLabel || '—'
   const settingsSkipped =
     !orgSetupSettings.identity.officeAddress.addressLine1 && !orgSetupSettings.identity.officeAddress.town
@@ -736,15 +811,15 @@ export function OrgSetupWizard() {
           <div className="row wr" style={{ justifyContent: 'space-between', marginBottom: 18 }}>
             <div>
               <h1 style={{ fontSize: 32, fontWeight: 800 }}>
-                {creatingAdditionalOrg ? 'Set up another organisation' : 'Set up your organisation'}
+                {addingToOtherCompanies ? 'Set up another organisation' : 'Set up your organisation'}
               </h1>
               <p className="muted" style={{ marginTop: 6 }}>
-                {creatingAdditionalOrg
+                {addingToOtherCompanies
                   ? 'You can belong to as many organisations as you need. This new workspace is billed separately and does not replace your existing ones.'
                   : 'Create your admin account, name your company, then choose a plan. Payment is handled by Stripe on the last step.'}
               </p>
             </div>
-            {creatingAdditionalOrg ? (
+            {addingToOtherCompanies ? (
               <Link href="/dashboard/change-organisation" className="btn ghost">
                 Back to organisations
               </Link>
@@ -1009,7 +1084,7 @@ export function OrgSetupWizard() {
                       </div>
                     </div>
                     <button type="button" className="btn sm" onClick={skipToReview}>
-                      Skip extra details and go to Activate
+                      Skip extra details and go to Review &amp; pay
                     </button>
                   </div>
                 </div>
@@ -1106,7 +1181,7 @@ export function OrgSetupWizard() {
                       ] as const
                     ).map(([label, value, target]) => (
                       <div key={label} className="sumrow">
-                        <div className="grow">
+                        <div className="grow min-w-0 wrap-anywhere">
                           <div className="muted small" style={{ fontWeight: 700 }}>
                             {label}
                           </div>
@@ -1185,7 +1260,7 @@ export function OrgSetupWizard() {
                         <MktIcon name="lock" size={18} />
                       </span>
                       <div className="small ink2">
-                        {creatingAdditionalOrg
+                        {addingToOtherCompanies
                           ? "You'll be redirected to Stripe to enter payment details securely. After payment you'll stay signed in and can switch to this organisation from Change organisation."
                           : "You'll be redirected to Stripe to enter payment details securely. After payment we email a confirmation link — click it, then sign in and accept the customer terms before entering the app."}
                       </div>
@@ -1229,7 +1304,7 @@ export function OrgSetupWizard() {
                   )}
                   {step !== 'account' && step !== 'review' ? (
                     <button type="button" className="btn ghost" onClick={skipToReview} disabled={submitting || checkingEmail}>
-                      Skip extra setup and activate
+                      Skip extra setup and go to Review &amp; pay
                     </button>
                   ) : null}
                   <span className="grow" />

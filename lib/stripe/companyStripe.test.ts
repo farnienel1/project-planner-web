@@ -37,6 +37,8 @@ const subscriptions: Record<string, { customer: string; metadata: Record<string,
   sub_unlabelled: { customer: 'cus_unlabelled', metadata: {} },
 }
 let stripeAnswers = true
+/** The subscriptions Stripe lists for their customer. */
+let listed: string[] = []
 /** The older `subscription` map and the server's `billing` of the company that is asked for. */
 let stored: { subscription?: Record<string, string>; billing?: Record<string, string> } = {}
 let retrieved: string[] = []
@@ -75,7 +77,9 @@ before(() => {
     },
   })
   Object.assign(stripe.subscriptions, {
-    list: async () => ({ data: [] }),
+    list: async ({ customer }: { customer: string }) => ({
+      data: listed.filter((id) => subscriptions[id].customer === customer).map((id) => ({ id, status: 'active', ...subscriptions[id] })),
+    }),
     retrieve: async (id: string) => {
       if (!stripeAnswers) throw new Error('No answer from Stripe')
       if (subscriptions[id]) return { id, status: 'active', ...subscriptions[id] }
@@ -128,6 +132,7 @@ after(() => {
 beforeEach(() => {
   ;[retrieved, portals, checkouts, made] = [[], [], [], []]
   stripeAnswers = true
+  listed = []
   stored = {}
   // None of the limit on tries used up.
   now += 60 * 60 * 1000
@@ -185,6 +190,7 @@ test("a company's own customer on the older map still works", async () => {
 })
 
 test('a company that paid before customers were labelled opens its billing page and never pays twice', async () => {
+  listed = ['sub_mine_summer']
   stored = { subscription: { status: 'active', stripeCustomerId: 'cus_mine_summer', stripeSubscriptionId: 'sub_mine_summer' } }
   assert.equal((await portal()).status, 200)
   assert.equal(((await (await checkout()).json()) as { portal?: boolean }).portal, true)
@@ -198,6 +204,7 @@ test("another company's subscription beside the company's own customer is left o
 })
 
 test("the server's own record is used as it is, and Stripe is not asked whose customer it is", async () => {
+  listed = ['sub_unlabelled']
   stored = {
     billing: { status: 'active', stripeCustomerId: 'cus_unlabelled', stripeSubscriptionId: 'sub_unlabelled' },
     subscription: { status: 'active', stripeCustomerId: 'cus_employer' },
@@ -205,6 +212,21 @@ test("the server's own record is used as it is, and Stripe is not asked whose cu
   assert.equal((await portal()).status, 200)
   assert.equal((await checkout()).status, 200)
   assert.deepEqual([portals, checkouts, retrieved], [['cus_unlabelled', 'cus_unlabelled'], [], []])
+})
+
+test('before the first message of Stripe the customer of the first payment page is used again', async () => {
+  // `billing` is there from the first day, and names nobody until Stripe writes. Another try made a second customer.
+  stored = { billing: { status: 'pending' }, subscription: { status: 'pending', stripeCustomerId: 'cus_mine' } }
+  assert.equal((await checkout()).status, 200)
+  assert.deepEqual([checkouts, made], [['cus_mine'], []])
+  // Never somebody else's, and no answer is not a no.
+  stored = { billing: { status: 'pending' }, subscription: { status: 'pending', stripeCustomerId: 'cus_employer' } }
+  assert.equal((await checkout()).status, 200)
+  assert.deepEqual([checkouts, made.length], [['cus_mine', 'cus_new'], 1])
+  stripeAnswers = false
+  stored = { billing: { status: 'pending' }, subscription: { status: 'pending', stripeCustomerId: 'cus_mine' } }
+  assert.equal((await checkout()).status, 500)
+  assert.equal(made.length, 1)
 })
 
 test('no answer from Stripe is not a no: nothing opens and no second customer is made', async () => {

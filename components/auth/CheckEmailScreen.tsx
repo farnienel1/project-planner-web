@@ -56,7 +56,7 @@ export function CheckEmailScreen({ email, publicLayout = false }: { email?: stri
     }
     if (!payload.confirmationToken || !payload.to) {
       setStatus('error')
-      setMessage('We do not have a confirmation link to resend. Stay signed in and try Activate again.')
+      setMessage(`We do not have a confirmation link to send again. Email ${SUPPORT_EMAIL} and we will help.`)
       return
     }
     setSending(true)

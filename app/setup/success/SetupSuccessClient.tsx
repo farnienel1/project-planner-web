@@ -15,6 +15,7 @@ import { clearSetupWizardDraft } from '@/lib/orgSetup/setupWizardDraft'
 import { grantMfaSkip } from '@/lib/auth/mfa/mfaClient'
 import { jsonAuthHeaders } from '@/lib/security/clientAuthHeaders'
 import { waitForSignedInUser } from '@/lib/firebase/waitForAuthToken'
+import { SUPPORT_EMAIL } from '@/lib/marketing/content'
 
 type VerifiedSession = {
   organizationId: string
@@ -43,6 +44,7 @@ export default function SetupSuccessClient() {
   const message = sessionId ? sessionMessage : 'Missing Stripe session. Please contact support if you were charged.'
   const [choice, setChoice] = useState<AdditionalChoice | null>(null)
   const [switching, setSwitching] = useState(false)
+  const [signedOut, setSignedOut] = useState(false)
 
   useEffect(() => {
     if (!sessionId) return
@@ -55,6 +57,7 @@ export default function SetupSuccessClient() {
       try {
         const signedIn = await waitForSignedInUser()
         if (!signedIn) {
+          if (!cancelled) setSignedOut(true)
           throw new Error('Sign in again to confirm this payment. You have not been charged twice.')
         }
         const response = await fetch(
@@ -213,6 +216,9 @@ export default function SetupSuccessClient() {
         )}
         <h1 className="text-2xl font-extrabold text-slate-900">{heading}</h1>
         <p className="mt-3 text-sm text-slate-600">{message}</p>
+        {status === 'error' && sessionId ? (
+          <p className="mt-2 text-sm text-slate-600">Please do not pay again. Your payment page is kept, and checking again never charges you.</p>
+        ) : null}
         {status === 'choose' && choice ? (
           <div className="mt-6 grid gap-3">
             <p className="text-sm text-slate-500">
@@ -242,10 +248,26 @@ export default function SetupSuccessClient() {
         ) : null}
         {status === 'error' && (
           <div className="mt-6 flex flex-wrap justify-center gap-3">
-            <Link href="/setup" className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
-              Try again
-            </Link>
-            <a href="mailto:support@projectplanner.app" className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+            {signedOut ? (
+              <Link href="/login" className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+                Sign in
+              </Link>
+            ) : null}
+            {sessionId ? (
+              // Asks again for this same payment. The set-up page would lead to a new one.
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+              >
+                Check again
+              </button>
+            ) : (
+              <Link href="/setup" className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700">
+                Back to set-up
+              </Link>
+            )}
+            <a href={`mailto:${SUPPORT_EMAIL}`} className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
               Contact support
             </a>
           </div>

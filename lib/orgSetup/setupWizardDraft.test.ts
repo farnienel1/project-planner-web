@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { beforeEach, test } from 'node:test'
-import { clearSetupWizardDraft, readSetupWizardDraft, saveSetupWizardDraft } from './setupWizardDraft.ts'
+import { createDefaultOrgSetupSettings } from './orgSetupSettings.ts'
+import { clearSetupWizardDraft, readSetupWizardDraft, restoredOrgSetupSettings, saveSetupWizardDraft, setupDraftFor, setupSettingsToKeep } from './setupWizardDraft.ts'
 
 const kept = new Map<string, string>()
 beforeEach(() => {
@@ -33,4 +34,78 @@ test('cleared when the company is made (both ways) and at sign-out, and not writ
   const auth = read('../stores/authStore.ts')
   const signOut = auth.slice(auth.indexOf('signOut: async (opts) => {'))
   assert.ok(signOut.indexOf('clearSetupWizardDraft()') > 0 && signOut.indexOf('clearSetupWizardDraft()') < signOut.indexOf('await firebaseSignOut('))
+})
+
+const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+
+test('the answers of the set-up steps come back too, and a step nobody touched stays untouched', () => {
+  const untouched = createDefaultOrgSetupSettings()
+  assert.deepEqual(setupSettingsToKeep(untouched, untouched), {})
+
+  const answers = {
+    identity: { ...untouched.identity, officeAddress: { ...untouched.identity.officeAddress, town: 'London' }, logoFile: { name: 'logo.png' } as File },
+    features: { ...untouched.features, payePayday: 25 },
+  }
+  saveSetupWizardDraft({ settings: setupSettingsToKeep(answers, untouched) })
+  const next = createDefaultOrgSetupSettings()
+  const restored = restoredOrgSetupSettings(readSetupWizardDraft()!.settings!, next)
+  // Everything the tab can hold: a chosen logo is a file, and the first try has saved it already.
+  assert.deepEqual(restored, { identity: { ...answers.identity, logoFile: null }, features: answers.features })
+
+  // `setupAnswersGiven` compares with the untouched parts themselves.
+  saveSetupWizardDraft({ settings: setupSettingsToKeep({ ...untouched, features: answers.features }, untouched) })
+  const half = restoredOrgSetupSettings(readSetupWizardDraft()!.settings!, next)
+  assert.equal(half.identity, next.identity)
+  assert.notEqual(half.features, next.features)
+})
+
+test('the kept answers are only for the person and the company they were typed for', () => {
+  const draft = { personId: 'ANN', companyId: 'ALPHA', step: 'plan', firstName: 'Ann', email: 'ann@x.test', organizationName: 'Alpha Ltd', settings: setupSettingsToKeep(createDefaultOrgSetupSettings(), { ...createDefaultOrgSetupSettings() }) }
+  assert.equal(setupDraftFor(draft, { personId: 'ANN', resuming: '' }), draft)
+  assert.equal(setupDraftFor(draft, { personId: 'ANN', resuming: 'ALPHA' }), draft)
+  // Typed before "Start trial" made the login.
+  const before = { ...draft, personId: undefined }
+  assert.equal(setupDraftFor(before, { personId: 'ANN', resuming: '' }), before)
+  // Somebody else, or nobody any more.
+  for (const personId of ['BOB', '']) assert.equal(setupDraftFor(draft, { personId, resuming: '' }), null)
+  assert.equal(setupDraftFor(null, { personId: 'ANN', resuming: '' }), null)
+  // "Continue setup" of another company: none of Alpha's answers, its name included, are saved over it.
+  for (const companyId of ['ALPHA', undefined]) {
+    assert.deepEqual(setupDraftFor({ ...draft, companyId }, { personId: 'ANN', resuming: 'BETA' }), { personId: 'ANN', firstName: 'Ann', surname: undefined, mobileNumber: undefined, email: 'ann@x.test' })
+  }
+  const guard = source('../../components/setup/SetupAuthGuard.tsx')
+  assert.match(guard, /if \(person\.uid !== uid\) setPerson\(\{ uid, page: person\.uid \? person\.page \+ 1 : person\.page \}\)/)
+  assert.match(guard, /<Fragment key=\{person\.page\}>\{children\}<\/Fragment>/)
+})
+
+test('the wizard keeps and brings back every answer, only what was touched, and starts anew after the Back button', () => {
+  const wizard = source('../../components/setup/OrgSetupWizard.tsx')
+  assert.match(wizard, /setupDraftFor\(readSetupWizardDraft<WizardStep>\(\), openedFor\)/)
+  assert.match(wizard, /if \(draft\.settings\) setOrgSetupSettings\(\(empty\) => restoredOrgSetupSettings\(draft\.settings!, empty\)\)/)
+  assert.match(wizard, /if \(draft\.guided\) setGuidedData\(\(empty\) => \(\{ \.\.\.empty, \.\.\.draft\.guided \}\)\)/)
+  assert.match(wizard, /orgSetupSettings === emptyOrgSetup \? \{\} : \{ settings: setupSettingsToKeep\(orgSetupSettings, emptyOrgSetup\) \}/)
+  assert.match(wizard, /guidedData === emptyGuidedData \? \{\} : \{ guided: guidedData \}/)
+  assert.match(wizard, /if \(!reusedPendingOrganization \|\| guidedData !== emptyGuidedData\)/)
+  assert.match(wizard, /if \(event\.persisted\) window\.location\.reload\(\)\s+\}\s+window\.addEventListener\('pageshow', cameBack\)/)
+  // Signed out while on the payment page: the first step, never a last step with every row empty.
+  assert.match(wizard, /setPaymentCancelled\(true\)[^}]*if \(!openedFor\.personId\) return\s+setStep\('review'\)/)
+  // The company an earlier try made goes with the next one.
+  assert.match(wizard, /companyId \? \{ madeOrganizationId: companyId \} : \{\}/)
+  assert.match(wizard, /setCompanyId\(record\.organizationId\)/)
+})
+
+test('the set-up page stays in place while "Start trial" makes the login, and a try given up on opens no payment page later', () => {
+  const guard = source('../../components/setup/SetupAuthGuard.tsx')
+  assert.match(guard, /if \(!loading && !opened\) setOpened\(true\)/)
+  assert.match(guard, /if \(\(loading && !opened\) \|\| sendToCheckEmail\)/)
+  const wizard = source('../../components/setup/OrgSetupWizard.tsx')
+  assert.match(wizard, /if \(activationRunRef\.current === runId\) window\.location\.href = checkoutData\.url/)
+  const [, checkout, claims] = [wizard, wizard.match(/CHECKOUT_OVERALL_MS = (\d+)/)?.[1], source('../auth/authClaimsRefresh.ts').match(/timeoutMs = (\d+)/)?.[1]]
+  assert.ok(Number(checkout) >= Number(claims) + 20000, 'it outlasts the wait for the new login to be let into its company')
+})
+
+test('a payment that could not be confirmed is asked for again; the set-up page would lead to a second one', () => {
+  const page = source('../../app/setup/success/SetupSuccessClient.tsx')
+  assert.match(page, /\{sessionId \? \([\s\S]{0,300}window\.location\.reload\(\)[\s\S]{0,300}Check again/)
+  assert.match(page, /href=\{`mailto:\$\{SUPPORT_EMAIL\}`\}/)
 })

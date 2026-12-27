@@ -9,16 +9,15 @@ import { hasAccess } from '@/lib/canonical'
 import { SUPPORT_EMAIL } from '@/lib/marketing/content'
 import { paidPageRefused } from '@/lib/stripe/confirmPayment'
 import {
-  BILLING_PANEL_RENEWAL_COPY,
   RENEWAL_CONSENT_MISSING,
   SUBSCRIPTION_NO_TRIAL_DISCLOSURE,
   SUBSCRIPTION_RESTART_CONSENT,
   billingStatusLabel,
-  formatTrialChargeCopy,
+  nextChargeLines,
+  trialRunningCopy,
   priceLabelForBillingInterval,
   subscriptionHasEnded,
 } from '@/lib/stripe/billing'
-import { ANNUAL_PENCE, MONTHLY_PENCE } from '@/lib/stripe/plans'
 import { PanelHeader, SettingsCard, ErrorBanner, SuccessBanner } from '@/components/settings/primitives'
 import { useSettingsLeave } from '@/components/settings/SettingsDirty'
 import { DeleteOrganizationCard } from '@/components/settings/panels/DeleteOrganizationCard'
@@ -31,7 +30,6 @@ export function BillingPanel({ onBack }: { onBack: () => void }) {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const interval = billing?.billingInterval === 'year' ? 'annual' : 'monthly'
-  const amount = billing?.billingInterval === 'year' ? ANNUAL_PENCE : MONTHLY_PENCE
   const open = hasAccess(billing)
   const ended = subscriptionHasEnded(billing?.status)
   // Back from the payment page, whose id stays in the address, so a reload asks again. Stripe tells the server of the
@@ -134,15 +132,15 @@ export function BillingPanel({ onBack }: { onBack: () => void }) {
           {confirming ? null : <p className="text-sm text-slate-600">{billingStatusLabel(billing)}</p>}
           {ended || confirming ? null : (
             <>
-              <p className="text-sm text-slate-600">
-                Next charge {amount === ANNUAL_PENCE ? '£1,490 a year' : '£149 a month'}
-                {billing?.currentPeriodEnd ? ` on ${billing.currentPeriodEnd.toLocaleDateString('en-GB', { timeZone: organizationZoneOr() })}` : ''}. VAT is not charged.
-              </p>
-              <p className="text-sm text-slate-600">{BILLING_PANEL_RENEWAL_COPY}</p>
+              {nextChargeLines(billing).map((line) => (
+                <p key={line} className="text-sm text-slate-600">
+                  {line}
+                </p>
+              ))}
             </>
           )}
-          {billing?.status === 'trialing' || billing?.status === 'pending' ? (
-            <p className="text-xs text-slate-500">{formatTrialChargeCopy(billing?.trialStart || undefined)}</p>
+          {billing?.status === 'trialing' && !billing.cancelAtPeriodEnd ? (
+            <p className="text-xs text-slate-500">{trialRunningCopy(billing.trialStart, billing.trialEnd)}</p>
           ) : null}
           {ended && !confirming ? (
             <>

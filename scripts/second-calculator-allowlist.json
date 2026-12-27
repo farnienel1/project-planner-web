@@ -66,12 +66,6 @@
     "reason": "FU-6: subcontractor booking day label in the browser zone; display only, should use the organisation zone."
   },
   {
-    "path": "components/settings/panels/BillingPanel.tsx",
-    "pattern": "toLocaleDateString",
-    "count": 1,
-    "reason": "Billing period end date (Stripe), not an organisation business date."
-  },
-  {
     "path": "components/users/EditUserProfile.tsx",
     "pattern": "findOperativeForUser",
     "count": 1,
@@ -182,7 +176,7 @@
   {
     "path": "lib/stripe/billing.ts",
     "pattern": "toLocaleDateString",
-    "count": 4,
+    "count": 1,
     "reason": "Billing copy (Stripe trial/renewal dates) — subscription billing, not organisation business dates (rulebook §4.2)."
   },
   {

@@ -29,6 +29,8 @@ import {
   pickPendingOrganizationToReuse,
   shouldSwitchUserToNewOrganization,
   subscriptionStatusFromOrgData,
+  madeCompanyIsRunning,
+  unconfirmedFounderHasPaid,
   unfinishedOrganizationUpdateFields,
   type SetupAnswersGiven,
 } from '@/lib/orgSetup/pendingOrganizationReuse'
@@ -56,6 +58,8 @@ export type CreateOrganizationInput = {
   allowAdditionalOrganization?: boolean
   /** Continue setup for a specific pending organisation. */
   resumeOrganizationId?: string
+  /** The company this same set-up made on an earlier try (`SetupWizardDraft.companyId`). */
+  madeOrganizationId?: string
 }
 
 export type CreateOrganizationResult = {
@@ -91,6 +95,25 @@ function founderPermissionFields() {
   }
 }
 
+/** "Continue setup" of a company this person can't finish: nothing is made and nothing is charged. */
+export const SETUP_NOT_YOURS_MESSAGE =
+  'This set-up can only be finished by the person who started it. Ask them to press Continue setup. If its subscription has ended, start it again under Settings → Billing.'
+
+/** The company an earlier try of this set-up made; null when it is gone, or no longer theirs. No answer is not a no. */
+async function companyMadeBefore(organizationId: string): Promise<Record<string, unknown> | null> {
+  try {
+    const snap = await withTimeout(
+      getDoc(doc(getFirebaseDb(), 'organizations', organizationId)),
+      6000,
+      'Could not reach the server to create the organisation. Press Start trial again — your details are still on this page.'
+    )
+    return snap.exists() ? (snap.data() as Record<string, unknown>) : null
+  } catch (error) {
+    if ((error as { code?: unknown } | null)?.code === 'permission-denied') return null
+    throw error
+  }
+}
+
 export async function createPendingOrganization(
   input: CreateOrganizationInput
 ): Promise<CreateOrganizationResult> {
@@ -100,7 +123,7 @@ export async function createPendingOrganization(
   const existingUserSnap = await withTimeout(
     getDoc(doc(db, 'users', userId)),
     6000,
-    'Could not reach Firestore to create the organisation. Click Activate again — your details are still on this page.'
+    'Could not reach the server to create the organisation. Press Start trial again — your details are still on this page.'
   )
   const existingUser = existingUserSnap.exists()
     ? (existingUserSnap.data() as Record<string, unknown>)
@@ -112,15 +135,41 @@ export async function createPendingOrganization(
       const currentOrgSnap = await withTimeout(
         getDoc(doc(db, 'organizations', currentOrganizationId)),
         6000,
-        'Could not reach Firestore to create the organisation. Click Activate again — your details are still on this page.'
+        'Could not reach the server to create the organisation. Press Start trial again — your details are still on this page.'
       )
       if (currentOrgSnap.exists()) {
         currentOrgSubscriptionStatus = subscriptionStatusFromOrgData(
           currentOrgSnap.data() as Record<string, unknown>
         )
       }
-    } catch {
+    } catch (error) {
+      // Not confirmed yet: whether this founder has paid already is not known, and a second company could cost twice.
+      if (existingUser?.accountConfirmed === false) throw error
       currentOrgSubscriptionStatus = null
+    }
+  }
+
+  if (unconfirmedFounderHasPaid(existingUser, currentOrgSubscriptionStatus)) {
+    return {
+      userId,
+      organizationId: currentOrganizationId,
+      confirmationToken: String(existingUser?.accountConfirmToken || ''),
+      isAdditionalOrganization: false,
+      needsEmailConfirmation: true,
+      reusedPendingOrganization: true,
+      switchedActiveOrganization: false,
+    }
+  }
+
+  if (existingUser && input.madeOrganizationId && madeCompanyIsRunning(await companyMadeBefore(input.madeOrganizationId), userId)) {
+    return {
+      userId,
+      organizationId: input.madeOrganizationId,
+      confirmationToken: '',
+      isAdditionalOrganization: input.madeOrganizationId !== currentOrganizationId,
+      needsEmailConfirmation: existingUser.accountConfirmed === false,
+      reusedPendingOrganization: true,
+      switchedActiveOrganization: false,
     }
   }
 
@@ -154,6 +203,7 @@ export async function createPendingOrganization(
   }
 
   let reusedPendingOrganization = false
+  let lookedUp = true
   let organizationId = crypto.randomUUID()
   try {
     const creatorSnap = await getDocs(
@@ -172,7 +222,8 @@ export async function createPendingOrganization(
       }),
       userId,
       input.organizationName,
-      input.resumeOrganizationId
+      input.resumeOrganizationId,
+      input.madeOrganizationId
     )
     if (reusable) {
       organizationId = reusable.id
@@ -180,6 +231,11 @@ export async function createPendingOrganization(
     }
   } catch {
     // Index / permission: mint a new pending org rather than blocking Activate.
+    lookedUp = false
+  }
+  // "Continue setup" is for that one company. Pressed by somebody else than its founder it made, and charged for, another.
+  if (input.resumeOrganizationId && organizationId !== input.resumeOrganizationId) {
+    throw new Error(lookedUp ? SETUP_NOT_YOURS_MESSAGE : 'Could not reach the server. Press Start trial again — your details are still on this page.')
   }
 
   const confirmationToken = needsEmailConfirmation ? newUuid() : ''
@@ -215,7 +271,7 @@ export async function createPendingOrganization(
         })
       : setDoc(organizationRef, sanitizeForFirestore(createFields) as Record<string, unknown>),
     6000,
-    'Could not save the organisation. Click Activate again — your details are still on this page.'
+    'Could not save the organisation. Press Start trial again — your details are still on this page.'
   )
 
   // Rulebook 1.32.4 §16: the rules decide the seeds below by role, read from the founder's auth claims, which the
@@ -280,7 +336,7 @@ export async function createPendingOrganization(
       userId,
     }),
     8000,
-    'Could not save the organisation email. Refresh this page, then click Activate again.'
+    'Could not save the organisation email. Refresh this page, then press Start trial again.'
   )
 
   // A second try leaves the founder's own copy of an untouched step as saved, like the company's.
@@ -319,7 +375,7 @@ export async function createPendingOrganization(
         }) as Record<string, unknown>
       ),
       8000,
-      'Could not update your account. Refresh this page, then click Activate again.'
+      'Could not update your account. Refresh this page, then press Start trial again.'
     )
   } else if (!existingUser) {
     // First users/{uid} for this Auth account (new signup or leftover Auth with a deleted
@@ -350,7 +406,7 @@ export async function createPendingOrganization(
         })
       ),
       8000,
-      'Could not save your account. Refresh this page, then click Activate again.'
+      'Could not save your account. Refresh this page, then press Start trial again.'
     )
   }
 

@@ -14,7 +14,16 @@ export async function companyStripeBilling(
   organizationId: string
 ): Promise<OrgBilling | null> {
   const billing = parseOrgBilling(organization)
-  if (!billing || (organization.billing && typeof organization.billing === 'object')) return billing
+  const servers = Boolean(organization.billing && typeof organization.billing === 'object')
+  if (!billing || (servers && billing.stripeCustomerId)) return billing
+  if (servers) {
+    // Before Stripe's first message the server's own record names no customer, and the one made for the first payment
+    // page stands on the older map. Without it a second try made a second customer, with a payment page of its own.
+    const made = parseOrgBilling({ subscription: organization.subscription })?.stripeCustomerId
+    const customer = made ? await orNothing(stripe.customers.retrieve(made)) : null
+    if (!customer || customer.deleted || !customerIsOf(customer, null, organizationId)) return billing
+    return { ...billing, stripeCustomerId: customer.id }
+  }
   const none = { ...billing, stripeCustomerId: undefined, stripeSubscriptionId: null }
   if (!billing.stripeCustomerId) return none
   const [customer, subscription] = await Promise.all([

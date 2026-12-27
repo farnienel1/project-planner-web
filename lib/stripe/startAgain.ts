@@ -17,17 +17,17 @@ export async function customerStillAtStripe(stripe: Stripe, customer: string): P
 }
 
 export type WayToStartAgain =
-  /** Somebody paid on another payment page a moment ago. */
-  | { state: 'justPaid' }
-  /** Stripe holds a subscription of this company that has not ended. */
-  | { state: 'running'; subscriptionId: string }
+  /** Somebody paid on another payment page (`page`) a moment ago. */
+  | { state: 'justPaid'; page: string }
+  /** Stripe holds a subscription of this company that has not ended; `page` is where it was paid for, when Stripe still lists it. */
+  | { state: 'running'; subscriptionId: string; status: string; page?: string }
   /** The very same payment page is open already. */
   | { state: 'open'; url: string }
   /** `after` is the newest payment page made so far. */
   | { state: 'clear'; after: string }
 
 /**
- * Before a company starts again, so that it can never pay for two subscriptions: every other payment page still open
+ * Before a company starts, or starts again, so that it can never pay for two subscriptions: every other payment page still open
  * for it is closed (the other plan, an earlier try), then Stripe is asked for all its subscriptions, whatever our copy
  * says. In this order, because only an open page can be paid. `request` marks the page asked for (`metadata.request`).
  */
@@ -35,15 +35,17 @@ export async function clearWayToStartAgain(stripe: Stripe, customer: string, req
   const { data: pages } = await stripe.checkout.sessions.list({ customer, limit: 100 })
   const open = pages.filter((page) => page.status === 'open')
   const same = open.find((page) => page.url && page.metadata?.request === request)
-  let justPaid = false
-  for (const page of open) if (page !== same && !(await closePage(stripe, page.id))) justPaid = true
+  let justPaid = ''
+  for (const page of open) if (page !== same && !(await closePage(stripe, page.id))) justPaid = page.id
   const { data: subscriptions } = await stripe.subscriptions.list({ customer, status: 'all', limit: 100 })
   const held = subscriptions.filter((subscription) => !subscriptionHasEnded(subscription.status))
   // Of several, the one that is paid for.
   const running = held.find(({ status }) => status === 'active' || status === 'trialing') ?? held[0]
   if (justPaid || running) {
     if (same) await closePage(stripe, same.id)
-    return justPaid ? { state: 'justPaid' } : { state: 'running', subscriptionId: running.id }
+    if (justPaid) return { state: 'justPaid', page: justPaid }
+    const paidFor = pages.find(({ status, subscription }) => status === 'complete' && (typeof subscription === 'string' ? subscription : subscription?.id) === running.id)
+    return { state: 'running', subscriptionId: running.id, status: running.status, page: paidFor?.id }
   }
   return same?.url ? { state: 'open', url: same.url } : { state: 'clear', after: pages[0]?.id ?? 'first' }
 }

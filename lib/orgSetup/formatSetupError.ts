@@ -16,14 +16,14 @@ export function formatSetupError(err: unknown): string {
   const message = errorMessageOf(err) || 'Setup failed'
 
   if (isChunkLoadError(err)) {
-    return 'The site was just updated. Refresh this page, then click Activate again.'
+    return 'The site was just updated. Refresh this page, then press Start trial again.'
   }
 
   if (isTimeoutError(err) || /taking too long/i.test(message)) {
     return (
       message && message !== 'Setup failed' && !/^timeout$/i.test(message)
         ? message
-        : 'Activation is taking too long. Refresh this page, then click Activate again. If it still sticks, try a private window so you are not on an old copy of the site.'
+        : 'Setting up your organisation is taking too long. Refresh this page, then press Start trial again. If it still sticks, try a private window so you are not on an old copy of the site.'
     )
   }
 

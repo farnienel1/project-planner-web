@@ -255,18 +255,10 @@ function MySchedulePageContent() {
     user.firstName ||
     'You'
 
-  if (isOperativeMode(user) && !linkedOperative) {
-    if (!listAnswered(operativesLoadedOrgId, organization.id, rosterError)) return <LoadingSpinner />
-    return (
-      <div className="empty card pad px-6 py-16 text-center">
-        <h1 className="text-2xl font-bold text-slate-900">My Schedule</h1>
-        <p className="mx-auto mt-2 max-w-lg text-sm text-slate-500">
-          Your account is not linked to an operative profile yet. Ask your line manager to link your email to an
-          operative.
-        </p>
-      </div>
-    )
-  }
+  // Somebody invited lately has no `operatives` row until a qualification is saved for them: their bookings stand under
+  // their own id, and show like everybody else's. Only days booked under such a row wait for the list.
+  const withoutRow = isOperativeMode(user) && !linkedOperative
+  if (withoutRow && !listAnswered(operativesLoadedOrgId, organization.id, rosterError)) return <LoadingSpinner />
 
   const assignedRow = (booking: (typeof bookings)[number]): AssignedScheduleBooking => {
     // The project first when a job is stored as both; an old iPhone filed the booking under the id in capitals.
@@ -323,7 +315,7 @@ function MySchedulePageContent() {
   }
 
   // Bookings that could not be read: said above the days, which would otherwise look free.
-  const unread = (!bookingsCoverage && bookingsError) || (!isOperativeMode(user) && !managerCoverage && managerBookingsError)
+  const unread = (!bookingsCoverage && bookingsError) || (!isOperativeMode(user) && !managerCoverage && managerBookingsError) || (withoutRow && rosterError)
   const unreadBanner = unread ? <div className="mb-4" role="alert"><ErrorBanner message={unread} /></div> : null
 
   if (selfBooking) {

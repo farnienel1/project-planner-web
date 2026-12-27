@@ -213,6 +213,9 @@ export function MfaVerifyScreen() {
     } catch (err) {
       submittingRef.current = false
       setSubmitting(false)
+      // A refused code left in the box went out again with every digit typed after it, and used up the five tries.
+      // Without a connection (TypeError) nobody refused it, so it stays.
+      if (!(err instanceof TypeError)) setCode((now) => (now === digits ? '' : now))
       setError(plainErrorMessage(err, 'That code was not accepted.'))
     }
   }
@@ -230,6 +233,8 @@ export function MfaVerifyScreen() {
     try {
       setResending(true)
       const result = await resendEmailMfa()
+      // The code of the email before; not one typed in the meantime.
+      setCode((now) => (now === code ? '' : now))
       setNotice('A new verification code has been emailed to you.')
       setCooldown(result.retryAfterSec && result.retryAfterSec > 0 ? result.retryAfterSec : 8)
     } catch (err) {
