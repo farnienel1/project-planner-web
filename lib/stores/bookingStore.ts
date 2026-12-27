@@ -1,6 +1,6 @@
 'use client'
 
-import { bookingCoverageAfterPublish, bookingCoverageOnSubscribe, type BookingCoverage } from '@/lib/firebase/orgCollectionMerge'
+import { bookingCoverageAfterPublish, bookingCoverageOnSubscribe, rowsAnswered, type BookingCoverage } from '@/lib/firebase/orgCollectionMerge'
 import { create } from 'zustand'
 import { doc, getDoc, setDoc, writeBatch } from 'firebase/firestore'
 import { addBookingDeleteWithTombstone, commitBookingMove, deleteBookingWithTombstone } from '@/lib/bookings/bookingTombstoneWrite'
@@ -14,7 +14,7 @@ import { commitBookingReplace, forgetReplacedBookings } from '@/lib/bookings/boo
 
 /** Rulebook 1.41.0 §5: the bookings this save replaces (deleted with their tombstones in the same batch). */
 export type BookingReplaceOptions = { replaces?: ReadonlyArray<BookingReplaceRef> | null }
-import { forgetOrgCollectionDoc, isOrgCollectionSubscribed, subscribeOrgCollection, unsubscribeOrgCollection, type OrgCollectionDoc } from '@/lib/firebase/subscribeOrgCollection'
+import { forgetOrgCollectionDoc, hasOrgCollectionSnapshot, isOrgCollectionSubscribed, subscribeOrgCollection, unsubscribeOrgCollection, type OrgCollectionDoc, type OrgCollectionSnapshotMeta } from '@/lib/firebase/subscribeOrgCollection'
 import { forgetOrgPlanDoc, subscribeOrgPlan, unsubscribeOrgPlan } from '@/lib/firebase/subscribeOrgPlan'
 import { bookingPlanInputs, bookingPlanParts, webJobAccessViewer } from '@/lib/access/readPlan'
 import { securitySwitchesReady } from '@/lib/access/securitySwitches'
@@ -54,7 +54,7 @@ function subscribeBookingsFor(
   key: string,
   organizationId: string,
   collectionName: 'bookings',
-  onDocs: (docs: OrgCollectionDoc[], meta?: { authoritative: boolean }) => void,
+  onDocs: (docs: OrgCollectionDoc[], meta?: OrgCollectionSnapshotMeta) => void,
   onError: (error: { message: string }) => void,
   options: { queryId: string; constraints: ReturnType<typeof bookingDownloadConstraints> }
 ): void {
@@ -134,6 +134,8 @@ export const useBookingStore = create<BookingState>((set, get) => ({
 
   loadBookings: async (organizationId: string, options?: LoadBookingsOptions) => {
     if (!organizationId || !db) return
+    // Another company's answer says nothing about this one.
+    if (bookingDownloadOrgId !== organizationId && get().bookings.length === 0) set({ ready: false })
     // Before the wait below: until the first answer an empty list is "loading", never "none".
     if (get().bookings.length === 0 && !get().ready) set({ loading: true })
     // Rulebook 1.26.0: plan for the `enforcedReads` switch as the rules read it now (first read of platformConfig/app).
@@ -156,7 +158,7 @@ export const useBookingStore = create<BookingState>((set, get) => ({
       current.every((row) => row.organizationId && !organizationIdsMatch(row.organizationId, organizationId))
     const already = isOrgCollectionSubscribed('bookings', organizationId, queryId)
     if (foreign) set({ bookings: [], loading: true, ready: false, error: null, coverage: null })
-    else if (already || current.length > 0) set({ loading: false })
+    else if (hasOrgCollectionSnapshot('bookings', organizationId, queryId) || current.length > 0) set({ loading: false })
     else set({ loading: true, error: null })
     // Review r318: a new query (a wider bound, a re-plan) starts with no coverage until it answers.
     set({ coverage: bookingCoverageOnSubscribe(get().coverage, already) })
@@ -168,7 +170,8 @@ export const useBookingStore = create<BookingState>((set, get) => ({
       const bookings = bookingsFromListenerDocs({ organizationId, docs, previous })
       // 1.43.0: `coverage` only from a server answer of this query (every part of a plan): cached or partial rows
       // (a widened bound replays the narrower rows first) never count as the period's bookings.
-      set({ bookings, loading: false, ready: true, coverage: bookingCoverageAfterPublish(coverage, meta, docs.some((entry) => recordDatesOffCalendar('bookings', entry.data))) })
+      const answered = rowsAnswered(bookings, meta)
+      set({ bookings, loading: !answered, ready: answered, coverage: bookingCoverageAfterPublish(coverage, meta, docs.some((entry) => recordDatesOffCalendar('bookings', entry.data))) })
     }, (error) => {
       set({ error: error.message, loading: false })
     }, { queryId, constraints: bookingDownloadConstraints(bookingDownload) })

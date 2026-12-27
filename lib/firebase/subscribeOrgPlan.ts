@@ -25,7 +25,7 @@ import {
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase/config'
 import { waitForAuthToken } from '@/lib/firebase/waitForAuthToken'
-import type { OrgCollectionDoc } from '@/lib/firebase/subscribeOrgCollection'
+import type { OrgCollectionDoc, OrgCollectionSnapshotMeta } from '@/lib/firebase/subscribeOrgCollection'
 import {
   isMetadataOnlySnapshot,
   mergeOrgCollectionSnapshot,
@@ -85,7 +85,7 @@ type PlanState = {
   organizationId: string
   collectionName: string
   parts: Map<string, PartState>
-  onDocs: (docs: OrgCollectionDoc[], meta?: { authoritative: boolean }) => void
+  onDocs: (docs: OrgCollectionDoc[], meta?: OrgCollectionSnapshotMeta) => void
   onError?: (error: FirestoreError) => void
   waiters: Array<() => void>
   removed: Set<string>
@@ -105,7 +105,8 @@ function emit(state: PlanState) {
   // 1.43.0: the merged rows are complete only when every part has had a server answer (none refused). The first
   // publish, before any part answered, and a cache snapshot are not (a timesheet must not be signed on them).
   const parts = [...state.parts.values()].map((part) => ({ settled: part.settled, failed: part.failed, serverSnapshot: part.currentFromServer === true }))
-  state.onDocs([...byId.values()], { authoritative: orgPlanAuthoritative(parts) })
+  // `answered`: every part has had its first answer (a refused or failed one too), so an empty result means "none".
+  state.onDocs([...byId.values()], { authoritative: orgPlanAuthoritative(parts), answered: parts.every((part) => part.settled) })
 }
 
 function settle(state: PlanState) {
@@ -243,7 +244,7 @@ export function subscribeOrgPlan(
   organizationId: string,
   collectionName: string,
   parts: ReadonlyArray<OrgPlanPart>,
-  onDocs: (docs: OrgCollectionDoc[], meta?: { authoritative: boolean }) => void,
+  onDocs: (docs: OrgCollectionDoc[], meta?: OrgCollectionSnapshotMeta) => void,
   onError?: (error: FirestoreError) => void
 ): Promise<void> {
   let state = plans.get(key)

@@ -388,7 +388,7 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
         </label>
       </div>
 
-      {!loaded ? null : mode === 'timeline' ? (
+      {!loaded && items.length === 0 ? null : mode === 'timeline' ? (
         <Timeline timeline={list.timeline} onOpen={setOpenId} />
       ) : list.empty ? (
         <div className="tk-empty">

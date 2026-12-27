@@ -13,7 +13,6 @@ import { jobTypeDeleteRefusal, jobTypeNameRefusal, OFFLINE_ONLINE_ONLY_MESSAGE }
 import { loadedJobDocuments, useProjectStore } from '@/lib/stores/projectStore'
 import { useCreateQuery } from '@/lib/navigation/useCreateQuery'
 import { EmptyState, IosFormModal, PageHeader } from '@/components/ios/primitives'
-import { runOrgLoad } from '@/lib/stores/orgLoadCache'
 import {
   jobTypesOnJobsForDelete,
   loadJobTypes,
@@ -78,8 +77,8 @@ export function JobTypesScreen() {
       .then((stored) => {
         if (cancelled) return
         showList(mergeJobTypeCatalogues(stored, []))
-        return runOrgLoad('jobTypes:recover', orgId, async () => {
-          const recovered = await recoverJobTypesFromWork(orgId)
+        // Asked on every visit: the stored list alone leaves out the names that are only on jobs. The jobs themselves are read once.
+        return recoverJobTypesFromWork(orgId).then((recovered) => {
           if (!cancelled) showList(recovered)
         })
       })

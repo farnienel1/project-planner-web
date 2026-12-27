@@ -71,12 +71,12 @@ export function VariationsRollup() {
       return subscribeParentVariations(
         organization.id,
         jobId,
-        (next) => {
+        (next, complete) => {
           setRows((current) => {
             const others = current.filter((row) => !ownParents.has(normalizeDocumentId(row.parentId)))
             return [...others, ...next]
           })
-          setAnswered((current) => (current.has(jobId) ? current : new Set([...current, jobId])))
+          if (complete) setAnswered((current) => (current.has(jobId) ? current : new Set([...current, jobId])))
         },
         () => setError('Variations did not load.')
       )

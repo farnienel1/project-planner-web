@@ -126,6 +126,9 @@ export const useDeadlineStore = create<DeadlineState>((set, get) => ({
         },
         (error) => {
           if (deadlineListeningKey === projectKey) {
+            // This listener is over: "Try again" starts a new one.
+            deadlineUnsub = null
+            deadlineListeningKey = ''
             set({ loading: false, loaded: false, error: error.message || 'Could not load deadlines.' })
           }
           if (first) {

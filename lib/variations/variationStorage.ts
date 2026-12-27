@@ -485,11 +485,12 @@ const lastVariationRows = new Map<string, Variation[]>()
 export function subscribeParentVariations(
   organizationId: string,
   parentId: string,
-  onRows: (rows: Variation[]) => void,
+  /** `answered`: each of the three places a variation can be kept has answered, so no rows means "none". */
+  onRows: (rows: Variation[], answered: boolean) => void,
   onError?: (error: Error) => void
 ): Unsubscribe {
   if (!db) {
-    onRows([])
+    onRows([], true)
     return () => {}
   }
   const key = `${organizationId}:${parentId}`
@@ -498,11 +499,13 @@ export function subscribeParentVariations(
     fallback: [] as Variation[],
     items: [] as Variation[],
   }
-  const publish = () => {
+  const answered = new Set<keyof typeof sources>()
+  const publish = (from: keyof typeof sources) => {
+    answered.add(from)
     const next = mergeVariationSources(sources.collection, sources.fallback, sources.items)
     const kept = retainLoadedRows(lastVariationRows.get(key) ?? [], next)
     lastVariationRows.set(key, kept)
-    onRows(kept)
+    onRows(kept, answered.size === 3)
   }
   const unsubs = [
     onSnapshot(
@@ -513,11 +516,11 @@ export function subscribeParentVariations(
         sources.collection = snap.docs.map((entry) =>
           variationFromFirestore(entry.id, entry.data() as Record<string, unknown>)
         )
-        publish()
+        publish('collection')
       },
       () => {
         sources.collection = []
-        publish()
+        publish('collection')
       }
     ),
     onSnapshot(
@@ -526,7 +529,7 @@ export function subscribeParentVariations(
         sources.fallback = snap.exists()
           ? variationsFromMaps(fallbackItemMaps(snap.data() as Record<string, unknown>))
           : []
-        publish()
+        publish('fallback')
       },
       (error) => onError?.(error)
     ),
@@ -534,9 +537,9 @@ export function subscribeParentVariations(
       query(collection(db!, 'organizations', organizationId, 'settings'), where('recordType', '==', 'variationItem')),
       (snap) => {
         sources.items = itemCopiesOfJob(snap.docs, parentId)
-        publish()
+        publish('items')
       },
-      () => publish()
+      () => publish('items')
     ),
   ]
   return () => {

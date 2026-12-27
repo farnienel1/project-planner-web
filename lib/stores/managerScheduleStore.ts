@@ -1,6 +1,6 @@
 'use client'
 
-import { bookingCoverageAfterPublish, bookingCoverageOnSubscribe, type BookingCoverage } from '@/lib/firebase/orgCollectionMerge'
+import { bookingCoverageAfterPublish, bookingCoverageOnSubscribe, rowsAnswered, type BookingCoverage } from '@/lib/firebase/orgCollectionMerge'
 import { create } from 'zustand'
 import { doc, getDoc, setDoc, writeBatch } from 'firebase/firestore'
 import { addBookingDeleteWithTombstone, commitBookingMove, deleteBookingWithTombstone } from '@/lib/bookings/bookingTombstoneWrite'
@@ -13,7 +13,7 @@ import { commitBookingReplace, forgetReplacedBookings } from '@/lib/bookings/boo
 import type { BookingReplaceOptions } from '@/lib/stores/bookingStore'
 import { BOOKING_REPLAY_REFUSED_MESSAGE, recordDatesOffCalendar, writeMetadataFields } from '@/lib/canonical'
 import { BOOKING_SLOT_WRITE_GROUP, managerSiteBookingUpdateWriteFields } from '@/lib/canonical/workDocumentReaders'
-import { forgetOrgCollectionDoc, isOrgCollectionSubscribed, subscribeOrgCollection, unsubscribeOrgCollection, type OrgCollectionDoc } from '@/lib/firebase/subscribeOrgCollection'
+import { forgetOrgCollectionDoc, hasOrgCollectionSnapshot, isOrgCollectionSubscribed, subscribeOrgCollection, unsubscribeOrgCollection, type OrgCollectionDoc, type OrgCollectionSnapshotMeta } from '@/lib/firebase/subscribeOrgCollection'
 import { forgetOrgPlanDoc, subscribeOrgPlan, unsubscribeOrgPlan } from '@/lib/firebase/subscribeOrgPlan'
 import { bookingPlanInputs, bookingPlanParts, webJobAccessViewer } from '@/lib/access/readPlan'
 import { securitySwitchesReady } from '@/lib/access/securitySwitches'
@@ -50,7 +50,7 @@ function subscribeBookingsFor(
   key: string,
   organizationId: string,
   collectionName: 'managerSiteBookings',
-  onDocs: (docs: OrgCollectionDoc[], meta?: { authoritative: boolean }) => void,
+  onDocs: (docs: OrgCollectionDoc[], meta?: OrgCollectionSnapshotMeta) => void,
   onError: (error: { message: string }) => void,
   options: { queryId: string; constraints: ReturnType<typeof bookingDownloadConstraints> }
 ): void {
@@ -161,7 +161,7 @@ export const useManagerScheduleStore = create<ManagerScheduleState>((set, get) =
       current.every((row) => row.organizationId && !organizationIdsMatch(row.organizationId, organizationId))
     const already = isOrgCollectionSubscribed('managerSiteBookings', organizationId, queryId)
     if (foreign) set({ managerSiteBookings: [], loading: true, error: null, coverage: null })
-    else if (already || current.length > 0) set({ loading: false })
+    else if (hasOrgCollectionSnapshot('managerSiteBookings', organizationId, queryId) || current.length > 0) set({ loading: false })
     else set({ loading: true, error: null })
     // Review r318: a new query (a wider bound, a re-plan) starts with no coverage until it answers.
     set({ coverage: bookingCoverageOnSubscribe(get().coverage, already) })
@@ -182,7 +182,7 @@ export const useManagerScheduleStore = create<ManagerScheduleState>((set, get) =
         )
         const rows = retainParsedRows(docs.length, previous, managerSiteBookings)
         // 1.43.0: `coverage` only from a server answer of this query (see `useBookingStore`).
-        set({ managerSiteBookings: rows, loading: false, coverage: bookingCoverageAfterPublish(coverage, meta, docs.some((entry) => recordDatesOffCalendar('managerSiteBookings', entry.data))) })
+        set({ managerSiteBookings: rows, loading: !rowsAnswered(rows, meta), coverage: bookingCoverageAfterPublish(coverage, meta, docs.some((entry) => recordDatesOffCalendar('managerSiteBookings', entry.data))) })
       },
       (error) => set({ error: error.message, loading: false }),
       { queryId, constraints: bookingDownloadConstraints(managerDownload) }

@@ -263,17 +263,17 @@ export function ProjectScheduleWeekOverview({
   scheduleBasePath: string
   variant?: 'full' | 'hub'
 }) {
-  const { bookings, loading: bookingsLoading, loadBookings, createBooking, updateBooking, deleteBooking } = useBookingStore()
+  const { bookings, loading: bookingsLoading, error: bookingsError, coverage: bookingCoverage, loadBookings, createBooking, updateBooking, deleteBooking } = useBookingStore()
   const {
     managerSiteBookings,
     loading: managerBookingsLoading,
+    error: managerBookingsError,
+    coverage: managerCoverage,
     loadManagerSiteBookings,
     saveManagerSiteBooking,
     updateManagerSiteBooking,
     deleteManagerSiteBooking,
   } = useManagerScheduleStore()
-  // Until both lists have answered an empty week is still loading.
-  const bookingsWaiting = bookingsLoading || managerBookingsLoading
   const currentUser = useAuthStore((state) => state.user)
   const { operatives, loadOperatives, managers } = useOperativeStore()
   // Rulebook 1.59.0 §21: deleted people's old bookings read "Former: <name>" (staff only read the records).
@@ -312,6 +312,12 @@ export function ProjectScheduleWeekOverview({
   }
   // An earlier week reaches before the launch booking download.
   useBookingHistoryFrom(organizationId, weekStart)
+  // Until both lists have answered an empty week is still loading; an earlier week is fetched when it is opened.
+  const earlierWeek = weekStart.getTime() < organizationCurrentWeekStart().getTime()
+  const bookingsWaiting =
+    bookingsLoading ||
+    managerBookingsLoading ||
+    (earlierWeek && ((bookingCoverage === null && !bookingsError) || (managerCoverage === null && !managerBookingsError)))
   const [subBookings, setSubBookings] = useState<SubBooking[]>([])
   const [expanded, setExpanded] = useState(variant !== 'hub')
   const [editingRow, setEditingRow] = useState<DayRow | null>(null)

@@ -11,7 +11,7 @@ import type { Project } from '@/types'
 
 /**
  * The job as the live list holds it now: a change made on another device shows on the open page. `followRemoval`: a job
- * that leaves the list (deleted, or no longer this person's) is read again, so the page can say it is not there; a page
+ * that leaves the list (deleted, or no longer this person's) is read again, so the page can say it is not there when it may not be read any more; a page
  * with a form on it does not ask for that, so nothing typed is lost.
  */
 export function useLoadedProjectRecord(

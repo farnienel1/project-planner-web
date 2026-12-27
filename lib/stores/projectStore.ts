@@ -19,6 +19,7 @@ import {
   projectCollectionName,
   type ProjectSaveInput,
 } from '@/lib/firebase/projectPayload'
+import { rowsAnswered } from '@/lib/firebase/orgCollectionMerge'
 import { subscribeOrgCollectionLoaded, forgetOrgCollectionDoc, peekOrgCollectionCache, unsubscribeOrgCollection, type OrgCollectionDoc, type OrgCollectionSnapshotMeta } from '@/lib/firebase/subscribeOrgCollection'
 import { forgetOrgPlanDoc, orgPlanParitySource, subscribeOrgPlan, unsubscribeOrgPlan } from '@/lib/firebase/subscribeOrgPlan'
 import { jobPlanParts, webJobAccessViewer } from '@/lib/access/readPlan'
@@ -163,7 +164,8 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         // A plan's parts are exact queries: a job that left them (manager removed) leaves the list now.
         const projects = jobsFromListenerDocs({ organizationId, kind: 'projects', docs, meta, previous, planMode })
         projectsOrgId = organizationId
-        set({ projects, loading: false, projectsLoadedOrgId: organizationId })
+        const answered = rowsAnswered(projects, meta)
+        set({ projects, loading: !answered, projectsLoadedOrgId: answered ? organizationId : null })
       })
       set({ loading: false })
     } catch (error: unknown) {
@@ -188,7 +190,8 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         const previous = smallWorksOrgId === organizationId ? get().smallWorks : []
         const smallWorks = jobsFromListenerDocs({ organizationId, kind: 'smallWorks', docs, meta, previous, planMode })
         smallWorksOrgId = organizationId
-        set({ smallWorks, loading: false, smallWorksLoadedOrgId: organizationId })
+        const answered = rowsAnswered(smallWorks, meta)
+        set({ smallWorks, loading: !answered, smallWorksLoadedOrgId: answered ? organizationId : null })
       })
       set({ loading: false })
     } catch (error: unknown) {
