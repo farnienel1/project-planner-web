@@ -61,7 +61,7 @@ test('an open timesheet follows a revision that is started, and one that is take
   const source = readFileSync(new URL('../../components/timesheets/TimesheetPeriodPage.tsx', import.meta.url), 'utf8')
   const next = source.slice(source.indexOf('const exportedHere = Boolean(draft.exportedAt)'))
   assert.match(next, /timesheetRevisionDocId\(shown\.baseDocumentId, shown\.revision \+ 1\)/)
-  assert.match(next, /watchOrgDocument\(orgId, \['settings', next\][\s\S]{0,260}readAgain\.current = true\s*setUpdatedElsewhere\(true\)/)
+  assert.match(next, /watchOrgDocument\(orgId, \['settings', next\][\s\S]{0,420}revisionReadFor\.current = next\s*readAgain\.current = true\s*setUpdatedElsewhere\(true\)/)
   const shown = source.slice(source.indexOf("watchOrgDocument(orgId, ['settings', docId]"))
   assert.match(shown.slice(0, 700), /if \(!data\) \{[\s\S]*meta\.fromCache !== false[\s\S]*readAgain\.current = true/, 'only the server says that it is gone')
 })

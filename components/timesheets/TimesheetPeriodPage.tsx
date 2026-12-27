@@ -389,10 +389,8 @@ export function TimesheetPeriodPage({
   // screen holds an unsaved edit or an open editor, when it waits and says so (never overwriting what is typed).
   const localEdits = useRef(false)
   const lastPersistAt = useRef(0)
-  /** A write of this screen starts now: its echo in the next ten seconds is not somebody else's change. */
-  const ownWriteStarts = useCallback(() => {
-    lastPersistAt.current = Date.now()
-  }, [])
+  /** This page itself starts or cancels a revision; it reads the sheet again by itself after that. */
+  const ownRevisionWrite = useRef(false)
   // Rulebook 1.9.0 `timesheetChangedFields`: the sheet as loaded (or last saved / refreshed), the base a save diffs.
   // A new object each time the sheet is read from the server, so a save on its way keeps to the one it was made from.
   const sheetRead = useRef<{ base: TimesheetDraft | null }>({ base: null })
@@ -1085,6 +1083,7 @@ export function TimesheetPeriodPage({
     load(organization.id, subjectUser.id, periodStart, timeZone, periodEnd, subjectEvidenceOwnerIds(subjectRef.current, usersRef.current), documentId)
       .then((loaded) => {
         if (cancelled) return
+        ownRevisionWrite.current = false
         sourceDocumentId.current = timesheetSourceDocumentId(loaded)
         setVersionChain(timesheetVersionChain(loaded))
         sheetRead.current = { base: sourceDocumentId.current ? loaded : null }
@@ -1108,14 +1107,14 @@ export function TimesheetPeriodPage({
   // Listen to the open sheet document once it has loaded (its stored id, else the id a new sheet is created at).
   useEffect(() => {
     const orgId = organization?.id
-    if (!orgId || loading) return
+    if (!orgId || loading || loadFailed) return
     const docId = sourceDocumentId.current || timesheetDocId(subjectUser.id, periodStart, timeZone)
     return watchOrgDocument(orgId, ['settings', docId], (data, meta) => {
       // This device's own unsent write is not news.
       if (meta.hasPendingWrites) return
       if (!data) {
         // The revision this page shows was taken back by somebody else: read which version is the latest now.
-        if (!sheetRead.current.base || meta.fromCache !== false || Date.now() - lastPersistAt.current < 10_000) return
+        if (!sheetRead.current.base || meta.fromCache !== false || ownRevisionWrite.current) return
         readAgain.current = true
         return setUpdatedElsewhere(true)
       }
@@ -1133,21 +1132,25 @@ export function TimesheetPeriodPage({
       pendingRemote.current = remote
       setUpdatedElsewhere(true)
     })
-  }, [organization?.id, loading, subjectUser.id, periodStart, timeZone, viewer?.id])
+  }, [organization?.id, loading, loadFailed, subjectUser.id, periodStart, timeZone, viewer?.id])
 
   // A revision of an exported sheet is a document of its own: a page left open reads again when the next one appears.
   const exportedHere = Boolean(draft.exportedAt)
+  /** The revision this page was read again for: one the read then does not show (damaged) is not read for ever. */
+  const revisionReadFor = useRef<string | null>(null)
   useEffect(() => {
     const orgId = organization?.id
     const shown = parseTimesheetRevisionDocId(sourceDocumentId.current)
     const next = exportedHere && shown ? timesheetRevisionDocId(shown.baseDocumentId, shown.revision + 1) : null
-    if (!orgId || loading || !next) return
+    if (!orgId || loading || loadFailed || !next) return
     return watchOrgDocument(orgId, ['settings', next], (data, meta) => {
-      if (!data || meta.hasPendingWrites || Date.now() - lastPersistAt.current < 10_000) return
+      if (!data) return void (revisionReadFor.current = null)
+      if (meta.hasPendingWrites || revisionReadFor.current === next || ownRevisionWrite.current) return
+      revisionReadFor.current = next
       readAgain.current = true
       setUpdatedElsewhere(true)
     })
-  }, [organization?.id, loading, exportedHere, subjectUser.id, periodStart])
+  }, [organization?.id, loading, loadFailed, exportedHere, subjectUser.id, periodStart])
 
   // Rulebook 1.43.0 (`timesheetSnapshotNeedsRebuild`): a signed snapshot frozen with no labour lines (signed before the
   // bookings loaded) is rebuilt from the live bookings once they have, by someone who may write it (the line manager
@@ -1791,7 +1794,7 @@ export function TimesheetPeriodPage({
     setBusy(true)
     setError(null)
     try {
-      ownWriteStarts()
+      ownRevisionWrite.current = true
       // Finding 6 (a): the live lines decide which labour decisions the revision keeps (unchanged bookings only).
       const result = await createTimesheetRevision({
         organizationId: organization.id,
@@ -1806,6 +1809,7 @@ export function TimesheetPeriodPage({
       if (result.status === 'not-exported' || result.status === 'missing') setError(revisionCheck.message || 'This timesheet could not be revised.')
       setLoadAttempt((attempt) => attempt + 1)
     } catch (err: unknown) {
+      ownRevisionWrite.current = false
       setError(plainErrorMessage(err, 'Failed to create the revision'))
     } finally {
       setBusy(false)
@@ -1881,12 +1885,13 @@ export function TimesheetPeriodPage({
       if (!outcome.deleteDraft) {
         setReviewNotice(undoResultText(undo, outcome.message))
       } else {
-        ownWriteStarts()
+        ownRevisionWrite.current = true
         const cancelled = await cancelTimesheetRevisionDraft({ organizationId: organization.id, documentId })
         setReviewNotice(cancelled ? undoResultText(undo, outcome.message) : null)
       }
       setLoadAttempt((attempt) => attempt + 1)
     } catch (err: unknown) {
+      ownRevisionWrite.current = false
       setError(plainErrorMessage(err, 'The revision could not be cancelled.'))
     } finally {
       setBusy(false)
