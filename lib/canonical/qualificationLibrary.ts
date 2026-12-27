@@ -6,6 +6,7 @@
  */
 import type { CreateDocument } from './createWrites'
 import { currencySymbol, DEFAULT_CURRENCY_CODE } from './money'
+import type { CompanyEmailClaims } from './operativeRowGiven'
 import { operativeRowOfPerson, type OperativeRowOwner, type OperativeRowOwnerAccount } from './operativeRowOfPerson'
 import { ownCompanyIsAnother } from './orgLineManagers'
 import { sharedDocumentPayWrite } from './payProfile'
@@ -160,6 +161,9 @@ export type QualificationRowPlan = {
  * for somebody with no email, nor before the list has loaded (`listLoaded` false), because their row could not be seen,
  * nor on an email whose only entry is a colleague's. The app checks `operativeRowDuplicateOf` before it creates.
  * 1.188.0: an operative (`viewerLevel`) cannot make one, and is told so before they fill anything in (`message`).
+ * 1.199.0: with `emailClaims`, also the row on an email this company gave them, so somebody of another company never gets
+ * a second one because the email of their account is another. An operative is still sent to an admin: the database takes
+ * their own save only on a row with the email they sign in with.
  */
 export function qualificationRowPlan(input: {
   person: OperativeRowOwner | null | undefined
@@ -167,12 +171,15 @@ export function qualificationRowPlan(input: {
   operatives: ReadonlyArray<TimesheetPayrollOperative> | null | undefined
   /** 1.184.0: the company's users documents, every one. Without them the row on their email is theirs, as before. */
   users?: ReadonlyArray<OperativeRowOwnerAccount> | null
+  /** 1.199.0: the company's email claims (`userEmails`) as email → users id, when read; the person's own are enough. */
+  emailClaims?: CompanyEmailClaims | null
   listLoaded: boolean
 }): QualificationRowPlan {
   const viewerMayCreate = input?.viewerLevel === 'admin' || input?.viewerLevel === 'manager'
   const none = (message: string): QualificationRowPlan => ({ decision: 'none', rowId: null, viewerMayCreate, message })
   const id = text(input?.person?.id)
-  const own = input?.person ? operativeRowOfPerson({ person: input.person, operatives: input.operatives ?? [], users: input.users }) : null
+  const emailClaims = input?.viewerLevel === 'operative' ? null : input?.emailClaims
+  const own = input?.person ? operativeRowOfPerson({ person: input.person, operatives: input.operatives ?? [], users: input.users, emailClaims }) : null
   if (own?.row) return { decision: 'existing', rowId: own.row.id, viewerMayCreate, message: null }
   if (!id || !text(input?.person?.email)) return none(QUALIFICATION_ROW_NOT_LINKED_MESSAGE)
   if (!input.listLoaded) return { decision: 'wait', rowId: null, viewerMayCreate, message: OPERATIVE_ROWS_NOT_LOADED_MESSAGE }

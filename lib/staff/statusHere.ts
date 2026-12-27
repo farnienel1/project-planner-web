@@ -51,10 +51,19 @@ export function holdStaffHere(next: StaffHere): void {
   staff = next
 }
 
-/** The emails that are the person's by this company's own claims (`userEmails`), as the people list last read them. */
+/** The claims as heard since, so a changed one counts without a reload of the list. */
+export function holdEmailClaimsHere(organizationId: string, emailClaims: Readonly<Record<string, string>>): void {
+  if (staff.organizationId === organizationId) staff = { ...staff, emailClaims }
+}
+
+/** This company's own claims (`userEmails`: email → users id), as the people list last read them; null when not read. */
+export function emailClaimsHere(organizationId: string | null | undefined): Readonly<Record<string, string>> | null {
+  return staff.organizationId === organizationId ? staff.emailClaims : null
+}
+
+/** The emails that are the person's by this company's own claims. */
 export function emailsGivenHere(organizationId: string, userId: string): string[] {
-  if (staff.organizationId !== organizationId) return []
-  return Object.entries(staff.emailClaims ?? {}).filter(([, id]) => id.toLowerCase() === userId.toLowerCase()).map(([email]) => email)
+  return Object.entries(emailClaimsHere(organizationId) ?? {}).filter(([, id]) => id.toLowerCase() === userId.toLowerCase()).map(([email]) => email)
 }
 
 /** A Deactivate or Reactivate here that went through. */

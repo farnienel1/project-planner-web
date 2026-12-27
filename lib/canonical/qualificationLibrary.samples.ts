@@ -1,6 +1,7 @@
 /** Contract samples for P673, P674 (`qualificationLibrary.ts`), P691 and P692 (`materialLines.ts`). */
 import { operativeRowDuplicateOf } from './bookingPersonId'
 import { materialCatalogueCounts, materialDraftSend } from './materialLines'
+import { operativeRowsForPerson } from './operativeQualifications'
 import { operativeRowRateFields, qualificationLibraryWrite, qualificationNameCheck, qualificationRowCreateDocument, qualificationRowPlan } from './qualificationLibrary'
 
 type SampleCase = { function: string; name: string; input: unknown; expected: unknown }
@@ -53,19 +54,42 @@ export function qualificationLibraryCases(): SampleCase[] {
   whose('a shared email, the other account is inactive', [{ id: 'OP-1', email: 'ann@site.test', linkedUserId: 'u-anne' }], [ann, account('u-anne', 'ann@site.test', 'Anne', 'Lee', { isActive: false })])
   whose('the row on the email of their old login is somebody else’s', [{ id: 'OP-1', email: 'old@site.test', firstName: 'Bob', lastName: 'Cole' }], [ann, account('u-ann-old', 'old@site.test', 'Ann', 'Lee')])
   whose('a link to nobody known', [{ id: 'OP-1', email: 'ann@site.test', linkedUserId: 'u-gone' }], [ann])
+  // 1.199.0: the company's email claims beside them.
+  const given = (name: string, emailClaims: Record<string, string>, more: { linkedUserId?: string } = {}, viewerLevel: 'admin' | 'operative' = 'admin') =>
+    add(
+      'qualificationRowPlan',
+      `1.199.0: ${name}`,
+      { person: { id: 'u-ann', email: 'ann@site.test' }, viewerLevel, operatives: [{ id: 'OP-1', email: ' Ann@here.test', ...more }], users: [ann], emailClaims, listLoaded: true },
+      qualificationRowPlan
+    )
+  given('a row on the email this company gave them', { 'ann@here.test': 'U-ANN' })
+  given('that email is a colleague’s', { 'ann@here.test': 'u-sam' })
+  given('that row is linked to somebody else', { 'ann@here.test': 'u-ann' }, { linkedUserId: 'u-gone' })
+  given('an operative is still sent to an admin', { 'ann@here.test': 'u-ann' }, {}, 'operative')
+  for (const emailClaims of [null, { 'ann@here.test': 'u-ann' }])
+    add(
+      'operativeRowsForPerson',
+      emailClaims ? '1.199.0: and the row on the email this company gave them' : 'the row on the email of their account',
+      { person: { id: 'u-ann', email: 'ann@site.test' }, operatives: [{ id: 'OP-1', email: 'ann@here.test' }, { id: 'OP-2', email: 'ann@site.test' }], roster: [ann], emailClaims },
+      operativeRowsForPerson
+    )
   whose('a colleague of the same name is not them', [{ id: 'OP-1', email: 'lee@site.test', linkedUserId: 'u-lee' }], [ann, account('u-lee', 'lee@site.test', 'Ann', 'Lee')])
 
   const document = ({ id, ...data }: { id: string }) => ({ id, data: { organizationId: 'org-1', passwordSet: true, ...data } })
-  const again = (name: string, rows: Array<{ id: string; email: string; linkedUserId?: string; isActive?: boolean }>, users: Array<ReturnType<typeof account>>) =>
+  const again = (name: string, rows: Array<{ id: string; email: string; linkedUserId?: string; isActive?: boolean }>, users: Array<ReturnType<typeof account>>, more: object = {}) =>
     add(
       'operativeRowDuplicateOf',
       name,
-      { organizationId: 'org-1', operatives: rows.map(document), users: users.map(document), matchUsersByEmail: true, draft: { id: 'u-ann', email: 'ann@site.test' } },
+      { organizationId: 'org-1', operatives: rows.map(document), users: users.map(document), matchUsersByEmail: true, draft: { id: 'u-ann', email: 'ann@site.test' }, ...more },
       operativeRowDuplicateOf
     )
   again('1.184.0: they have a row under their old login', [{ id: 'u-ann-old', email: 'old@site.test' }], [ann])
   again('1.184.0: they have a row on the email of their old login', [{ id: 'OP-1', email: 'old@site.test' }], [ann, account('u-ann-old', 'old@site.test', 'Ann', 'Lee')])
   again('1.184.0: a row of a colleague with the same name is no reason to refuse', [{ id: 'OP-1', email: 'lee@site.test', linkedUserId: 'u-lee' }], [ann, account('u-lee', 'lee@site.test', 'Ann', 'Lee')])
+  const companyEmailClaims = { 'ann@here.test': 'u-ann' }
+  again('1.199.0: they have a row on the email this company gave them', [{ id: 'OP-1', email: 'ann@here.test' }], [ann], { companyEmailClaims })
+  again('1.199.0: the email this company gave them is typed', [{ id: 'OP-1', email: 'ann@site.test' }], [ann], { companyEmailClaims, draft: { id: 'OP-2', email: 'Ann@here.test' } })
+  again('1.199.0: the account’s own email is typed, their own company is another one', [{ id: 'OP-1', email: 'ann@here.test' }], [{ ...ann, organizationId: 'org-2' } as typeof ann], { companyEmailClaims, draft: { id: 'OP-2', email: 'ann@site.test' } })
   again('1.184.0: an old row that is switched off never blocks', [{ id: 'u-ann-old', email: 'old@site.test', isActive: false }], [ann])
 
   const person = {

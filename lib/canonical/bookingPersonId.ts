@@ -19,7 +19,7 @@
  * - `operativeRowDuplicateOf` — a new `operatives` row (or an edit that changes a row's email) is refused when another
  *   active row of the organisation has that email, or the email's login account already has a row. 1.184.0: a new row is
  *   also refused when the person it is for already has one under an old login, a stored link or another email of theirs
- *   (`operativeRowOfPerson`, the rule `qualificationRowPlan` opens with).
+ *   (`operativeRowOfPerson`, the rule `qualificationRowPlan` opens with). 1.199.0: or on an email this company gave them.
  * - `duplicateOperativeRows` — Settings → Data health: people with more than one active `operatives` row, folded with
  *   the rulebook person fold (`taskPersonKeys`).
  *
@@ -27,6 +27,7 @@
  * matches a person under every id they go by (`personIdSet`, `bookingIdsForAccount`), and a booking's fingerprint has
  * no person (locked by tests).
  */
+import type { CompanyEmailClaims } from './operativeRowGiven'
 import { operativeRowOfPerson, type OperativeRowOwner } from './operativeRowOfPerson'
 import { documentOrganizationId } from './peopleDocuments'
 import { normalizeDocumentId } from './scheduleSources'
@@ -148,9 +149,18 @@ export const OPERATIVE_ROW_DUPLICATE_MESSAGE =
  * A new `operatives` row (no `id`, or an id not stored yet) or an edit that changes a row's email: the active row of
  * this organisation that is already that person, else null. A row with no email (a ghost's) is never refused; an
  * edit that keeps its email (reactivating, renaming, pay) is never refused.
+ *
+ * 1.199.0: `companyEmailClaims` is what `qualificationRowPlan` takes as `emailClaims`. It only finds more: the row on an
+ * email this company gave the person, and whose a typed email is when their own company is another one (their account's
+ * email, else one given here that no account has). `emailClaims` of the context is something else: it is read in place
+ * of the accounts' own emails, and a company's list can lack those.
  */
 export function operativeRowDuplicateOf(
-  input: BookingPersonContext & { draft: { id?: string | null; email?: string | null }; storedEmail?: string | null }
+  input: BookingPersonContext & {
+    draft: { id?: string | null; email?: string | null }
+    storedEmail?: string | null
+    companyEmailClaims?: CompanyEmailClaims | null
+  }
 ): OperativeRowDuplicate | null {
   const email = text(input.draft.email).toLowerCase()
   if (!email) return null
@@ -171,15 +181,21 @@ export function operativeRowDuplicateOf(
   }
   // 1.184.0: a row not stored yet, for the person whose users id it takes, else for the email's account.
   if (stored) return null
-  const person =
+  const known =
     input.users.find((row) => draftKey !== '' && normalizeDocumentId(row.id) === draftKey) ??
     input.users.find((row) => accountId !== '' && normalizeDocumentId(row.id) === normalizeDocumentId(accountId))
+  // 1.199.0: with the claims also somebody whose own company is another one (`accountId` leaves them out).
+  const claims = known ? null : input.companyEmailClaims
+  const onEmail = claims ? input.users.filter((row) => emailOf(row.data) === email) : []
+  const given = onEmail.length === 0 ? normalizeDocumentId(text(claims?.[email])) : ''
+  const person = known ?? (onEmail.length === 1 ? onEmail[0] : input.users.find((row) => given !== '' && normalizeDocumentId(row.id) === given))
   if (!person || isGhostUser(person.data) || isAnonymisedDeletedProfile(person.data as never)) return null
   const read = (row: BookingPersonDocument) => ({ ...row.data, id: row.id })
   const own = operativeRowOfPerson({
-    person: { ...(read(person) as OperativeRowOwner), email },
+    person: { ...(read(person) as OperativeRowOwner), ...(known ? { email } : {}) },
     operatives: others.map(read),
     users: input.users.map((row) => read(row) as OperativeRowOwner),
+    emailClaims: input.companyEmailClaims,
   })
   return own.row ? { existingRowId: own.row.id, reason: 'account', accountId: person.id } : null
 }

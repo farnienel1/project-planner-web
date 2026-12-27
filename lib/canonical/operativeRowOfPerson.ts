@@ -4,7 +4,8 @@
  *
  * In this order: the row on their email (`timesheetLinkedOperative`, as before); the row whose id is their users id; the
  * row stored under an old login of theirs or linked (`linkedUserId`, else `userId`, else `uid`) to any login of theirs;
- * the row on the email of an old login of theirs. Never one with only the same name, never a placeholder row.
+ * the row on the email of an old login of theirs; 1.199.0: with `emailClaims`, the row on an email this company gave them
+ * (`operativeRowGiver`). Never one with only the same name, never a placeholder row.
  *
  * A person's logins are their own id, the `formerUserIds` on their own account, and an account with both their email and
  * their full name. `sameEmailUserIds` is not read: on a shared address those are the other people (as
@@ -16,6 +17,7 @@
  */
 import { compareOperativeRows } from './operativeRowPreference'
 import { isPlaceholderOperativeRow } from './operativeQualifications'
+import { operativeRowGiver, type CompanyEmailClaims } from './operativeRowGiven'
 import { idKey, idText } from './personIds'
 import { timesheetLinkedOperative, type TimesheetPayrollOperative } from './timesheetPayrollLines'
 import { isAnonymisedDeletedProfile, personSignUpPending } from './userRosterSegment'
@@ -52,6 +54,8 @@ export function operativeRowOfPerson<T extends TimesheetPayrollOperative>(input:
   person: OperativeRowOwner
   operatives: ReadonlyArray<T>
   users?: ReadonlyArray<OperativeRowOwnerAccount> | null
+  /** Only finds a row where there was none; without them every answer is the one before 1.199.0. */
+  emailClaims?: CompanyEmailClaims | null
 }): OperativeRowOfPerson<T> {
   const { person, operatives } = input
   const users = (input.users ?? []).filter((account) => account && idKey(account.id))
@@ -83,11 +87,13 @@ export function operativeRowOfPerson<T extends TimesheetPayrollOperative>(input:
 
   const ownNames = new Set(['', name, ...users.filter((account) => logins.has(idKey(account.id))).map(fullName)])
 
+  const givenTo = operativeRowGiver(input.emailClaims, users.filter((account) => !logins.has(idKey(account.id))))
   const row =
     timesheetLinkedOperative(person, rows) ??
     rows.find((entry) => idKey(entry.id) === idKey(person.id)) ??
     preferred(rows.filter((entry) => logins.has(idKey(entry.id)) || logins.has(named(entry)))) ??
     preferred(rows.filter((entry) => oldEmails.has(idKey(entry.email)) && ownNames.has(fullName(entry)))) ??
+    preferred(rows.filter((entry) => logins.has(givenTo(entry)))) ??
     null
   return { row, colleaguesRow: row || !email ? null : others.find((entry) => idKey(entry.email) === email) ?? null }
 }

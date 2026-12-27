@@ -16,6 +16,7 @@ import {
   canViewMyQualifications,
 } from '@/lib/permissions'
 import { consumeCreateQuery } from '@/lib/navigation/createMenu'
+import { emailClaimsHere } from '@/lib/staff/statusHere'
 import { operativeRecordForUser, qualificationRowPlanForUser } from '@/lib/operatives/operativeRosterUtils'
 import { IosFormModal } from '@/components/ios/primitives'
 import { PageHeader, EmptyState, Button, IconChip } from '@/components/ui'
@@ -121,13 +122,13 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
 
   const rosterDocuments = useRosterDocuments(organization?.id)
   const rowPlan = useMemo(
-    () => (user ? qualificationRowPlanForUser(user, operatives, rosterDocuments, permissionLevelOf(user)) : null),
-    [user, operatives, rosterDocuments]
+    () => (user ? qualificationRowPlanForUser(user, operatives, rosterDocuments, permissionLevelOf(user), emailClaimsHere(organization?.id)) : null),
+    [user, operatives, organization?.id, rosterDocuments]
   )
   // Point 139: an operative with no row is told at the start, once the list is known, not refused at Save.
   const askAdmin = rowPlan?.decision === 'create' && rowPlan.message != null && operativesLoadedOrgId === organization?.id
   const linked = useMemo(
-    () => (user && !askAdmin ? operativeRecordForUser(user, operatives, organization?.id, rosterDocuments) : undefined),
+    () => (user && !askAdmin ? operativeRecordForUser(user, operatives, organization?.id, rosterDocuments, emailClaimsHere(organization?.id)) : undefined),
     [user, askAdmin, operatives, organization?.id, rosterDocuments]
   )
   const editing = templates.find((row) => row.id === editId) || null

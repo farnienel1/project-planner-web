@@ -210,6 +210,7 @@ export function qualificationCertificateStoragePath(input: {
   return `organizations/${organizationId}/operatives/${operativeId}/qualifications/${qualificationId}/certificates/${fileName}`
 }
 
+import { operativeRowGiver, type CompanyEmailClaims } from './operativeRowGiven'
 import { taskPersonIndex, type TaskPersonRosterRow } from './taskPeople'
 
 /**
@@ -392,12 +393,15 @@ export function isPlaceholderOperativeRow(
  * fold (`taskPersonIndex`: every users document of the person by `personIdSet`, their emails, and the rows on those
  * emails or ids or linked to those accounts through `linkedUserId` / `userId` / `uid`). Placeholder rows
  * (`isPlaceholderOperativeRow`) are left out. Never one row picked by email. Rows keep their stored shape.
+ * 1.199.0: with `emailClaims` also the rows on an email this company gave the person (`operativeRowGiver`), so what
+ * `qualificationRowPlan` opens is shown too.
  */
 export function operativeRowsForPerson<T extends { id: string; email?: string | null; linkedUserId?: string | null }>(
   input: {
     person: { id: string; email?: string | null }
     operatives: ReadonlyArray<T>
     roster?: ReadonlyArray<TaskPersonRosterRow> | null
+    emailClaims?: CompanyEmailClaims | null
   }
 ): T[] {
   const personId = trimId(input.person?.id)
@@ -406,7 +410,7 @@ export function operativeRowsForPerson<T extends { id: string; email?: string | 
   if (!roster.some((row) => trimId(row?.id).toLowerCase() === personId.toLowerCase())) {
     roster.push({ id: personId, email: input.person.email ?? '' })
   }
-  return operativeRowsByPerson({ operatives: input.operatives, roster })(personId)
+  return operativeRowsByPerson({ operatives: input.operatives, roster, emailClaims: input.emailClaims })(personId)
 }
 
 /**
@@ -414,18 +418,21 @@ export function operativeRowsForPerson<T extends { id: string; email?: string | 
  * `roster`; someone who is not is only the rows under that id.
  */
 export function operativeRowsByPerson<T extends { id: string; email?: string | null; linkedUserId?: string | null }>(
-  input: { operatives: ReadonlyArray<T>; roster: ReadonlyArray<TaskPersonRosterRow> }
+  input: { operatives: ReadonlyArray<T>; roster: ReadonlyArray<TaskPersonRosterRow>; emailClaims?: CompanyEmailClaims | null }
 ): (personId: string) => T[] {
   const rows = (input.operatives || []).filter(
     (row) => row && trimId(row.id) && !isPlaceholderOperativeRow(row as Record<string, unknown>)
   )
   const index = taskPersonIndex({ managers: [], operatives: rows, roster: input.roster })
   const byKey = new Map<string, T[]>()
+  const givenTo = operativeRowGiver(input.emailClaims, input.roster)
   for (const row of rows) {
-    const key = index.keyOf('operative', row.id)
-    const own = byKey.get(key)
-    if (own) own.push(row)
-    else byKey.set(key, [row])
+    const given = givenTo(row)
+    for (const key of new Set([index.keyOf('operative', row.id), ...(given ? [index.keyOf('operative', given)] : [])])) {
+      const own = byKey.get(key)
+      if (own) own.push(row)
+      else byKey.set(key, [row])
+    }
   }
   return (personId) => {
     const id = trimId(personId)

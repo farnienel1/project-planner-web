@@ -90,3 +90,20 @@ test('1.60.0: Book labour Continue and the Schedule wizard Confirm wait for the 
   assert.match(wizard, /jobBookable && !multiBlocked/)
   assert.match(wizard, /allDraftPeopleResolved\(draftPeople\) && !multiBlocked/)
 })
+
+test('1.199.0: after a partly refused save the person this page saved stops no second press; another day of theirs does', () => {
+  const ask = (dayKeys: string[], savedHere?: ReadonlySet<string>) =>
+    webMultiPersonBookingBlocks({
+      people,
+      dayKeys,
+      bookings: [booking('B1', 'U-ADA'), { ...booking('B2', 'U-ADA'), date: new Date('2026-11-24T12:00:00Z') } as Booking],
+      managerSiteBookings: [],
+      users,
+      operatives,
+      timeZone: ZONE,
+      savedHere,
+    }).map((b) => [b.personKey, b.dayKeys])
+  assert.deepEqual(ask(['2026-11-23']), [['U-ADA', ['2026-11-23']]])
+  assert.deepEqual(ask(['2026-11-23'], new Set(['U-ADA|2026-11-23'])), [])
+  assert.deepEqual(ask(['2026-11-23', '2026-11-24'], new Set(['U-ADA|2026-11-23'])), [['U-ADA', ['2026-11-24']]])
+})

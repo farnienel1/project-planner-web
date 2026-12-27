@@ -75,3 +75,15 @@ test('a signature picture: whoever signs saves it, staff of the company take it 
     await (STAFF.includes(id) ? allowed : refused)(batch.commit()).catch((error) => assert.fail(`${id}: ${(error as Error).message}`))
   }
 })
+
+test('the older copy under the job itself is kept too', async () => {
+  const older = ['projects', 'smallWorks'].map((kind) => ['organizations', B, kind, 'J1', 'healthSafety', 'main'] as const)
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore() as unknown as Firestore
+    for (const at of older) await setDoc(doc(db, ...at), { issues: [], updatedAt: DAY })
+  })
+  for (const id of Object.keys(PEOPLE)) {
+    const db = await as(id)
+    for (const at of older) await refused(deleteDoc(doc(db, ...at))).catch((error) => assert.fail(`${id} removes ${at.join('/')}: ${(error as Error).message}`))
+  }
+})

@@ -52,9 +52,11 @@ export function webMultiPersonBookingBlocks(input: {
   users: User[]
   operatives: Operative[]
   timeZone: string
+  /** What this open page has saved itself (`personKey|dayKey`): after a partly refused save it stops no second press. */
+  savedHere?: ReadonlySet<string>
 }): MultiPersonBookingBlock[] {
   if (input.people.length <= 1) return []
-  return multiPersonBookingBlocks({
+  const blocks = multiPersonBookingBlocks({
     people: input.people.map((person) => ({
       personKey: person.personKey,
       name: person.name,
@@ -75,6 +77,11 @@ export function webMultiPersonBookingBlocks(input: {
         status: (booking as { status?: string | null }).status ?? null,
       })),
     ],
+  })
+  if (!input.savedHere?.size) return blocks
+  return blocks.flatMap((block) => {
+    const dayKeys = block.dayKeys.filter((key) => !input.savedHere?.has(`${block.personKey}|${key}`))
+    return dayKeys.length > 0 ? [{ ...block, dayKeys }] : []
   })
 }
 

@@ -5,6 +5,7 @@ import { Timestamp } from 'firebase/firestore'
 import { sharedDocumentPayWrite } from '../canonical/payProfile.ts'
 import { serializeOperative } from '../ios-parity/converters.ts'
 import { operativeRecordForUser, qualificationRowPlanForUser } from '../operatives/operativeRosterUtils.ts'
+import { emailClaimsHere, emailsGivenHere, holdStaffHere } from '../staff/statusHere.ts'
 import type { Operative, User } from '../../types/index.ts'
 import { newQualificationRow } from './newQualificationRow.ts'
 import { qualificationTemplateFirestoreFields } from './orgQualificationStorage.ts'
@@ -130,14 +131,37 @@ test('P674: whose row the qualifications are kept on, as before', () => {
   assert.equal(operativeRecordForUser(shared, linked, 'org-1', [shared, user('u-ann', 'ann@site.test')]), undefined)
   assert.match(qualificationRowPlanForUser(shared, linked, [shared, user('u-ann', 'ann@site.test')]).message ?? '', /belongs to somebody else/)
   assert.equal(operativeRecordForUser(user('u-ann', 'ann@site.test'), linked, 'org-1', [shared, user('u-ann', 'ann@site.test')]), linked[0])
+  // 1.199.0: with the company's email claims, the row on the email it gave them; no draft of a second one.
+  const visitor = user('u-ann', 'ann@home.test')
+  assert.equal(operativeRecordForUser(visitor, rows, 'org-1', [visitor])?.id, 'u-ann')
+  assert.equal(operativeRecordForUser(visitor, rows, 'org-1', [visitor], { 'ann@site.test': 'u-ann' }), rows[0])
+  assert.equal(qualificationRowPlanForUser(visitor, rows, [visitor], 'manager', { 'ann@site.test': 'u-ann' }).rowId, 'OP-1')
 })
 
-test('1.184.0: Edit user and My qualifications ask with every users document of the company, and say why there is no row', () => {
+test('1.184.0: Edit user and My qualifications ask with every users document and (1.199.0) every email claim of the company, and say why there is no row', () => {
   for (const [path, roster] of [['../../components/users/EditUserProfile.tsx', 'rosterDocs'], ['../../components/qualifications/QualificationsScreen.tsx', 'rosterDocuments']]) {
     const page = readFileSync(new URL(path, import.meta.url), 'utf8')
-    assert.match(page, new RegExp(`operativeRecordForUser\\(\\w+, operatives, organization\\?\\.id, ${roster}\\)`), path)
+    assert.match(page, new RegExp(`operativeRecordForUser\\(\\w+, operatives, organization\\?\\.id, ${roster}, emailClaimsHere\\(organization\\?\\.id\\)\\)`), path)
     // 1.188.0: My qualifications also gives the viewer's level, so an operative reads that an admin has to link them.
-    assert.match(page, new RegExp(`qualificationRowPlanForUser\\(\\w+, operatives, ${roster}(, permissionLevelOf\\(user\\))?\\)`), path)
+    assert.match(page, new RegExp(`qualificationRowPlanForUser\\(\\w+, operatives, ${roster}, (permissionLevelOf\\(user\\)|null), emailClaimsHere\\(organization\\?\\.id\\)\\)`), path)
     assert.match(page, /notLinkedMessage=\{linked\w* \? null : /, path)
   }
+})
+
+test('1.199.0: the claims are those of the open company, and the profile and the check before a new row read them too', () => {
+  const emailClaims = { 'ann@site.test': 'U-Ann', 'ben@site.test': 'u-ben' }
+  assert.equal(emailClaimsHere('org-1'), null, 'the people list was not read yet')
+  holdStaffHere({ organizationId: 'org-1', rows: [], users: [], emailClaims })
+  assert.equal(emailClaimsHere('org-1'), emailClaims)
+  assert.deepEqual([emailClaimsHere('org-2'), emailClaimsHere(null)], [null, null])
+  assert.deepEqual([emailsGivenHere('org-1', 'u-ann'), emailsGivenHere('org-2', 'u-ann')], [['ann@site.test'], []])
+  holdStaffHere({ organizationId: 'org-1', rows: [], users: [], emailClaims: null })
+  assert.deepEqual([emailClaimsHere('org-1'), emailsGivenHere('org-1', 'u-ann')], [null, []], 'the claims could not be read')
+
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8')
+  const store = read('../stores/operativeStore.ts')
+  const check = store.slice(store.indexOf('async function refuseDuplicateOperativeRow'), store.indexOf('export const useOperativeStore'))
+  assert.match(check, /operativeRowDuplicateOf\(\{\s*\.\.\.context,\s*draft: \{ id: operative\.id \|\| null, email: operative\.email \},\s*companyEmailClaims: emailClaimsHere\(organizationId\),\s*\}\)/)
+  assert.equal(store.match(/operativeRowDuplicateOf\(/g)?.length, 1)
+  assert.match(read('../../components/users/UserProfileSummary.tsx'), /personQualificationRows\(\{[^}]*\},\s*operatives,\s*roster: rosterDocuments,\s*emailClaims: emailClaimsHere\(organization\?\.id\),/)
 })

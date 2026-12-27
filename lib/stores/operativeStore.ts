@@ -23,6 +23,7 @@ import { savePartialDocument } from '@/lib/firebase/partialWrite'
 import { managerRowWriteFields, operativeRowWriteFields, parseSkillDocument } from '@/lib/canonical/peopleDocuments'
 import { sharedDocumentPayWrite } from '@/lib/canonical/payProfile'
 import type { Operative, Manager, Skill, Qualification } from '@/types'
+import { emailClaimsHere } from '@/lib/staff/statusHere'
 import { filterRealManagers, isPlaceholderManager } from '@/lib/staff/managerRosterUtils'
 import { forgetOrgCollection, forgetOrgCollectionDoc, isOrgCollectionSubscribed, subscribeOrgCollectionLoaded } from '@/lib/firebase/subscribeOrgCollection'
 import { liveResultStillCurrent } from '@/lib/firebase/liveResult'
@@ -169,7 +170,11 @@ async function refuseDuplicateOperativeRow(organizationId: string, operative: Op
   try {
     const { storeBookingPersonContext } = await import('@/lib/bookings/bookingPersonWrite')
     const context = await storeBookingPersonContext(organizationId)
-    duplicate = operativeRowDuplicateOf({ ...context, draft: { id: operative.id || null, email: operative.email } })
+    duplicate = operativeRowDuplicateOf({
+      ...context,
+      draft: { id: operative.id || null, email: operative.email },
+      companyEmailClaims: emailClaimsHere(organizationId),
+    })
   } catch (error) {
     console.warn('Operatives row duplicate check skipped:', error)
   }
