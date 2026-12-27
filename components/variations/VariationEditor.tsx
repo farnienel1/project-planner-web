@@ -183,7 +183,7 @@ export function useVariationEditorSave({
         missing === 0
           ? `${linked.linked.length} evidence file${linked.linked.length === 1 ? '' : 's'} added.`
           : linked.error
-            ? `${linked.linked.length} of ${files.length} files added to ${variation.voNumber}: ${linked.error instanceof Error ? linked.error.message : 'the variation could not be updated'}.${kept > 0 ? ' Files whose link could not be checked are kept for an admin to restore.' : ' Add the others again.'}`
+            ? `${linked.linked.length} of ${files.length} files added to ${variation.voNumber}: ${linked.error instanceof Error ? linked.error.message.replace(/\.$/, '') : 'the variation could not be updated'}.${kept > 0 ? ' Files whose link could not be checked are kept for an admin to restore.' : ' Add the others again.'}`
             : `${linked.linked.length} of ${files.length} files added.${linked.notLinked.length ? ' A variation holds 10 files.' : ''}`,
     }))
     if (linked.copiesFailed.length) notify(variationCopyWarning({ copiesFailed: linked.copiesFailed }) || '', 'warn')

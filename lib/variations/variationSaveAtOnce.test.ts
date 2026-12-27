@@ -390,3 +390,23 @@ test('V1: the newest copy counts, a document somebody made meanwhile stands, and
   await assert.rejects(storage.setVariationStatus({ organizationId: 'org', variation: row, status: 'submitted' as never, actor }), { code: 'permission-denied' })
   assert.equal(main(), undefined)
 })
+
+test('A variation somebody removed while its Edit page was open: every change is refused, nothing is written', async () => {
+  start(job())
+  const opened = saved().find((row) => row.voNumber === 'VO-002')!
+  await storage.softDeleteVariation('org', opened, 'U-OTHER')
+  const before = writes.length
+  const gone = { message: 'This was deleted on another device.' }
+  const base = { organizationId: 'org', actorUid: actor.uid }
+  await assert.rejects(storage.updateVariation({ ...base, variation: { ...opened, heading: 'Typed meanwhile' }, base: opened }), gone)
+  await assert.rejects(storage.setVariationStatus({ organizationId: 'org', variation: opened, status: 'submitted', actor }), gone)
+  await assert.rejects(storage.removeVariationEvidence({ ...base, variation: opened, evidenceId: 'e1' }), gone)
+  const file = { id: 'e9', name: 'photo.jpg', storagePath: 'organizations/org/e9.jpg', uploadedAt: new Date(), uploadedByUid: actor.uid }
+  const linked = await storage.addVariationEvidence({ ...base, variation: opened, entries: [file as never] })
+  assert.deepEqual([linked.linked, linked.notLinked, (linked.error as Error).message], [[], ['organizations/org/e9.jpg'], gone.message])
+  assert.equal(writes.length, before)
+  assert.equal(store.get(`${VO}${opened.id}`)?.heading, opened.heading)
+  // Removing it once more is no error.
+  await storage.softDeleteVariation('org', opened, actor.uid)
+  assert.equal(store.get(`${VO}${opened.id}`)?.isDeleted, true)
+})

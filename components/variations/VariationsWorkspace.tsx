@@ -406,10 +406,14 @@ export function VariationsWorkspace({
           }}
           onDelete={async () => {
             if (!organization?.id || !window.confirm(variationRemoveConfirmText(selected.voNumber))) return
-            const outcome = await softDeleteVariation(organization.id, selected, user.id)
-            const warning = variationCopyWarning(outcome)
-            if (warning) toast(warning)
-            setOpenId(null)
+            try {
+              const warning = variationCopyWarning(await softDeleteVariation(organization.id, selected, user.id))
+              if (warning) toast(warning)
+              setOpenId(null)
+            } catch (err) {
+              console.error('[variations] removal failed', err)
+              toast(readableVariationError(err))
+            }
           }}
           onRemoveEvidence={async (evidenceId) => {
             if (!organization?.id) return
@@ -430,12 +434,18 @@ export function VariationsWorkspace({
             // Rulebook 1.52.0: the removal is recorded first (`variationEvidenceRemovalWriteFields`: the link goes and
             // `{ path, name, removedBy, removedAt }` is added to `removedEvidence`), then the object is deleted — as
             // iOS does — so a failed delete never leaves a link to a missing file.
-            await removeVariationEvidence({
-              organizationId: organization.id,
-              variation: selected,
-              evidenceId,
-              actorUid: user.id,
-            })
+            try {
+              await removeVariationEvidence({
+                organizationId: organization.id,
+                variation: selected,
+                evidenceId,
+                actorUid: user.id,
+              })
+            } catch (err) {
+              console.error('[variations] evidence removal failed', err)
+              toast(readableVariationError(err))
+              return
+            }
             if (deletion.allowed) await removeEvidenceObject(file.storagePath)
             else toast(FILE_KEPT_ON_REMOVE_COPY)
           }}

@@ -35,6 +35,9 @@ import {
 } from '@/lib/variations/variationCodec'
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
 import {
+  documentBool,
+  EDIT_OF_MISSING_DOCUMENT_MESSAGE,
+  editOfMissingDocumentIsRefused,
   parseVariationLogDocument,
   parseVariationTrackerDocument,
   parseVariationTrades,
@@ -382,6 +385,16 @@ export type VariationSaveOutcome = {
 }
 
 /**
+ * A variation somebody else removed meanwhile counts as gone (rulebook §1 `editOfMissingDocumentIsRefused`): a change to
+ * it is refused, never written into the removed record and called saved. Asked inside the transaction that writes.
+ */
+function refuseIfRemoved(stored: Record<string, unknown> | null | undefined): void {
+  if (documentBool(stored?.isDeleted) === true && editOfMissingDocumentIsRefused({ isCreate: false, exists: false })) {
+    throw new Error(EDIT_OF_MISSING_DOCUMENT_MESSAGE)
+  }
+}
+
+/**
  * Saves a change to a variation that exists (a new one is `createVariation`). ONE transaction reads the variation and
  * writes it with its two copies (`settings/variationItem_{id}`, its entry in the job's log): all three or none, the same
  * fields on each, so they stay equal (rulebook 1.198.0, §22; a log with no room left is the one exception,
@@ -406,6 +419,7 @@ async function persistVariationDocument(
         const item = await transaction.get(itemRef)
         const log = logRead(await transaction.get(logRef))
         const stored = saved.exists() ? (saved.data() as Record<string, unknown>) : null
+        if (!variation.isDeleted) refuseIfRemoved(stored)
         // With no stored copy the whole variation is written.
         const write = !stored
           ? { set: variationToFirestore(variation), remove: [] }
@@ -829,6 +843,7 @@ export async function addVariationEvidence(input: {
     withVariationDocument(input.organizationId, input.variation, () => runTransaction(db!, async (transaction) => {
       const snap = await transaction.get(collectionRef)
       if (!snap.exists()) throw new Error('This variation was removed on another device.')
+      refuseIfRemoved(snap.data() as Record<string, unknown>)
       const write = variationEvidenceAddWriteFields(snap.data() as Record<string, unknown>, entries)
       if (write.set) transaction.update(collectionRef, { ...write.set, ...stamp })
       return { write, stored: snap.data() as Record<string, unknown> }
@@ -907,6 +922,7 @@ export async function removeVariationEvidence(input: {
   const primary = await withVariationDocument(input.organizationId, input.variation, () => runTransaction(db!, async (transaction) => {
     const snap = await transaction.get(collectionRef)
     const stored = snap.exists() ? (snap.data() as Record<string, unknown>) : variationToFirestore(input.variation)
+    refuseIfRemoved(stored)
     const write = variationEvidenceRemovalWriteFields(stored, {
       evidenceId: input.evidenceId,
       removedBy: input.actorUid,
