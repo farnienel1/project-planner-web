@@ -1,6 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DEFAULT_PAYROLL_POLICY } from '../settings/organizationSettings.ts'
+import type { Booking } from '../../types/index.ts'
+import { timesheetReviewBookingEditWrites } from '../canonical/timesheetReviewBookingWrites.ts'
 import type { TimesheetPayrollLineItem } from './timesheetPayrollCollector.ts'
 import {
   bookingIdFromLineId,
@@ -83,6 +85,40 @@ test('initialHoursChoice prefers the live booking then the line details', () => 
     endTime: '16:00',
     breakRemoved: false,
   })
+})
+
+test('a stored AM or PM with no times opens on its own half, and a new finish keeps its start', () => {
+  const stored = (timeSlot: string) => ({
+    id: 'b1',
+    operativeId: 'op1',
+    projectId: 'p1',
+    date: new Date('2026-09-21T08:00:00Z'),
+    timeSlot: timeSlot as Booking['timeSlot'],
+    bookedBy: 'Ada',
+    status: 'Confirmed' as const,
+    isBreakRemoved: false,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  })
+  const opened = (timeSlot: string) =>
+    initialHoursChoice({ row: line({ id: 'op-b1-normal', details: timeSlot }), operativeBooking: stored(timeSlot), policy: DEFAULT_PAYROLL_POLICY })
+  assert.deepEqual(opened('AM'), { startTime: '07:30', endTime: '12:00', breakRemoved: false })
+  assert.deepEqual(opened('PM'), { startTime: '12:30', endTime: '16:00', breakRemoved: false })
+  assert.equal(opened('FULL DAY'), null, 'a Full day opens on the day, as before')
+  const window = { start: '12:30', end: '16:00' }
+  const writes = (endTime: string) =>
+    timesheetReviewBookingEditWrites({
+      booking: { id: 'b1', collection: 'bookings', timeSlot: 'PM', date: '2026-09-21', status: 'Confirmed', isBreakRemoved: false },
+      startTime: window.start,
+      endTime,
+      isBreakRemoved: false,
+      slotWindow: window,
+      timeZone: 'Europe/London',
+    })
+  const untouched = writes('16:00')
+  assert.equal(untouched.ok && untouched.changed, false)
+  const later = writes('17:00')
+  assert.deepEqual(later.ok && later.set, { timeSlot: 'CUSTOM_HOURS', workStartTime: '12:30', workEndTime: '17:00' })
 })
 
 // Rulebook 1.46.0 owner case: working day 07:00–16:00, 30 min unpaid 12:00–12:30, booking ×2, £250 a day.

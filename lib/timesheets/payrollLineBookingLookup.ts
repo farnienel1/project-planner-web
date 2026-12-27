@@ -17,12 +17,14 @@ import {
   type RevisedPayrollLineAmounts,
 } from '@/lib/canonical/timesheetLineEdit'
 import type { EmploymentTypeUser } from '@/lib/canonical/userProfile'
+import { normalizeBookingTimeSlot } from '@/lib/canonical/bookings'
 import { signedTimesheetLineBooking } from '@/lib/canonical/timesheetBookingChanges'
 import {
   isTimesheetReviewBookingCollection,
   type TimesheetReviewBookingCollection,
 } from '@/lib/canonical/timesheetReviewBookingWrites'
 import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
+import { storedBookingTimesForDate } from '@/lib/scheduling/bookingSlotRules'
 import { TIMESHEET_OVERTIME_LINE_MIN_HOURS, type TimesheetPayrollLineItem } from '@/lib/timesheets/timesheetPayrollCollector'
 
 export type PayrollHoursChoice = {
@@ -84,6 +86,16 @@ export function initialHoursChoice(input: {
       endTime: managerBooking.workEndTime,
       breakRemoved: Boolean(managerBooking.isBreakRemoved),
     }
+  }
+  // A stored AM or PM with no times of its own opens on its own half of its day (`editSlotChoices`), as Edit booking
+  // does; it opened on the whole day, so a later finish wrote a day from its start.
+  const half = [operativeBooking, managerBooking].find((booking) => {
+    const slot = normalizeBookingTimeSlot(booking?.timeSlot)
+    return slot === 'AM' || slot === 'PM'
+  })
+  if (half) {
+    const { start, end } = storedBookingTimesForDate(half, policy)
+    return { startTime: start, endTime: end, breakRemoved: Boolean(half.isBreakRemoved) }
   }
   // 1.43.0: a line's details show only its own part (standard or overtime times), so the booking's whole times
   // come from the line's booking fields; older lines without them are read from their details as before.
