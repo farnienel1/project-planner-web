@@ -71,9 +71,10 @@ test('the code behind the kept list: used invitations stay with those fields, fe
   assert.deepEqual(commentAnonymisePatch({ authorName: 'A B', body: 'text' }), { authorName: 'Deleted user' })
 })
 
-test('deletes read at most 300 rows at a time, so the page never promises that every notification or usage row goes', () => {
+test('usage events stop after 20 rounds of 300, so the page never promises that every notification or usage row goes', () => {
   const source = readFileSync(new URL('../account/accountDeleteAdmin.ts', import.meta.url), 'utf8')
-  assert.match(source, /limit: 300/)
+  assert.match(source, /const QUERY_PAGE = 300\n/)
+  assert.match(source, /while \(guard < 20\)/)
   assert.match(ACCOUNT_DELETION_PAGE.kept.items.join(' '), /some can remain/)
   assert.doesNotMatch(ACCOUNT_DELETION_PAGE.removed.items.join(' '), /notifications|usage/i)
 })
