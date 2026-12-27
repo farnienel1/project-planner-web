@@ -123,6 +123,7 @@ export default function SetupPasswordClient() {
             <div>
               <label className="mb-1 block text-sm font-semibold text-slate-700">Password</label>
               <input
+                aria-label="Password"
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -134,6 +135,7 @@ export default function SetupPasswordClient() {
             <div>
               <label className="mb-1 block text-sm font-semibold text-slate-700">Confirm password</label>
               <input
+                aria-label="Confirm password"
                 type="password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}

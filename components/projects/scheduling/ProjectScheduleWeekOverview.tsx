@@ -771,6 +771,7 @@ export function ProjectScheduleWeekOverview({
       <div className="flex items-center justify-between gap-3">
         <button
           type="button"
+          aria-label="Previous week"
           onClick={() => setWeekStart(addDays(weekStart, -7))}
           className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-xs hover:bg-slate-50 transition-colors"
         >
@@ -788,6 +789,7 @@ export function ProjectScheduleWeekOverview({
         </div>
         <button
           type="button"
+          aria-label="Next week"
           onClick={() => setWeekStart(addDays(weekStart, 7))}
           className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-xs hover:bg-slate-50 transition-colors"
         >

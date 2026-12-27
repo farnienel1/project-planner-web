@@ -312,7 +312,7 @@ export function DetailSheet({
                           {entry.comments ? <p className="mt-1 text-sm">{entry.comments}</p> : null}
                           {entry.imageURL ? (
                             <>
-                              <a href={safeExternalUrl(entry.imageURL) ?? undefined} target="_blank" rel="noreferrer" className="mt-2 block">
+                              <a href={safeExternalUrl(entry.imageURL) ?? undefined} target="_blank" rel="noreferrer" aria-label="Open photo" className="mt-2 block">
                                 <img src={entry.imageURL} alt="" className="max-h-40 rounded-lg object-cover" />
                               </a>
                               <ReportFileLink fileRef={entry.imageURL} surface="site_audit" parentId={audit.id} />
@@ -789,7 +789,7 @@ export function RescheduleSheet({
               : `Pulling forward ${-movedDays} day${movedDays === -1 ? '' : 's'}`}
           </p>
         ) : null}
-        <input className="pp-in w-full" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        <input aria-label="New date" className="pp-in w-full" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         {knockOn.rows.length > 0 && movedDays > 0 ? (
           <div className="rounded-[14px] bg-(--leave-t) p-3 text-sm">
             <p className="font-bold">{knockOn.heading}</p>

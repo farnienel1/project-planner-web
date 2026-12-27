@@ -135,23 +135,24 @@ export function ManagerForm({
       <div className="grid gap-4 md:grid-cols-2">
         <div>
           <FormLabel required>First Name</FormLabel>
-          <FormInput value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} required />
+          <FormInput aria-label="First Name" value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} required />
         </div>
         <div>
           <FormLabel required>Last Name</FormLabel>
-          <FormInput value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} required />
+          <FormInput aria-label="Last Name" value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} required />
         </div>
         <div>
           <FormLabel required>Email</FormLabel>
-          <FormInput type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
+          <FormInput aria-label="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
         </div>
         <div>
           <FormLabel required>Mobile</FormLabel>
-          <FormInput value={form.mobile} onChange={(e) => setForm({ ...form, mobile: e.target.value })} required />
+          <FormInput aria-label="Mobile" value={form.mobile} onChange={(e) => setForm({ ...form, mobile: e.target.value })} required />
         </div>
         <div>
           <FormLabel required>Trade type</FormLabel>
           <FormSelect
+            aria-label="Trade type"
             value={form.tradeTypePreset}
             onChange={(e) => setForm({ ...form, tradeTypePreset: e.target.value })}
             required
@@ -168,6 +169,7 @@ export function ManagerForm({
           <div>
             <FormLabel required>Custom trade</FormLabel>
             <FormInput
+              aria-label="Custom trade"
               value={form.tradeTypeCustom}
               onChange={(e) => setForm({ ...form, tradeTypeCustom: e.target.value })}
               required
@@ -181,11 +183,11 @@ export function ManagerForm({
         />
         <div>
           <FormLabel>Department</FormLabel>
-          <FormInput value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} />
+          <FormInput aria-label="Department" value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} />
         </div>
         <div className="md:col-span-2">
           <FormLabel>Notes</FormLabel>
-          <FormTextarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
+          <FormTextarea aria-label="Notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
         </div>
       </div>
       <FormActions saving={saving} submitLabel={initial ? 'Save manager' : 'Create manager'} cancelHref={backHref} error={error} />

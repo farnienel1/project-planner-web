@@ -36,7 +36,7 @@ export function ToggleRow({
           <span className="mt-0.5 block text-[13px] leading-relaxed text-(--ink3)">{description}</span>
         ) : null}
       </button>
-      <Toggle checked={checked} onChange={onChange} disabled={disabled} />
+      <Toggle ariaLabel={title} checked={checked} onChange={onChange} disabled={disabled} />
     </div>
   )
 }

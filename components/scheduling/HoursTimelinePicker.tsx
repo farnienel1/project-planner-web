@@ -366,6 +366,7 @@ function TimeColumn({
       <p className="mb-1 text-[9px] uppercase tracking-[0.4px] text-(--ink3)">{title}</p>
       <div className="flex items-center gap-1">
         <select
+          aria-label={`${title}, hour`}
           value={hour}
           onChange={(e) => onHour(Number(e.target.value))}
           className="h-[100px] flex-1 appearance-none rounded-lg bg-white px-2 text-center text-[16px] font-medium tabular-nums outline-hidden"
@@ -379,6 +380,7 @@ function TimeColumn({
         </select>
         <span className="text-[16px] font-medium">:</span>
         <select
+          aria-label={`${title}, minute`}
           value={minute}
           onChange={(e) => onMinute(Number(e.target.value))}
           className="h-[100px] w-16 appearance-none rounded-lg bg-white px-1 text-center text-[16px] font-medium tabular-nums outline-hidden"

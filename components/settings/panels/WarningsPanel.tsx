@@ -510,7 +510,7 @@ export function WarningsPanel({ onBack }: { onBack: () => void }) {
                 admin overlaps are medium. Each can be approved for the weekly report.
               </p>
             </div>
-            <Toggle checked={draft.detectClashes} onChange={(value) => patch({ detectClashes: value })} />
+            <Toggle ariaLabel="Booking clashes" checked={draft.detectClashes} onChange={(value) => patch({ detectClashes: value })} />
           </div>
           <div className="flex items-start justify-between gap-4 p-4">
             <div>
@@ -524,6 +524,7 @@ export function WarningsPanel({ onBack }: { onBack: () => void }) {
               </p>
             </div>
             <Toggle
+              ariaLabel="Include weekends in unbooked labour"
               checked={draft.includeWeekendsForUnbookedLabour}
               onChange={(value) =>
                 patch({
@@ -566,7 +567,7 @@ export function WarningsPanel({ onBack }: { onBack: () => void }) {
                             : `${label} is not checked for unbooked labour.`}
                         </p>
                       </div>
-                      <Toggle checked={resolved.enabled} onChange={(value) => setDay({ enabled: value })} />
+                      <Toggle ariaLabel={label} checked={resolved.enabled} onChange={(value) => setDay({ enabled: value })} />
                     </div>
                     {resolved.enabled ? (
                       <div className="flex flex-wrap items-center gap-2 text-sm">

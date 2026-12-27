@@ -186,6 +186,7 @@ export function QuickAddBookingSheet({
           <div>
             <label className="mb-1 block text-xs font-semibold text-slate-600">Time slot</label>
             <select
+              aria-label="Time slot"
               value={slot}
               onChange={(e) => setSlot(e.target.value as ScheduleSlotChoice)}
               className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm"
@@ -224,6 +225,7 @@ export function QuickAddBookingSheet({
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-600">Notes</label>
               <textarea
+                aria-label="Notes"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 rows={2}

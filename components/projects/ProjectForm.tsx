@@ -415,15 +415,16 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
       <div className="grid gap-4 md:grid-cols-2">
         <div>
           <FormLabel required>Project reference</FormLabel>
-          <FormInput value={form.jobNumber} placeholder="e.g. C646" onChange={(e) => setForm({ ...form, jobNumber: e.target.value })} required />
+          <FormInput aria-label="Project reference" value={form.jobNumber} placeholder="e.g. C646" onChange={(e) => setForm({ ...form, jobNumber: e.target.value })} required />
         </div>
         <div>
           <FormLabel required>Site name</FormLabel>
-          <FormInput value={form.siteName} placeholder="e.g. Lancelot Place" onChange={(e) => setForm({ ...form, siteName: e.target.value })} required />
+          <FormInput aria-label="Site name" value={form.siteName} placeholder="e.g. Lancelot Place" onChange={(e) => setForm({ ...form, siteName: e.target.value })} required />
         </div>
         <div>
           <FormLabel>{!initial ? 'Job type · Optional' : 'Job type'}</FormLabel>
           <FormSelect
+            aria-label={!initial ? 'Job type · Optional' : 'Job type'}
             value={form.customJobType || form.jobType}
             onChange={(e) => {
               const name = e.target.value
@@ -449,14 +450,14 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
       <div className="grid gap-4 md:grid-cols-2">
         <div>
           <FormLabel required>Client</FormLabel>
-          <FormSelect value={form.clientId} onChange={(e) => setForm({ ...form, clientId: e.target.value })} required>
+          <FormSelect aria-label="Client" value={form.clientId} onChange={(e) => setForm({ ...form, clientId: e.target.value })} required>
             <option value="">Select client</option>
             {clientsListOrder(clients).map((c) => (
               <option key={c.id} value={c.id}>{c.name}</option>
             ))}
           </FormSelect>
           <div className="mt-2 flex gap-2">
-            <FormInput value={newClientName} onChange={(e) => setNewClientName(e.target.value)} placeholder="Quick add client" />
+            <FormInput aria-label="Quick add client" value={newClientName} onChange={(e) => setNewClientName(e.target.value)} placeholder="Quick add client" />
             <button type="button" onClick={addQuickClient} className="shrink-0 rounded-lg border border-slate-300 px-3 text-sm hover:bg-slate-50">
               Add
             </button>
@@ -505,19 +506,20 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
       <div className="grid gap-4 md:grid-cols-2">
         <div>
           <FormLabel required={!initial}>Address line 1</FormLabel>
-          <FormInput value={form.addressLine1} onChange={(e) => setAddressField({ addressLine1: e.target.value })} />
+          <FormInput aria-label="Address line 1" value={form.addressLine1} onChange={(e) => setAddressField({ addressLine1: e.target.value })} />
         </div>
         <div>
           <FormLabel>{!initial ? 'Address line 2 · Optional' : 'Address line 2'}</FormLabel>
-          <FormInput value={form.addressLine2} onChange={(e) => setAddressField({ addressLine2: e.target.value })} />
+          <FormInput aria-label={!initial ? 'Address line 2 · Optional' : 'Address line 2'} value={form.addressLine2} onChange={(e) => setAddressField({ addressLine2: e.target.value })} />
         </div>
         <div>
           <FormLabel required={!initial}>Town / City</FormLabel>
-          <FormInput value={form.townCity} onChange={(e) => setAddressField({ townCity: e.target.value })} />
+          <FormInput aria-label="Town / City" value={form.townCity} onChange={(e) => setAddressField({ townCity: e.target.value })} />
         </div>
         <div>
           <FormLabel required={!initial}>Postcode</FormLabel>
           <FormInput
+            aria-label="Postcode"
             value={form.postcode}
             onChange={(e) => setAddressField({ postcode: postcodeInputValue(e.target.value) })}
             autoCapitalize="characters"
@@ -528,11 +530,11 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
         </div>
         <div>
           <FormLabel required>Start date</FormLabel>
-          <FormInput type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} required />
+          <FormInput aria-label="Start date" type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} required />
         </div>
         <div>
           <FormLabel required>End date</FormLabel>
-          <FormInput type="date" value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} required />
+          <FormInput aria-label="End date" type="date" value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} required />
         </div>
         <div className="md:col-span-2">
           <FormLabel>Site location</FormLabel>
@@ -607,6 +609,7 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
       <div>
         <FormLabel>Description</FormLabel>
         <FormTextarea
+          aria-label="Description"
           rows={3}
           value={form.description}
           placeholder={

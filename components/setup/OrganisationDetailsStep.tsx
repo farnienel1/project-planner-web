@@ -110,6 +110,7 @@ export function OrganisationDetailsStep({
             <div className="sm:col-span-2">
               <FormLabel required>Address line 1</FormLabel>
               <FormInput
+                aria-label="Address line 1"
                 value={value.officeAddress.addressLine1}
                 onChange={(e) => patchAddress({ addressLine1: e.target.value })}
                 placeholder="e.g. Unit 4, Riverside Business Park"
@@ -118,6 +119,7 @@ export function OrganisationDetailsStep({
             <div className="sm:col-span-2">
               <FormLabel>Address line 2</FormLabel>
               <FormInput
+                aria-label="Address line 2"
                 value={value.officeAddress.addressLine2}
                 onChange={(e) => patchAddress({ addressLine2: e.target.value })}
                 placeholder="Optional"
@@ -126,6 +128,7 @@ export function OrganisationDetailsStep({
             <div>
               <FormLabel required>Town / city</FormLabel>
               <FormInput
+                aria-label="Town / city"
                 value={value.officeAddress.town}
                 onChange={(e) => patchAddress({ town: e.target.value })}
               />
@@ -133,6 +136,7 @@ export function OrganisationDetailsStep({
             <div>
               <FormLabel>County</FormLabel>
               <FormInput
+                aria-label="County"
                 value={value.officeAddress.county}
                 onChange={(e) => patchAddress({ county: e.target.value })}
               />
@@ -140,6 +144,7 @@ export function OrganisationDetailsStep({
             <div>
               <FormLabel required>Postcode</FormLabel>
               <FormInput
+                aria-label="Postcode"
                 value={value.officeAddress.postcode}
                 onChange={(e) => patchAddress({ postcode: postcodeInputValue(e.target.value) })}
                 autoCapitalize="characters"
@@ -151,6 +156,7 @@ export function OrganisationDetailsStep({
             <div>
               <FormLabel required>Region</FormLabel>
               <FormSelect
+                aria-label="Region"
                 value={value.countryCode}
                 onChange={(e) => {
                   patch({
@@ -223,7 +229,7 @@ export function OrganisationDetailsStep({
             description="Used for day rates, timesheets and material pricing across your organisation."
           />
           <FormLabel required>Default currency</FormLabel>
-          <FormSelect value={value.currency} onChange={(e) => patch({ currency: e.target.value })}>
+          <FormSelect aria-label="Default currency" value={value.currency} onChange={(e) => patch({ currency: e.target.value })}>
             {CURRENCY_OPTIONS.map((currency) => (
               <option key={currency.code} value={currency.code}>
                 {currency.label}

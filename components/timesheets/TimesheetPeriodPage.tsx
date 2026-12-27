@@ -1997,7 +1997,7 @@ export function TimesheetPeriodPage({
         .then(({ bytes, notDrawn }) => {
           setInvoicePdf(bytes)
           setInvoiceEvidenceNote(
-            notDrawn > 0 ? `${notDrawn} piece(s) of evidence could not be shown in the PDF and are listed instead.` : `${pages.length} evidence page(s) added after the timesheet.`
+            notDrawn > 0 ? `${notDrawn} piece(s) of evidence could not be shown in the PDF and are listed instead.` : `${pages.length} evidence page${pages.length === 1 ? '' : 's'} added after the timesheet.`
           )
         })
         .catch(() => setInvoiceEvidenceNote('The evidence pages could not be added. The timesheet is ready without them.'))

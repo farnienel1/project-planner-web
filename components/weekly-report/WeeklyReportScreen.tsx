@@ -737,6 +737,7 @@ export function WeeklyReportScreen({
             <section>
               <p className="mb-2 text-[11px] font-medium uppercase tracking-[0.4px] text-(--ink3)">Invoicing Period</p>
               <select
+                aria-label="Invoicing period"
                 value={effectiveInvoicingPeriodId}
                 onChange={(e) =>
                   changePeriod(() => {
@@ -765,6 +766,7 @@ export function WeeklyReportScreen({
                 Previous week
               </button>
               <input
+                aria-label="Week starting"
                 type="date"
                 value={weekStart}
                 onChange={(e) =>

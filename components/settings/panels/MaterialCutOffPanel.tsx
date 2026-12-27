@@ -125,6 +125,7 @@ export function MaterialCutOffPanel({ onBack }: { onBack: () => void }) {
             description="Email all managers"
           >
             <Toggle
+              ariaLabel="Material cut-off notification"
               checked={cutOffOn}
               onChange={(value) => setPrefs({ ...prefs, materialOrderCutOff: value })}
             />
@@ -169,6 +170,7 @@ export function MaterialCutOffPanel({ onBack }: { onBack: () => void }) {
             description="Send on Saturdays"
           >
             <Toggle
+              ariaLabel="Include Saturday"
               checked={prefs.materialCutOffOnSaturday}
               disabled={!cutOffOn}
               onChange={(value) => setPrefs({ ...prefs, materialCutOffOnSaturday: value })}
@@ -182,6 +184,7 @@ export function MaterialCutOffPanel({ onBack }: { onBack: () => void }) {
             description="Send on Sundays"
           >
             <Toggle
+              ariaLabel="Include Sunday"
               checked={prefs.materialCutOffOnSunday}
               disabled={!cutOffOn}
               onChange={(value) => setPrefs({ ...prefs, materialCutOffOnSunday: value })}

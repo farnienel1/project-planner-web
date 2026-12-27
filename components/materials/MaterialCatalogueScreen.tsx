@@ -594,6 +594,7 @@ function CsvSheet({
                 the file are removed.
               </p>
               <input
+                aria-label="Upload updated catalogue"
                 ref={updateInputRef}
                 type="file"
                 accept=".csv,text/csv"

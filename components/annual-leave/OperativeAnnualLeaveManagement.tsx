@@ -292,6 +292,7 @@ export function OperativeAnnualLeaveManagement({
               Sort by
             </label>
             <select
+              aria-label="Sort by"
               value={sortMode}
               onChange={(e) => setSortMode(e.target.value as AnnualLeavePersonSort)}
               className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-800"
@@ -307,6 +308,7 @@ export function OperativeAnnualLeaveManagement({
                   Filter by trade
                 </label>
                 <select
+                  aria-label="Filter by trade"
                   value={tradeFilter}
                   onChange={(e) => setTradeFilter(e.target.value)}
                   className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-medium text-slate-800"

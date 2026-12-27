@@ -340,7 +340,7 @@ export function CompanyDetailsPanel({ onBack }: { onBack: () => void }) {
         <div className="space-y-4 p-4">
           <div className="flex items-center justify-between gap-3">
             <span className="text-sm text-slate-900">Organisation has an office address</span>
-            <Toggle checked={hasOffice} onChange={setHasOffice} />
+            <Toggle ariaLabel="Organisation has an office address" checked={hasOffice} onChange={setHasOffice} />
           </div>
 
           <FormField label="Country" hint="Sets the business time zone and the default currency">

@@ -152,7 +152,7 @@ export function CompanyDataExportPanel({ onBack }: { onBack: () => void }) {
       {status.kind === 'done' ? (
         <SuccessBanner
           message={`Downloaded ${status.fileName} (${status.documentCount.toLocaleString('en-GB')} records).${
-            status.problems > 0 ? ` ${status.problems} area(s) could not be read — see README.txt.` : ''
+            status.problems > 0 ? ` ${status.problems} area${status.problems === 1 ? '' : 's'} could not be read — see README.txt.` : ''
           }`}
         />
       ) : null}

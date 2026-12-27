@@ -867,13 +867,13 @@ export function OrgSetupWizard() {
                       <label>
                         First name <span className="req">*</span>
                       </label>
-                      <input className="in" value={firstName} onChange={(e) => setFirstName(e.target.value)} autoComplete="given-name" />
+                      <input aria-label="First name" className="in" value={firstName} onChange={(e) => setFirstName(e.target.value)} autoComplete="given-name" />
                     </div>
                     <div className="f">
                       <label>
                         Last name <span className="req">*</span>
                       </label>
-                      <input className="in" value={surname} onChange={(e) => setSurname(e.target.value)} autoComplete="family-name" />
+                      <input aria-label="Last name" className="in" value={surname} onChange={(e) => setSurname(e.target.value)} autoComplete="family-name" />
                     </div>
                     <div className="f full">
                       <label>
@@ -904,6 +904,7 @@ export function OrgSetupWizard() {
                           </label>
                           <div className="pw">
                             <input
+                              aria-label="Password"
                               className="in"
                               type={showPassword ? 'text' : 'password'}
                               value={password}
@@ -921,6 +922,7 @@ export function OrgSetupWizard() {
                             Confirm password <span className="req">*</span>
                           </label>
                           <input
+                            aria-label="Confirm password"
                             className="in"
                             type={showPassword ? 'text' : 'password'}
                             value={confirmPassword}

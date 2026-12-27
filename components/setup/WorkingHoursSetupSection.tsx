@@ -252,6 +252,7 @@ function WeekendSection({
                   <div>
                     <FormLabel>Window start</FormLabel>
                     <FormInput
+                      aria-label="Window start"
                       type="time"
                       value={effective.definedWindowStart ?? policy.standardDayStart}
                       onChange={(e) => patchWeekend({ definedWindowStart: e.target.value })}
@@ -260,6 +261,7 @@ function WeekendSection({
                   <div>
                     <FormLabel>Window end</FormLabel>
                     <FormInput
+                      aria-label="Window end"
                       type="time"
                       value={effective.definedWindowEnd ?? policy.standardDayEnd}
                       onChange={(e) => patchWeekend({ definedWindowEnd: e.target.value })}
@@ -288,6 +290,7 @@ function WeekendSection({
                     <div className="mt-2 flex items-center justify-between">
                       <span className="text-sm font-semibold text-slate-900">{weekendCountsAsCopy(isSunday ? 'sunday' : 'saturday').label}</span>
                       <input
+                        aria-label={weekendCountsAsCopy(isSunday ? 'sunday' : 'saturday').label}
                         type="number"
                         step={WEEKEND_COUNTS_AS_STEP_HOURS}
                         min={PAYROLL_POLICY_LIMITS.paidHours.min}
@@ -315,6 +318,7 @@ function WeekendSection({
                       <p className="text-xs text-slate-500">Hours outside the defined window on {dayLabel}</p>
                     </div>
                     <input
+                      aria-label={`Outside window × multiplier, ${dayLabel}`}
                       type="number"
                       step={0.5}
                       min={1}
@@ -334,6 +338,7 @@ function WeekendSection({
               <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
                 <span className="text-sm font-medium text-slate-700">Hours × multiplier</span>
                 <input
+                  aria-label={`Hours × multiplier, ${dayLabel}`}
                   type="number"
                   step={0.5}
                   min={1}
@@ -436,6 +441,7 @@ export function WorkingHoursSetupSection({ value, onChange }: WorkingHoursSetupS
             <div>
               <FormLabel>Start time</FormLabel>
               <FormInput
+                aria-label="Start time"
                 type="time"
                 value={value.standardDayStart}
                 onChange={(e) => patch({ standardDayStart: e.target.value })}
@@ -444,6 +450,7 @@ export function WorkingHoursSetupSection({ value, onChange }: WorkingHoursSetupS
             <div>
               <FormLabel>End time</FormLabel>
               <FormInput
+                aria-label="End time"
                 type="time"
                 value={value.standardDayEnd}
                 onChange={(e) => patch({ standardDayEnd: e.target.value })}
@@ -461,6 +468,7 @@ export function WorkingHoursSetupSection({ value, onChange }: WorkingHoursSetupS
             <div>
               <FormLabel>Break window start</FormLabel>
               <FormInput
+                aria-label="Break window start"
                 type="time"
                 step={BREAK_STEP_SECONDS}
                 value={value.breakWindowStart}
@@ -470,6 +478,7 @@ export function WorkingHoursSetupSection({ value, onChange }: WorkingHoursSetupS
             <div>
               <FormLabel>Break window end</FormLabel>
               <FormInput
+                aria-label="Break window end"
                 type="time"
                 value={value.breakWindowEnd}
                 readOnly
@@ -505,6 +514,7 @@ export function WorkingHoursSetupSection({ value, onChange }: WorkingHoursSetupS
               <p className="text-xs text-slate-500">Monday–Friday time outside the standard day window.</p>
             </div>
             <input
+              aria-label="Weekday OT (outside standard window)"
               type="number"
               step={0.5}
               min={1}

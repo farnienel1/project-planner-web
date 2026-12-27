@@ -190,7 +190,7 @@ function PermToggleRow({
           <p className="mt-0.5 text-xs leading-relaxed text-slate-500">{def.description}</p>
         </div>
       </div>
-      <Toggle checked={checked} onChange={onChange} disabled={disabled} />
+      <Toggle ariaLabel={def.title} checked={checked} onChange={onChange} disabled={disabled} />
     </div>
   )
 }
@@ -792,7 +792,7 @@ export function AddUserScreen() {
                   <div className="text-sm font-semibold text-slate-900">{GHOST_TOGGLE_LABEL}</div>
                   <p className="mt-0.5 text-xs text-slate-500">{GHOST_TOGGLE_HELP}</p>
                 </div>
-                <Toggle checked={ghostOn} onChange={toggleGhost} />
+                <Toggle ariaLabel={GHOST_TOGGLE_LABEL} checked={ghostOn} onChange={toggleGhost} />
               </div>
               <details className="text-xs text-slate-600">
                 <summary className="cursor-pointer select-none font-medium text-slate-700">What is a ghost account?</summary>
@@ -977,6 +977,7 @@ export function AddUserScreen() {
               </p>
             </div>
             <Toggle
+              ariaLabel={ANNUAL_LEAVE_ALLOWANCE_COPY.toggleTitle}
               checked={form.annualLeaveEnabled}
               onChange={(checked) => setForm({ ...form, annualLeaveEnabled: checked })}
             />

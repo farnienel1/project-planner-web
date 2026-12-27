@@ -101,6 +101,7 @@ export function PaymentRunsSetupSection({
                     <div>
                       <FormLabel>Start Day</FormLabel>
                       <FormSelect
+                        aria-label={`Payment run ${index + 1} start day`}
                         value={range.startDay || ''}
                         onChange={(e) =>
                           patchDateRange(index, { startDay: Number(e.target.value) })
@@ -117,6 +118,7 @@ export function PaymentRunsSetupSection({
                     <div>
                       <FormLabel>End Day</FormLabel>
                       <FormSelect
+                        aria-label={`Payment run ${index + 1} end day`}
                         value={range.endDay || ''}
                         onChange={(e) =>
                           patchDateRange(index, { endDay: Number(e.target.value) })
@@ -141,6 +143,7 @@ export function PaymentRunsSetupSection({
               <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-4 py-3">
                 <span className="text-sm font-medium text-slate-700">Start Day</span>
                 <FormSelect
+                  aria-label="Start Day"
                   value={value.recurringRunStartDay}
                   onChange={(e) => patch({ recurringRunStartDay: e.target.value })}
                   className="w-auto border-none bg-transparent text-right text-sm font-semibold text-blue-600"
@@ -155,6 +158,7 @@ export function PaymentRunsSetupSection({
               <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-4 py-3">
                 <span className="text-sm font-medium text-slate-700">End Day</span>
                 <FormSelect
+                  aria-label="End Day"
                   value={value.recurringRunEndDay}
                   onChange={(e) => patch({ recurringRunEndDay: e.target.value })}
                   className="w-auto border-none bg-transparent text-right text-sm font-semibold text-blue-600"
@@ -193,6 +197,7 @@ export function PaymentRunsSetupSection({
                     Payment date for run {index + 1}
                   </span>
                   <FormSelect
+                    aria-label={`Payment date for run ${index + 1}`}
                     value={value.paymentDates[index] ?? ''}
                     onChange={(e) => patchPaymentDate(index, Number(e.target.value))}
                     className="w-auto border-none bg-transparent text-right text-sm font-semibold text-blue-600"
@@ -226,6 +231,7 @@ export function PaymentRunsSetupSection({
                 <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-4 py-3">
                   <span className="text-sm font-medium text-slate-700">Recurring payment date</span>
                   <FormSelect
+                    aria-label="Recurring payment date"
                     value={value.recurringPaymentDay}
                     onChange={(e) => patch(withRecurringPaymentDay(value, e.target.value))}
                     className="w-auto border-none bg-transparent text-right text-sm font-semibold text-blue-600"
@@ -243,6 +249,7 @@ export function PaymentRunsSetupSection({
                 <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-4 py-3">
                   <span className="text-sm font-medium text-slate-700">Payment date</span>
                   <FormSelect
+                    aria-label="Payment date"
                     value={value.paymentDates[0] ?? ''}
                     onChange={(e) => patch({ paymentDates: [e.target.value, value.paymentDates[1] ?? ''] })}
                     className="w-auto border-none bg-transparent text-right text-sm font-semibold text-blue-600"
@@ -269,6 +276,7 @@ export function PaymentRunsSetupSection({
         <div className="space-y-2 p-4">
           <SetupSectionLabel>Note to user</SetupSectionLabel>
           <FormTextarea
+            aria-label="Note to user"
             rows={3}
             value={value.noteToUsers}
             onChange={(e) => patch({ noteToUsers: e.target.value })}

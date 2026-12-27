@@ -617,7 +617,7 @@ export function ScheduleOperativeForm({
         <ErrorBanner message="This job can't be booked: it is inactive, or you don't manage it." />
       ) : null}
 
-      <div className="fixed bottom-0 left-0 right-0 border-t border-(--line) bg-(--card)/95 p-4 backdrop-blur-sm md:pl-64">
+      <div className="fixed bottom-0 left-0 right-0 border-t border-(--line) bg-(--card)/95 p-4 backdrop-blur-sm lg:left-[244px]">
         <div className="mx-auto flex max-w-3xl gap-2">
           {showBack && (
             <button
