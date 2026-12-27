@@ -86,3 +86,11 @@ export function overtimeHoursText(
 export function weekdayOtMultiplier(date: Date, payrollPolicy: OrgPayrollTimePolicy): number {
   return payrollOutsideMultiplier({}, londonIsoWeekday(date), payrollPolicy)
 }
+
+/**
+ * The overtime rate the hours on a timesheet's Edit Hours are shown at: the one typed, else the booking's own (which
+ * Save keeps), else null for the organisation's. The amount beside them is priced the same way.
+ */
+export function shownOvertimeRate(line: { bookingOtMultiplierOverride?: number | null }, typed: number | null): number | null {
+  return typed ?? line.bookingOtMultiplierOverride ?? null
+}

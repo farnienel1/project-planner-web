@@ -4,7 +4,7 @@ import { createRequire } from 'node:module'
 import { createElement as h } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { DEFAULT_PAYROLL_POLICY } from '@/lib/settings/organizationSettings'
-import { paidBookedHours } from '@/lib/timesheets/timesheetHours'
+import { paidBookedHours, shownOvertimeRate } from '@/lib/timesheets/timesheetHours'
 
 // The picker's stylesheet is for the browser; Node reads it as nothing.
 const load = createRequire(import.meta.url)
@@ -72,6 +72,9 @@ test("a sub contractor's Edit booking says the same paid hours under the timelin
 
 test("Edit Hours of a timesheet prices every figure at the overtime rate typed", () => {
   const monday = new Date('2026-11-23T00:00:00Z')
-  const paid = (rate: number | null) => paidBookedHours('customHours', '07:30', '18:00', policy, false, monday, rate)
-  assert.deepEqual([paid(null), paid(2), paid(3)], [11, 12, 14])
+  const paid = (typed: number | null, own: number | null) =>
+    paidBookedHours('customHours', '07:30', '18:00', policy, false, monday, shownOvertimeRate({ bookingOtMultiplierOverride: own }, typed))
+  assert.deepEqual([paid(null, null), paid(2, null), paid(3, null)], [11, 12, 14])
+  // Nothing typed, or a standard line: the booking's own rate, which Save keeps.
+  assert.deepEqual([paid(null, 2), paid(3, 2)], [12, 14])
 })
