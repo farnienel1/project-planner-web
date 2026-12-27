@@ -1,5 +1,6 @@
 'use client'
 
+import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { personSignatureName } from '@/lib/canonical'
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
@@ -44,7 +45,7 @@ function relativeTime(date: Date): string {
   if (hours < 24) return `${hours}h ago`
   const days = Math.round(hours / 24)
   if (days < 14) return `${days} day${days === 1 ? '' : 's'} ago`
-  return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+  return date.toLocaleDateString('en-GB', { timeZone: organizationZoneOr(), day: 'numeric', month: 'short' })
 }
 
 function authorLine(row: FeedbackSuggestion, userId?: string, orgId?: string): string {
@@ -445,7 +446,7 @@ export function FeedbackBoardScreen() {
             shipped.map((row) => (
               <article key={row.id} className="rounded-[22px] border border-(--line) bg-white p-4 shadow-xs">
                 <p className="text-xs font-semibold text-(--ink3)">
-                  {(row.shippedAt || row.updatedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                  {(row.shippedAt || row.updatedAt).toLocaleDateString('en-GB', { timeZone: organizationZoneOr(), day: 'numeric', month: 'short', year: 'numeric' })}
                 </p>
                 <Link href={`/dashboard/ideas/${row.id}`} className="mt-1 block text-lg font-bold">
                   {row.title}

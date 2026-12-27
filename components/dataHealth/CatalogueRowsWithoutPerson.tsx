@@ -13,6 +13,7 @@
  * real people) get no button.
  */
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useEffect, useMemo, useState } from 'react'
 import { taskAssigneeCandidates } from '@/lib/canonical'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
@@ -95,7 +96,7 @@ export function CatalogueRowsWithoutPerson({ organizationId }: { organizationId:
         })
       }
     } catch (error) {
-      setMessage({ hue: 'red', text: `Could not remove ${row.name}: ${error instanceof Error ? error.message : 'unknown error'}. Nothing was removed.` })
+      setMessage({ hue: 'red', text: `Could not remove ${row.name}: ${plainErrorMessage(error, 'unknown error')}. Nothing was removed.` })
     } finally {
       setBusyId(null)
     }

@@ -1,4 +1,5 @@
 'use client'
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { OvertimeRateField } from '@/components/overtime/OvertimeRateField'
 
 import { useEffect, useMemo, useState } from 'react'
@@ -387,7 +388,7 @@ export function DailyOverviewBookingSheet({
       onClose()
       feedback('bookingEdited')
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Could not update booking')
+      setError(plainErrorMessage(err, 'Could not update booking'))
       feedback('actionRefused')
     } finally {
       setSaving(false)
@@ -437,7 +438,7 @@ export function DailyOverviewBookingSheet({
       onClose()
       if (row.bookingId) feedback('bookingEdited')
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Could not update booking')
+      setError(plainErrorMessage(err, 'Could not update booking'))
       feedback('actionRefused')
     } finally {
       setSaving(false)
@@ -463,7 +464,7 @@ export function DailyOverviewBookingSheet({
       onClose()
       feedback('bookingEdited')
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Could not update booking')
+      setError(plainErrorMessage(err, 'Could not update booking'))
       feedback('actionRefused')
     } finally {
       setSaving(false)

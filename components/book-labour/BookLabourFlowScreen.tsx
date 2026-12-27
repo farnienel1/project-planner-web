@@ -4,6 +4,7 @@
 
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { projectLocalityText as projectLocality } from '@/lib/maps/siteAddress'
 import { jobKind } from '@/lib/canonical/staffAccess'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -779,7 +780,7 @@ export function BookLabourFlowScreen({
       const extra =
         error instanceof IosWriteValidationError && error.issues.length > 0 ? ` ${error.issues.join('; ')}` : ''
       const who = activeParty.length > 1 && booking ? `${booking.displayName}: ` : ''
-      setErrorBanner(partialSaveMessage(`${who}${error instanceof Error ? error.message : 'Could not book'}${extra}`, savedNames))
+      setErrorBanner(partialSaveMessage(`${who}${plainErrorMessage(error, 'Could not book')}${extra}`, savedNames))
       // Owner decision 3: a party only partly saved plays the error sound.
       feedback('actionRefused')
     } finally {

@@ -1,3 +1,4 @@
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { prepareAuditPhoto } from '@/lib/siteAudit/prepareAuditPhoto'
 import { uploadLimitError, uploadPickError } from '@/lib/security/uploadLimits'
 
@@ -26,7 +27,7 @@ export async function pickSiteAuditPhotos(
     try {
       photos.push(await pick(file, timeZone))
     } catch (reason: unknown) {
-      error ??= reason instanceof Error ? reason.message : 'Could not prepare those photos.'
+      error ??= plainErrorMessage(reason, 'Could not prepare those photos.')
     }
   }
   return { photos, error }

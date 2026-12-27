@@ -1,3 +1,4 @@
+import { plainErrorReason } from '@/lib/errors/plainError'
 import { isTimeoutError, withTimeout } from '@/lib/client/withTimeout'
 
 /**
@@ -12,7 +13,7 @@ export type WriteStatus = { status: 'saved' } | { status: 'pending' } | { status
 export const WRITE_CONFIRM_TIMEOUT_MS = 15_000
 
 function refusalMessage(error: unknown): string {
-  return error instanceof Error && error.message ? error.message : 'The save was refused.'
+  return plainErrorReason(error) || 'The server refused it.'
 }
 
 /**

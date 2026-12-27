@@ -6,6 +6,7 @@
  * Assignment write shape and URL merge live in lib/canonical/operativeQualifications.
  * Save the assignment first; upload must not block that write.
  */
+import { isSdkError } from '@/lib/errors/plainError'
 import {
   mergeQualificationCertificateUrls,
   qualificationCertificateUrl,
@@ -190,6 +191,7 @@ export function formatCertificateSaveError(err: unknown): string {
     return 'Could not upload the certificate. Check your connection and try again.'
   }
   // 25 Nov: say the Firebase code (e.g. storage/unknown) so a report from the owner names the real cause.
+  if (isSdkError(err)) return `Could not save qualifications (${code || 'unknown'}). Try again.`
   if (raw.trim()) return code && !raw.includes(code) ? `${raw} (${code})` : raw
   return 'Could not save qualifications. Try again.'
 }

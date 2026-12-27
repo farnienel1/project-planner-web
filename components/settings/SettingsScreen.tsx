@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useState, type ChangeEvent, type ReactNode } from 'react'
@@ -266,7 +267,7 @@ function ProfilePanel({ onBack }: { onBack: () => void }) {
             { actor: 'self', previousMobile: before.mobile }
           )
         } catch (e: unknown) {
-          rowCopyError = profileSaveStepFailedText({ step: 'operativesRecord', actor: 'self', reason: e instanceof Error ? e.message : '' })
+          rowCopyError = profileSaveStepFailedText({ step: 'operativesRecord', actor: 'self', reason: plainErrorMessage(e, 'the server refused it.') })
         }
       }
       let taxIdsNow = { vatNumber: before.vatNumber, utrNumber: before.utrNumber }
@@ -305,7 +306,7 @@ function ProfilePanel({ onBack }: { onBack: () => void }) {
       )
       setSaved(true); setTimeout(() => setSaved(false), 3000)
       if (rowCopyError) setError(rowCopyError)
-    } catch (e: unknown) { setError(e instanceof Error ? e.message : 'Save failed') }
+    } catch (e: unknown) { setError(plainErrorMessage(e, 'Save failed')) }
     finally { setSaving(false) }
   }
 
@@ -356,7 +357,7 @@ function ProfilePanel({ onBack }: { onBack: () => void }) {
       setSaved(true)
       window.setTimeout(() => setSaved(false), 3000)
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Could not upload photo')
+      setError(plainErrorMessage(e, 'Could not upload photo'))
     } finally {
       setUploadingPhoto(false)
     }
@@ -502,7 +503,7 @@ function PasswordPanel({ onBack }: { onBack: () => void }) {
       setPasskeyListVersion((value) => value + 1)
       setSaved(true); setCurrent(''); setNext(''); setConfirm('')
       setTimeout(() => setSaved(false), 4000)
-    } catch (e: unknown) { setError(e instanceof Error ? e.message : 'Failed to change password') }
+    } catch (e: unknown) { setError(plainErrorMessage(e, 'Failed to change password')) }
     finally { setSaving(false) }
   }
 

@@ -4,6 +4,7 @@
  */
 'use client'
 
+import { pluralize } from '@/lib/utils/pluralize'
 import { useEffect, useMemo, useState } from 'react'
 import { useSiteAuditJobContext } from '@/components/site-audit/useSiteAuditJobContext'
 import { SITE_AUDIT_JOBS_FAILED_MESSAGE, siteAuditDayText, siteAuditJobAllowed, siteAuditStatsRows } from '@/lib/siteAudit/siteAuditCreateDraft'
@@ -45,7 +46,7 @@ function SiteAuditHero({
       <div className="bg-linear-to-br/srgb from-slate-800 to-slate-900 px-4 py-4 text-white">
         <p className="text-[11px] font-semibold uppercase tracking-[0.4px] text-slate-300">This project</p>
         <p className="mt-2 text-sm font-medium text-white">
-          {auditCount} audits · {photoCount} photos
+          {pluralize(auditCount, 'audit')} · {pluralize(photoCount, 'photo')}
         </p>
         {lastLine && <p className="mt-3 text-[11px] text-slate-400">{lastLine}</p>}
       </div>
@@ -94,7 +95,7 @@ function AuditListCard({ audit, onSelect }: { audit: SiteAudit; onSelect: () => 
                 <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" />
                 </svg>
-                {audit.items.length} items
+                {pluralize(audit.items.length, 'item')}
               </span>
               <span>{siteAuditDayText(audit.date, timeZone)}</span>
             </div>

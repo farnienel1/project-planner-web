@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { FormEvent, useEffect, useState } from 'react'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
@@ -122,7 +123,7 @@ export function ManagerForm({
       }
       onSaved(id)
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to save manager')
+      setError(plainErrorMessage(err, 'Failed to save manager'))
     } finally {
       setSaving(false)
     }

@@ -251,7 +251,7 @@ test('confirm: a refused write keeps the card (error back, no admin notice); suc
       order.push('notify')
     },
   })
-  assert.deepEqual(refused, { ok: false, error: 'Missing or insufficient permissions.' })
+  assert.deepEqual(refused, { ok: false, error: 'Could not dismiss this warning. The server refused it.' })
   assert.deepEqual(order, ['write'], 'no notice after a refused write')
 
   order.length = 0

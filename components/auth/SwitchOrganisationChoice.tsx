@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useEffect, useState } from 'react'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { loadUserOrgMemberships, switchActiveOrganization } from '@/lib/orgMembership/membershipService'
@@ -41,7 +42,7 @@ export function SwitchOrganisationChoice({ saysLoadError = false }: { saysLoadEr
           )
         )
       } catch (err) {
-        if (!cancelled && saysLoadError) setError(err instanceof Error ? err.message : 'Could not load organisations')
+        if (!cancelled && saysLoadError) setError(plainErrorMessage(err, 'Could not load organisations'))
       }
     }
     void load()
@@ -58,7 +59,7 @@ export function SwitchOrganisationChoice({ saysLoadError = false }: { saysLoadEr
       await switchActiveOrganization(firebaseUser.uid, organizationId)
       window.location.assign('/dashboard')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not switch organisation')
+      setError(plainErrorMessage(err, 'Could not switch organisation'))
       setSwitchingId(null)
     }
   }

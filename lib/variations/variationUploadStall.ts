@@ -8,6 +8,7 @@
  * when the 60-second stall timer fires, the app asks Storage one quick question about the same path (a metadata read,
  * at most 10 seconds) and says which it is.
  */
+import { isSdkError } from '@/lib/errors/plainError'
 export const VARIATION_UPLOAD_REFUSED_MESSAGE =
   'File storage refused this upload: your account may not add evidence to this job (storage/unauthorized). Ask an admin to check your access.'
 export const VARIATION_UPLOAD_NO_ANSWER_MESSAGE =
@@ -44,5 +45,6 @@ export function variationUploadErrorText(error: unknown): string {
   if (code === 'storage/unauthorized' || code === 'storage/unauthenticated') return VARIATION_UPLOAD_REFUSED_MESSAGE
   if (code === 'storage/canceled') return 'The upload was cancelled.'
   if (code === 'storage/retry-limit-exceeded') return VARIATION_UPLOAD_NO_ANSWER_MESSAGE
+  if (isSdkError(error)) return `The upload failed (${code || 'unknown'}).`
   return code ? `${message} (${code})` : message
 }

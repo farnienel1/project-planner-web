@@ -4,6 +4,7 @@
  * the plan carries on. A plan that stopped once the person was gone is kept, and pressing Delete again finishes that same
  * plan, never a new one. Kept in memory: a page that is loaded again has no plan to finish.
  */
+import { plainErrorReason } from '@/lib/errors/plainError'
 import {
   collection,
   deleteField,
@@ -148,7 +149,7 @@ async function carryOn(key: string, run: Run): Promise<UserDeleteResult> {
       unfinished.delete(key)
       throw error
     }
-    const reason = error instanceof Error ? error.message : ''
+    const reason = plainErrorReason(error)
     return result({ steps: run.steps.slice(run.next).map((step) => step.step), outcome, reason })
   }
   unfinished.delete(key)

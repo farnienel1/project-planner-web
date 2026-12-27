@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { create } from 'zustand'
 import {
   addDoc,
@@ -100,7 +101,7 @@ export const useCatalogStore = create<CatalogState>((set, get) => ({
       catalogScope = scope
       set({ records: kept, loading: false })
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Failed to load data'
+      const message = plainErrorMessage(error, 'Failed to load data')
       set({ error: message, loading: false })
     }
   },

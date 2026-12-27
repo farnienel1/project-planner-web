@@ -421,7 +421,7 @@ test('37: when the phones\' copy cannot be read the page says so and is never em
     await job.open('JOB-2')
     await job.open()
     // The job was moved: without the phones' copy there is nothing to show, so nothing is, with the reason.
-    assert.deepEqual([job.state().data, job.state().error, job.state().loading], [null, refused().message, false])
+    assert.deepEqual([job.state().data, job.state().error, job.state().loading], [null, 'Could not load health & safety. The server refused it.', false])
     await new Promise((resolve) => setTimeout(resolve, 5))
     assert.deepEqual(copies(), start, 'nothing is moved or written on top of it')
     const realRun = firestore.runTransaction
@@ -435,7 +435,7 @@ test('37: when the phones\' copy cannot be read the page says so and is never em
     await job.open()
     assert.deepEqual([job.state().data?.issues.map((row) => row.id), job.state().error], [['I1'], null])
     fails.filter(([ref]) => ref.path === COPIES[1]).at(-1)![1](refused())
-    assert.deepEqual([job.state().data?.issues.map((row) => row.id), job.state().error], [['I1'], refused().message])
+    assert.deepEqual([job.state().data?.issues.map((row) => row.id), job.state().error], [['I1'], 'Could not load health & safety. The server refused it.'])
     // Only the website's old copy cannot be read: the phones' copy is shown.
     failsOf = 0
     await job.open('JOB-2')

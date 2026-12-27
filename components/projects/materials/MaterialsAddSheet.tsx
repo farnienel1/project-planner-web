@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { afterPrimaryWrite } from '@/lib/client/afterPrimaryWrite'
@@ -173,7 +174,7 @@ export function MaterialsAddSheet({ project, selectedDate, existing, onClose, on
       onSaved()
       onClose()
     } catch (err: unknown) {
-      setLocalError(err instanceof Error ? err.message : 'Could not save material')
+      setLocalError(plainErrorMessage(err, 'Could not save material'))
     } finally {
       setSaving(false)
     }

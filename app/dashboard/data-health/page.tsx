@@ -6,6 +6,7 @@
 
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { collection, getDocs, limit, query } from 'firebase/firestore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
@@ -116,7 +117,7 @@ export default function DataHealthPage() {
         ])
         if (!cancelled) setRows([userRow, ...rest])
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Health check failed')
+        if (!cancelled) setError(plainErrorMessage(err, 'Health check failed'))
       } finally {
         if (!cancelled) setFinishedFor({ orgId, user })
       }

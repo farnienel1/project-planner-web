@@ -6,6 +6,7 @@
  * once. Which jobs are on the list, the pre-fill and the order are the rulebook's (`myWorksList`, `myWorksIds`); this
  * file only reads and writes the document.
  */
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
@@ -50,7 +51,7 @@ export function useMyWorksPicks(organizationId: string | null | undefined, uid: 
     const unsubscribe = onSnapshot(
       doc(getFirebaseDb(), 'organizations', organizationId, MY_WORKS_PICKS_COLLECTION, uid),
       (snap) => setState({ picks: parseMyWorksPicks(snap.exists() ? snap.data() : null), loaded: true, error: null, key }),
-      (error) => setState({ picks: NEVER_SAVED, loaded: true, error: error.message, key })
+      (error) => setState({ picks: NEVER_SAVED, loaded: true, error: plainErrorMessage(error, 'Could not load your list'), key })
     )
     return () => unsubscribe()
   }, [key, organizationId, uid])

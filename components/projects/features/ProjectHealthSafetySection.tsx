@@ -4,9 +4,11 @@
  */
 'use client'
 
+import { pluralize } from '@/lib/utils/pluralize'
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
-import { organizationTimeText, weekCommencingLabel } from '@/lib/orgTime/organizationWeek'
+import { organizationTimeText } from '@/lib/orgTime/organizationWeek'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useHealthSafetyStore } from '@/lib/stores/healthSafetyStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
@@ -94,6 +96,7 @@ import {
   toolboxTalkRecipientChoices,
   toolboxTalkTakeBackRefusal,
   type ToolboxRecipientChoicesInput,
+  toolboxTalksToSign,
 } from '@/lib/canonical'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 
@@ -155,7 +158,7 @@ export function ProjectHealthSafetySection({
     useHealthSafetyStore()
   const { users, loadUsers } = useOrgUserStore()
   // Draws the page again when the company's time zone arrives after its rows.
-  useOrganizationTimeZone()
+  const timeZone = useOrganizationTimeZone()
 
   const isManager = !isOperativeMode(user)
   const [tab, setTab] = useState<ManagerTab>('hub')
@@ -307,6 +310,22 @@ export function ProjectHealthSafetySection({
       })
       .filter((e): e is NonNullable<typeof e> => e !== null)
   }, [data, user, project.id, libraryTalks, userAliasIds])
+  // Rulebook `toolboxTalksToSign`: a talk is for its week ("W/C 7 Dec 2026"), RAMS were sent on a day ("Sent 7 Dec 2026").
+  const myWhenTexts = useMemo(() => {
+    const { assigned } = toolboxTalksToSign({
+      issues: myAssigned.map(({ issue }) => ({
+        id: issue.id,
+        ramsDocumentId: issue.ramsDocumentId,
+        weekCommencingMs: issue.weekCommencing.getTime(),
+        issuedAtMs: issue.issuedAt.getTime(),
+      })),
+      signatures: myAssigned.map(({ signature }) => signature),
+      personIds: userAliasIds,
+      nowMs: issuesNowMs,
+      timeZone,
+    })
+    return new Map(assigned.map((row) => [row.issueId, row.whenText]))
+  }, [myAssigned, userAliasIds, issuesNowMs, timeZone])
 
   const filteredTalks = useMemo(
     () => filterToolboxTalks(libraryTalks, talkSearch, tradeFilter),
@@ -392,7 +411,7 @@ export function ProjectHealthSafetySection({
       if (refusal) notSaved(refusal)
       else if (!talkSheet.current || talkSheet.current === sheet) saved()
     } catch (err) {
-      notSaved(err instanceof Error ? err.message : 'Could not send this talk. Please try again.')
+      notSaved(plainErrorMessage(err, 'Could not send this talk. Please try again.'))
     } finally {
       setIssuing(false)
     }
@@ -554,7 +573,7 @@ export function ProjectHealthSafetySection({
       setUploadTalkFile(null)
       setTab('library')
     } catch (err: unknown) {
-      setUploadError(err instanceof Error ? err.message : 'Could not save toolbox talk')
+      setUploadError(plainErrorMessage(err, 'Could not save toolbox talk'))
     } finally {
       setUploading(false)
     }
@@ -581,7 +600,7 @@ export function ProjectHealthSafetySection({
       setSignatureB64(null)
       setReadConfirmed(false)
     } catch (err: unknown) {
-      setUploadError(err instanceof Error ? err.message : 'Could not save signature')
+      setUploadError(plainErrorMessage(err, 'Could not save signature'))
     } finally {
       setSigning(false)
     }
@@ -619,7 +638,7 @@ export function ProjectHealthSafetySection({
       setShowAddRams(false)
       setTab('rams')
     } catch (err: unknown) {
-      setUploadError(err instanceof Error ? err.message : 'Could not upload RAMS')
+      setUploadError(plainErrorMessage(err, 'Could not upload RAMS'))
     } finally {
       setUploading(false)
     }
@@ -661,7 +680,7 @@ export function ProjectHealthSafetySection({
       setShowAddOther(false)
       setTab('other')
     } catch (err: unknown) {
-      setUploadError(err instanceof Error ? err.message : 'Could not add document')
+      setUploadError(plainErrorMessage(err, 'Could not add document'))
     } finally {
       setUploading(false)
     }
@@ -802,7 +821,7 @@ export function ProjectHealthSafetySection({
                     <FeatureCard key={issue.id} className="flex items-center gap-3 p-3">
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-semibold text-slate-900">{talk?.title || 'Toolbox talk'}</p>
-                        <p className="text-xs text-slate-500">W/C {weekCommencingLabel(issue.weekCommencing, 'd MMM yyyy')}</p>
+                        <p className="text-xs text-slate-500">{myWhenTexts.get(issue.id)}</p>
                       </div>
                       <div className="flex shrink-0 items-center gap-2">
                         <button
@@ -1107,7 +1126,7 @@ export function ProjectHealthSafetySection({
                   resolveTalk(trackIssue)?.title || 'Toolbox talk',
                   { actor: user, users }
                 )
-                  .catch((err) => setUploadError(err instanceof Error ? err.message : 'Could not send reminder'))
+                  .catch((err) => setUploadError(plainErrorMessage(err, 'Could not send reminder')))
                   .finally(() => setReminding(false))
               }}
               onAddRecipients={() => {
@@ -1134,7 +1153,7 @@ export function ProjectHealthSafetySection({
                       <span className="block text-sm font-semibold text-slate-900">{talk?.title || 'Toolbox talk'}</span>
                       <span className="block text-xs text-slate-500">
                         {(issue.publishAt && toolboxPublishTimeText(issue.publishAt.getTime(), organizationZoneOr(), { shortDay: true })) || 'Scheduled'} ·{' '}
-                        {issue.recipientUserIds.length} recipients
+                        {pluralize(issue.recipientUserIds.length, 'recipient')}
                       </span>
                     </span>
                     <ChevronRightIcon className="h-4 w-4 shrink-0 text-slate-400" />
@@ -1155,7 +1174,7 @@ export function ProjectHealthSafetySection({
                   title={talk?.title || 'Toolbox talk'}
                   reference={talk?.referenceCode}
                   issuedAt={issue.issuedAt}
-                  weekCommencing={issue.weekCommencing}
+                  weekCommencing={issue.ramsDocumentId ? null : issue.weekCommencing}
                   signatures={sigs}
                   recipientCount={issue.recipientUserIds.length}
                   onOpen={() => {
@@ -1557,7 +1576,7 @@ export function ProjectHealthSafetySection({
                     </p>
                     <p className="text-xs text-slate-500">
                       {(issue.publishAt && toolboxPublishTimeText(issue.publishAt.getTime(), organizationZoneOr(), { shortDay: true })) || '—'} ·{' '}
-                      {issue.recipientUserIds.length} recipients
+                      {pluralize(issue.recipientUserIds.length, 'recipient')}
                     </p>
                   </div>
                 ))}

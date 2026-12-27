@@ -5,6 +5,7 @@
  */
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AcademicCapIcon } from '@heroicons/react/24/solid'
@@ -87,7 +88,7 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
 
     const failed = (err: unknown) => {
       if (cancelled) return
-      setError(err instanceof Error ? err.message : 'Failed to load qualifications')
+      setError(plainErrorMessage(err, 'Failed to load qualifications'))
       setLoading(false)
     }
 

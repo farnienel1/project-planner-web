@@ -42,5 +42,5 @@ test('every page behind the sign-in listens, the locked screens too, and only th
   assert.match(gate, /<SubscriptionLapsedScreen admin/)
   const source = readFileSync(new URL('./organizationDocumentStore.ts', import.meta.url), 'utf8')
   assert.match(source, /data && !snap\.metadata\.fromCache/)
-  assert.match(source, /unsubscribe = keepListening\(\(heard, failed\) => onSnapshot\([\s\S]*heard\(\)[\s\S]*error: error\.message \}\)\s*failed\(\)/, 'a failed read is asked again')
+  assert.match(source, /unsubscribe = keepListening\(\(heard, failed\) => onSnapshot\([\s\S]*heard\(\)[\s\S]*error: plainErrorMessage\(error, 'Could not load the organisation'\) \}\)\s*failed\(\)/, 'a failed read is asked again')
 })

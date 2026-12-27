@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
@@ -78,7 +79,7 @@ export default function DashboardLayout({
       <div className="flex min-h-screen items-center justify-center bg-white px-6">
         <div className="w-full max-w-md text-center">
           <p className="text-lg font-semibold text-slate-900">Signing in did not finish loading</p>
-          <p className="mt-2 text-sm text-slate-600">{error}</p>
+          <p className="mt-2 text-sm text-slate-600">{plainErrorMessage(new Error(error), 'Your account could not be loaded.')}</p>
           <div className="mt-6 flex flex-col items-center gap-3">
             <button
               type="button"

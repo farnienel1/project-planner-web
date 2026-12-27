@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useMemo, useState } from 'react'
 import { allReplacedBookings, useBookingConflictGate, type BookingSlotConflictCheck } from '@/components/scheduling/BookingConflictRows'
 import type { BookingReplaceOptions } from '@/lib/stores/bookingStore'
@@ -148,7 +149,7 @@ export function BookingEditSheet({
       // Feedback sounds: the sheet plays for every parent (they never play themselves).
       feedback(isNew ? 'bookingSaved' : 'bookingEdited')
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to save booking')
+      setError(plainErrorMessage(e, 'Failed to save booking'))
       feedback('actionRefused')
     }
   }
@@ -164,7 +165,7 @@ export function BookingEditSheet({
       onClose()
       if (onDelete) feedback('bookingDeleted')
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to delete booking')
+      setError(plainErrorMessage(e, 'Failed to delete booking'))
       feedback('actionRefused')
     }
   }

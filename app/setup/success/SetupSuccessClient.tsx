@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -105,7 +106,7 @@ export default function SetupSuccessClient() {
               } catch (emailError) {
                 saveFounderConfirmEmailPayload({
                   ...payload,
-                  lastError: emailError instanceof Error ? emailError.message : 'Could not send confirmation email',
+                  lastError: plainErrorMessage(emailError, 'Could not send confirmation email.'),
                 })
               }
             }
@@ -152,7 +153,7 @@ export default function SetupSuccessClient() {
       } catch (error) {
         if (!cancelled) {
           setStatus('error')
-          setMessage(error instanceof Error ? error.message : 'Could not activate your subscription')
+          setMessage(plainErrorMessage(error, 'Could not activate your subscription.'))
         }
       }
     }
@@ -181,11 +182,7 @@ export default function SetupSuccessClient() {
     } catch (error) {
       setSwitching(false)
       setStatus('error')
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : 'The organisation is ready. Open Switch organisation to move into it.'
-      )
+      setMessage(plainErrorMessage(error, 'The organisation is ready. Open Switch organisation to move into it.'))
     }
   }
 

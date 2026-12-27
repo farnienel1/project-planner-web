@@ -1,3 +1,4 @@
+import { isSdkError, plainErrorMessage } from '@/lib/errors/plainError'
 import { getFirebaseConfigError } from '@/lib/firebase/env'
 import { isChunkLoadError } from '@/lib/client/chunkLoadError'
 import { isTimeoutError } from '@/lib/client/withTimeout'
@@ -53,13 +54,12 @@ export function formatSetupError(err: unknown): string {
     )
   }
 
+  // For a developer: a leftover login without a profile must write ageConfirmed, ageConfirmedAt and ageConfirmedYears on
+  // users/{uid}; if it does, the published security rules are older than this website.
   if (code === 'permission-denied' || message.includes('Missing or insufficient permissions')) {
     return (
-      'Firestore blocked this setup (permission denied). A leftover login with no user profile must ' +
-      'write ageConfirmed, ageConfirmedAt, and ageConfirmedYears when creating users/{your uid}. ' +
-      'If that write is already present and this still fails, publish firestore.rules so a signed-in ' +
-      'user can create organizations/{id} and users/{their uid} ' +
-      '(firebase deploy --only firestore:rules — see DEPLOY_FIRESTORE_RULES.md).'
+      'The server refused this step of the setup. Refresh this page, sign in with the same email and try again. ' +
+      'If it still stops here, contact support.'
     )
   }
 
@@ -69,7 +69,7 @@ export function formatSetupError(err: unknown): string {
   ) {
     return (
       'The organisation was created, but the confirmation email could not be sent. ' +
-      'Tap Resend on the Check your email page. Web mail uses the same Outlook Cloud Function as iOS.'
+      'Tap Resend on the Check your email page.'
     )
   }
 
@@ -77,5 +77,5 @@ export function formatSetupError(err: unknown): string {
     return getFirebaseConfigError() || message
   }
 
-  return message
+  return isSdkError(err) ? plainErrorMessage(err, 'Setup failed.') : message
 }

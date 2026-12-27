@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useState } from 'react'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { outboxSummary, type SiteAuditOutboxRecord } from '@/lib/siteAudit/siteAuditOutbox'
@@ -68,7 +69,7 @@ export function UnsentSiteAudits({ kind, projectId }: { kind?: SiteAuditOutboxRe
                   setMessage(null)
                   setBusy(record.id)
                   discardSiteAudit(record.id)
-                    .catch((error: unknown) => setMessage(error instanceof Error ? error.message : 'Could not discard.'))
+                    .catch((error: unknown) => setMessage(plainErrorMessage(error, 'Could not discard.')))
                     .finally(() => setBusy(null))
                 }}
               >

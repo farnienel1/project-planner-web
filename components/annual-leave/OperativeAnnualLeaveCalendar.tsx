@@ -209,6 +209,10 @@ export function OperativeAnnualLeaveCalendar({
         adjustments,
       })
     : null
+  // The same leave year the figures above count, as on the person's own page; the year shown when there are none.
+  const leaveSentence = balance
+    ? balanceBank.sentenceFor(dayFromKey(balance.startDayKey), dayFromKey(balance.endDayKey))
+    : bank.sentenceFor(new Date(bankYear, 0, 1), new Date(bankYear, 11, 31), String(bankYear))
 
   // `canDecideLeave`: approve, decline, change and remove only for someone who may decide this person's leave
   // (never your own; admins decide any; otherwise `leaveApproverIds`).
@@ -551,7 +555,7 @@ export function OperativeAnnualLeaveCalendar({
       ) : null}
 
       <AnnualLeaveLegend />
-      <p className="text-xs leading-relaxed text-slate-500">{bank.sentence}</p>
+      <p className="text-xs leading-relaxed text-slate-500">{leaveSentence}</p>
       {holidayNote ? <p className="rounded-xl bg-violet-50 px-3 py-2 text-sm text-violet-900">{holidayNote}</p> : null}
 
       <div className="card pad">

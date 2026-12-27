@@ -23,6 +23,7 @@ import {
  * (rulebook 1.35.0, the previous leave year too, for carry-over). `options.onlyYears`: these years and no others, for
  * the Weekly report, which another year's failed list must not stop. `loaded` is true once the region is known and the
  * holidays for exactly these years have been fetched (or the fetch failed) — a screen that counts leave waits for it.
+ * `sentenceFor(start, end)`: the sentence under a calendar, counting those days only (the range may hold other years).
  */
 export function useOrgBankHolidays(rangeStart: Date, rangeEnd: Date, options?: { years?: ReadonlyArray<number>; onlyYears?: ReadonlyArray<number> }) {
   const organizationId = useAuthStore((state) => state.organization?.id)
@@ -143,7 +144,6 @@ export function useOrgBankHolidays(rangeStart: Date, rangeEnd: Date, options?: {
     }
   }
 
-  const yearCount = countHolidaysInRange(holidays, rangeStart, rangeEnd)
   return {
     region,
     loaded,
@@ -151,7 +151,7 @@ export function useOrgBankHolidays(rangeStart: Date, rangeEnd: Date, options?: {
     failed,
     retry,
     holidays: loaded ? holidays : NO_BANK_HOLIDAYS,
-    sentence: bankHolidaySentence(region, yearCount),
+    sentenceFor: (start: Date, end: Date, period?: string) => bankHolidaySentence(region, countHolidaysInRange(holidays, start, end), period),
     nameOn: (day: Date) => holidayNameOn(holidays, day),
   }
 }

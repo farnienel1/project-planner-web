@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useMemo, useState } from 'react'
 import { doc, Timestamp, updateDoc } from 'firebase/firestore'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -60,7 +61,7 @@ export function LegalPackGate() {
         user: { ...user, policyAccepted: true, policyAcceptedAt: new Date(), legalPackVersion: LEGAL_ENTITY.version },
       })
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Please try again.')
+      setError(plainErrorMessage(err, 'Please try again.'))
     } finally {
       setSaving(false)
     }

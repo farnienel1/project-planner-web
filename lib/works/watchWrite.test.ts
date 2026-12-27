@@ -23,8 +23,11 @@ test('a write confirmed in time is saved, with no pending step', async () => {
 test('a refused write is refused with its message', async () => {
   const seen: WriteStatus[] = []
   const final = await watchWrite(Promise.reject(new Error('Missing or insufficient permissions.')), (s) => seen.push(s), 50)
-  assert.deepEqual(final, { status: 'refused', message: 'Missing or insufficient permissions.' })
+  assert.deepEqual(final, { status: 'refused', message: 'The server refused it.' })
   assert.deepEqual(seen, [final])
+  // Without a connection it was not refused, and the sentence does not say so.
+  const offline = Object.assign(new Error('Failed to get document because the client is offline.'), { code: 'unavailable' })
+  assert.deepEqual(await watchWrite(Promise.reject(offline), () => undefined, 50), { status: 'refused', message: 'Check your connection and try again.' })
 })
 
 test('a slow write is pending after the limit, then saved when the server confirms', async () => {
@@ -73,7 +76,7 @@ test('confirmWriteWithin: confirmed in time is saved and nothing is reported lat
 test('confirmWriteWithin: refused in time throws the refusal (the screen shows it, Save comes back)', async () => {
   await assert.rejects(
     confirmWriteWithin(Promise.reject(new Error('Missing or insufficient permissions.')), () => assert.fail('no later'), 50),
-    /Missing or insufficient permissions/
+    /^Error: The server refused it\.$/
   )
 })
 

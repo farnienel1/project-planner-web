@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage, plainErrorReason } from '@/lib/errors/plainError'
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { reseedUntouchedPayFields, watchPayEditorPrivatePay, withPayFieldsFrom } from '@/lib/pay/payEditorSwitchReload'
 import Link from 'next/link'
@@ -971,7 +972,7 @@ export function EditUserProfile({
   /** Still on this person's page (a late answer never navigates or rewrites another person's page). */
   const stillOnPerson = (personId: string) => mountedRef.current && personIdRef.current === personId
   const reportStepFailure = (noticeTarget: ProfileSaveTarget, step: ProfileSaveStep) => (error: unknown) => {
-    const reason = error instanceof Error ? error.message : ''
+    const reason = plainErrorReason(error)
     const message = profileSaveStepFailedText({ step, actor: 'staff', name: noticeTarget.name, reason })
     useProfileSaveNotice.getState().failed(noticeTarget, message)
   }
@@ -1142,7 +1143,7 @@ export function EditUserProfile({
           await requestEmailChange(signedIn, target.email.trim().toLowerCase())
           emailChangeNote = selfEmailChangeSentMessage(target.email)
         } catch (err) {
-          setError(err instanceof Error ? err.message : 'Could not send the confirmation email.')
+          setError(plainErrorMessage(err, 'Could not send the confirmation email.'))
           return
         }
         toSave = { ...toSave, email: savedUser.current.email }
@@ -1391,7 +1392,7 @@ export function EditUserProfile({
       }
     } catch (err: unknown) {
       restoreBeforeSave()
-      setError(err instanceof Error ? err.message : 'Failed to save user')
+      setError(plainErrorMessage(err, 'Failed to save user'))
       setSaving(false)
       return
     }
@@ -1414,7 +1415,7 @@ export function EditUserProfile({
       await sendPasswordReset(target, organization?.id)
       setSuccess('Password reset email sent.')
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to send password reset')
+      setError(plainErrorMessage(err, 'Failed to send password reset'))
     } finally {
       setBusyAction(null)
     }
@@ -1434,7 +1435,7 @@ export function EditUserProfile({
       })
       setSuccess(`Sign-up email sent to ${target.email}.`)
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to send sign-up email')
+      setError(plainErrorMessage(err, 'Failed to send sign-up email'))
     } finally {
       setBusyAction(null)
     }
@@ -1518,7 +1519,7 @@ export function EditUserProfile({
       if (confirmed === 'pending') setSuccess(null)
     } catch (err: unknown) {
       revert()
-      setError(err instanceof Error ? err.message : 'Failed to update status')
+      setError(plainErrorMessage(err, 'Failed to update status'))
     } finally {
       setActiveSaving(false)
     }
@@ -1584,7 +1585,7 @@ export function EditUserProfile({
           ({ goneNow, onEmail }) => {
             if (!goneNow) return undefined
             return removeFromManagedJobs(deleted, { kind: 'delete' }, orgId, rosterDocs, onEmail).catch((error: unknown) => {
-              const reason = error instanceof Error && error.message ? error.message : 'the server refused it.'
+              const reason = plainErrorMessage(error, 'the server refused it.')
               useProfileSaveNotice
                 .getState()
                 .failed(
@@ -1616,7 +1617,7 @@ export function EditUserProfile({
         backToList()
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to delete user')
+      setError(plainErrorMessage(err, 'Failed to delete user'))
     } finally {
       setBusyAction(null)
     }
@@ -1642,7 +1643,7 @@ export function EditUserProfile({
       }
       setSuccess(superAdminChangedText(successor))
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Could not change super admin')
+      setError(plainErrorMessage(err, 'Could not change super admin'))
     } finally {
       setTransferring(false)
       closeTransfer()
@@ -1744,7 +1745,7 @@ export function EditUserProfile({
         setSuccess(typeNote ?? (accountType === 'admin' ? 'This user is now an administrator.' : `Account type set to ${accountType}.`))
       }
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Could not change account type')
+      setError(plainErrorMessage(err, 'Could not change account type'))
     } finally {
       setTypeSaving(false)
     }
@@ -2467,7 +2468,7 @@ export function EditUserProfile({
                       setSuccess('Project Planner has been asked to fix this login email.')
                       setFixOpen(false)
                     } catch (err) {
-                      setError(err instanceof Error ? err.message : 'Could not send that request.')
+                      setError(plainErrorMessage(err, 'Could not send that request.'))
                     } finally {
                       setBusyAction(null)
                     }

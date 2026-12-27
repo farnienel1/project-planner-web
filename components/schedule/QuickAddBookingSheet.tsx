@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import {
   bookingDayKey,
   confirmCustomHoursBreak,
@@ -149,7 +150,7 @@ export function QuickAddBookingSheet({
       onClose()
       feedback('bookingSaved')
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Failed to add booking')
+      setError(plainErrorMessage(e, 'Failed to add booking'))
       feedback('actionRefused')
     }
   }

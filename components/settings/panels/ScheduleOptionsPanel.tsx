@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useCallback, useState } from 'react'
 import { useAuthStore } from '@/lib/stores/authStore'
 import {
@@ -78,7 +79,7 @@ export function ScheduleOptionsPanel({ onBack }: { onBack: () => void }) {
         setSaved(false)
       }, 2500)
     } catch (error) {
-      setFeedback({ kind: 'error', msg: error instanceof Error ? error.message : 'Could not save options' })
+      setFeedback({ kind: 'error', msg: plainErrorMessage(error, 'Could not save options') })
     } finally {
       setSaving(false)
     }

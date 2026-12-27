@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useCallback, useMemo, useState } from 'react'
 import { useAuthStore } from '@/lib/stores/authStore'
 import {
@@ -155,7 +156,7 @@ export function AnnualLeaveDefaultsPanel({ onBack }: { onBack: () => void }) {
       setSaved(true)
       window.setTimeout(() => setSaved(false), 3000)
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Could not save annual leave defaults.')
+      setError(plainErrorMessage(saveError, 'Could not save annual leave defaults.'))
     } finally {
       setSaving(false)
     }

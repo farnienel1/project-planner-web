@@ -7,6 +7,7 @@
  * keyed by organisation and signed-in user and only that user is shown them (rulebook §1: device storage is a
  * cache; the audit document is still the one source of truth once saved).
  */
+import { plainErrorReason } from '@/lib/errors/plainError'
 import { runPhotoUploads, uploadSummary, type PhotoUpload, type UploadSummary } from '@/lib/siteAudit/auditPhotoUploads'
 import { KEPT_ON_DEVICE_DAYS } from '@/lib/canonical/keptChanges'
 import { siteAuditPhotoObjectPath } from '@/lib/canonical/personalSiteAudits'
@@ -437,11 +438,11 @@ export async function sendSiteAuditOutbox(input: SiteAuditOutboxRecord, deps: Se
     }
     await deps.save(record)
   } catch (error) {
-    const message = error instanceof Error && error.message ? error.message : 'The audit could not be saved.'
+    const message = plainErrorReason(error)
     const lastError =
       message === SITE_AUDIT_WRONG_PERSON_MESSAGE
         ? `Photos uploaded, but the audit was not saved. ${SITE_AUDIT_WRONG_PERSON_MESSAGE}`
-        : `Photos uploaded, but the audit was not saved: ${message} Retry to save it.`
+        : `Photos uploaded, but the audit was not saved${message ? `: ${message}` : '.'} Retry to save it.`
     record = { ...record, lastError, updatedAtMs: now() }
     await deps.store.put(record)
     deps.onChange?.(record)

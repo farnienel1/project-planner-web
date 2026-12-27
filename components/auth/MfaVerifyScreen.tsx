@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { FormEvent, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -169,7 +170,7 @@ export function MfaVerifyScreen() {
         setNotice('An email with your verification code has been sent.')
         if (result.retryAfterSec) setCooldown(result.retryAfterSec)
       } catch (err) {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Could not send a verification code.')
+        if (!cancelled) setError(plainErrorMessage(err, 'Could not send a verification code.'))
       }
     })()
     return () => {
@@ -212,7 +213,7 @@ export function MfaVerifyScreen() {
     } catch (err) {
       submittingRef.current = false
       setSubmitting(false)
-      setError(err instanceof Error ? err.message : 'That code was not accepted.')
+      setError(plainErrorMessage(err, 'That code was not accepted.'))
     }
   }
 
@@ -237,7 +238,7 @@ export function MfaVerifyScreen() {
         setCooldown(retry)
         setNotice(`Please wait ${retry} seconds before requesting another code.`)
       } else {
-        setError(err instanceof Error ? err.message : 'Could not resend the code yet.')
+        setError(plainErrorMessage(err, 'Could not resend the code yet.'))
       }
     } finally {
       setResending(false)

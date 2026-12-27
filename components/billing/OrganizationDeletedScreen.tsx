@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useState } from 'react'
 import { getAuth } from 'firebase/auth'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -44,7 +45,7 @@ export function OrganizationDeletedScreen() {
       setNotice([data.message, data.stripeNote].filter(Boolean).join(' '))
       window.setTimeout(() => window.location.assign('/dashboard'), 1500)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not restore the organisation.')
+      setError(plainErrorMessage(err, 'Could not restore the organisation.'))
     } finally {
       setBusy(false)
     }

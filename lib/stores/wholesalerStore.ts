@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { create } from 'zustand'
 import { deleteDoc, doc, Timestamp } from 'firebase/firestore'
 import { documentInstantMs, parseWholesalerDocument, wholesalerFields, wholesalerWriteFields } from '@/lib/canonical'
@@ -113,7 +114,7 @@ export const useWholesalerStore = create<WholesalerState>((set, get) => ({
       })
       set({ loading: false })
     } catch (error: unknown) {
-      set({ error: error instanceof Error ? error.message : 'Failed to load wholesalers', loading: false })
+      set({ error: plainErrorMessage(error, 'Failed to load wholesalers'), loading: false })
     }
   },
 

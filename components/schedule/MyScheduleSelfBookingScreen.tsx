@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { bookingRequestClashIds, customHoursTimesError, enabledScheduleLocations, jobsByIdAnyCase, type MyScheduleClashMarker } from '@/lib/canonical'
 import { addDaysInZone } from '@/lib/orgTime/zoneTime'
 import { organizationDetailsFromData } from '@/lib/settings/organizationSettings'
@@ -431,7 +432,7 @@ export function MyScheduleSelfBookingScreen({
       // Feedback sounds: one sound for every day written; "already booked" wrote nothing and plays nothing.
       if (wrote > 0) feedback('bookingSaved')
     } catch (error) {
-      flash('error', error instanceof Error ? error.message : 'Could not save booking.')
+      flash('error', plainErrorMessage(error, 'Could not save booking.'))
       feedback('actionRefused')
     } finally {
       keys.forEach((key) => selfBookInflight.delete(key))
@@ -582,7 +583,7 @@ export function MyScheduleSelfBookingScreen({
       flash('success', 'Booking removed.')
       feedback('bookingDeleted')
     } catch (error) {
-      flash('error', error instanceof Error ? error.message : 'Could not remove booking.')
+      flash('error', plainErrorMessage(error, 'Could not remove booking.'))
       feedback('actionRefused')
     } finally {
       setBusy(false)

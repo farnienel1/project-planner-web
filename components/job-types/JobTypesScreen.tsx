@@ -4,6 +4,7 @@
  */
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { FormEvent, useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { FolderIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/solid'
@@ -84,7 +85,7 @@ export function JobTypesScreen() {
       })
       .catch((err: unknown) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Failed to load job types')
+          setError(plainErrorMessage(err, 'Failed to load job types'))
           showList([...RESTORED_JOB_TYPES])
         }
       })
@@ -116,7 +117,7 @@ export function JobTypesScreen() {
       setJobTypes([...next].sort((a, b) => a.localeCompare(b)))
       return true
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Could not save job types')
+      setError(plainErrorMessage(err, 'Could not save job types'))
       return false
     } finally {
       setSaving(false)

@@ -11,6 +11,7 @@ import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { ownManagerSiteBookings } from '@/lib/schedule/ownManagerBookings'
 import { rosterDisplayName, samePersonIds } from '@/lib/staff/userRosterUtils'
 import { useProjectStore } from '@/lib/stores/projectStore'
+import { listAnswered } from '@/lib/stores/listsAnswered'
 import { bookingIdsForAccount, bookingOccupiesDay, jobsByIdAnyCase, MEMBER_DETAILS_NOT_LOADED_MESSAGE, personSignatureName } from '@/lib/canonical'
 import {
   findOperativeForUser,
@@ -48,7 +49,7 @@ function MySchedulePageContent() {
     loadManagerSiteBookings,
     loading: managerBookingsLoading,
   } = useManagerScheduleStore()
-  const { operatives, loadOperatives, managers } = useOperativeStore()
+  const { operatives, loadOperatives, managers, operativesLoadedOrgId, error: rosterError } = useOperativeStore()
   const { users, userIdAliases, loadUsers } = useOrgUserStore()
   const { projects, smallWorks, loadProjects, loadSmallWorks } = useProjectStore()
   const [payrollPolicy, setPayrollPolicy] = useState<OrgPayrollTimePolicy>(DEFAULT_PAYROLL_POLICY)
@@ -253,6 +254,7 @@ function MySchedulePageContent() {
     'You'
 
   if (isOperativeMode(user) && !linkedOperative) {
+    if (!listAnswered(operativesLoadedOrgId, organization.id, rosterError)) return <LoadingSpinner />
     return (
       <div className="empty card pad px-6 py-16 text-center">
         <h1 className="text-2xl font-bold text-slate-900">My Schedule</h1>

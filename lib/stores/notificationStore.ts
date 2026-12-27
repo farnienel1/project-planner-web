@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { create } from 'zustand'
 import {
   collection,
@@ -185,7 +186,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
           }
           // 1.16.0: an error is never final. Keep the rows already shown, report it, and listen again with backoff
           // (the ordered query first), so the inbox does not stay frozen until a reload.
-          set({ error: error.message, loading: false })
+          set({ error: plainErrorMessage(error, 'Failed to load notifications'), loading: false })
           const delay = inboxRetryDelayMs(inboxRetryAttempt)
           inboxRetryAttempt += 1
           if (inboxRetryTimer) clearTimeout(inboxRetryTimer)

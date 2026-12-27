@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { PAY_RATE_REQUIRED_MESSAGE, ghostBadgeLabel, isGhostUser, personPhone, personSignatureName } from '@/lib/canonical'
 import { usersWithoutPayRate } from '@/lib/staff/payRateRequired'
 import { useEffect, useMemo, useState } from 'react'
@@ -380,7 +381,7 @@ export function ManageUsersScreen({ scope = 'all' }: { scope?: ManageUsersScope 
       await sendPasswordReset(user, organization?.id)
       flash('success', `Password reset email sent to ${user.email}.`)
     } catch (error) {
-      flash('error', error instanceof Error ? error.message : 'Failed to send password reset.')
+      flash('error', plainErrorMessage(error, 'Failed to send password reset.'))
     } finally {
       setBusyRow(null)
     }
@@ -400,7 +401,7 @@ export function ManageUsersScreen({ scope = 'all' }: { scope?: ManageUsersScope 
       })
       flash('success', `Sign-up email sent to ${user.email}.`)
     } catch (error) {
-      flash('error', error instanceof Error ? error.message : 'Failed to send sign-up email.')
+      flash('error', plainErrorMessage(error, 'Failed to send sign-up email.'))
     } finally {
       setBusyRow(null)
     }

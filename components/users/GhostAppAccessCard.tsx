@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useState } from 'react'
 import type { User } from '@/types'
 import { giveGhostAppAccess } from '@/lib/staff/ghostWrites'
@@ -67,12 +68,12 @@ export function GhostAppAccessCard({
           tone: 'error',
           text: isTimeoutError(error)
             ? `App access given. ${inviteEmailTimeoutNote(email.trim())}`
-            : `App access given, but the email could not be sent (${error instanceof Error ? error.message : 'unknown error'}).`,
+            : `App access given, but the email could not be sent (${plainErrorMessage(error, 'unknown error')}).`,
         })
       }
       onDone()
     } catch (error) {
-      setMessage({ tone: 'error', text: error instanceof Error ? error.message : 'App access could not be given.' })
+      setMessage({ tone: 'error', text: plainErrorMessage(error, 'App access could not be given.') })
     } finally {
       setBusy(false)
     }

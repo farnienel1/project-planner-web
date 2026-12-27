@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useMemo } from 'react'
 import { create } from 'zustand'
 import {
@@ -257,7 +258,7 @@ export const useSiteAuditStore = create<SiteAuditState>((set, get) => ({
       })
       set({ loading: false })
     } catch (error: unknown) {
-      set({ error: error instanceof Error ? error.message : 'Failed to load site audits', loading: false })
+      set({ error: plainErrorMessage(error, 'Failed to load site audits'), loading: false })
       throw error
     }
   },
@@ -1220,7 +1221,7 @@ export const useOrgUserStore = create<OrgUserState>((set, get) => ({
             // the late read lands.
             notePayRosterLoadFailed(organizationId)
             set({
-              error: error instanceof Error ? error.message : 'The user list did not finish loading.',
+              error: plainErrorMessage(error, 'The user list did not finish loading.'),
               loading: false,
               // An empty timeout is not a finished company. Leave the roster unsettled so the screen keeps loading.
               ...(get().users.length > 0 ? { rosterLoadedOrgId: organizationId } : {}),
@@ -1248,7 +1249,7 @@ export const useOrgUserStore = create<OrgUserState>((set, get) => ({
           if (!attempt.final && isRetryableAuthLoadError(error)) throw error
           notePayRosterLoadFailed(organizationId)
           set({
-            error: error instanceof Error ? error.message : 'Failed to load users',
+            error: plainErrorMessage(error, 'Failed to load users'),
             loading: false,
             // A failed read must not settle an empty company. Manage users stays on the error
             // until a retry applies people, and a later visit is not skipped for 60 seconds.

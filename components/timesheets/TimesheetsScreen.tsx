@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage, plainErrorReason } from '@/lib/errors/plainError'
 import { formatMoney } from '@/lib/canonical/money'
 import { useOrganizationCurrency, useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -761,7 +762,7 @@ export function TimesheetsScreen({
       downloadPdf(pdf, fileName)
       if (taxIdsUnread) setExportMessage(timesheetExportTaxNumbersUnreadText([personSignatureName(row.user)]))
     } catch (error) {
-      setExportMessage(`Couldn't build the PDF for ${personSignatureName(row.user)}${error instanceof Error ? ` (${error.message})` : ''}.`)
+      setExportMessage(`Couldn't build the PDF for ${personSignatureName(row.user)}${plainErrorReason(error) ? ` (${plainErrorReason(error)})` : ''}.`)
     }
   }
 
@@ -803,7 +804,7 @@ export function TimesheetsScreen({
     const payUnknownSkipped = visible
       .filter((row) => rowPayStatus(row) === 'failed')
       .map((row) => personSignatureName(row.member))
-    const reasonOf = (error: unknown) => (error instanceof Error && error.message ? error.message : 'unknown error')
+    const reasonOf = (error: unknown) => (plainErrorMessage(error, 'unknown error'))
     // 17 Nov (owner: "Sending timesheets…" stayed on long after the export was done): the button finishes as soon as
     // the sheets are stamped exported; the PDFs, backups and the email go on in the background, each PDF built and
     // backed up at the same time, and the message says what is still being sent, then what was sent.
@@ -953,7 +954,7 @@ export function TimesheetsScreen({
         setExportMessage(`${stampedCount} exported. Something went wrong afterwards (${reasonOf(error)}). ${EXPORT_RECOVER_HINT}`)
         router.replace(timesheetsTeamHref({ tab: 'exported' }))
       } else {
-        setExportMessage(error instanceof Error ? error.message : 'Export failed.')
+        setExportMessage(plainErrorMessage(error, 'Export failed.'))
       }
     } finally {
       setExporting(false)

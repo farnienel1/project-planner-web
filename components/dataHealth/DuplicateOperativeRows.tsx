@@ -9,6 +9,7 @@
  * switched-off row held is copied first; pay is never written.
  */
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { duplicateOperativeRows, OPERATIVE_ROWS_TIDY_LABEL, operativeRowsTidyConfirmText } from '@/lib/canonical'
@@ -68,7 +69,7 @@ export function DuplicateOperativeRows({ organizationId }: { organizationId: str
           : { hue: 'green', text: `Done. ${outcome.plan.name} now has one active row.` }
       )
     } catch (error) {
-      setMessage({ hue: 'red', text: `${group.name}: ${error instanceof Error ? error.message : 'the change was not saved.'}` })
+      setMessage({ hue: 'red', text: `${group.name}: ${plainErrorMessage(error, 'the change was not saved.')}` })
     } finally {
       setBusyKey(null)
     }

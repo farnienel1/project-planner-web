@@ -1,3 +1,4 @@
+import { plainErrorMessage, plainErrorReason } from '@/lib/errors/plainError'
 import { isPlatformOwnerEmail } from '@/lib/platform/owner'
 import { passwordMinLength } from '@/lib/canonical/passwordPolicy'
 
@@ -56,7 +57,9 @@ export function formatPasswordResetError(error: unknown): string {
   if (code === 'auth/weak-password' || /weak-password/i.test(message)) {
     return 'Choose a stronger password (at least 8 characters).'
   }
-  return message || 'Could not update the password. Request a new reset link and try again.'
+  return plainErrorReason(error)
+    ? plainErrorMessage(error, 'Could not update the password.')
+    : 'Could not update the password. Request a new reset link and try again.'
 }
 
 const HANDLED_EMAIL_ACTION_PATHS = new Set(['/auth/action', '/reset-password'])

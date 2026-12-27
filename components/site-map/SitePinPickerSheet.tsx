@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { formatPostcodeForSave, postcodeInputValue } from '@/lib/maps/ukPostcode'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -146,7 +147,7 @@ export function SitePinPickerSheet({
         mapRef.current = map
         setTimeout(() => map.invalidateSize(), 150)
       })
-      .catch((lookupError: Error) => setError(lookupError.message))
+      .catch((lookupError: unknown) => setError(plainErrorMessage(lookupError, 'The map could not be loaded.')))
 
     return () => {
       cancelled = true
@@ -356,7 +357,7 @@ export function SitePinPickerSheet({
                 await onSave(payload)
                 onClose()
               } catch (saveError: unknown) {
-                setError(saveError instanceof Error ? saveError.message : 'Failed to save pin')
+                setError(plainErrorMessage(saveError, 'Failed to save pin'))
               } finally {
                 setSaving(false)
               }

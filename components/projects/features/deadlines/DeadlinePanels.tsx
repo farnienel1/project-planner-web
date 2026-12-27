@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useRef, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
@@ -523,7 +524,7 @@ export function EditorSheet({
     try {
       change(existing)
     } catch (err: unknown) {
-      setFormError(err instanceof Error ? err.message : 'Could not save the deadline.')
+      setFormError(plainErrorMessage(err, 'Could not save the deadline.'))
       return
     }
     if (file && file.name.length > 180) {
@@ -548,7 +549,7 @@ export function EditorSheet({
         if (err.current) show(form)
         setFormError(message)
       } else {
-        setFormError(err instanceof Error ? err.message : 'Could not save the deadline.')
+        setFormError(plainErrorMessage(err, 'Could not save the deadline.'))
       }
     } finally {
       setSaving(false)

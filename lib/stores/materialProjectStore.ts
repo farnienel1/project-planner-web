@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { create } from 'zustand'
 import { collection, deleteDoc, doc, getDocs, onSnapshot, query, serverTimestamp, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore'
 import {
@@ -232,7 +233,7 @@ export const useMaterialProjectStore = create<MaterialProjectState>((set, get) =
       materialsOrgId = organizationId
       set({ materials: [...others, ...kept], loading: false })
     } catch (error: unknown) {
-      set({ error: error instanceof Error ? error.message : 'Failed to load materials', loading: false })
+      set({ error: plainErrorMessage(error, 'Failed to load materials'), loading: false })
       throw error
     }
   },
@@ -266,7 +267,7 @@ export const useMaterialProjectStore = create<MaterialProjectState>((set, get) =
         )
       }
     } catch (error: unknown) {
-      set({ error: error instanceof Error ? error.message : 'Failed to load materials', loading: false })
+      set({ error: plainErrorMessage(error, 'Failed to load materials'), loading: false })
       throw error
     }
   },
@@ -312,7 +313,7 @@ export const useMaterialProjectStore = create<MaterialProjectState>((set, get) =
         set({ sendRecords: [] })
         return
       }
-      set({ error: error instanceof Error ? error.message : 'Failed to load send history' })
+      set({ error: plainErrorMessage(error, 'Failed to load send history') })
     }
   },
 
@@ -443,7 +444,7 @@ export const useMaterialProjectStore = create<MaterialProjectState>((set, get) =
       if (!mapped) return
       set({ materials: [...get().materials.filter((m) => m.id !== id), mapped], error: null })
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Failed to save material'
+      const message = plainErrorMessage(error, 'Failed to save material')
       set({ error: message })
       throw new Error(message)
     }
@@ -508,7 +509,7 @@ export const useMaterialProjectStore = create<MaterialProjectState>((set, get) =
       markRowsRemoved(`materials:${organizationId}`, [materialId])
       set({ materials: get().materials.filter((row) => row.id !== materialId), error: null })
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Failed to delete material'
+      const message = plainErrorMessage(error, 'Failed to delete material')
       set({ error: message })
       throw new Error(message)
     }

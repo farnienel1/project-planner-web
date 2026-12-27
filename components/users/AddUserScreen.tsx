@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import type { PersonRosterRow } from '@/lib/canonical/personIds'
 import { FormEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { addUserDefaultLineManagers } from '@/lib/canonical/userForms'
@@ -490,7 +491,7 @@ export function AddUserScreen() {
         // Owner decision 10: a ghost create plays userInvited.
         feedback('userInvited')
       } catch (err: unknown) {
-        setError(err instanceof Error ? err.message : 'Failed to add this person')
+        setError(plainErrorMessage(err, 'Failed to add this person'))
         feedback('actionRefused')
       } finally {
         setSaving(false)
@@ -663,7 +664,7 @@ export function AddUserScreen() {
           setSuccess(
             isTimeoutError(emailError)
               ? `User linked to ${organization.name}. ${inviteEmailTimeoutNote(email)}${formerLinkNote}`
-              : `User linked to ${organization.name}, but notification email could not be sent (${emailError instanceof Error ? emailError.message : 'unknown error'}).${formerLinkNote}`
+              : `User linked to ${organization.name}, but notification email could not be sent (${plainErrorMessage(emailError, 'unknown error')}).${formerLinkNote}`
           )
         }
       } else {
@@ -695,7 +696,7 @@ export function AddUserScreen() {
           setSuccess(
             isTimeoutError(emailError)
               ? `User invited. ${inviteEmailTimeoutNote(email)}${formerLinkNote}`
-              : `User invited but email could not be sent (${emailError instanceof Error ? emailError.message : 'unknown error'}).${formerLinkNote}`
+              : `User invited but email could not be sent (${plainErrorMessage(emailError, 'unknown error')}).${formerLinkNote}`
           )
         }
       }
@@ -705,7 +706,7 @@ export function AddUserScreen() {
       // Owner decision 10: saved with the email failed still plays userInvited (the message says so).
       feedback('userInvited')
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to invite user')
+      setError(plainErrorMessage(err, 'Failed to invite user'))
       feedback('actionRefused')
     } finally {
       setSaving(false)

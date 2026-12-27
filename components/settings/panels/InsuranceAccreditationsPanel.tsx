@@ -6,6 +6,7 @@
  * only shows them and calls the write glue (`lib/compliance/orgComplianceWrites.ts`).
  */
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOrganizationCurrency, useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
@@ -197,7 +198,7 @@ function SectionBlock({
     try {
       await openOrgComplianceFile(entry.path)
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'This file cannot be opened.')
+      toast(plainErrorMessage(err, 'This file cannot be opened.'))
     }
   }
 
@@ -207,7 +208,7 @@ function SectionBlock({
       await removeOrgComplianceDocument({ organizationId, section: section.key, entryId: entry.id, actorUid })
       toast('Document removed.')
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'The document could not be removed.')
+      toast(plainErrorMessage(err, 'The document could not be removed.'))
     }
   }
 
@@ -336,7 +337,7 @@ function DocumentForm({
         onDone('Details saved.')
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'The document could not be saved. Try again.')
+      setError(plainErrorMessage(err, 'The document could not be saved. Try again.'))
       setBusy(false)
     }
   }
@@ -468,14 +469,14 @@ function ShareAndZipBar({
       setLinks(await listComplianceShareLinks(organizationId))
       setLinksError(null)
     } catch (err) {
-      setLinksError(err instanceof Error ? err.message : 'The links could not be loaded.')
+      setLinksError(plainErrorMessage(err, 'The links could not be loaded.'))
     }
   }
 
   useEffect(() => {
     void listComplianceShareLinks(organizationId)
       .then((rows) => setLinks(rows))
-      .catch((err) => setLinksError(err instanceof Error ? err.message : 'The links could not be loaded.'))
+      .catch((err) => setLinksError(plainErrorMessage(err, 'The links could not be loaded.')))
   }, [organizationId])
 
   async function onZip() {
@@ -483,7 +484,7 @@ function ShareAndZipBar({
     try {
       await downloadComplianceZip(chosen, todayKey)
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'The zip could not be made.')
+      toast(plainErrorMessage(err, 'The zip could not be made.'))
     } finally {
       setBusy(null)
     }
@@ -497,7 +498,7 @@ function ShareAndZipBar({
       clearSelection()
       await loadLinks()
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'The link could not be made.')
+      toast(plainErrorMessage(err, 'The link could not be made.'))
     } finally {
       setBusy(null)
     }
@@ -510,7 +511,7 @@ function ShareAndZipBar({
       await loadLinks()
       toast('Link turned off.')
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'The link could not be turned off.')
+      toast(plainErrorMessage(err, 'The link could not be turned off.'))
     }
   }
 

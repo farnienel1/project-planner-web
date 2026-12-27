@@ -59,11 +59,11 @@ test('activation timeouts surface the timed-out step instead of hanging silently
   assert.match(message, /Activate/)
 })
 
-test('permission-denied mentions leftover-auth age writes, not only deploying rules', () => {
+test('a refused setup step is said to the person, not to a developer', () => {
   const message = formatSetupError({ code: 'permission-denied', message: 'Missing or insufficient permissions.' })
-  assert.match(message, /ageConfirmed/)
-  assert.match(message, /leftover login/i)
-  assert.match(message, /firestore\.rules/)
+  assert.match(message, /server refused this step/i)
+  assert.match(message, /contact support/i)
+  assert.doesNotMatch(message, /firestore|firebase|ageConfirmed/i)
 })
 
 test('email send failures still tell the user to resend from Check your email', () => {

@@ -1,3 +1,4 @@
+import { plainErrorReason } from '@/lib/errors/plainError'
 /**
  * The order of an Edit user save's batches (second review of #371).
  *
@@ -48,7 +49,7 @@ export type ProfileSaveSequence = {
 }
 
 function reasonOf(error: unknown): string {
-  return error instanceof Error && error.message ? error.message : 'The server refused it.'
+  return plainErrorReason(error) || 'The server refused it.'
 }
 
 function silence(promise: Promise<unknown>): void {

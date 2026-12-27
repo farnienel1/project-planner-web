@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage, plainErrorReason } from '@/lib/errors/plainError'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import '@/app/pages-ui.css'
@@ -319,7 +320,7 @@ export function VariationTrackerScreen({
         setNumberChange({ ...current, saving: false, error: error.message, confirm: null })
       } else {
         console.error('[variations] number change failed', error)
-        setNumberChange({ ...current, saving: false, error: variationRenumberFailedMessage(error instanceof Error ? error.message : null), confirm: null })
+        setNumberChange({ ...current, saving: false, error: variationRenumberFailedMessage(plainErrorReason(error)), confirm: null })
       }
     } finally {
       setBusy(false)
@@ -352,7 +353,7 @@ export function VariationTrackerScreen({
       await setVariationStatus({ organizationId: organization.id, variation: row, status: 'open', actor })
       setMessage({ text: variationReopenedMessage(row.voNumber), tone: 'ok' })
     } catch (error) {
-      setMessage({ text: error instanceof Error ? error.message : 'Could not change the status.', tone: 'warn' })
+      setMessage({ text: plainErrorMessage(error, 'Could not change the status.'), tone: 'warn' })
     } finally {
       setBusy(false)
     }
@@ -392,7 +393,7 @@ export function VariationTrackerScreen({
         return
       }
       setMessage({
-        text: error instanceof VariationsChangedError ? error.message : variationRenumberFailedMessage(error instanceof Error ? error.message : null),
+        text: error instanceof VariationsChangedError ? error.message : variationRenumberFailedMessage(plainErrorReason(error)),
         tone: 'warn',
       })
     } finally {
@@ -499,7 +500,7 @@ export function VariationTrackerScreen({
       setMessage({ text: warning || `${row.voNumber} saved.`, tone: warning ? 'warn' : 'ok' })
     } catch (error) {
       console.error('[variations] tracker edit failed', error)
-      setMessage({ text: error instanceof Error ? error.message : 'Could not save.', tone: 'warn' })
+      setMessage({ text: plainErrorMessage(error, 'Could not save.'), tone: 'warn' })
     }
   }
 
@@ -548,13 +549,13 @@ export function VariationTrackerScreen({
                         try {
                           await enableTracker({ organizationId: organization.id, parentId: project.id, parentType, actorUid: user.id })
                         } catch (error) {
-                          setMessage({ text: error instanceof Error ? error.message : 'The tracker could not be turned on.', tone: 'warn' })
+                          setMessage({ text: plainErrorMessage(error, 'The tracker could not be turned on.'), tone: 'warn' })
                         } finally {
                           setBusy(false)
                         }
                         return
                       }
-                      await disableTracker(organization.id, project.id, parentType).catch((error: Error) => setMessage({ text: error.message, tone: 'warn' }))
+                      await disableTracker(organization.id, project.id, parentType).catch((error: Error) => setMessage({ text: plainErrorMessage(error, 'The tracker could not be turned off.'), tone: 'warn' }))
                     }}
                   />
                   Tracker on
@@ -570,7 +571,7 @@ export function VariationTrackerScreen({
                       try {
                         await setTrackerOrderLock({ organizationId: organization.id, parentId: project.id, parentType, locked: event.target.checked, actor })
                       } catch (error) {
-                        setMessage({ text: error instanceof Error ? error.message : 'The lock could not be changed.', tone: 'warn' })
+                        setMessage({ text: plainErrorMessage(error, 'The lock could not be changed.'), tone: 'warn' })
                       } finally {
                         setBusy(false)
                       }
@@ -837,7 +838,7 @@ export function VariationTrackerScreen({
                             try {
                               await setVariationStatus({ organizationId: organization.id, variation: row, status, actor })
                             } catch (error) {
-                              setMessage({ text: error instanceof Error ? error.message : 'Could not change the status.', tone: 'warn' })
+                              setMessage({ text: plainErrorMessage(error, 'Could not change the status.'), tone: 'warn' })
                             }
                           }}
                         />
@@ -902,7 +903,7 @@ export function VariationTrackerScreen({
                                 const warning = variationCopyWarning(await softDeleteVariation(organization.id, row, user.id))
                                 setMessage({ text: warning || `${row.voNumber} removed.`, tone: warning ? 'warn' : 'ok' })
                               } catch (error) {
-                                setMessage({ text: error instanceof Error ? error.message : 'Could not remove it.', tone: 'warn' })
+                                setMessage({ text: plainErrorMessage(error, 'Could not remove it.'), tone: 'warn' })
                               }
                             }}
                           >

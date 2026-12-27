@@ -1,5 +1,6 @@
 'use client'
 
+import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import type { TileId } from '@/lib/stores/dashboardStore'
 import { getTileMeta } from '@/lib/dashboard/tileCatalogue'
 import { setDashboardTileDrag, type HeroTileDrop } from '@/lib/dashboard/dashboardDrag'
@@ -403,6 +404,7 @@ export function DashboardEditorPreview({
   onDragEnd: () => void
 }) {
   const dateLabel = new Date().toLocaleDateString('en-GB', {
+    timeZone: organizationZoneOr(),
     weekday: 'long',
     day: 'numeric',
     month: 'long',

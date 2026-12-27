@@ -5,6 +5,7 @@
 
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { jobKind } from '@/lib/canonical/staffAccess'
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
@@ -256,7 +257,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
       setCreatedAlert(`Client '${created.name}' has been created successfully!`)
       router.push(`/dashboard/clients/${created.id}`)
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to create client')
+      setError(plainErrorMessage(err, 'Failed to create client'))
     } finally {
       setSaving(false)
     }
@@ -271,7 +272,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
       await updateClient(organization.id, editing, { name, email, phone, address })
       setEditing(null)
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to save client')
+      setError(plainErrorMessage(err, 'Failed to save client'))
     } finally {
       setSaving(false)
     }
@@ -286,7 +287,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
       setEditing(null)
       router.push('/dashboard/clients')
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to delete client')
+      setError(plainErrorMessage(err, 'Failed to delete client'))
     } finally {
       setSaving(false)
     }

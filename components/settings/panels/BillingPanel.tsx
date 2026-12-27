@@ -1,5 +1,7 @@
 'use client'
 
+import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useState } from 'react'
 import { getAuth } from 'firebase/auth'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -36,7 +38,7 @@ export function BillingPanel({ onBack }: { onBack: () => void }) {
       if (!response.ok || !data.url) throw new Error(data.error || 'Could not open billing.')
       window.location.href = data.url
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not open billing.')
+      setError(plainErrorMessage(err, 'Could not open billing.'))
     } finally {
       setBusy(false)
     }
@@ -60,7 +62,7 @@ export function BillingPanel({ onBack }: { onBack: () => void }) {
           <p className="text-sm text-slate-600">{billingStatusLabel(billing)}</p>
           <p className="text-sm text-slate-600">
             Next charge {amount === ANNUAL_PENCE ? '£1,490 a year' : '£149 a month'}
-            {billing?.currentPeriodEnd ? ` on ${billing.currentPeriodEnd.toLocaleDateString('en-GB')}` : ''}. VAT is not charged.
+            {billing?.currentPeriodEnd ? ` on ${billing.currentPeriodEnd.toLocaleDateString('en-GB', { timeZone: organizationZoneOr() })}` : ''}. VAT is not charged.
           </p>
           {billing?.status === 'canceled' ? null : (
             <p className="text-sm text-slate-600">{BILLING_PANEL_RENEWAL_COPY}</p>

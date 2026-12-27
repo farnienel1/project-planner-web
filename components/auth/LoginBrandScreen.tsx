@@ -79,7 +79,7 @@ export function LoginBrandScreen() {
   }
 
   const trimmedEmail = email.trim()
-  const displayError = localError || error
+  const displayError = localError || (error ? formatLoginError(new Error(error)) : '')
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()

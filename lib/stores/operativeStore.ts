@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { create } from 'zustand'
 import {
   collection,
@@ -228,7 +229,7 @@ export const useOperativeStore = create<OperativeState>((set, get) => ({
       })
       set({ loading: false })
     } catch (error: unknown) {
-      set({ error: error instanceof Error ? error.message : 'Failed to load operatives', loading: false })
+      set({ error: plainErrorMessage(error, 'Failed to load operatives'), loading: false })
       throw error
     }
   },
@@ -255,7 +256,7 @@ export const useOperativeStore = create<OperativeState>((set, get) => ({
         })
       })
     } catch (error: unknown) {
-      set({ error: error instanceof Error ? error.message : 'Failed to load managers' })
+      set({ error: plainErrorMessage(error, 'Failed to load managers') })
       throw error
     }
   },
@@ -285,7 +286,7 @@ export const useOperativeStore = create<OperativeState>((set, get) => ({
         set({ skills: kept })
       })
     } catch (error: any) {
-      set({ error: error?.message ?? 'Failed to load skills' })
+      set({ error: plainErrorMessage(error, 'Failed to load skills') })
     }
   },
 
@@ -311,7 +312,7 @@ export const useOperativeStore = create<OperativeState>((set, get) => ({
         set({ qualifications: kept })
       })
     } catch (error: any) {
-      set({ error: error?.message ?? 'Failed to load qualifications' })
+      set({ error: plainErrorMessage(error, 'Failed to load qualifications') })
     }
   },
 
@@ -544,7 +545,7 @@ export const useOperativeStore = create<OperativeState>((set, get) => ({
       set({ operatives: operatives.filter(o => o.id !== id) })
       return { formerRecordSkipped }
     } catch (error: any) {
-      set({ error: error.message })
+      set({ error: plainErrorMessage(error, 'Failed to delete operative') })
       throw error
     }
   },

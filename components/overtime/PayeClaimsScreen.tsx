@@ -9,6 +9,7 @@
  * (the person only). Users' view (line managers, admins) is read-only. A self-employed person's items are their
  * timesheet entries, read-only (`timesheetClaimRows`).
  */
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useOwnPayUser } from '@/lib/pay/useOwnPayUser'
 import { withOwnPay } from '@/lib/pay/ownPayRecord'
 import { useEffect, useMemo, useState } from 'react'
@@ -242,7 +243,7 @@ function TimesheetClaims({ kind, organizationId, subject, users, timeZone, range
     let live = true
     loadTimesheetClaimSheets(organizationId, personIds.length > 0 ? personIds : [subject.id], timeZone)
       .then((sheets) => live && setRows(timesheetClaimRows(sheets, kind, range)))
-      .catch((e: unknown) => live && setError(e instanceof Error ? e.message : 'Their timesheets could not be read.'))
+      .catch((e: unknown) => live && setError(plainErrorMessage(e, 'Their timesheets could not be read.')))
     return () => {
       live = false
     }
@@ -323,7 +324,7 @@ function ClaimList(props: Omit<Props, 'range'> & { range: { start: string; end: 
           setItems(rows)
           setLoaded(true)
         },
-        (e) => setError(e.message)
+        (e) => setError(plainErrorMessage(e, 'Could not load these items'))
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [organizationId, idsKey, kind, props.timeZone]
@@ -348,7 +349,7 @@ function ClaimList(props: Omit<Props, 'range'> & { range: { start: string; end: 
       const reviewed = claimsReviewEvent(preview.writes)
       if (reviewed) feedback(reviewed)
     } catch (e: unknown) {
-      setNotice(e instanceof Error ? e.message : 'The review could not be saved.')
+      setNotice(plainErrorMessage(e, 'The review could not be saved.'))
       feedback('actionRefused')
     } finally {
       setBusy(false)
@@ -382,7 +383,7 @@ function ClaimList(props: Omit<Props, 'range'> & { range: { start: string; end: 
       }
       feedback('timesheetSaved')
     } catch (e: unknown) {
-      setNotice(e instanceof Error ? e.message : CLAIM_REPORT_NOT_SAVED_MESSAGE)
+      setNotice(plainErrorMessage(e, CLAIM_REPORT_NOT_SAVED_MESSAGE))
       feedback('actionRefused')
     } finally {
       setBusy(false)
@@ -594,7 +595,7 @@ function ClaimDetail({
                   onClick={() =>
                     void removePayeClaim(organizationId, item)
                       .then(onClose)
-                      .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not delete it.'))
+                      .catch((e: unknown) => setError(plainErrorMessage(e, 'Could not delete it.')))
                   }
                 >
                   {PAYE_CLAIM_DELETE_LABEL}
@@ -687,7 +688,7 @@ function ClaimSheet(props: {
     } catch (e: unknown) {
       // 1.30.0 review: a refused or failed save leaves no new copy behind where line managers and admins could read it.
       await discardClaimEvidence(organizationId, uploaded)
-      setError(e instanceof Error ? e.message : 'It could not be saved.')
+      setError(plainErrorMessage(e, 'It could not be saved.'))
       feedback('actionRefused')
     } finally {
       setSaving(false)

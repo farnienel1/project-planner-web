@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { doc, getDoc, Timestamp, updateDoc } from 'firebase/firestore'
@@ -72,7 +73,7 @@ export default function ConfirmAccountClient() {
         }
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Could not confirm your account')
+          setError(plainErrorMessage(err, 'Could not confirm your account.'))
         }
       }
     }
