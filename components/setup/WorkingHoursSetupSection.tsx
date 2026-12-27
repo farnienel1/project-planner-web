@@ -252,7 +252,7 @@ function WeekendSection({
                   <div>
                     <FormLabel>Window start</FormLabel>
                     <FormInput
-                      aria-label="Window start"
+                      aria-label={`${dayLabel} window start`}
                       type="time"
                       value={effective.definedWindowStart ?? policy.standardDayStart}
                       onChange={(e) => patchWeekend({ definedWindowStart: e.target.value })}
@@ -261,7 +261,7 @@ function WeekendSection({
                   <div>
                     <FormLabel>Window end</FormLabel>
                     <FormInput
-                      aria-label="Window end"
+                      aria-label={`${dayLabel} window end`}
                       type="time"
                       value={effective.definedWindowEnd ?? policy.standardDayEnd}
                       onChange={(e) => patchWeekend({ definedWindowEnd: e.target.value })}

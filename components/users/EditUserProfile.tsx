@@ -1540,6 +1540,7 @@ export function EditUserProfile({
     setConfirmDelete(false)
     if (lineManagerBlocks(target, { kind: 'delete' })) return
     setError(null)
+    setSuccess(null)
     setBusyAction('delete')
     const deleted = target
     const deletedName = personSignatureName(deleted)
@@ -1641,6 +1642,7 @@ export function EditUserProfile({
     if (!mayChangeSuperAdmin || !target || !currentUser || !organization?.id || transferring) return
     setTransferring(true)
     setError(null)
+    setSuccess(null)
     try {
       await transferSuperAdmin(organization.id, currentUser.id, successor.id, rosterDocs)
       await reloadSignedInProfile()
@@ -2181,6 +2183,7 @@ export function EditUserProfile({
               >
                 <div className="up-months">
                   <Select
+                    aria-label="Leave year start month"
                     value={String(target.annualLeaveYearStartMonth ?? leaveYearNotSet.start)}
                     disabled={!canEdit}
                     onChange={(e) => {
@@ -2197,6 +2200,7 @@ export function EditUserProfile({
                   </Select>
                   <em aria-hidden="true">→</em>
                   <Select
+                    aria-label="Leave year end month"
                     value={String(target.annualLeaveYearEndMonth ?? leaveYearNotSet.end)}
                     disabled={!canEdit}
                     onChange={(e) => {
@@ -2322,6 +2326,7 @@ export function EditUserProfile({
                         >
                           <div className="up-payrow">
                             <Input
+                              aria-label={field === 'vatNumber' ? 'VAT number' : 'UTR number'}
                               value={draft ?? ''}
                               autoComplete="off"
                               placeholder={saved ? shown : ''}
@@ -2554,6 +2559,7 @@ export function EditUserProfile({
                     setShowChangeType(false)
                     setDraftAccountType(null)
                     setDraftTypePermissions(null)
+                    setSuccess(null)
                   }}
                   className="pu-btn sm"
                   style={{ alignSelf: 'flex-start' }}

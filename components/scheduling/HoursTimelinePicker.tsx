@@ -255,7 +255,7 @@ export function HoursTimelinePicker({
                   className="absolute inset-y-1 rounded-xs bg-white/50"
                   style={{
                     left: `${fraction(Math.max(startMin, breakStart)) * 100}%`,
-                    width: `${Math.max(0.4, fraction(Math.min(endMin, breakEnd)) - fraction(Math.max(startMin, breakStart))) * 100}%`,
+                    width: `${Math.max(0.004, fraction(Math.min(endMin, breakEnd)) - fraction(Math.max(startMin, breakStart))) * 100}%`,
                   }}
                 />
               ) : null}
@@ -333,10 +333,10 @@ function Handle({
   const left = fraction(minutes) * 100
   return (
     <div
-      className="pointer-events-none absolute top-0 z-10 -translate-x-1/2"
+      className="pointer-events-none absolute -top-2.5 z-10 -translate-x-1/2"
       style={{ left: `${left}%` }}
     >
-      <span className="mb-0.5 block text-center text-[9px] font-semibold tabular-nums text-(--blue)">
+      <span className="mb-2 block text-center text-[9px] font-semibold tabular-nums text-(--blue)">
         {label}
       </span>
       <span

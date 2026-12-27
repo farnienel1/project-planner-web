@@ -880,6 +880,7 @@ export function OrgSetupWizard() {
                         Work email <span className="req">*</span>
                       </label>
                       <input
+                        aria-label="Work email"
                         className="in"
                         type="email"
                         value={email}
@@ -893,7 +894,7 @@ export function OrgSetupWizard() {
                       <label>
                         Mobile number <span className="muted" style={{ fontWeight: 500 }}>(optional)</span>
                       </label>
-                      <input className="in" value={mobileNumber} onChange={(e) => setMobileNumber(e.target.value)} autoComplete="tel" placeholder="07…" />
+                      <input aria-label="Mobile number" className="in" value={mobileNumber} onChange={(e) => setMobileNumber(e.target.value)} autoComplete="tel" placeholder="07…" />
                     </div>
                     <HoneypotField id="signup-website" value={website} onChange={setWebsite} />
                     {!hasAuthSession ? (
@@ -976,6 +977,7 @@ export function OrgSetupWizard() {
                         Organisation / company name <span className="req">*</span>
                       </label>
                       <input
+                        aria-label="Organisation / company name"
                         className="in"
                         value={organizationName}
                         onChange={(e) => setOrganizationName(e.target.value)}

@@ -383,10 +383,10 @@ export function SiteAuditCreateFlow({ project, personal, onClose, onCreated, onC
                     {personal ? null : (
                       <>
                         <FormLabel>{SITE_AUDIT_FIELD_LABELS.assignee}</FormLabel>
-                        <FormInput aria-label={SITE_AUDIT_FIELD_LABELS.comments} value={item.assignee} onChange={(e) => patch(item.id, { assignee: e.target.value })} placeholder="Assignee name" />
+                        <FormInput aria-label={SITE_AUDIT_FIELD_LABELS.assignee} value={item.assignee} onChange={(e) => patch(item.id, { assignee: e.target.value })} placeholder="Assignee name" />
                         <SiteAuditFieldCounter field="assignee" value={item.assignee} />
                         <FormLabel>{SITE_AUDIT_FIELD_LABELS.annotations}</FormLabel>
-                        <FormTextarea aria-label={SITE_AUDIT_FIELD_LABELS.comments} value={item.annotations} onChange={(e) => patch(item.id, { annotations: e.target.value })} rows={2} />
+                        <FormTextarea aria-label={SITE_AUDIT_FIELD_LABELS.annotations} value={item.annotations} onChange={(e) => patch(item.id, { annotations: e.target.value })} rows={2} />
                         <SiteAuditFieldCounter field="annotations" value={item.annotations} />
                       </>
                     )}
