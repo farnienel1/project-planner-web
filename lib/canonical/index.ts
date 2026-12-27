@@ -3596,6 +3596,7 @@ export { canManageWholesalers } from './staffAccess'
 export type { CompanyActivityNoticeRow, JobFormCollection, JobFormField, JobFormInput, JobSaveFields } from './jobForm'
 export type { EditUserAccess, InvitePlaceholderCreate } from './userForms'
 export { manageableOperative, visitingOperativesManagerAccess, type VisitingOperativesManagerAccess } from './visitingOperativesManager'
+export { staffEntriesNeeded, staffEntryCreateDocument, type StaffEntryList, type StaffEntryNeeded } from './staffEntries'
 export type { WholesalerContactInput } from './operationsDocuments'
 
 // 1.131.0 leave decisions, row actions and adjustments (Android P272, P274, P275, P281)

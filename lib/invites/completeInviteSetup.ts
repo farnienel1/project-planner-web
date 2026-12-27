@@ -29,6 +29,7 @@ import { sharedDocumentPayWrite } from '@/lib/canonical/payProfile'
 import { privatePayFor, securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { MEMBER_NAMES_COLLECTION, memberNameJoinEntry, memberNameWriteFields, type NamedPerson } from '@/lib/canonical/memberNames'
 import { clearPendingJoinName, savePendingJoinName } from '@/lib/staff/pendingJoinName'
+import { askForStaffEntries } from '@/lib/staff/staffEntries'
 
 /**
  * Rulebook 1.82.0 §11 (owner 24 Nov, item 3): joining an organisation gives the person their own name there —
@@ -311,6 +312,7 @@ export async function completeInvitationPasswordSetup(params: {
     await waitForOrganizationClaims(authResult.user, record.organizationId)
     // 1.82.0: the name the inviting company typed (its placeholder, else the invitation), never the other company's.
     await ensureJoinMemberName(authUid, record.organizationId, [claimedUser, record, ownUser])
+    await askForStaffEntries(record.organizationId)
     return
   }
 
@@ -440,4 +442,7 @@ export async function completeInvitationPasswordSetup(params: {
   await ensureJoinMemberName(authUid, record.organizationId, [claimedUser, record, nextUser, ownUser])
   const { grantMfaSkip } = await import('@/lib/auth/mfa/mfaClient')
   await grantMfaSkip({ invitationId: params.invitationId })
+  // Rulebook 1.202.0 §11: their entry on Operatives or Managers, without which nobody can pick them for a task. A failure
+  // never stops the setup: a manager's or an admin's next visit makes it (`staffEntriesLive`).
+  await askForStaffEntries(record.organizationId)
 }

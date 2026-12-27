@@ -1156,7 +1156,9 @@ export const useUserStore = create<UserStoreState>(() => ({
     // leaves it out and they are told (`formerRecordSkipped`); an admin can link the id later in Data health.
     const adminDelete = !actorManagesOperatives
     const placeholder = stored.passwordSet !== true
-    const formerRecordSkipped = keepFormer && !adminDelete && (placeholder || operativeRows.length + managerRows.length > 0)
+    // An entry with the account's own id needs no record of its own: the person's record above has that id.
+    const rowUnrecorded = [...operativeRows, ...managerRows].some((row) => row.id.toLowerCase() !== userId.toLowerCase())
+    const formerRecordSkipped = keepFormer && !adminDelete && (placeholder || rowUnrecorded)
     const formerPerson = keepFormer && (adminDelete || !placeholder)
       ? formerPersonRecordFields({
           person: {

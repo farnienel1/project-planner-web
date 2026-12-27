@@ -30,6 +30,7 @@ import { PasskeyReminder } from '@/components/auth/PasskeyReminder'
 import { installMemberNames } from '@/lib/staff/memberNamesLive'
 import { installMemberLineManagers } from '@/lib/staff/memberLineManagersLive'
 import { installMemberDetails } from '@/lib/staff/memberDetailsLive'
+import { installStaffEntries } from '@/lib/staff/staffEntriesLive'
 
 export default function DashboardLayout({
   children,
@@ -47,6 +48,8 @@ export default function DashboardLayout({
   useEffect(() => installMemberLineManagers(), [])
   // §11, §14: what this company keeps of a visiting member (mobile, photo, trade, leave settings, Timesheets).
   useEffect(() => installMemberDetails(), [])
+  // Rulebook 1.202.0 §11: colleagues without an entry on Operatives or Managers get one.
+  useEffect(() => installStaffEntries(), [])
   const needsMfa =
     mfaPending ||
     isMfaGateOpen(user?.id || firebaseUser?.uid) ||
