@@ -1,4 +1,4 @@
-import { collection, doc, getDoc, getDocs, query, setDoc, Timestamp, where, writeBatch } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, Timestamp, where, writeBatch } from 'firebase/firestore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import { normalizeLineManagerIds, permissionsToFirestoreMap } from '@/lib/firebase/userPayload'
 import { EMAIL_ALREADY_USED_MESSAGE, invitePlaceholderUserCreateFields, payProfileWriteFieldsFromProfileWrite, PAY_PROFILES_COLLECTION, sharedDocumentPayWrite, userMissingLevel, writeMetadataFields } from '@/lib/canonical'
@@ -7,6 +7,7 @@ import { invitationCreateFields } from '@/lib/canonical/createDocuments'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { createWritePayload } from '@/lib/firebase/partialWrite'
 import { withTimeout } from '@/lib/client/withTimeout'
+import { confirmedWrite, type WaitingWrite } from '@/lib/works/watchWrite'
 import {
   invitationReadErrorIsSkippable,
   inviteEmailOrgLookupConstraints,
@@ -51,6 +52,8 @@ export type InviteUserCoreInput = {
   annualLeaveYearAllowanceKey?: string
   hasNoLineManager?: boolean
   invitedBy: string
+  /** Hears when the server has not answered the save yet (`confirmedWrite`), so the screen can say so. */
+  onWaiting?: (state: WaitingWrite) => void
 }
 
 export type InviteUserCoreResult = {
@@ -223,9 +226,11 @@ export async function inviteUserCore(input: InviteUserCoreInput): Promise<Invite
   // Rulebook 1.128.0 `invitePlaceholderUserCreateFields`: the whole placeholder, from the invitation as stored.
   const created = invitePlaceholderUserCreateFields(invitationData, { userId })
   if (!created.ok) throw new Error('This person could not be invited. Check their details and try again.')
-  const now = Timestamp.now()
   const placeholder: Record<string, unknown> = { ...created.set }
-  for (const key of created.serverTimeFields) placeholder[key] = now
+  // The server's clock, as the rulebook says and both phones do. With this computer's clock in both fields the security
+  // rules never answered the save of a founder, an admin with every switch on or a manager with Operatives
+  // (tests/methodTernary.rules.test.ts).
+  for (const key of created.serverTimeFields) placeholder[key] = serverTimestamp()
   // Rulebook 1.26.0 (`sharedDocumentPayWrite`): with `privatePay` on, the placeholder users document carries no pay;
   // the invited pay goes to the placeholder's pay profile (written after the placeholder exists, so the rules can
   // check who may change its pay). The invitation itself still stores the pay it will apply.
@@ -238,7 +243,7 @@ export async function inviteUserCore(input: InviteUserCoreInput): Promise<Invite
   batch.set(doc(db, 'invitations', invitationId), invitationData)
   batch.set(doc(db, 'users', userId), sharedDocumentPayWrite(placeholder, { privatePay }))
   batch.set(doc(db, 'organizations', input.organizationId, 'userEmails', emailLower), { userId })
-  await batch.commit()
+  await confirmedWrite(batch.commit(), input.onWaiting)
   const payFields = privatePay ? payProfileWriteFieldsFromProfileWrite(userId, placeholder) : null
   if (payFields) {
     await setDoc(

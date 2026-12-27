@@ -4,9 +4,11 @@ import {
   WRITE_CONFIRM_TIMEOUT_MS,
   WRITE_UNCONFIRMED_AFTER_MS,
   confirmWriteWithin,
+  confirmedWrite,
   watchWrite,
   whenQueued,
   type LaterWriteStatus,
+  type WaitingWrite,
   type WriteStatus,
 } from './watchWrite.ts'
 
@@ -175,4 +177,24 @@ test('whenQueued throws a failure that comes before anything is queued', async (
 test('whenQueued also resolves for a write that finishes without queuing (nothing to write)', async () => {
   const { write } = await whenQueued(async () => 7)
   assert.equal(await write, 7)
+})
+
+// Add user (27 Dec): the next step needs the server's answer, so the save is waited for to its end, with a word meanwhile.
+
+test('confirmedWrite: answered in time says nothing, and gives the answer or the refusal', async () => {
+  const said: WaitingWrite[] = []
+  assert.equal(await confirmedWrite(Promise.resolve('id'), (state) => said.push(state), 20, 40), 'id')
+  await assert.rejects(confirmedWrite(Promise.reject(new Error('no')), (state) => said.push(state), 20, 40), /^Error: no$/)
+  await new Promise((r) => setTimeout(r, 60))
+  assert.deepEqual(said, [])
+})
+
+test('confirmedWrite: no answer yet is said, then not confirmed, and a late answer still counts', async () => {
+  const said: WaitingWrite[] = []
+  let answer!: (value: string) => void
+  const done = confirmedWrite(new Promise<string>((r) => (answer = r)), (state) => said.push(state), 10, 30)
+  await new Promise((r) => setTimeout(r, 60))
+  assert.deepEqual(said, ['waiting', 'unconfirmed'])
+  answer('late')
+  assert.equal(await done, 'late')
 })

@@ -5,11 +5,15 @@ import {
   normalizeDocumentId,
   personIdSet,
   rosterSegment,
+  UNKNOWN_PERSON_LABEL,
 } from '@/lib/canonical'
 import { personDisplayName } from '@/lib/settings/orgHubUtils'
 
 /** Label for a stored excluded id that names nobody on the roster any more (a deleted person). */
 export const EXCLUDED_REMOVED_USER_LABEL = 'Removed user'
+
+/** Under `UNKNOWN_PERSON_LABEL`: a colleague whose account the server does not show to the person looking. */
+export const EXCLUDED_HIDDEN_USER_NOTE = 'Works here, but you cannot see their account'
 
 export type ExcludedUsersPickerRow = {
   /** Stable React key. */
@@ -40,7 +44,8 @@ type RosterUser = Pick<User, 'id' | 'email' | 'firstName' | 'surname'> & Paramet
  *
  * Stored ids that match no current person each get a row so the admin can untick them; nothing is written until Save.
  * A known person who is no longer current (inactive or pending) keeps their name with the status; an id nobody on
- * the roster goes by (or an anonymised profile) reads `Removed user`.
+ * the roster goes by (or an anonymised profile) reads `Removed user`. A colleague the server does not show to this person
+ * (`rosterHiddenIds`: their own company is another one) still works here, so their id never reads as removed.
  */
 export function excludedUsersPickerRows<T extends RosterUser>(input: {
   users: readonly T[]
@@ -48,7 +53,10 @@ export function excludedUsersPickerRows<T extends RosterUser>(input: {
   rosterDocuments?: readonly T[] | null
   claimedEmails?: readonly string[] | null
   excludedIds: readonly string[]
+  /** People of this company whose account the server does not show to this person (`rosterHiddenIds`). */
+  hiddenIds?: readonly string[] | null
 }): ExcludedUsersPickerRow[] {
+  const hiddenKeys = new Set((input.hiddenIds ?? []).map((id) => normalizeDocumentId(id)).filter(Boolean))
   const roster = input.rosterDocuments && input.rosterDocuments.length > 0 ? input.rosterDocuments : input.users
   const excludedKeys = new Set(input.excludedIds.map((id) => normalizeDocumentId(id)).filter(Boolean))
   const listed = listedRosterUsers(input.users, input.claimedEmails ?? null)
@@ -82,11 +90,12 @@ export function excludedUsersPickerRows<T extends RosterUser>(input: {
     )
     const removed = !known || listedCurrentLabourPeople([known]).length === 0
     const segment = known ? rosterSegment(known) : null
+    const hidden = !known && hiddenKeys.has(key)
     storedRows.push({
       key: `stored:${key}`,
       kind: 'stored',
-      title: removed ? EXCLUDED_REMOVED_USER_LABEL : personDisplayName(known),
-      subtitle: removed ? 'No longer in this organisation' : segment === 'pending' ? 'Pending' : 'Inactive',
+      title: hidden ? UNKNOWN_PERSON_LABEL : removed ? EXCLUDED_REMOVED_USER_LABEL : personDisplayName(known),
+      subtitle: hidden ? EXCLUDED_HIDDEN_USER_NOTE : removed ? 'No longer in this organisation' : segment === 'pending' ? 'Pending' : 'Inactive',
       ids: [id],
       primaryId: id,
       excluded: true,

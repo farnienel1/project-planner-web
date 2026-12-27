@@ -34,6 +34,8 @@ export type InviteUserInput = {
   annualLeaveYearAllowance?: number
   annualLeaveYearAllowanceKey?: string
   hasNoLineManager?: boolean
+  /** Hears when the server has not answered the save yet, so the screen can say so. */
+  onWaiting?: InviteUserCoreInput['onWaiting']
 }
 
 interface InviteState {

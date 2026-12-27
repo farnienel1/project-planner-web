@@ -92,6 +92,10 @@ import {
   SuccessBanner,
   ErrorBanner,
 } from '@/components/settings/primitives'
+import { ProfileBanner } from '@/components/users/profile-ui'
+import { useWarnBeforeUnload } from '@/lib/client/useWarnBeforeUnload'
+import { profileSavePendingMessage, profileSaveUnconfirmedMessage } from '@/lib/users/profileSaveNotice'
+import type { WaitingWrite } from '@/lib/works/watchWrite'
 import { feedback } from '@/lib/feedbackSounds/feedback'
 import { isTimeoutError, withAbortTimeout } from '@/lib/client/withTimeout'
 import { INVITE_EMAIL_TIMEOUT_MESSAGE, INVITE_EMAIL_TIMEOUT_MS, inviteEmailTimeoutNote } from '@/lib/invites/inviteEmailTimeout'
@@ -267,6 +271,16 @@ export function AddUserScreen() {
   const [annualLeaveDefaults, setAnnualLeaveDefaults] = useState(DEFAULT_ANNUAL_LEAVE)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
+  // Owner bug 17 Nov: a save never sticks on "Saving…". Said after 15 s without an answer, and again after 90 s.
+  const [waiting, setWaiting] = useState<WaitingWrite | null>(null)
+  useWarnBeforeUnload(waiting !== null)
+  const pageOpen = useRef(true)
+  useEffect(() => {
+    pageOpen.current = true
+    return () => {
+      pageOpen.current = false
+    }
+  }, [])
   const [error, setError] = useState<string | null>(null)
   const [rateError, setRateError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
@@ -603,7 +617,9 @@ export function AddUserScreen() {
         annualLeaveYearEndMonth: form.annualLeaveEnabled ? annualLeaveDefaults.endMonth : undefined,
         annualLeaveCarriesOver: form.annualLeaveEnabled ? annualLeaveDefaults.carriesOver : undefined,
         hasNoLineManager: mayHaveNoLineManager && form.hasNoLineManager,
+        onWaiting: setWaiting,
       })
+      setWaiting(null)
 
       let formerLinkNote = ''
       if (linkFormer) {
@@ -702,7 +718,10 @@ export function AddUserScreen() {
       }
 
       setSaved(true)
-      window.setTimeout(() => router.push(backHref), 2200)
+      // Not when the person went to another page while the server had not answered.
+      window.setTimeout(() => {
+        if (pageOpen.current) router.push(backHref)
+      }, 2200)
       // Owner decision 10: saved with the email failed still plays userInvited (the message says so).
       feedback('userInvited')
     } catch (err: unknown) {
@@ -710,6 +729,7 @@ export function AddUserScreen() {
       feedback('actionRefused')
     } finally {
       setSaving(false)
+      setWaiting(null)
     }
   }
 
@@ -1158,6 +1178,13 @@ export function AddUserScreen() {
       <div className="space-y-3 pt-2">
         {/* Repeat the refusal next to the button, so the reason is visible where the person pressed Save. */}
         {error && <ErrorBanner message={error} />}
+        {waiting && (
+          <ProfileBanner tone={waiting === 'waiting' ? 'amber' : 'red'}>
+            {(waiting === 'waiting' ? profileSavePendingMessage : profileSaveUnconfirmedMessage)(
+              [form.firstName, form.surname].map((part) => part.trim()).filter(Boolean).join(' ') || form.email.trim()
+            )}
+          </ProfileBanner>
+        )}
         <SaveButton saving={saving} saved={saved} onClick={() => handleSubmit()} />
         <p className="mt-3 text-center text-xs text-slate-400">
           {ghostOn

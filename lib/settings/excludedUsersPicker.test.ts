@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  EXCLUDED_HIDDEN_USER_NOTE,
   EXCLUDED_REMOVED_USER_LABEL,
   excludedCurrentPeopleCount,
   excludedIdsAfterToggle,
@@ -105,4 +106,12 @@ test('search matches name or email', () => {
     filterExcludedUsersPickerRows(rows, 'BOB@').map((row) => row.primaryId),
     ['u-bob']
   )
+})
+
+test('a colleague whose account the server does not show is never called removed', () => {
+  const rows = excludedUsersPickerRows({ users: [ada], excludedIds: ['U-HIDDEN', 'u-gone'], hiddenIds: ['u-hidden'] })
+  assert.deepEqual(rows.filter((row) => row.kind === 'stored').map((row) => [row.title, row.subtitle, row.ids]), [
+    ['Unknown person', EXCLUDED_HIDDEN_USER_NOTE, ['U-HIDDEN']],
+    [EXCLUDED_REMOVED_USER_LABEL, 'No longer in this organisation', ['u-gone']],
+  ])
 })
