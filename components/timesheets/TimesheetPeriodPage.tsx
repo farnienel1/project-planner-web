@@ -186,7 +186,7 @@ import { SignaturePad } from '@/components/timesheets/SignaturePad'
 import { signaturePngSrc } from '@/lib/signature/signatureImage'
 import { LoadingSpinner } from '@/components/dashboard/PageShell'
 import { formatAbbreviatedDayInZone, formatStampInZone } from '@/lib/orgTime/zoneTime'
-import { formatTimesheetHours, overtimeHoursBeyondPaidStandard, overtimeHoursText, paidBookedHours } from '@/lib/timesheets/timesheetHours'
+import { formatTimesheetHours, overtimeHoursBeyondPaidStandard, overtimeHoursText, paidBookedHours, shownOvertimeRate } from '@/lib/timesheets/timesheetHours'
 import { dateFromDayKey, dayKey } from '@/lib/ios-parity/londonTime'
 import { HoursTimelinePicker } from '@/components/scheduling/HoursTimelinePicker'
 import { confirmCustomHoursBreak } from '@/lib/scheduling/bookingSlotRules'
@@ -1997,7 +1997,7 @@ export function TimesheetPeriodPage({
         .then(({ bytes, notDrawn }) => {
           setInvoicePdf(bytes)
           setInvoiceEvidenceNote(
-            notDrawn > 0 ? `${notDrawn} piece(s) of evidence could not be shown in the PDF and are listed instead.` : `${pages.length} evidence page(s) added after the timesheet.`
+            notDrawn > 0 ? `${notDrawn} piece(s) of evidence could not be shown in the PDF and are listed instead.` : `${pages.length} evidence page${pages.length === 1 ? '' : 's'} added after the timesheet.`
           )
         })
         .catch(() => setInvoiceEvidenceNote('The evidence pages could not be added. The timesheet is ready without them.'))
@@ -3874,9 +3874,12 @@ function EditHoursSheet({
 }) {
   const currency = useOrganizationCurrency()
   if (!line) return null
-  const paid = paidBookedHours('customHours', start, end, policy, breakRemoved, line.date)
-  const ot = overtimeHoursBeyondPaidStandard(line.date, 'customHours', start, end, policy, breakRemoved)
-  const otHoursText = overtimeHoursText(line.date, 'customHours', start, end, policy, breakRemoved)
+  const typedRate = typedOvertimeRate(line, otText)
+  // The hours shown are priced as the amount is (`payrollLineEdit`): the typed rate, else the booking's own.
+  const shownRate = shownOvertimeRate(line, typedRate)
+  const paid = paidBookedHours('customHours', start, end, policy, breakRemoved, line.date, shownRate)
+  const ot = overtimeHoursBeyondPaidStandard(line.date, 'customHours', start, end, policy, breakRemoved, shownRate)
+  const otHoursText = overtimeHoursText(line.date, 'customHours', start, end, policy, breakRemoved, shownRate)
   // 1.46.0: the booking as edited, priced by the rulebook (`revisedPayrollLineAmounts`), standard and overtime together.
   const edit = payrollLineEdit({
     row: line,
@@ -3884,7 +3887,7 @@ function EditHoursSheet({
     startTime: start,
     endTime: end,
     breakRemoved,
-    otMultiplierOverride: typedOvertimeRate(line, otText),
+    otMultiplierOverride: typedRate,
     policy,
     timeZone,
     employment,
@@ -3923,6 +3926,7 @@ function EditHoursSheet({
           onEnd={onEnd}
           onBreak={onBreak}
           showBreak={!line.isOvertimeLine}
+          otMultiplierOverride={shownRate}
         />
       </div>
       {line.isOvertimeLine ? (

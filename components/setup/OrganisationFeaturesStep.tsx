@@ -203,6 +203,7 @@ export function OrganisationFeaturesStep({
             <div className="flex items-center justify-between px-4 py-3">
               <span className="text-sm font-medium text-slate-700">Material cut-off time</span>
               <FormInput
+                aria-label="Material cut-off time"
                 type="time"
                 value={cutoffTime}
                 onChange={(e) => {

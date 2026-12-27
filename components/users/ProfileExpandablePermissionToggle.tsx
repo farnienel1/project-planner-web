@@ -94,6 +94,7 @@ export function ProfileExpandablePermissionToggle({
         <button
           type="button"
           role="switch"
+          aria-label={def.title}
           aria-checked={checked}
           disabled={disabled && !lockedMessage}
           onClick={onSwitch}

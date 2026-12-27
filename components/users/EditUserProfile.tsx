@@ -1416,6 +1416,8 @@ export function EditUserProfile({
   const handlePasswordReset = async () => {
     if (!target?.passwordSet) return
     setBusyAction('reset')
+    setError(null)
+    setSuccess(null)
     try {
       await sendPasswordReset(target, organization?.id)
       setSuccess('Password reset email sent.')
@@ -1429,6 +1431,8 @@ export function EditUserProfile({
   const handleResendInvite = async () => {
     if (!target || !organization?.id) return
     setBusyAction('invite')
+    setError(null)
+    setSuccess(null)
     try {
       // The open invitation again, a new one only when there is none (as iOS); never Add User or the placeholder again.
       await resendInvitationEmail({
@@ -1534,6 +1538,7 @@ export function EditUserProfile({
     if (!target || !mayDeleteTarget) return
     if (serverWaitRef.current != null) return
     setConfirmDelete(false)
+    setSuccess(null)
     if (lineManagerBlocks(target, { kind: 'delete' })) return
     setError(null)
     setBusyAction('delete')
@@ -1637,6 +1642,7 @@ export function EditUserProfile({
     if (!mayChangeSuperAdmin || !target || !currentUser || !organization?.id || transferring) return
     setTransferring(true)
     setError(null)
+    setSuccess(null)
     try {
       await transferSuperAdmin(organization.id, currentUser.id, successor.id, rosterDocs)
       await reloadSignedInProfile()
@@ -1844,11 +1850,21 @@ export function EditUserProfile({
         }
       />
 
-      {error || pageSaveNotice ? (
-        <div className="stay-in-view flex flex-col gap-2" role="alert">
-          {error ? <ProfileBanner tone="red">{error}</ProfileBanner> : null}
-          {pageSaveNotice ? (
-            <ProfileBanner tone={pageSaveNotice.status === 'pending' ? 'amber' : 'red'}>{pageSaveNotice.message}</ProfileBanner>
+      {/* In view wherever the page is scrolled to: the account actions are at its foot. */}
+      {error || pageSaveNotice || (success && !saved) ? (
+        <div className="stay-in-view flex flex-col gap-2">
+          {error || pageSaveNotice ? (
+            <div className="flex flex-col gap-2" role="alert">
+              {error ? <ProfileBanner tone="red">{error}</ProfileBanner> : null}
+              {pageSaveNotice ? (
+                <ProfileBanner tone={pageSaveNotice.status === 'pending' ? 'amber' : 'red'}>{pageSaveNotice.message}</ProfileBanner>
+              ) : null}
+            </div>
+          ) : null}
+          {success && !saved ? (
+            <div role="status">
+              <ProfileBanner tone="green">{success}</ProfileBanner>
+            </div>
           ) : null}
         </div>
       ) : null}
@@ -1868,7 +1884,6 @@ export function EditUserProfile({
       {canEdit && accountTypeRepair && !draftAccountType ? (
         <ProfileBanner tone="amber">{ACCOUNT_TYPE_OUT_OF_SYNC_MESSAGE}</ProfileBanner>
       ) : null}
-      {success && !saved && <ProfileBanner tone="green">{success}</ProfileBanner>}
       {typeSaving && <ProfileBanner tone="blue">Saving account type…</ProfileBanner>}
       {draftAccountType && (
         <ProfileBanner tone="blue">
@@ -2168,6 +2183,7 @@ export function EditUserProfile({
               >
                 <div className="up-months">
                   <Select
+                    aria-label="Leave year start month"
                     value={String(target.annualLeaveYearStartMonth ?? leaveYearNotSet.start)}
                     disabled={!canEdit}
                     onChange={(e) => {
@@ -2184,6 +2200,7 @@ export function EditUserProfile({
                   </Select>
                   <em aria-hidden="true">→</em>
                   <Select
+                    aria-label="Leave year end month"
                     value={String(target.annualLeaveYearEndMonth ?? leaveYearNotSet.end)}
                     disabled={!canEdit}
                     onChange={(e) => {
@@ -2309,6 +2326,7 @@ export function EditUserProfile({
                         >
                           <div className="up-payrow">
                             <Input
+                              aria-label={field === 'vatNumber' ? 'VAT number' : 'UTR number'}
                               value={draft ?? ''}
                               autoComplete="off"
                               placeholder={saved ? shown : ''}
@@ -2455,6 +2473,7 @@ export function EditUserProfile({
                     if (!organization?.id || !target) return
                     setBusyAction('fix-email')
                     setError(null)
+                    setSuccess(null)
                     try {
                       const { jsonAuthHeaders } = await import('@/lib/security/clientAuthHeaders')
                       const response = await fetch('/api/support/login-email', {
@@ -2540,6 +2559,7 @@ export function EditUserProfile({
                     setShowChangeType(false)
                     setDraftAccountType(null)
                     setDraftTypePermissions(null)
+                    setSuccess(null)
                   }}
                   className="pu-btn sm"
                   style={{ alignSelf: 'flex-start' }}

@@ -1532,6 +1532,7 @@ export function ProjectHealthSafetySection({
             <HsFieldCard>
               <p className="text-[11px] font-semibold uppercase text-slate-400">Date</p>
               <input
+                aria-label="Date"
                 type="date"
                 value={schedule.dayKey}
                 onChange={(e) => setSchedule({ ...schedule, dayKey: e.target.value })}
@@ -1541,6 +1542,7 @@ export function ProjectHealthSafetySection({
             <HsFieldCard>
               <p className="text-[11px] font-semibold uppercase text-slate-400">Time</p>
               <input
+                aria-label="Time"
                 type="time"
                 value={schedule.time}
                 onChange={(e) => setSchedule({ ...schedule, time: e.target.value })}

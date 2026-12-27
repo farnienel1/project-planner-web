@@ -229,7 +229,7 @@ export function FeedbackDetailScreen({ ideaId }: { ideaId: string }) {
                 </p>
                 {editingId === comment.id ? (
                   <>
-                    <textarea value={editBody} onChange={(e) => setEditBody(e.target.value)} className="pp-in mt-2 min-h-[70px]" />
+                    <textarea aria-label="Comment" value={editBody} onChange={(e) => setEditBody(e.target.value)} className="pp-in mt-2 min-h-[70px]" />
                     <div className="mt-2 flex gap-2">
                       <button
                         type="button"

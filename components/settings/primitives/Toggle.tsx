@@ -7,8 +7,8 @@ export function Toggle({
   checked: boolean
   onChange: (v: boolean) => void
   disabled?: boolean
-  /** The switch's name for screen readers, when no visible label is tied to it. */
-  ariaLabel?: string
+  /** The switch's name for screen readers: the words beside it. */
+  ariaLabel: string
 }) {
   return (
     <button

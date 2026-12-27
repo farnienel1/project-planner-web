@@ -235,6 +235,7 @@ export function FeedbackBoardScreen() {
                 ))}
               </div>
               <select
+                aria-label="Status"
                 className="rounded-2xl border border-(--line) bg-white px-3 py-2 text-sm font-medium shadow-xs"
                 value={status}
                 onChange={(e) => setStatus(e.target.value as StatusFilter)}
@@ -248,6 +249,7 @@ export function FeedbackBoardScreen() {
                 <option value="not_planned">Not planned</option>
               </select>
               <select
+                aria-label="Whose ideas"
                 className="rounded-2xl border border-(--line) bg-white px-3 py-2 text-sm font-medium shadow-xs"
                 value={mine}
                 onChange={(e) => setMine(e.target.value as MineFilter)}

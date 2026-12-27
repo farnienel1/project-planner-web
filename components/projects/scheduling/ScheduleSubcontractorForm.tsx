@@ -276,7 +276,7 @@ export function ScheduleSubcontractorForm({
                   <p className="text-sm font-semibold text-slate-900">{sub.name}</p>
                   <p className="text-xs text-slate-500">{sub.subcontractorType}</p>
                 </div>
-                <span className="text-xs text-slate-500">{sub.contacts.length} contact(s)</span>
+                <span className="text-xs text-slate-500">{sub.contacts.length} operative{sub.contacts.length === 1 ? '' : 's'}</span>
               </button>
             ))
           )}
@@ -308,7 +308,7 @@ export function ScheduleSubcontractorForm({
           {!useGeneralAttendance && (
             <div className="space-y-2">
               {selectedSubcontractor.contacts.length === 0 ? (
-                <p className="text-sm text-slate-500">No contacts on this sub contractor. Use general attendance.</p>
+                <p className="text-sm text-slate-500">No operatives on this sub contractor yet. Use general attendance.</p>
               ) : (
                 selectedSubcontractor.contacts.map((contact) => {
                   const selected = selectedContactIds.has(contact.id)
@@ -363,10 +363,10 @@ export function ScheduleSubcontractorForm({
 
       {error && <ErrorBanner message={error} />}
 
-      <div className="fixed bottom-0 left-0 right-0 border-t border-slate-200 bg-white/95 p-4 backdrop-blur-sm md:pl-64">
+      <div className="fixed bottom-0 left-0 right-0 border-t border-slate-200 bg-white/95 p-4 backdrop-blur-sm lg:left-[244px]">
         <div className="mx-auto max-w-3xl">
           <p className="mb-2 text-xs text-slate-500">
-            {selectedSubcontractorId ? '1 sub contractor' : 'No sub contractor'} · {slotsList.length} day(s)
+            {selectedSubcontractorId ? '1 sub contractor' : 'No sub contractor'} · {slotsList.length} day{slotsList.length === 1 ? '' : 's'}
           </p>
           <button
             type="button"

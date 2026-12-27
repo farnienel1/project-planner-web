@@ -54,6 +54,7 @@ export function AnnualLeaveSetupSection({
           <div>
             <FormLabel>Days per year</FormLabel>
             <FormInput
+              aria-label="Days per year"
               type="number"
               min={0}
               max={365}
@@ -77,6 +78,7 @@ export function AnnualLeaveSetupSection({
               <div className="flex-1">
                 <FormLabel>Starts</FormLabel>
                 <FormSelect
+                  aria-label="Starts"
                   value={value.startMonth}
                   onChange={(e) => {
                     const next = parseBoundedInteger(e.target.value, { min: 1, max: 12 })
@@ -94,6 +96,7 @@ export function AnnualLeaveSetupSection({
               <div className="flex-1">
                 <FormLabel>Ends</FormLabel>
                 <FormSelect
+                  aria-label="Ends"
                   value={value.endMonth}
                   onChange={(e) => {
                     const next = parseBoundedInteger(e.target.value, { min: 1, max: 12 })
@@ -128,6 +131,7 @@ export function AnnualLeaveSetupSection({
           </p>
           <FormLabel required>Region</FormLabel>
           <FormSelect
+            aria-label="Region"
             value={normalizeBankHolidayRegionId(countryCode) || DEFAULT_BANK_HOLIDAY_REGION_ID}
             onChange={(e) => {
               onRegionChange(e.target.value, bankHolidayRegionLabel(e.target.value))

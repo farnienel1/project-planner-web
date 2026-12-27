@@ -13,7 +13,7 @@ import {
   hoursBreakdownForDates,
 } from '@/lib/scheduling/bookingSlotRules'
 import { HoursBreakdownBox, HoursBreakdownSummary } from '@/components/scheduling/HoursBreakdownBox'
-import { BOOKING_TIME_STEP_MINUTES as SNAP, bookingBreakText, customHoursTimesError } from '@/lib/canonical'
+import { BOOKING_TIME_STEP_MINUTES as SNAP, bookingBreakText, customHoursTimesError, type BookingHoursBreakdownDays } from '@/lib/canonical'
 
 const HOURS = Array.from({ length: 24 }, (_, i) => i)
 const MINUTES = Array.from({ length: 60 / SNAP }, (_, i) => i * SNAP)
@@ -58,6 +58,7 @@ export function HoursTimelinePicker({
   showBreak = true,
   otMultiplierOverride = null,
   showBreakdown = true,
+  shownHours,
 }: {
   start: string
   end: string
@@ -81,6 +82,11 @@ export function HoursTimelinePicker({
    * sheets with `HoursBreakdownCard`) pass false, so it is never drawn twice.
    */
   showBreakdown?: boolean
+  /**
+   * The hours the sheet's own box shows, when they are not simply these times as custom hours: an untouched AM or PM
+   * booking is paid by its slot. The line under the timeline then says the same.
+   */
+  shownHours?: BookingHoursBreakdownDays | null
 }) {
   const startHm = parse(start)
   const endHm = parse(end)
@@ -149,7 +155,7 @@ export function HoursTimelinePicker({
   // Rulebook 1.69.0 (`bookingHoursBreakdownDays`): one summary line under the timeline and the Hours breakdown box —
   // Normal hours, Overtime, Total paid hours — for every booked day, each under the working hours in effect on it.
   const breakdown = valid
-    ? hoursBreakdownForDates(
+    ? shownHours ?? hoursBreakdownForDates(
         dates && dates.length > 0 ? dates : date ? [date] : [],
         { timeSlot: 'CUSTOM_HOURS', workStartTime: start, workEndTime: end, isBreakRemoved: breakRemoved, otMultiplierOverride },
         policy
@@ -255,7 +261,7 @@ export function HoursTimelinePicker({
                   className="absolute inset-y-1 rounded-xs bg-white/50"
                   style={{
                     left: `${fraction(Math.max(startMin, breakStart)) * 100}%`,
-                    width: `${Math.max(0.4, fraction(Math.min(endMin, breakEnd)) - fraction(Math.max(startMin, breakStart))) * 100}%`,
+                    width: `${Math.max(0.004, fraction(Math.min(endMin, breakEnd)) - fraction(Math.max(startMin, breakStart))) * 100}%`,
                   }}
                 />
               ) : null}
@@ -333,10 +339,10 @@ function Handle({
   const left = fraction(minutes) * 100
   return (
     <div
-      className="pointer-events-none absolute top-0 z-10 -translate-x-1/2"
+      className="pointer-events-none absolute -top-2.5 z-10 -translate-x-1/2"
       style={{ left: `${left}%` }}
     >
-      <span className="mb-0.5 block text-center text-[9px] font-semibold tabular-nums text-(--blue)">
+      <span className="mb-2 block text-center text-[9px] font-semibold tabular-nums text-(--blue)">
         {label}
       </span>
       <span
@@ -366,6 +372,7 @@ function TimeColumn({
       <p className="mb-1 text-[9px] uppercase tracking-[0.4px] text-(--ink3)">{title}</p>
       <div className="flex items-center gap-1">
         <select
+          aria-label={`${title}, hour`}
           value={hour}
           onChange={(e) => onHour(Number(e.target.value))}
           className="h-[100px] flex-1 appearance-none rounded-lg bg-white px-2 text-center text-[16px] font-medium tabular-nums outline-hidden"
@@ -379,6 +386,7 @@ function TimeColumn({
         </select>
         <span className="text-[16px] font-medium">:</span>
         <select
+          aria-label={`${title}, minute`}
           value={minute}
           onChange={(e) => onMinute(Number(e.target.value))}
           className="h-[100px] w-16 appearance-none rounded-lg bg-white px-1 text-center text-[16px] font-medium tabular-nums outline-hidden"

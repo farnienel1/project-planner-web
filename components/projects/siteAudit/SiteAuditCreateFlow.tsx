@@ -313,7 +313,7 @@ export function SiteAuditCreateFlow({ project, personal, onClose, onCreated, onC
             </div>
             <div>
               <FormLabel>Date</FormLabel>
-              <FormInput type="date" value={auditDate} onChange={(e) => setAuditDate(e.target.value)} />
+              <FormInput aria-label="Date" type="date" value={auditDate} onChange={(e) => setAuditDate(e.target.value)} />
             </div>
             {personal || !maySetVisibility ? null : (
               <>
@@ -371,22 +371,22 @@ export function SiteAuditCreateFlow({ project, personal, onClose, onCreated, onC
                     <p className="text-xs font-semibold text-(--ink2)">Taken {siteAuditPhotoStampText(item.takenAt.getTime(), timeZone)}</p>
                     <PhotoUploadLine upload={photoState(item.id)} />
                     <FormLabel>{SITE_AUDIT_FIELD_LABELS.title}</FormLabel>
-                    <FormInput value={item.title} onChange={(e) => patch(item.id, { title: e.target.value, detailsAdded: false })} placeholder="e.g. Front courtyard" />
+                    <FormInput aria-label={SITE_AUDIT_FIELD_LABELS.title} value={item.title} onChange={(e) => patch(item.id, { title: e.target.value, detailsAdded: false })} placeholder="e.g. Front courtyard" />
                     <SiteAuditFieldCounter field="title" value={item.title} />
                     <FormLabel>{SITE_AUDIT_FIELD_LABELS.location}</FormLabel>
-                    <FormInput value={item.location} onChange={(e) => patch(item.id, { location: e.target.value })} placeholder="e.g. Front entrance courtyard" />
+                    <FormInput aria-label={SITE_AUDIT_FIELD_LABELS.location} value={item.location} onChange={(e) => patch(item.id, { location: e.target.value })} placeholder="e.g. Front entrance courtyard" />
                     <SiteAuditFieldCounter field="location" value={item.location} />
                     <FormLabel>{SITE_AUDIT_FIELD_LABELS.comments}</FormLabel>
-                    <FormTextarea value={item.comments} onChange={(e) => patch(item.id, { comments: e.target.value })} rows={3} />
+                    <FormTextarea aria-label={SITE_AUDIT_FIELD_LABELS.comments} value={item.comments} onChange={(e) => patch(item.id, { comments: e.target.value })} rows={3} />
                     <SiteAuditFieldCounter field="comments" value={item.comments} />
                     {/* A personal audit stores no assignee or annotations (rulebook §26), so they are not asked. */}
                     {personal ? null : (
                       <>
                         <FormLabel>{SITE_AUDIT_FIELD_LABELS.assignee}</FormLabel>
-                        <FormInput value={item.assignee} onChange={(e) => patch(item.id, { assignee: e.target.value })} placeholder="Assignee name" />
+                        <FormInput aria-label={SITE_AUDIT_FIELD_LABELS.assignee} value={item.assignee} onChange={(e) => patch(item.id, { assignee: e.target.value })} placeholder="Assignee name" />
                         <SiteAuditFieldCounter field="assignee" value={item.assignee} />
                         <FormLabel>{SITE_AUDIT_FIELD_LABELS.annotations}</FormLabel>
-                        <FormTextarea value={item.annotations} onChange={(e) => patch(item.id, { annotations: e.target.value })} rows={2} />
+                        <FormTextarea aria-label={SITE_AUDIT_FIELD_LABELS.annotations} value={item.annotations} onChange={(e) => patch(item.id, { annotations: e.target.value })} rows={2} />
                         <SiteAuditFieldCounter field="annotations" value={item.annotations} />
                       </>
                     )}

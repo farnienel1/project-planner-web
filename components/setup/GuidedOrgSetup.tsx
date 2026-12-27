@@ -611,15 +611,15 @@ export function GuidedOrgSetup({
           <div className="mt-6 grid gap-5 sm:grid-cols-2">
             <div>
               <FormLabel required>Job number</FormLabel>
-              <FormInput placeholder="e.g. 1042" value={data.project.jobNumber} onChange={(e) => update('project', { jobNumber: e.target.value })} />
+              <FormInput aria-label="Job number" placeholder="e.g. 1042" value={data.project.jobNumber} onChange={(e) => update('project', { jobNumber: e.target.value })} />
             </div>
             <div>
               <FormLabel required>Site name</FormLabel>
-              <FormInput placeholder="e.g. 17 Upper Halliford" value={data.project.siteName} onChange={(e) => update('project', { siteName: e.target.value })} />
+              <FormInput aria-label="Site name" placeholder="e.g. 17 Upper Halliford" value={data.project.siteName} onChange={(e) => update('project', { siteName: e.target.value })} />
             </div>
             <div>
               <FormLabel required>Job type</FormLabel>
-              <FormSelect value={data.project.jobType} onChange={(e) => update('project', { jobType: e.target.value })}>
+              <FormSelect aria-label="Job type" value={data.project.jobType} onChange={(e) => update('project', { jobType: e.target.value })}>
                 {PROJECT_JOB_TYPES.map((t) => (
                   <option key={t} value={t}>{t}</option>
                 ))}
@@ -628,6 +628,7 @@ export function GuidedOrgSetup({
             <div>
               <FormLabel required>Client name</FormLabel>
               <FormInput
+                aria-label="Client name"
                 placeholder="e.g. ABC Contractors"
                 value={data.project.clientName}
                 onChange={(e) => update('project', { clientName: e.target.value })}
@@ -636,11 +637,11 @@ export function GuidedOrgSetup({
             </div>
             <div>
               <FormLabel required>Start date</FormLabel>
-              <FormInput type="date" value={data.project.startDate} onChange={(e) => update('project', { startDate: e.target.value })} />
+              <FormInput aria-label="Start date" type="date" value={data.project.startDate} onChange={(e) => update('project', { startDate: e.target.value })} />
             </div>
             <div>
               <FormLabel required>End date</FormLabel>
-              <FormInput type="date" value={data.project.endDate} onChange={(e) => update('project', { endDate: e.target.value })} />
+              <FormInput aria-label="End date" type="date" value={data.project.endDate} onChange={(e) => update('project', { endDate: e.target.value })} />
             </div>
           </div>
         </>
@@ -657,15 +658,15 @@ export function GuidedOrgSetup({
           <div className="mt-6 grid gap-5 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <FormLabel required>Client name</FormLabel>
-              <FormInput value={data.client.name} onChange={(e) => update('client', { name: e.target.value })} />
+              <FormInput aria-label="Client name" value={data.client.name} onChange={(e) => update('client', { name: e.target.value })} />
             </div>
             <div>
               <FormLabel>Email (optional)</FormLabel>
-              <FormInput type="email" value={data.client.email} onChange={(e) => update('client', { email: e.target.value })} />
+              <FormInput aria-label="Email (optional)" type="email" value={data.client.email} onChange={(e) => update('client', { email: e.target.value })} />
             </div>
             <div>
               <FormLabel>Phone (optional)</FormLabel>
-              <FormInput value={data.client.phone} onChange={(e) => update('client', { phone: e.target.value })} />
+              <FormInput aria-label="Phone (optional)" value={data.client.phone} onChange={(e) => update('client', { phone: e.target.value })} />
             </div>
           </div>
         </>
@@ -682,27 +683,27 @@ export function GuidedOrgSetup({
           <div className="mt-6 grid gap-5 sm:grid-cols-2">
             <div>
               <FormLabel required>Firm name</FormLabel>
-              <FormInput value={data.subcontractor.name} onChange={(e) => update('subcontractor', { name: e.target.value })} />
+              <FormInput aria-label="Firm name" value={data.subcontractor.name} onChange={(e) => update('subcontractor', { name: e.target.value })} />
             </div>
             <div>
               <FormLabel required>Trade type</FormLabel>
-              <FormInput placeholder="e.g. Dry Lining" value={data.subcontractor.tradeType} onChange={(e) => update('subcontractor', { tradeType: e.target.value })} />
+              <FormInput aria-label="Trade type" placeholder="e.g. Dry Lining" value={data.subcontractor.tradeType} onChange={(e) => update('subcontractor', { tradeType: e.target.value })} />
             </div>
             <div>
               <FormLabel>Website (optional)</FormLabel>
-              <FormInput value={data.subcontractor.website} onChange={(e) => update('subcontractor', { website: e.target.value })} />
+              <FormInput aria-label="Website (optional)" value={data.subcontractor.website} onChange={(e) => update('subcontractor', { website: e.target.value })} />
             </div>
             <div>
               <FormLabel>Address (optional)</FormLabel>
-              <FormInput value={data.subcontractor.address} onChange={(e) => update('subcontractor', { address: e.target.value })} />
+              <FormInput aria-label="Address (optional)" value={data.subcontractor.address} onChange={(e) => update('subcontractor', { address: e.target.value })} />
             </div>
             <div>
               <FormLabel>Contact name (optional)</FormLabel>
-              <FormInput value={data.subcontractor.contactName} onChange={(e) => update('subcontractor', { contactName: e.target.value })} />
+              <FormInput aria-label="Contact name (optional)" value={data.subcontractor.contactName} onChange={(e) => update('subcontractor', { contactName: e.target.value })} />
             </div>
             <div>
               <FormLabel>Contact email (optional)</FormLabel>
-              <FormInput type="email" value={data.subcontractor.contactEmail} onChange={(e) => update('subcontractor', { contactEmail: e.target.value })} />
+              <FormInput aria-label="Contact email (optional)" type="email" value={data.subcontractor.contactEmail} onChange={(e) => update('subcontractor', { contactEmail: e.target.value })} />
             </div>
           </div>
         </>
@@ -719,27 +720,27 @@ export function GuidedOrgSetup({
           <div className="mt-6 grid gap-5 sm:grid-cols-2">
             <div>
               <FormLabel required>Wholesaler name</FormLabel>
-              <FormInput value={data.wholesaler.name} onChange={(e) => update('wholesaler', { name: e.target.value })} />
+              <FormInput aria-label="Wholesaler name" value={data.wholesaler.name} onChange={(e) => update('wholesaler', { name: e.target.value })} />
             </div>
             <div>
               <FormLabel>Trade / category (optional)</FormLabel>
-              <FormInput placeholder="e.g. Electrical" value={data.wholesaler.trade} onChange={(e) => update('wholesaler', { trade: e.target.value })} />
+              <FormInput aria-label="Trade / category (optional)" placeholder="e.g. Electrical" value={data.wholesaler.trade} onChange={(e) => update('wholesaler', { trade: e.target.value })} />
             </div>
             <div>
               <FormLabel>Address (optional)</FormLabel>
-              <FormInput value={data.wholesaler.address} onChange={(e) => update('wholesaler', { address: e.target.value })} />
+              <FormInput aria-label="Address (optional)" value={data.wholesaler.address} onChange={(e) => update('wholesaler', { address: e.target.value })} />
             </div>
             <div>
               <FormLabel>Account number (optional)</FormLabel>
-              <FormInput value={data.wholesaler.accountNumber} onChange={(e) => update('wholesaler', { accountNumber: e.target.value })} />
+              <FormInput aria-label="Account number (optional)" value={data.wholesaler.accountNumber} onChange={(e) => update('wholesaler', { accountNumber: e.target.value })} />
             </div>
             <div>
               <FormLabel required>Primary contact name</FormLabel>
-              <FormInput value={data.wholesaler.contactName} onChange={(e) => update('wholesaler', { contactName: e.target.value })} />
+              <FormInput aria-label="Primary contact name" value={data.wholesaler.contactName} onChange={(e) => update('wholesaler', { contactName: e.target.value })} />
             </div>
             <div>
               <FormLabel required>Primary contact email</FormLabel>
-              <FormInput type="email" value={data.wholesaler.contactEmail} onChange={(e) => update('wholesaler', { contactEmail: e.target.value })} />
+              <FormInput aria-label="Primary contact email" type="email" value={data.wholesaler.contactEmail} onChange={(e) => update('wholesaler', { contactEmail: e.target.value })} />
             </div>
           </div>
         </>
@@ -756,7 +757,7 @@ export function GuidedOrgSetup({
           <div className="mt-6 grid gap-5 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <FormLabel required>Qualification name</FormLabel>
-              <FormInput placeholder="e.g. SMSTS" value={data.qualification.name} onChange={(e) => update('qualification', { name: e.target.value })} />
+              <FormInput aria-label="Qualification name" placeholder="e.g. SMSTS" value={data.qualification.name} onChange={(e) => update('qualification', { name: e.target.value })} />
             </div>
           </div>
         </>
@@ -773,7 +774,7 @@ export function GuidedOrgSetup({
           <div className="mt-6 grid gap-5 sm:grid-cols-2">
             <div className="sm:col-span-2">
               <FormLabel required>Job type name</FormLabel>
-              <FormInput placeholder="e.g. Dilapidations" value={data.jobType.name} onChange={(e) => update('jobType', { name: e.target.value })} />
+              <FormInput aria-label="Job type name" placeholder="e.g. Dilapidations" value={data.jobType.name} onChange={(e) => update('jobType', { name: e.target.value })} />
               <p className="mt-1 text-xs text-slate-500">Examples: CAT A, CAT B, Dilapidations, Reactive Maintenance.</p>
             </div>
           </div>

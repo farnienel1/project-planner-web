@@ -187,7 +187,9 @@ export function SubcontractorBookingEditSheet({
             <HoursTimelinePicker
               start={workStartTime}
               end={workEndTime}
-              breakRemoved
+              // As it will be saved: untouched hours keep their slot and break, changed times have no unpaid break.
+              breakRemoved={hours.isBreakRemoved === true}
+              shownHours={breakdown}
               policy={payroll}
               date={booking.date}
               showBreak={false}

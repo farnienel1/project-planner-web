@@ -202,6 +202,7 @@ export function MaterialsAddSheet({ project, selectedDate, existing, onClose, on
           <div className="relative">
             <FormLabel>Search catalogue</FormLabel>
             <FormInput
+              aria-label="Search catalogue"
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value)
@@ -251,6 +252,7 @@ export function MaterialsAddSheet({ project, selectedDate, existing, onClose, on
           <div>
             <FormLabel required>Material title</FormLabel>
             <FormInput
+              aria-label="Material title"
               value={name}
               onChange={(e) => {
                 setName(e.target.value)
@@ -264,6 +266,7 @@ export function MaterialsAddSheet({ project, selectedDate, existing, onClose, on
           <div>
             <FormLabel>{quantityDraft.orderUnit === 'Metre' ? 'Metres' : 'Quantity'}</FormLabel>
             <FormInput
+              aria-label={quantityDraft.orderUnit === 'Metre' ? 'Metres' : 'Quantity'}
               type="number"
               min={0}
               step={quantityDraft.orderUnit === 'Metre' ? 'any' : 1}

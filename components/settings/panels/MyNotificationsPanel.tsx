@@ -116,6 +116,7 @@ export function MyNotificationsPanel({ onBack }: { onBack: () => void }) {
             description={copy.description}
           >
             <Toggle
+              ariaLabel={copy.label}
               checked={prefs[key] !== false}
               onChange={(value) => setPrefs({ ...prefs, [key]: value })}
             />

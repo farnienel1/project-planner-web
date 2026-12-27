@@ -6,7 +6,8 @@
  */
 'use client'
 
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
+import { labelledControl } from '@/components/settings/primitives/labelledControl'
 import { cn } from '@/lib/ui/cn'
 import type { PuTileTone } from '@/components/ui/page'
 import { PendingSpinner } from '@/components/shell/PendingSpinner'
@@ -159,7 +160,7 @@ export function SectionBlock({ children, className }: { children: ReactNode; cla
   return <div className={cn('up-block', className)}>{children}</div>
 }
 
-/** Label above the existing input, helper text below. The label is not wrapped around the control (as before). */
+/** Label above the existing input, helper text below. The label is not wrapped around the control; it points at it. */
 export function Field({
   label,
   hint,
@@ -171,10 +172,13 @@ export function Field({
   wide?: boolean
   children: ReactNode
 }) {
+  const { htmlFor, control } = labelledControl(children, useId())
   return (
     <div className={cn('up-f', wide && 'wide')}>
-      <label className="up-f-label">{label}</label>
-      {children}
+      <label htmlFor={htmlFor} className="up-f-label">
+        {label}
+      </label>
+      {control}
       {hint ? <p className="up-f-hint">{hint}</p> : null}
     </div>
   )

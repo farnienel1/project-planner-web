@@ -234,23 +234,24 @@ export function OperativeForm({
       <div className="grid gap-4 md:grid-cols-2">
         <div>
           <FormLabel required>First Name</FormLabel>
-          <FormInput value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} required />
+          <FormInput aria-label="First Name" value={form.firstName} onChange={(e) => setForm({ ...form, firstName: e.target.value })} required />
         </div>
         <div>
           <FormLabel required>Surname</FormLabel>
-          <FormInput value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} required />
+          <FormInput aria-label="Surname" value={form.lastName} onChange={(e) => setForm({ ...form, lastName: e.target.value })} required />
         </div>
         <div>
           <FormLabel required>Email</FormLabel>
-          <FormInput type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
+          <FormInput aria-label="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
         </div>
         <div>
           <FormLabel required>Phone</FormLabel>
-          <FormInput value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} required />
+          <FormInput aria-label="Phone" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} required />
         </div>
         <div>
           <FormLabel required>Trade type</FormLabel>
           <FormSelect
+            aria-label="Trade type"
             value={form.tradeTypePreset}
             onChange={(e) => setForm({ ...form, tradeTypePreset: e.target.value })}
             required
@@ -267,6 +268,7 @@ export function OperativeForm({
           <div>
             <FormLabel required>Custom trade</FormLabel>
             <FormInput
+              aria-label="Custom trade"
               value={form.tradeTypeCustom}
               onChange={(e) => setForm({ ...form, tradeTypeCustom: e.target.value })}
               required
@@ -282,7 +284,7 @@ export function OperativeForm({
         )}
         <div>
           <FormLabel>Start date</FormLabel>
-          <FormInput type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
+          <FormInput aria-label="Start date" type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
         </div>
       </div>
       <FormActions saving={saving} disabled={payReloading} submitLabel={initial ? 'Save operative' : 'Create New Operative'} cancelHref={backHref} error={error} />

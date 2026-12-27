@@ -94,6 +94,7 @@ export function WarningsSetupSection({ value, onChange }: WarningsSetupSectionPr
               <div className="flex items-center justify-between px-4 py-3">
                 <span className="text-sm font-medium text-slate-900">Look ahead</span>
                 <FormSelect
+                  aria-label="Look ahead"
                   value={lookAheadMode}
                   onChange={(e) =>
                     patch({ clashLookaheadMode: fromUiMode(e.target.value as LookAheadUiMode) })

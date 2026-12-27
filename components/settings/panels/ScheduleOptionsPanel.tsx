@@ -128,16 +128,17 @@ export function ScheduleOptionsPanel({ onBack }: { onBack: () => void }) {
       <SectionLabel label="Additional options" />
       <SettingsCard>
         <SettingsRow icon={ICON_CALENDAR} iconBg="bg-[#FBEAF0]" iconColor="text-[#993556]" label="Office">
-          <Toggle checked={!!opts.showOffice} onChange={(value) => setOpts({ ...opts, showOffice: value })} />
+          <Toggle ariaLabel="Office" checked={!!opts.showOffice} onChange={(value) => setOpts({ ...opts, showOffice: value })} />
         </SettingsRow>
         <SettingsRow icon={ICON_CALENDAR} iconBg="bg-[#FBEAF0]" iconColor="text-[#993556]" label="Working From Home">
           <Toggle
+            ariaLabel="Working From Home"
             checked={!!opts.showWorkingFromHome}
             onChange={(value) => setOpts({ ...opts, showWorkingFromHome: value })}
           />
         </SettingsRow>
         <SettingsRow icon={ICON_CALENDAR} iconBg="bg-[#FBEAF0]" iconColor="text-[#993556]" label="Site Survey">
-          <Toggle checked={!!opts.showSiteSurvey} onChange={(value) => setOpts({ ...opts, showSiteSurvey: value })} />
+          <Toggle ariaLabel="Site Survey" checked={!!opts.showSiteSurvey} onChange={(value) => setOpts({ ...opts, showSiteSurvey: value })} />
         </SettingsRow>
       </SettingsCard>
 
@@ -177,6 +178,7 @@ export function ScheduleOptionsPanel({ onBack }: { onBack: () => void }) {
                   <span className="text-sm text-slate-900">{item}</span>
                   <div className="flex items-center gap-2">
                     <Toggle
+                      ariaLabel={item}
                       checked={opts.customItemEnabled?.[item] ?? true}
                       onChange={(value) => {
                         // Off hides the item from booking pickers; it stays in the list until removed.
