@@ -165,6 +165,32 @@ test('an AM or PM is shown as it is paid until its times are changed', () => {
   assert.equal(bookingLinesAmount(line({ id: 'typed-by-hand', amount: 7 }), lines), 0)
 })
 
+test('an AM or PM stored with times of its own is shown as its half too, until they are changed', () => {
+  const own = (timeSlot: string, workStartTime: string, workEndTime: string) => ({ ...storedSlot(timeSlot), workStartTime, workEndTime })
+  const row = line({ id: 'op-b1-normal' })
+  const open = (booking: ReturnType<typeof own>) => initialHoursChoice({ row, operativeBooking: booking, policy: DEFAULT_PAYROLL_POLICY })!
+  const am = open(own('AM', '08:00', '11:00'))
+  assert.deepEqual(am, { startTime: '08:00', endTime: '11:00', breakRemoved: false, halfDay: 'AM' })
+  assert.equal(paidBookedHours('AM', '08:00', '11:00', DEFAULT_PAYROLL_POLICY, false, new Date(`${MONDAY}T08:00:00Z`)), 4)
+  assert.equal(untouchedHalfDay(am, { startTime: '08:00', endTime: '12:00' }), null)
+  // Save leaves it that half; other times make it custom hours.
+  const save = (endTime: string) =>
+    timesheetReviewBookingEditWrites({
+      booking: { id: 'b1', collection: 'bookings', timeSlot: 'AM', date: MONDAY, status: 'Confirmed', isBreakRemoved: false, workStartTime: '08:00', workEndTime: '11:00' },
+      startTime: '08:00',
+      endTime,
+      isBreakRemoved: false,
+      slotWindow: { start: am.startTime, end: am.endTime },
+      timeZone: 'Europe/London',
+    })
+  const same = save('11:00')
+  assert.ok(same.ok && !same.changed)
+  const later = save('12:00')
+  assert.ok(later.ok && later.set.timeSlot === 'CUSTOM_HOURS')
+  assert.equal('halfDay' in open(own('CUSTOM_HOURS', '08:00', '11:00')), false)
+  assert.equal('halfDay' in open(own('FULL DAY', '07:30', '16:00')), false)
+})
+
 // Rulebook 1.46.0 owner case: working day 07:00–16:00, 30 min unpaid 12:00–12:30, booking ×2, £250 a day.
 const OWNER_POLICY = {
   ...DEFAULT_PAYROLL_POLICY,

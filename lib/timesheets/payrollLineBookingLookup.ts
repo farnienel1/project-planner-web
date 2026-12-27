@@ -93,18 +93,18 @@ export function initialHoursChoice(input: {
   policy: OrgPayrollTimePolicy
 }): PayrollHoursChoice | null {
   const { row, operativeBooking, managerBooking, policy } = input
-  if (operativeBooking?.workStartTime && operativeBooking.workEndTime) {
-    return {
-      startTime: operativeBooking.workStartTime,
-      endTime: operativeBooking.workEndTime,
-      breakRemoved: Boolean(operativeBooking.isBreakRemoved),
-    }
+  // An AM or PM is paid as its half whatever its times, so it says so until the times are changed (`untouchedHalfDay`).
+  const halfOf = (booking: Booking | ManagerSiteBooking): Pick<PayrollHoursChoice, 'halfDay'> => {
+    const slot = normalizeBookingTimeSlot(booking.timeSlot)
+    return slot === 'AM' || slot === 'PM' ? { halfDay: slot } : {}
   }
-  if (managerBooking?.workStartTime && managerBooking.workEndTime) {
+  for (const booking of [operativeBooking, managerBooking]) {
+    if (!booking?.workStartTime || !booking.workEndTime) continue
     return {
-      startTime: managerBooking.workStartTime,
-      endTime: managerBooking.workEndTime,
-      breakRemoved: Boolean(managerBooking.isBreakRemoved),
+      startTime: booking.workStartTime,
+      endTime: booking.workEndTime,
+      breakRemoved: Boolean(booking.isBreakRemoved),
+      ...halfOf(booking),
     }
   }
   // A stored Full day, AM or PM with no times of its own opens on its slot's times of its own day (`editSlotChoices`)
@@ -118,7 +118,7 @@ export function initialHoursChoice(input: {
       startTime: start,
       endTime: end,
       breakRemoved: Boolean(named.isBreakRemoved),
-      ...(slot === 'FULL DAY' ? {} : { halfDay: slot }),
+      ...halfOf(named),
     }
   }
   // 1.43.0: a line's details show only its own part (standard or overtime times), so the booking's whole times
