@@ -15,7 +15,7 @@ import Link from 'next/link'
 import { duplicateOperativeRows, OPERATIVE_ROWS_TIDY_LABEL, operativeRowsTidyConfirmText } from '@/lib/canonical'
 import { bookingPersonContextFrom } from '@/lib/bookings/bookingPersonWrite'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
-import { useOrgUserStore, useRosterDocuments } from '@/lib/stores/siteAuditStore'
+import { rosterKnowsEverybody, useOrgUserStore, useRosterDocuments } from '@/lib/stores/siteAuditStore'
 import { currentOrganizationCurrency, currentOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import { auth } from '@/lib/firebase/config'
@@ -23,7 +23,8 @@ import { applyOperativeRowsTidy, askOperativeRowsTidy } from '@/lib/dataHealth/t
 
 export function DuplicateOperativeRows({ organizationId }: { organizationId: string }) {
   const { operatives, loadOperatives, operativesLoadedOrgId } = useOperativeStore()
-  const { loadUsers, rosterServerOrgId } = useOrgUserStore()
+  const { loadUsers } = useOrgUserStore()
+  const everybody = useOrgUserStore((state) => rosterKnowsEverybody(state, organizationId))
   const roster = useRosterDocuments(organizationId)
 
   useEffect(() => {
@@ -31,7 +32,7 @@ export function DuplicateOperativeRows({ organizationId }: { organizationId: str
     void loadUsers(organizationId)
   }, [organizationId, loadOperatives, loadUsers])
 
-  const loaded = operativesLoadedOrgId === organizationId && rosterServerOrgId === organizationId
+  const loaded = operativesLoadedOrgId === organizationId && everybody
   const context = useMemo(() => bookingPersonContextFrom({ organizationId, operatives, users: roster }), [organizationId, operatives, roster])
   const groups = useMemo(() => duplicateOperativeRows(context), [context])
   const [busyKey, setBusyKey] = useState<string | null>(null)

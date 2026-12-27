@@ -6,7 +6,7 @@ import { usePendingNavigation } from '@/lib/navigation/usePendingNavigation'
 import { UserProfileSkeleton } from '@/components/users/profile-ui/skeletons'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
-import { useOrgUserStore, useRosterDocuments } from '@/lib/stores/siteAuditStore'
+import { useOrgUserStore, useRosterDocuments, worksElsewhereOnly } from '@/lib/stores/siteAuditStore'
 import { lastActiveText, personLastSeenAt } from '@/lib/users/lastActive'
 import { useUserStore } from '@/lib/stores/userStore'
 import { notShownMessage } from '@/lib/errors/plainError'
@@ -72,6 +72,7 @@ export function UserProfileSummary({
   const [target, setTarget] = useState<Awaited<ReturnType<typeof getUser>>>(null)
   // Why the person could not be read; null when they were, or are not in this organisation.
   const [notRead, setNotRead] = useState<string | null>(null)
+  const elsewhereOnly = useOrgUserStore((state) => worksElsewhereOnly(state, organization?.id, target))
   const [payRead, setPayRead] = useState<PayProfileReadResult | null>(null)
   const payProfile = payRead?.profile ?? null
   // Re-read when `privatePay` changes for the open organisation (the gate below reads it).
@@ -164,7 +165,7 @@ export function UserProfileSummary({
 
   if (loading) return <UserProfileSkeleton />
 
-  if (!target) {
+  if (!target || elsewhereOnly) {
     return (
       <ProfilePage>
         <div className="pu-card up-notfound">

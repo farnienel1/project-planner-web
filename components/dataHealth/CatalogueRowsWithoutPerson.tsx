@@ -17,7 +17,7 @@ import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useEffect, useMemo, useState } from 'react'
 import { taskAssigneeCandidates } from '@/lib/canonical'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
-import { useOrgUserStore, useRosterDocuments } from '@/lib/stores/siteAuditStore'
+import { rosterKnowsEverybody, useOrgUserStore, useRosterDocuments } from '@/lib/stores/siteAuditStore'
 import { useOrganizationDocumentStore } from '@/lib/stores/organizationDocumentStore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import { auth } from '@/lib/firebase/config'
@@ -46,7 +46,8 @@ export function CatalogueRowsWithoutPerson({ organizationId }: { organizationId:
   })
   const [busyId, setBusyId] = useState<string | null>(null)
   const [message, setMessage] = useState<{ hue: 'green' | 'red'; text: string } | null>(null)
-  const { loadUsers, rosterServerOrgId } = useOrgUserStore()
+  const { loadUsers } = useOrgUserStore()
+  const everybody = useOrgUserStore((state) => rosterKnowsEverybody(state, organizationId))
   const roster = useRosterDocuments(organizationId)
 
   useEffect(() => {
@@ -55,7 +56,7 @@ export function CatalogueRowsWithoutPerson({ organizationId }: { organizationId:
     void loadUsers(organizationId)
   }, [organizationId, loadOperatives, loadManagers, loadUsers])
 
-  const loaded = operativesLoadedOrgId === organizationId && managersLoadedOrgId === organizationId && rosterServerOrgId === organizationId
+  const loaded = operativesLoadedOrgId === organizationId && managersLoadedOrgId === organizationId && everybody
   const rows = useMemo(
     () =>
       taskAssigneeCandidates({ managers: allManagerRows.length > 0 ? allManagerRows : managers, operatives, roster: roster as never })

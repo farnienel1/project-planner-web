@@ -4,12 +4,13 @@
  * this company's own, never the rate or the employment type of their other company (owner, 26 Dec).
  */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { beforeEach, test } from 'node:test'
 import type { Booking, Project, User } from '../../types/index.ts'
-import { FakeTimestamp, listeners, loadWithFakeFirestore, refused, resetFirestore, signInAs, store, writes } from '../testing/firestoreFake.ts'
+import { FakeTimestamp, hidden, listeners, loadWithFakeFirestore, refused, resetFirestore, signInAs, store, writes } from '../testing/firestoreFake.ts'
 
 type Data = Record<string, unknown>
-const { useOrgUserStore } = loadWithFakeFirestore<typeof import('./siteAuditStore.ts')>('../stores/siteAuditStore.ts')
+const { rosterKnowsEverybody, useOrgUserStore, worksElsewhereOnly } = loadWithFakeFirestore<typeof import('./siteAuditStore.ts')>('../stores/siteAuditStore.ts')
 const { useOperativeStore } = loadWithFakeFirestore<typeof import('./operativeStore.ts')>('../stores/operativeStore.ts')
 const { useOrganizationDocumentStore } = loadWithFakeFirestore<typeof import('./organizationDocumentStore.ts')>('../stores/organizationDocumentStore.ts')
 const { useAuthStore } = loadWithFakeFirestore<typeof import('./authStore.ts')>('../stores/authStore.ts')
@@ -530,4 +531,51 @@ test("a change on the company's own list is seen here at once, for whoever the l
   useOrganizationDocumentStore.setState({ organizationId: ORG, data: store.get(`organizations/${ORG}`) as never })
   await new Promise((resolve) => setTimeout(resolve, 1700))
   assert.equal(levelOf('sam'), 'manager')
+})
+
+test('a list with somebody of a third company, whose account may not be read here, is finished without them', async () => {
+  // Ann works here beside her own company, and so does Tom, whose own company is neither: his account is refused to her.
+  store.set(`organizations/${ORG}`, { creatorUserId: 'kim', members: { ann: 'operative', sam: 'operative', tom: 'operative' } })
+  store.set('users/tom', account('tom', 'org-c'))
+  hidden.add('users/tom')
+  await useOrgUserStore.getState().loadUsers(ORG)
+  assert.equal(useOrgUserStore.getState().rosterServerOrgId, ORG, 'the pages that wait for the whole list (Tasks, Timesheets) go on')
+  assert.ok(listed('sam') && listed('kim') && !listed('tom'))
+  // He is hidden, not gone: nothing here may call him a removed user or offer to remove his entry.
+  assert.deepEqual(useOrgUserStore.getState().rosterHiddenIds, ['tom'])
+  assert.equal(rosterKnowsEverybody(useOrgUserStore.getState(), ORG), false)
+
+  // Sam was read, and is hidden at the next load (his own company's subscription lapsed): he stays in every list.
+  hidden.add('users/sam')
+  await useOrgUserStore.getState().loadUsers(ORG, { force: true })
+  assert.ok(listed('sam'))
+  assert.ok(useOrgUserStore.getState().rosterDocuments.some((row) => row.id === 'sam'))
+
+  hidden.clear()
+  await useOrgUserStore.getState().loadUsers(ORG, { force: true })
+  assert.ok(listed('tom'))
+  assert.equal(rosterKnowsEverybody(useOrgUserStore.getState(), ORG), true)
+  assert.equal(rosterKnowsEverybody(useOrgUserStore.getState(), 'org-x'), false)
+})
+
+test('the page of somebody who does not work here, opened from an old address, finds nobody', async () => {
+  store.set(`organizations/${ORG}`, { creatorUserId: 'kim', members: { ann: 'operative', sam: 'operative', tom: 'operative' } })
+  store.set('users/tom', account('tom', 'org-c'))
+  hidden.add('users/tom')
+  const elsewhere = (id: string, home: string) =>
+    worksElsewhereOnly(useOrgUserStore.getState(), ORG, { id, organizationId: home } as never)
+  assert.equal(elsewhere('zoe', 'org-c'), false, 'nothing is said before the list is read')
+  await useOrgUserStore.getState().loadUsers(ORG)
+  assert.equal(elsewhere('zoe', 'org-c'), true)
+  assert.equal(elsewhere('zoe', ORG), false, 'an account of this company, on the list or not, opens as before')
+  assert.equal(elsewhere('sam', 'org-a'), false)
+  assert.equal(elsewhere('tom', 'org-c'), false, 'hidden is not absent')
+  assert.equal(worksElsewhereOnly(useOrgUserStore.getState(), ORG, null), false)
+})
+
+test('the sections of Data health that call somebody unknown, left over, alone on an email or without a line manager wait for everybody', () => {
+  for (const section of ['BookingsNotLinkedToPerson', 'LeaveNotLinkedToPerson', 'CatalogueRowsWithoutPerson', 'DuplicateOperativeRows', 'UsersOnOneEmail', 'UsersMissingLineManager']) {
+    assert.match(readFileSync(`components/dataHealth/${section}.tsx`, 'utf8'), /rosterKnowsEverybody\(state, organizationId\)/, section)
+  }
+  assert.match(readFileSync('components/tasks/upgrade/useTaskWorkspace.ts', 'utf8'), /usersLoaded = useOrgUserStore\(\(state\) => rosterKnowsEverybody\(/)
 })

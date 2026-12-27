@@ -31,7 +31,7 @@ import { useFormerPeople } from '@/lib/people/formerPeople'
 import { holidayBookingDayKeys } from '@/lib/annualLeave/holidayDayKeys'
 import { useHolidayStore } from '@/lib/stores/holidayStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
-import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
+import { rosterKnowsEverybody, useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { weeklyReportLeavePeople } from '@/lib/weekly-report/weeklyReportData'
@@ -45,7 +45,9 @@ const LEAVE_LINK_PERMISSION_MESSAGE =
 export function LeaveNotLinkedToPerson({ organizationId }: { organizationId: string }) {
   const { bookings: holidays, loadBookings, loadedOrgId } = useHolidayStore()
   const { operatives, loadOperatives } = useOperativeStore()
-  const { users, userIdAliases, loadUsers, rosterLoadedOrgId } = useOrgUserStore()
+  const { users, userIdAliases, loadUsers } = useOrgUserStore()
+  // Somebody hidden from the signed-in person would read as unknown here, and could be linked to somebody else.
+  const everybody = useOrgUserStore((state) => rosterKnowsEverybody(state, organizationId))
   const { data: organization } = useOrganizationDocument()
   const timeZone = organizationTimeZone((organization as { countryCode?: string } | null)?.countryCode)
   const formerPeople = useFormerPeople(organizationId)
@@ -168,7 +170,7 @@ export function LeaveNotLinkedToPerson({ organizationId }: { organizationId: str
     }
   }
 
-  if (loadedOrgId !== organizationId || rosterLoadedOrgId !== organizationId) return null
+  if (loadedOrgId !== organizationId || !everybody) return null
 
   return (
     <section className="card p-4" aria-label="Leave not linked to a person">

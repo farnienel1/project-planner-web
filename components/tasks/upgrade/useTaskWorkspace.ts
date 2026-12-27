@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo } from 'react'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useTaskStore } from '@/lib/stores/taskStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
-import { useOrgUserStore, useRosterDocuments } from '@/lib/stores/siteAuditStore'
+import { rosterKnowsEverybody, useOrgUserStore, useRosterDocuments } from '@/lib/stores/siteAuditStore'
 import { useProjectStore } from '@/lib/stores/projectStore'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { tasksAssignedToUser } from '@/lib/tasks/taskUtils'
@@ -100,7 +100,7 @@ export function useTaskWorkspace() {
   }, [operatives, candidates])
   // Never a false "Removed user": rows count as gone only once the server has answered the users roster (a cached
   // or single-person roster may miss someone added since — review of #458).
-  const usersLoaded = Boolean(organization?.id) && rosterServerOrgId === organization?.id
+  const usersLoaded = useOrgUserStore((state) => rosterKnowsEverybody(state, organization?.id))
   const goneIds = useMemo(() => new Set(usersLoaded ? candidates.goneIds : []), [candidates, usersLoaded])
   const assignedIds = useMemo(
     () => new Set(tasksAssignedToUser(tasks, user, operatives, managers, users).map((task) => task.id)),

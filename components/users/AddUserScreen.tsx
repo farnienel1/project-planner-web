@@ -20,7 +20,7 @@ import {
 } from '@/lib/canonical/formerPeople'
 import { useRouter } from 'next/navigation'
 import { useAuthStore } from '@/lib/stores/authStore'
-import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
+import { rosterKnowsEverybody, useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useInviteStore } from '@/lib/stores/inviteStore'
 import { canInviteOperatives, canManageOperativesOnly, canManageUsers, getAddUserLabel } from '@/lib/navigation/menuPermissions'
 import { timesheetsEnabledForAccount } from '@/lib/orgSetup/accountPermissions'
@@ -199,7 +199,7 @@ function formerLinkAccounts(organizationId: string): { roster: PersonRosterRow[]
   const documents = people.rosterDocumentsOrgId === organizationId ? people.rosterDocuments : []
   return {
     roster: [...people.users, ...documents].map((row) => ({ ...row, sameEmailUserIds: row.storedSameEmailUserIds }) as PersonRosterRow),
-    unread: people.rosterServerOrgId !== organizationId,
+    unread: !rosterKnowsEverybody(people, organizationId),
   }
 }
 

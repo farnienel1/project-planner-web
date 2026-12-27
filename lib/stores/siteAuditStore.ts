@@ -58,6 +58,7 @@ import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { homeOf, isOfAnotherCompany, withTypeAsStored } from '@/lib/pay/organizationPayUser'
 import { followViewer, rerunWhenViewerArrives } from '@/lib/pay/rosterViewerWait'
 import { companyListNeedsRoster, companyMemberList, type CompanyMemberList } from '@/lib/staff/rosterLevel'
+import { isPermissionDenied } from '@/lib/people/formerPeople'
 import { holdEmailClaimsHere, holdStaffHere, readMembershipHere, watchMembershipHere, withLevelHere, withStatusHere } from '@/lib/staff/statusHere'
 import { withDetailsHere } from '@/lib/staff/memberDetailsHere'
 import { useOrganizationDocumentStore } from '@/lib/stores/organizationDocumentStore'
@@ -296,6 +297,8 @@ async function fetchOrganisationRoster(
   claimedEmails: string[] | null
   /** People the `users where organizationId ==` query did not return (members of another current company). */
   fallbackIds: string[]
+  /** Members whose account the security rules hide from the signed-in person. */
+  hiddenIds: string[]
   memberList: CompanyMemberList
 }> {
   const collected: User[] = []
@@ -524,6 +527,7 @@ async function fetchOrganisationRoster(
   // Wave 2: only the people wave 1 did not already return.
   const memberRows: Array<User | null | 'failed'> = new Array(memberIds.length)
   let memberReadFailure: unknown = null
+  const hiddenIds: string[] = []
   const emailUsers: Array<User | null> = new Array(emailUserIds.length)
   await Promise.all([
     readTogether(memberIds, async (id, index) => {
@@ -538,6 +542,15 @@ async function fetchOrganisationRoster(
         // The document as stored: an account that names no company has its level from this company's list too.
         memberRows[index] = row ? withDetailsHere(withLevelHere(row, data, organizationId, memberList), organizationId) : row
       } catch (error) {
+        // Refused is an answer, not a failed read: the security rules let a person who works here beside their own
+        // company read the people of those two companies only, never somebody whose own company is a third one. The
+        // list is finished without that account (as on the iPhone), or every page that waits for it waits for ever;
+        // the account is remembered as hidden (`rosterKnowsEverybody`).
+        if (isPermissionDenied(error)) {
+          hiddenIds.push(id)
+          memberRows[index] = null
+          return
+        }
         if (memberReadFailure == null) memberReadFailure = error
         memberRows[index] = 'failed'
       }
@@ -603,6 +616,7 @@ async function fetchOrganisationRoster(
     presentEmails,
     claimedEmails,
     fallbackIds: collected.map((user) => user.id).filter((id) => !queriedIds.has(id)),
+    hiddenIds,
     memberList,
   }
 }
@@ -910,6 +924,8 @@ interface OrgUserState {
    * a real answer (`rosterLoadedOrgId` is set by those too, for screens that only need something to show).
    */
   rosterServerOrgId?: string | null
+  /** With `rosterServerOrgId`: members of that company whose account the server hides from the signed-in person. */
+  rosterHiddenIds?: string[]
   /**
    * Document ids from `organizations/{orgId}/userEmails` after a successful
    * collection read. Null when that read has not finished or failed — people
@@ -990,6 +1006,7 @@ function forgetRoster(openOrganizationId: string): void {
     loading: false,
     rosterLoadedOrgId: null,
     rosterServerOrgId: null,
+    rosterHiddenIds: [],
     claimedEmails: null,
     userIdAliases: {},
     rosterDocuments: [],
@@ -1080,12 +1097,38 @@ function writeStoredRoster(organizationId: string, users: User[]): void {
   }
 }
 
+/**
+ * Whether the list holds every member, so that somebody who is not on it is gone. A page that only waits for the list
+ * asks `rosterServerOrgId`; one that says somebody is gone, left over or alone on an email asks this: a colleague whose
+ * account is hidden from the signed-in person is not gone.
+ */
+export function rosterKnowsEverybody(
+  state: Pick<OrgUserState, 'rosterServerOrgId' | 'rosterHiddenIds'>,
+  organizationId: string | null | undefined
+): boolean {
+  return Boolean(organizationId) && state.rosterServerOrgId === organizationId && (state.rosterHiddenIds ?? []).length === 0
+}
+
+/**
+ * Somebody of another company who does not work in the open one: their page was opened from an address kept from while
+ * their own company was open. What is saved there would land in the open company.
+ */
+export function worksElsewhereOnly(
+  state: Pick<OrgUserState, 'rosterServerOrgId' | 'rosterHiddenIds' | 'rosterDocuments' | 'users'>,
+  organizationId: string | null | undefined,
+  account: User | null
+): boolean {
+  if (!account || !organizationId || state.rosterServerOrgId !== organizationId || !isOfAnotherCompany(organizationId, account)) return false
+  return !(state.rosterHiddenIds ?? []).includes(account.id) && ![...state.rosterDocuments, ...state.users].some((row) => row.id === account.id)
+}
+
 export const useOrgUserStore = create<OrgUserState>((set, get) => ({
   users: [],
   loading: false,
   error: null,
   rosterLoadedOrgId: null,
   rosterServerOrgId: null,
+  rosterHiddenIds: [],
   claimedEmails: null,
   userIdAliases: {},
   rosterDocuments: [],
@@ -1164,9 +1207,12 @@ export const useOrgUserStore = create<OrgUserState>((set, get) => ({
           }
           listedRosterOrgId = organizationId
           writeStoredRoster(organizationId, users)
+          // Somebody who was read before and is hidden now is still there.
+          const documents = get().rosterDocumentsOrgId === organizationId ? get().rosterDocuments : []
+          const hidden = [...previous, ...documents].filter((row) => loaded.hiddenIds.includes(row.id))
           upsertRosterDocuments(
             organizationId,
-            loaded.complete ? loaded.users : [...previous, ...loaded.users].filter((row) => !confirmedMissing.has(row.id)),
+            loaded.complete ? [...hidden, ...loaded.users] : [...previous, ...loaded.users].filter((row) => !confirmedMissing.has(row.id)),
             loaded.complete
           )
           set({
@@ -1177,6 +1223,7 @@ export const useOrgUserStore = create<OrgUserState>((set, get) => ({
             error: null,
             rosterLoadedOrgId: organizationId,
             rosterServerOrgId: loaded.complete ? organizationId : (get().rosterServerOrgId ?? null),
+            ...(loaded.complete ? { rosterHiddenIds: loaded.hiddenIds } : {}),
           })
           if (loaded.memberList.creatorUserId || Object.keys(loaded.memberList.members).length > 0) liveRosterMemberList = loaded.memberList
           startLiveRoster(organizationId, loaded.fallbackIds)
