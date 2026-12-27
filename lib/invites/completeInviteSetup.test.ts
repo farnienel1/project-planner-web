@@ -122,7 +122,8 @@ test('somebody who has an account already opens the company they just joined, al
   assert.ok(inOrder.every((step) => another.includes(step)))
   // Invited again by their own company: that one, not a third one this browser had open.
   assert.match(setup, /if \(plan\.mode === 'existingAccount'\) \{\s+writeWebActiveOrg\(authUid, record\.organizationId\)\s+return \{ joinedCompanyId: record\.organizationId \}/)
-  assert.equal(setup.split('writeWebActiveOrg(authUid').length, 3)
+  assert.equal(setup.split('writeWebActiveOrg(authUid').length, 4)
+  assert.ok(another.lastIndexOf('writeWebActiveOrg(') > another.indexOf('await askForStaffEntries('), 'and last, after the sign-in wrote the old one back')
   const page = readFileSync(new URL('../../app/setup-password/SetupPasswordClient.tsx', import.meta.url), 'utf8')
   assert.match(page, /if \(joinedCompanyId\) window\.location\.assign\(`\/dashboard\?switchOrg=\$\{encodeURIComponent\(joinedCompanyId\)\}`\)\s+else router\.push\('\/dashboard'\)/)
 })

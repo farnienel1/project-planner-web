@@ -327,6 +327,8 @@ export async function completeInvitationPasswordSetup(params: {
     // 1.82.0: the name the inviting company typed (its placeholder, else the invitation), never the other company's.
     await ensureJoinMemberName(authUid, record.organizationId, [claimedUser, record, ownUser])
     await askForStaffEntries(record.organizationId)
+    // Again at the end: the sign-in above reads the remembered company, checks it and writes the same one back.
+    writeWebActiveOrg(authUid, record.organizationId)
     return { joinedCompanyId: record.organizationId }
   }
 
