@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react'
 import Link from 'next/link'
+import { retryScreen } from '@/lib/client/chunkLoadError'
 import { reportClientError } from '@/lib/clientErrors/reportClientError'
 
 /** Error boundary for every dashboard screen: shows Retry and a way home instead of a blank page. */
@@ -16,7 +17,7 @@ export default function DashboardError({ error, reset }: { error: Error & { dige
       <p className="muted">Nothing you saved has been lost. Try again, or go back to the dashboard.</p>
       {error?.digest ? <p className="muted small">Reference: {error.digest}</p> : null}
       <div className="row" style={{ gap: 10, justifyContent: 'center', marginTop: 16 }}>
-        <button type="button" className="btn primary" onClick={() => reset()}>
+        <button type="button" className="btn primary" onClick={() => retryScreen(error, reset)}>
           Retry
         </button>
         <Link href="/dashboard" className="btn">
