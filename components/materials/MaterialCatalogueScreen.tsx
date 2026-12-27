@@ -163,11 +163,13 @@ export function MaterialCatalogueScreen() {
         <div className="rounded-2xl bg-white p-6 shadow-xs">
           <EmptyState
             icon={<CubeIcon className="h-[60px] w-[60px] text-gray-400" />}
-            title={searching ? 'No items match' : 'No catalogue items yet'}
+            title={searching ? 'No items match' : error && items.length === 0 ? 'Could not load the catalogue' : 'No catalogue items yet'}
             subtitle={
               searching
                 ? 'Try a shorter token such as 2.5mm or LS, or a product code.'
-                : 'Add materials manually or update the catalogue from a CSV.'
+                : error && items.length === 0
+                  ? undefined
+                  : 'Add materials manually or update the catalogue from a CSV.'
             }
           />
         </div>

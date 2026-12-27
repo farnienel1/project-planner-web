@@ -41,8 +41,10 @@ type Filter = WorksListTab
 
 export function SmallWorksListScreen() {
   const { organization, user } = useAuthStore()
-  const { smallWorks, loading, loadSmallWorks } = useProjectStore()
+  const { smallWorks, smallWorksLoadedOrgId, loading, error, loadSmallWorks } = useProjectStore()
   const jobsAnswered = useJobListsAnswered(organization?.id, 'smallWorks')
+  // The store's one error is for projects, small works and clients: this list's only while it was not read itself.
+  const loadError = smallWorksLoadedOrgId !== organization?.id ? error : null
   const accessAnswered = useJobAccessAnswered(organization?.id)
   const { tasks, loadTasks } = useTaskStore()
   const { bookings, loadBookings } = useBookingStore()
@@ -149,8 +151,8 @@ export function SmallWorksListScreen() {
       {visible.length === 0 ? (
         <EmptyState
           icon={<WrenchScrewdriverIcon className="h-12 w-12" />}
-          title="No small works found"
-          subtitle={emptySubtitle}
+          title={loadError ? 'Could not load small works' : 'No small works found'}
+          subtitle={loadError ?? emptySubtitle}
         />
       ) : (
         <>

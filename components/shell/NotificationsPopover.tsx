@@ -10,6 +10,7 @@ export function NotificationsPopover({
   open,
   onClose,
   notifications,
+  emptyText,
   onOpenRow,
   onMarkAllRead,
   user,
@@ -18,6 +19,8 @@ export function NotificationsPopover({
   open: boolean
   onClose: () => void
   notifications: AppInboxNotification[]
+  /** What stands there while there are none: they are still being read, or could not be. */
+  emptyText: string
   /** The row a person opens is marked read, as on the page and in the pop-ups. */
   onOpenRow: (row: AppInboxNotification) => void
   onMarkAllRead: () => void
@@ -41,7 +44,7 @@ export function NotificationsPopover({
           ) : null}
         </div>
         {recent.length === 0 ? (
-          <p className="px-2.5 py-6 text-center text-[13px] text-(--ink3)">You&apos;re all caught up.</p>
+          <p className="px-2.5 py-6 text-center text-[13px] text-(--ink3)">{emptyText}</p>
         ) : (
           <div className="max-h-[360px] overflow-auto">
             {recent.map((row) => {

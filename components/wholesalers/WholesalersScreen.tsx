@@ -103,8 +103,8 @@ export function WholesalersScreen({ selectedId }: { selectedId?: string }) {
         <div className="rounded-2xl bg-white p-6 shadow-[0_1px_2px_rgba(0,0,0,0.10)]">
           <EmptyState
             icon={<BuildingOffice2Icon className="h-[60px] w-[60px] text-gray-400" />}
-            title="No wholesalers yet"
-            subtitle="Add your first wholesaler to send material orders and quote requests from your projects."
+            title={error && wholesalers.length === 0 ? 'Could not load wholesalers' : 'No wholesalers yet'}
+            subtitle={error && wholesalers.length === 0 ? '' : 'Add your first wholesaler to send material orders and quote requests from your projects.'}
           />
           <div className="flex justify-center">
             <button type="button" onClick={() => setEditor(emptyWholesaler())} className="rounded-xl bg-(--blue) px-4 py-2 text-sm font-semibold text-white">

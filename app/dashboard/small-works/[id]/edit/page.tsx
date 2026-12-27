@@ -8,6 +8,7 @@ import { ProjectForm } from '@/components/projects/ProjectForm'
 import { WorkFormGate } from '@/components/projects/WorkFormGate'
 import { FormBackLink } from '@/components/forms/FormShell'
 import { LoadingSpinner, PageHeader } from '@/components/dashboard/PageShell'
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import type { Project } from '@/types'
 
 export default function EditSmallWorkPage() {
@@ -16,15 +17,21 @@ export default function EditSmallWorkPage() {
   const { organization } = useAuthStore()
   const { getProject } = useProjectStore()
   const [work, setWork] = useState<Project | null>(null)
+  const [missing, setMissing] = useState<string | null>(null)
 
   useEffect(() => {
     if (!organization?.id || !params.id) return
-    getProject(organization.id, String(params.id), 'smallWorks').then(setWork)
+    getProject(organization.id, String(params.id), 'smallWorks')
+      .then((found) => {
+        setWork(found)
+        setMissing(found ? null : 'Small work not found.')
+      })
+      .catch((error: unknown) => setMissing(plainErrorMessage(error, 'Could not load this small work.')))
   }, [organization, params.id, getProject])
 
   return (
     <WorkFormGate kind="smallWorks" mode="edit" href={`/dashboard/small-works/${String(params.id || '')}`}>
-      {!work ? <LoadingSpinner /> : (
+      {!work ? missing ? <p className="text-slate-600">{missing}</p> : <LoadingSpinner /> : (
     <div className="space-y-6">
       <FormBackLink href={`/dashboard/small-works/${work.id}`} label="Back to small work" />
       <PageHeader title="Edit small work" description={`Job #${work.jobNumber}`} />

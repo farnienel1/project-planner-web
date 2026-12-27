@@ -4,6 +4,7 @@
  */
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { UserGroupIcon } from '@heroicons/react/24/solid'
@@ -69,8 +70,8 @@ export function useActiveUserBadge(project: Project, enabled: boolean): number |
 
 function useProjectActiveUserData(project: Project, enabled: boolean) {
   const { organization, user } = useAuthStore()
-  const { bookings, loadBookings } = useBookingStore()
-  const { managerSiteBookings, loadManagerSiteBookings } = useManagerScheduleStore()
+  const { bookings, loadBookings, coverage: bookingsCoverage, error: bookingsError } = useBookingStore()
+  const { managerSiteBookings, loadManagerSiteBookings, coverage: managerCoverage, error: managerBookingsError } = useManagerScheduleStore()
   const { operatives, managers, loadOperatives, loadManagers } = useOperativeStore()
   const { users, userIdAliases, loadUsers } = useOrgUserStore()
   const formerPeople = useFormerPeople(organization?.id, enabled)
@@ -79,6 +80,7 @@ function useProjectActiveUserData(project: Project, enabled: boolean) {
   const [subBookingsOrgId, setSubBookingsOrgId] = useState('')
   const [payroll, setPayroll] = useState<PayrollTimePolicyState | null>(null)
   const [loading, setLoading] = useState(enabled)
+  const [loadError, setLoadError] = useState<string | null>(null)
   // Loading starts again whenever the load below restarts (turned on, or another company).
   const loadKey = enabled && organization?.id ? organization.id : null
   const [loadingFor, setLoadingFor] = useState<string | null | undefined>(undefined)
@@ -102,7 +104,8 @@ function useProjectActiveUserData(project: Project, enabled: boolean) {
         if (!cancelled) setPayroll(details?.payrollTimePolicyState ?? null)
       }),
     ])
-      .catch(() => {})
+      .then(() => !cancelled && setLoadError(null))
+      .catch((error: unknown) => !cancelled && setLoadError(plainErrorMessage(error, 'The bookings could not be read.')))
       .finally(() => {
         if (!cancelled) setLoading(false)
       })
@@ -161,7 +164,7 @@ function useProjectActiveUserData(project: Project, enabled: boolean) {
   // The same people as the list (`jobTileBadges`), so the tile and the list agree.
   const count = useMemo(() => (enabled ? countProjectActiveUsers(input) : 0), [enabled, input])
 
-  return { loading: loading || (loadKey != null && subBookingsOrgId !== loadKey), allowed, summaries, count, input, user, managers }
+  return { loading: loading || (loadKey != null && subBookingsOrgId !== loadKey), loadError: loadError ?? (bookingsCoverage ? null : bookingsError) ?? (managerCoverage ? null : managerBookingsError), allowed, summaries, count, input, user, managers }
 }
 
 export function ProjectActiveUsersSection({ project, basePath }: { project: Project; basePath: string }) {
@@ -241,8 +244,8 @@ export function ProjectActiveUsersSection({ project, basePath }: { project: Proj
       {data.summaries.length === 0 ? (
         <EmptyState
           icon={<UserGroupIcon className="h-12 w-12" />}
-          title="No booking history"
-          subtitle={`Operatives, staff and subcontractors booked onto ${project.siteName} will appear here.`}
+          title={data.loadError ? 'Could not load who was booked' : 'No booking history'}
+          subtitle={data.loadError ?? `Operatives, staff and subcontractors booked onto ${project.siteName} will appear here.`}
         />
       ) : (
         <div className="stack">

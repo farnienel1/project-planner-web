@@ -17,6 +17,7 @@ import {
   canAccessQualificationsHub,
   canManageOrganisationQualifications,
   canViewMyQualifications,
+  isOperativeMode,
 } from '@/lib/permissions'
 import { consumeCreateQuery } from '@/lib/navigation/createMenu'
 import { emailClaimsHere } from '@/lib/staff/statusHere'
@@ -45,6 +46,7 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
   const { user, organization } = useAuthStore()
   const { operatives, operativesLoadedOrgId, error: operativesError, loadOperatives, patchOperativeQualifications } = useOperativeStore()
   const canManageOrg = canManageOrganisationQualifications(user)
+  const operativeOnly = isOperativeMode(user)
   const canOpenHub = canAccessQualificationsHub(user) || canViewMyQualifications(user)
   const [tab, setTab] = useState<Tab>(initialTab || (canManageOrg ? 'organisation' : 'mine'))
   const [library, setLibrary] = useState<OrganisationQualificationLibrary | null>(null)
@@ -102,6 +104,9 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
       failed
     )
     const complete = async () => {
+      // The security rules let only admins and managers fill the library. An operative's own try showed the ready-made
+      // entries for a moment and then took them back.
+      if (operativeOnly) return void (await loadOperatives(orgId, { force: true }))
       const [, existing] = await Promise.all([
         loadOperatives(orgId, { force: true }),
         loadOrganisationQualificationsEnsuringStarter(orgId, { fromServer: true }),
@@ -122,7 +127,7 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
       setLibrary(null)
       setRestored(false)
     }
-  }, [organization?.id, loadOperatives])
+  }, [organization?.id, loadOperatives, operativeOnly])
 
   const rosterDocuments = useRosterDocuments(organization?.id)
   const rowPlan = useMemo(

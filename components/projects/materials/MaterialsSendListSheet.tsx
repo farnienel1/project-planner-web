@@ -89,7 +89,7 @@ export function MaterialsSendListSheet({
 }: Props) {
   const { organization, user } = useAuthStore()
   const { saveSendRecord, updateMaterialWorkflowStatuses } = useMaterialProjectStore()
-  const { saveWholesaler } = useWholesalerStore()
+  const { saveWholesaler, loading: wholesalersLoading, error: wholesalersError } = useWholesalerStore()
   const toast = useToast()
 
   const [selectedContactIds, setSelectedContactIds] = useState<Set<string>>(new Set())
@@ -664,7 +664,7 @@ export function MaterialsSendListSheet({
             </p>
             <FeatureCard className="overflow-hidden">
               {wholesalers.length === 0 ? (
-                <p className="px-4 py-6 text-center text-sm text-slate-500">No wholesalers in this organisation yet.</p>
+                <p className="px-4 py-6 text-center text-sm text-slate-500">{wholesalersLoading ? 'Loading…' : (wholesalersError ?? 'No wholesalers in this organisation yet.')}</p>
               ) : (
                 wholesalers.map((wholesaler, index) => {
                   const expanded = expandedWholesalerIds.has(wholesaler.id)

@@ -47,6 +47,8 @@ export type WatchedDocumentMeta = {
   exists: boolean
   /** True while this device's own write has not reached the server (latency compensation). */
   hasPendingWrites: boolean
+  /** True for an answer from this device's own copy, not the server's: "not there" may then only mean "no signal". */
+  fromCache?: boolean
 }
 
 /** Listen to one organisation document, `organizations/{orgId}/{...segments}`. */
@@ -65,6 +67,7 @@ export function watchOrgDocument(
       onData(snap.exists() ? (snap.data() as Record<string, unknown>) : null, {
         exists: snap.exists(),
         hasPendingWrites: snap.metadata.hasPendingWrites,
+        fromCache: snap.metadata.fromCache,
       })
     },
     (error) => options?.onError?.(error)

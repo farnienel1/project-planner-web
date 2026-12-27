@@ -8,6 +8,7 @@ import { ProjectForm } from '@/components/projects/ProjectForm'
 import { WorkFormGate } from '@/components/projects/WorkFormGate'
 import { FormBackLink } from '@/components/forms/FormShell'
 import { LoadingSpinner, PageHeader } from '@/components/dashboard/PageShell'
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import type { Project } from '@/types'
 
 export default function EditProjectPage() {
@@ -16,19 +17,21 @@ export default function EditProjectPage() {
   const { organization } = useAuthStore()
   const { getProject } = useProjectStore()
   const [project, setProject] = useState<Project | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [missing, setMissing] = useState<string | null>(null)
 
   useEffect(() => {
     if (!organization?.id || !params.id) return
-    getProject(organization.id, String(params.id), 'projects').then((p) => {
-      setProject(p)
-      setLoading(false)
-    })
+    getProject(organization.id, String(params.id), 'projects')
+      .then((found) => {
+        setProject(found)
+        setMissing(found ? null : 'Project not found.')
+      })
+      .catch((error: unknown) => setMissing(plainErrorMessage(error, 'Could not load this project.')))
   }, [organization, params.id, getProject])
 
   return (
     <WorkFormGate kind="projects" mode="edit" href={`/dashboard/projects/${String(params.id || '')}`}>
-      {loading ? <LoadingSpinner /> : !project ? <p className="text-slate-600">Project not found.</p> : (
+      {!project ? missing ? <p className="text-slate-600">{missing}</p> : <LoadingSpinner /> : (
     <div className="space-y-6">
       <FormBackLink href={`/dashboard/projects/${project.id}`} label="Back to project" />
       <PageHeader title="Edit project" description={`Job #${project.jobNumber}`} />

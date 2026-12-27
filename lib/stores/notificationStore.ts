@@ -62,6 +62,8 @@ let inboxOwnedRows: AppInboxNotification[] = []
 let inboxRevealTimer: ReturnType<typeof setTimeout> | null = null
 let inboxRetryTimer: ReturnType<typeof setTimeout> | null = null
 let inboxRetryAttempt = 0
+/** The open inbox was read at least once: before that an empty list is "loading", never "all caught up". */
+let inboxAnswered = false
 
 /** Retry delay after a listener error: 5 s, doubling to 60 s (iOS NotificationService retries 5–60 s). */
 export function inboxRetryDelayMs(attempt: number): number {
@@ -127,7 +129,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     const already = inboxOrgId === organizationId && inboxUserId === userId && (inboxUnsub || inboxRetryTimer)
     if (already) {
       // Same listener: a new owner-id list (roster loaded later) re-lists the rows already held.
-      if (ownersChanged) publishInbox(set)
+      if (ownersChanged && inboxAnswered) publishInbox(set)
       else if (get().loading && inboxOwnedRows.length > 0) set({ loading: false })
       return
     }
@@ -135,6 +137,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
       // Another company or account: never show the previous inbox's rows.
       inboxOwnedRows = []
       inboxRetryAttempt = 0
+      inboxAnswered = false
       set({ notifications: [], unreadCount: 0 })
     }
     set({ loading: true, error: null })
@@ -174,6 +177,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
               ? retainParsedRows(snap.docs.length, inboxOwnedRows, notifications)
               : notifications
           set({ error: null })
+          inboxAnswered = true
           publishInbox(set)
         },
         (error: FirestoreError) => {
@@ -209,6 +213,7 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     inboxOwnerIdList = []
     inboxOwnedRows = []
     inboxRetryAttempt = 0
+    inboxAnswered = false
     set({ notifications: [], unreadCount: 0, loading: false, error: null })
   },
 
