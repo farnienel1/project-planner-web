@@ -47,6 +47,7 @@ import {
   saveSetupWizardDraft,
   setupSettingsToKeep,
 } from '@/lib/orgSetup/setupWizardDraft'
+import { guidedSetupSummary, hasRequiredGuidedProject } from '@/lib/orgSetup/guidedSetupComplete'
 import { saveGuidedSetupDraft } from '@/lib/orgSetup/persistGuidedSetup'
 import { jsonAuthHeaders } from '@/lib/security/clientAuthHeaders'
 import { HoneypotField } from '@/components/security/HoneypotField'
@@ -174,6 +175,8 @@ export function OrgSetupWizard() {
   const personId = firebaseUser?.uid ?? ''
   // The company of this set-up: opened with "Continue setup", or made by an earlier try.
   const [companyId, setCompanyId] = useState(resumeOrgId)
+  // Said on the page after payment. It stays through a second try, which no longer holds the file, until a logo uploads.
+  const [logoNotUploaded, setLogoNotUploaded] = useState(false)
   // Whose set-up this is when the page opens. `SetupAuthGuard` opens a new one when somebody else signs in.
   const [openedFor] = useState({ personId, resuming: resumeOrgId })
 
@@ -182,6 +185,7 @@ export function OrgSetupWizard() {
     if (draft) {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- restores the saved wizard draft from browser storage after mount
       if (draft.companyId) setCompanyId(draft.companyId)
+      if (draft.logoNotUploaded) setLogoNotUploaded(true)
       if (draft.firstName) setFirstName(draft.firstName)
       if (draft.surname) setSurname(draft.surname)
       if (draft.mobileNumber) setMobileNumber(draft.mobileNumber)
@@ -240,6 +244,7 @@ export function OrgSetupWizard() {
       // Only what was filled in: a step nobody touched stays "skipped" (`setupAnswersGiven`).
       ...(orgSetupSettings === emptyOrgSetup ? {} : { settings: setupSettingsToKeep(orgSetupSettings, emptyOrgSetup) }),
       ...(guidedData === emptyGuidedData ? {} : { guided: guidedData }),
+      ...(logoNotUploaded ? { logoNotUploaded } : {}),
     })
   }, [
     draftReady,
@@ -256,6 +261,7 @@ export function OrgSetupWizard() {
     emptyOrgSetup,
     guidedData,
     emptyGuidedData,
+    logoNotUploaded,
   ])
 
   useEffect(() => {
@@ -333,7 +339,7 @@ export function OrgSetupWizard() {
 
   useEffect(() => {
     wizardTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }, [step])
+  }, [step, featuresStepIndex, guidedStepIndex])
 
   useEffect(() => {
     if (!firebaseUser) return
@@ -576,6 +582,7 @@ export function OrgSetupWizard() {
     })
     // Kept with the answers: the next try goes on with this company, and never makes a second one beside a paid one.
     setCompanyId(record.organizationId)
+    if (record.logoUploaded !== undefined) setLogoNotUploaded(!record.logoUploaded)
     return record
   }
 
@@ -721,7 +728,7 @@ export function OrgSetupWizard() {
               await withTimeout(saveGuidedSetupDraft(organizationId, guidedData), 8000, 'draft')
             }
           } catch {
-            // Checkout can still proceed without the draft.
+            // Checkout can still proceed: the page after payment takes them from this tab (`SetupWizardDraft.guided`).
           }
 
           setSubmittingStatus('Opening Stripe…')
@@ -1219,7 +1226,7 @@ export function OrgSetupWizard() {
                     const onboarding = setupOnboardingChecklist({
                       settings: orgSetupSettings,
                       organizationName,
-                      guidedProjectName: guidedData.project.siteName,
+                      guidedProjectName: hasRequiredGuidedProject(guidedData) ? guidedData.project.siteName : '',
                     })
                     return (
                       <div className="card pad" style={{ boxShadow: 'none', background: 'var(--soft)' }} aria-labelledby="setup-getting-started">
@@ -1248,9 +1255,7 @@ export function OrgSetupWizard() {
                   <div className="card pad" style={{ boxShadow: 'none', background: 'var(--soft)' }}>
                     <h3 style={{ fontSize: 16, marginBottom: 8 }}>Team &amp; data you set up</h3>
                     <div className="small ink2">
-                      Project: {guidedData.project.siteName || '—'} · Client:{' '}
-                      {guidedData.client.name || guidedData.project.clientName || '—'} · Job type:{' '}
-                      {guidedData.jobType.name || guidedData.project.jobType || '—'}
+                      {guidedSetupSummary(guidedData)}
                     </div>
                   </div>
 

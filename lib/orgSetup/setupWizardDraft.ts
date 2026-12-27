@@ -1,4 +1,5 @@
 import type { GuidedSetupData } from '@/components/setup/GuidedOrgSetup'
+import { guidedSetupParts } from '@/lib/orgSetup/guidedSetupComplete'
 import type { OrgSetupSettings } from '@/lib/orgSetup/orgSetupSettings'
 import type { SubscriptionPlanKey } from '@/lib/stripe/plans'
 
@@ -20,6 +21,8 @@ export type SetupWizardDraft<Step extends string = string> = {
   settings?: Partial<OrgSetupSettings>
   /** The first project, client and lists. */
   guided?: GuidedSetupData
+  /** A company logo was chosen but did not upload; the page after payment says so. */
+  logoNotUploaded?: boolean
 }
 
 /** The parts of the answers that were touched. A chosen logo is a file: the tab cannot keep it. */
@@ -63,6 +66,25 @@ export function setupDraftFor<Step extends string>(
   return { personId, firstName, surname, mobileNumber, email }
 }
 
+/** The answers hold something the company would have by now. Answers of another shape say nothing. */
+function holdsFirstDetails(guided: GuidedSetupData | undefined): boolean {
+  try {
+    return Boolean(guided) && Object.values(guidedSetupParts(guided!)).some(Boolean)
+  } catch {
+    return false
+  }
+}
+
+/** What the page after payment says of answers that did not reach the company, one sentence each; nothing when all did. */
+export function setupNotices(draft: SetupWizardDraft | null, detailsSaved: boolean): string[] {
+  return [
+    ...(draft?.logoNotUploaded ? ['Your company logo did not upload. Add it in the app under Settings → Organisation → Company details.'] : []),
+    ...(!detailsSaved && holdsFirstDetails(draft?.guided)
+      ? ['Some of the first project, client and list details you typed are not saved yet. Look for them in the app, and add what is missing.']
+      : []),
+  ]
+}
+
 export function saveSetupWizardDraft(draft: SetupWizardDraft): void {
   try {
     window.sessionStorage.setItem(SETUP_WIZARD_DRAFT_KEY, JSON.stringify(draft))
@@ -71,7 +93,7 @@ export function saveSetupWizardDraft(draft: SetupWizardDraft): void {
   }
 }
 
-/** Once the company is made, and at sign-out: the next person in this tab never finds the founder's details. */
+/** Once the company is made and its first details are saved, and at sign-out: the next person in this tab never finds the founder's details. */
 export function clearSetupWizardDraft(): void {
   if (typeof window === 'undefined') return
   try {

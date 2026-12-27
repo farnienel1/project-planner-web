@@ -27,6 +27,7 @@ import {
 import { EmptyState, ErrorBanner, LoadingSpinner } from '@/components/dashboard/PageShell'
 import { feedbackWriteError } from '@/lib/feedback/errors'
 import { mergePreviewCounts } from '@/lib/feedback/similar'
+import { refilledBox } from '@/lib/feedback/refilledBox'
 
 const STATUSES: FeedbackPublicStatus[] = ['under_review', 'planned', 'in_progress', 'released', 'not_planned']
 
@@ -50,16 +51,15 @@ export function DeveloperFeedbackDetailScreen({ ideaId }: { ideaId: string }) {
   }, [ideaId, loadBoard, loadSuggestionExtras, load, range.start])
 
   const suggestion = suggestions.find((row) => row.id === ideaId)
-  // The form refills whenever the request or the notes change in the store (as the old effect did), during render.
-  const [syncedSuggestion, setSyncedSuggestion] = useState<typeof suggestion | null>(null)
-  const [syncedNotes, setSyncedNotes] = useState<typeof internalNotes | null>(null)
-  if (syncedSuggestion !== suggestion || syncedNotes !== internalNotes) {
-    setSyncedSuggestion(suggestion)
-    setSyncedNotes(internalNotes)
-    if (suggestion) {
-      setResponse(suggestion.officialResponse || '')
-      setNotes(internalNotes[suggestion.id]?.notes || '')
-    }
+  // During render, when another request is opened or its stored text changes: a box somebody has typed in keeps its text.
+  const [filled, setFilled] = useState<{ id: string; response: string; notes: string } | null>(null)
+  const storedResponse = suggestion?.officialResponse || ''
+  const storedNotes = internalNotes[ideaId]?.notes || ''
+  if (suggestion && (filled?.id !== suggestion.id || filled.response !== storedResponse || filled.notes !== storedNotes)) {
+    const before = filled?.id === suggestion.id ? filled : null
+    setFilled({ id: suggestion.id, response: storedResponse, notes: storedNotes })
+    setResponse(refilledBox(response, before && before.response, storedResponse))
+    setNotes(refilledBox(notes, before && before.notes, storedNotes))
   }
   // "Votes in the last 14 days" counts back from when the screen opened (no clock read during render).
   const [openedAt] = useState(() => Date.now())

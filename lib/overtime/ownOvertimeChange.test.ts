@@ -112,6 +112,38 @@ test('the notice of a Return names a line manager without a name by their email 
   assert.match(String(notices[0].message), /boss@site\.test/)
 })
 
+test('a Return whose answer was lost is saved, and the person is told once; one another manager decided first is not ours', async () => {
+  const organization = { countryCode: 'GB' }
+  const line = overtimeRequestLineFields({ booking: shown('07:30', '18:00') as never, organization, timeZone: 'Europe/London', proposal: { action: 'keep' } })
+  const request = { userId: 'SAM', rangeStart: '2026-12-01', rangeEnd: '2026-12-31', status: 'pending', lines: [line], createdAt: new FakeTimestamp(1) }
+  const sam = { id: 'SAM', email: 'sam@site.test', firstName: 'Sam', surname: 'Lee', isActive: true, permissions: {}, lineManagerIds: ['BOSS'] }
+  const boss = { id: 'BOSS', email: 'boss@site.test', firstName: 'Bo', surname: 'Hill', isActive: true, permissions: { adminAccess: true } }
+  const giveBack = () => {
+    resetFirestore({ [PATH]: stored('07:30', '18:00'), 'organizations/org/overtimeRequests/R1': request })
+    signInAs('BOSS')
+    return returnOvertimeRequest({
+      organizationId: 'org', requestId: 'R1', decisions: { B1: { action: 'approve' } }, organization, timeZone: 'Europe/London',
+      decider: boss, requester: sam, users: [sam, boss], requesterIds: ['SAM'],
+    } as never)
+  }
+  const told = () => [...store].filter(([path]) => /notifications\//.test(path)).map(([, row]) => row.userId)
+  const usual = await giveBack()
+  const pending = giveBack()
+  trouble.lostAnswers = 1
+  assert.deepEqual(await pending, usual)
+  assert.equal(trouble.lostAnswers, 0, 'the answer was lost once')
+  assert.deepEqual(told(), ['SAM'])
+  const second = giveBack()
+  trouble.meanwhile.push(() => store.set('organizations/org/overtimeRequests/R1', { ...request, status: 'approved', decidedBy: 'KIM' }))
+  await assert.rejects(second)
+  assert.deepEqual(told(), [])
+  // The same manager on another device, with another decision: that one stands, and this press says it did not save.
+  const third = giveBack()
+  trouble.lostAnswers = 1
+  trouble.meanwhile.push(() => undefined, () => store.set('organizations/org/overtimeRequests/R1', { ...request, status: 'approved', decidedBy: 'BOSS', decisions: { B1: { action: 'strike' } } }))
+  await assert.rejects(third)
+})
+
 test('somebody else\'s change is never taken for this press\'s own, and a booking given to somebody else is left alone', async () => {
   // The office deletes the all-overtime booking while its ✕ is on the way: gone, but not by this press.
   resetFirestore({ [PATH]: stored('18:00', '20:00') })

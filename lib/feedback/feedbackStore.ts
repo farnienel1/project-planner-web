@@ -96,6 +96,8 @@ type FeedbackState = {
     importance?: FeedbackImportance
   }) => Promise<string>
   toggleVote: (suggestion: FeedbackSuggestion, userId: string, importance?: FeedbackImportance) => Promise<void>
+  /** Only ever adds a vote: false, with nothing written, when this person's vote is already there. */
+  addVote: (suggestion: FeedbackSuggestion, userId: string, importance?: FeedbackImportance) => Promise<boolean>
   toggleFollow: (suggestionId: string, userId: string) => Promise<void>
   addComment: (suggestion: FeedbackSuggestion, userId: string, authorName: string, body: string, isOfficial?: boolean) => Promise<void>
   editComment: (comment: FeedbackComment, userId: string, body: string) => Promise<void>
@@ -362,6 +364,13 @@ export const useFeedbackStore = create<FeedbackState>((set, get) => ({
       void trackEvent('idea_vote_removed', { userId, organizationId: suggestion.organizationId })
       return
     }
+    await get().addVote(suggestion, userId, importance)
+  },
+
+  addVote: async (suggestion, userId, importance) => {
+    if (!db) throw new Error('Firestore is not configured')
+    if (hasVoted(get().votes, suggestion.id, userId)) return false
+    const id = voteId(suggestion.id, userId)
     await writeUserVote(db, userId, suggestion.id, true)
     const voteCount = suggestion.voteCount + 1
     await ignoreIfDenied(async () => {
@@ -390,6 +399,7 @@ export const useFeedbackStore = create<FeedbackState>((set, get) => ({
       suggestions: get().suggestions.map((row) => (row.id === suggestion.id ? { ...row, voteCount } : row)),
     })
     void trackEvent('idea_voted', { userId, organizationId: suggestion.organizationId })
+    return true
   },
 
   toggleFollow: async (suggestionId, userId) => {

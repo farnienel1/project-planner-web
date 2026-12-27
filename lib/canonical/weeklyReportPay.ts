@@ -260,6 +260,8 @@ export type WeeklyReportPaidDay = {
   bookingId: string
   /** "07:00 – 16:00", the slot, or a signed line's details. */
   time: string
+  /** 1.203.0: a signed overtime line, whose `jobName` ends in " (Overtime)". */
+  isOvertime?: true
 }
 
 export type WeeklyReportPayResult = {
@@ -729,6 +731,7 @@ export function weeklyReportPayRows(input: WeeklyReportPayInput): WeeklyReportPa
       source: 'signed',
       bookingId: String(signed.bookingId ?? ''),
       time: String(signed.details || 'Timesheet'),
+      ...(overtime ? { isOvertime: true as const } : {}),
     })
     const slice = {
       isOvertime: overtime,

@@ -1,11 +1,5 @@
 [
   {
-    "path": "app/api/stripe/webhook/route.ts",
-    "pattern": "toLocaleDateString",
-    "count": 1,
-    "reason": "Stripe webhook email copy for the trial end — billing, server side, not an organisation business date."
-  },
-  {
     "path": "app/dashboard/my-schedule/page.tsx",
     "pattern": "findOperativeForUser",
     "count": 1,
@@ -63,7 +57,7 @@
     "path": "components/projects/scheduling/SubcontractorBookingEditSheet.tsx",
     "pattern": "toLocaleDateString",
     "count": 1,
-    "reason": "FU-6: subcontractor booking day label in the browser zone; display only, should use the organisation zone."
+    "reason": "Subcontractor booking day label in the organisation zone; display only."
   },
   {
     "path": "components/users/EditUserProfile.tsx",
@@ -206,7 +200,7 @@
   {
     "path": "lib/timesheets/timesheetStorage.ts",
     "pattern": "london-zone-constant",
-    "count": 13,
+    "count": 11,
     "reason": "FU-3 (needs canonical rule): timesheet document ids and legacy reads are stamped at London midnight (timesheet_{uid}_{stamp}); changing the zone changes document ids, so the id rule must be defined in lib/canonical first."
   },
   {

@@ -31,6 +31,8 @@ import { installMemberNames } from '@/lib/staff/memberNamesLive'
 import { installMemberLineManagers } from '@/lib/staff/memberLineManagersLive'
 import { installMemberDetails } from '@/lib/staff/memberDetailsLive'
 import { installStaffEntries } from '@/lib/staff/staffEntriesLive'
+import { installUnfinishedGuidedSetup } from '@/lib/orgSetup/unfinishedGuidedSetup'
+import { installStarterCatalogueFinish } from '@/lib/materials/starterCatalogueLive'
 
 export default function DashboardLayout({
   children,
@@ -160,6 +162,7 @@ function CompanyGate({ user, children }: { user: User; children: React.ReactNode
   return (
     <AppShell>
       <WebUpdateGate />
+      <UnfinishedGuidedSetup />
       <BillingReadOnlyBanner />
       <AnalyticsConsentHost autoPrompt />
       <PasskeyReminder />
@@ -169,4 +172,12 @@ function CompanyGate({ user, children }: { user: User; children: React.ReactNode
       </div>
     </AppShell>
   )
+}
+
+/** Inside the gates: only a company that is open here, and running, has its sign-up answers saved. */
+function UnfinishedGuidedSetup() {
+  useEffect(() => installUnfinishedGuidedSetup(), [])
+  // Rulebook 1.203.0 §28: the ready-made materials list, when it was cut short.
+  useEffect(() => installStarterCatalogueFinish(), [])
+  return null
 }

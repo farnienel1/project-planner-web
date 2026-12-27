@@ -323,6 +323,24 @@ export class OvertimeApprovalRefused extends Error {
   }
 }
 
+/** The same decision on every line, whatever order the database gives them back in. */
+function sameDecisions(a: unknown, b: unknown): boolean {
+  const inOrder = (decisions: unknown) =>
+    JSON.stringify(Object.entries((decisions ?? {}) as Record<string, object>).map(([id, decision]) => [id, Object.entries(decision).sort()]).sort())
+  return inOrder(a) === inOrder(b)
+}
+
+type OvertimeReturnSaved = {
+  appliedBookingIds: string[]
+  staleBookingIds: string[]
+  deletedBookingIds: string[]
+  droppedBookingIds: string[]
+  message: string
+  deleted: Array<{ collection: string; bookingId: string; data: Record<string, unknown> | null }>
+  userId: string
+  rangeStart: string | null
+}
+
 /**
  * Return overtime (line manager or admin; rulebook 1.33.0 `overtimeReturnWrites`): one transaction that re-reads the
  * request and every booking and writes everything together — booking changes, the deletes of all-overtime bookings an
@@ -358,10 +376,15 @@ export async function returnOvertimeRequest(input: {
       }
     }
   }
-  const result = await runTransaction(db, async (tx) => {
+  // After a dropped answer the step runs again, over its own save: a request that stands as this press left it is saved.
+  const own = { left: null as Record<string, unknown> | null, answer: null as OvertimeReturnSaved | null }
+  const result = await runTransaction(db, async (tx): Promise<OvertimeReturnSaved> => {
     const requestRef = doc(db, 'organizations', orgId, 'overtimeRequests', input.requestId)
     const requestSnap = await tx.get(requestRef)
     if (!requestSnap.exists()) throw new OvertimeApprovalRefused('This request no longer exists.', [])
+    const standing = requestSnap.data() as Record<string, unknown>
+    const ours = own.left && standing.status === own.left.status && standing.decidedBy === own.left.decidedBy && sameDecisions(standing.decisions, own.left.decisions)
+    if (ours && own.answer) return own.answer
     const request = parseOvertimeRequestDocument(requestSnap.id, requestSnap.data())
     const bookings: Record<string, OvertimeBookingInput | null> = {}
     const stored: Record<string, Record<string, unknown>> = {}
@@ -403,7 +426,8 @@ export async function returnOvertimeRequest(input: {
       })
     }
     tx.update(requestRef, { ...writes.requestFields, decidedAt: serverTimestamp(), ...metadata() })
-    return {
+    own.left = writes.requestFields as Record<string, unknown>
+    own.answer = {
       appliedBookingIds: writes.appliedBookingIds,
       staleBookingIds: writes.staleBookingIds,
       deletedBookingIds: writes.deletedBookingIds,
@@ -413,6 +437,7 @@ export async function returnOvertimeRequest(input: {
       userId: request.userId,
       rangeStart: request.rangeStart,
     }
+    return own.answer
   })
   // Rulebook 1.138.0 §13: each booking the Return deleted was cancelled. The person hears it from the Return itself, so
   // they get no second notice.

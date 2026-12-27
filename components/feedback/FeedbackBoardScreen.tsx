@@ -28,6 +28,7 @@ import {
 } from '@/lib/feedback/types'
 import { EmptyState, ErrorBanner, LoadingSpinner } from '@/components/dashboard/PageShell'
 import { trackEvent } from '@/lib/analytics/trackEvent'
+import { usePageOpen } from '@/lib/client/usePageOpen'
 
 type BoardTab = 'ideas' | 'roadmap' | 'whats_new'
 type SortMode = 'trending' | 'top' | 'new'
@@ -479,7 +480,7 @@ export function FeedbackBoardScreen() {
 
 function ComposeModal({ onClose, onSaved }: { onClose: () => void; onSaved: (id: string) => void }) {
   const { user, organization } = useAuthStore()
-  const { suggestions, submitIdea, toggleVote } = useFeedbackStore()
+  const { suggestions, votes, submitIdea, addVote } = useFeedbackStore()
   const [title, setTitle] = useState('')
   const [details, setDetails] = useState('')
   const [category, setCategory] = useState<FeedbackCategory>('Other')
@@ -488,6 +489,7 @@ function ComposeModal({ onClose, onSaved }: { onClose: () => void; onSaved: (id:
   const [saving, setSaving] = useState(false)
   const [submitError, setSubmitError] = useState('')
   const [continueAnyway, setContinueAnyway] = useState(false)
+  const formOpen = usePageOpen()
 
   const similar = useMemo(() => similarSuggestions(title, details, suggestions), [title, details, suggestions])
   const titleError = title.trim() ? validateIdeaTitle(title) : 'Title needs at least 8 characters.'
@@ -540,6 +542,21 @@ function ComposeModal({ onClose, onSaved }: { onClose: () => void; onSaved: (id:
     }
   }
 
+  const voteInstead = async (row: FeedbackSuggestion) => {
+    if (!user) return
+    void trackEvent('idea_similar_chosen', { userId: user.id })
+    setSaving(true)
+    setSubmitError('')
+    try {
+      // Not added: the vote was there already. The row then says so, and the form stays open.
+      if ((await addVote(row, user.id)) && formOpen.current) onClose()
+    } catch (err) {
+      setSubmitError(feedbackWriteError(err))
+    } finally {
+      setSaving(false)
+    }
+  }
+
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4">
       <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-(--bg) p-4 sm:rounded-2xl" role="dialog" aria-modal="true">
@@ -576,18 +593,18 @@ function ComposeModal({ onClose, onSaved }: { onClose: () => void; onSaved: (id:
                       {row.voteCount} votes · {CUSTOMER_STATUS_LABEL[unifiedStatus(row)]}
                     </span>
                   </Link>
-                  <button
-                    type="button"
-                    className="btn sm primary shrink-0"
-                    onClick={() => {
-                      if (!user) return
-                      void trackEvent('idea_similar_chosen', { userId: user.id })
-                      void toggleVote(row, user.id)
-                      onClose()
-                    }}
-                  >
-                    Vote instead
-                  </button>
+                  {hasVoted(votes, row.id, user?.id) ? (
+                    <span className="shrink-0 text-xs font-semibold text-(--ink3)">You have already voted</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn sm primary shrink-0"
+                      disabled={saving}
+                      onClick={() => void voteInstead(row)}
+                    >
+                      Vote instead
+                    </button>
+                  )}
                 </div>
               ))}
             </div>

@@ -1380,7 +1380,7 @@ export function timesheetStateRowsFromDocs(
       documentId: entry.id,
       userId,
       weekStart,
-      endDayKey: storedEndDayKey(data, LONDON_TIME_ZONE),
+      endDayKey: storedEndDayKey(data, organizationZoneOr()),
       // 1.55.0 (review of #344): the stored id travels with the draft (`timesheetSourceDocumentId`).
       draft: rememberSource(draftFromFirestoreMap(data, { ...LIST_DRAFT_OPTIONS, sheetDocId: entry.id }), entry.id),
     })
@@ -1711,7 +1711,7 @@ export async function loadExportedTimesheetHistory({
       member,
       weekStart,
       draftFromFirestoreMap(data, { ...LIST_DRAFT_OPTIONS, sheetDocId: documentId }),
-      storedEndDayKey(data, LONDON_TIME_ZONE),
+      storedEndDayKey(data, organizationZoneOr()),
       documentId
     )
   }

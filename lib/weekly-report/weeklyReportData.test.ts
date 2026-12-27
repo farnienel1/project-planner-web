@@ -292,6 +292,34 @@ test('pay rows are grouped by person, not by display name', () => {
   assert.deepEqual(named.map((row) => row.personTotal).sort((a, b) => a - b), [100, 200])
 })
 
+test('1.203.0: signed overtime stands in the table of its own job, never in a second one', () => {
+  const line = (id: string, projectName: string, isOvertime: boolean, paidHours: number, amount: number) => ({
+    id, bookingId: 'b1', date: day, jobNumber: project.jobNumber, projectName, locationKind: 'project', details: isOvertime ? '2h × 1.5' : '',
+    paidHours, days: paidHours / 8, amount, isOvertime, otMultiplier: isOvertime ? 1.5 : null, decision: 'approved',
+  })
+  const report = (site: string, own: string, projects = [project]) => buildWeeklyReportData({ showAllPay: true,
+    organizationName: 'Acme',
+    period: { start: new Date('2026-10-05T00:00:00Z'), end: new Date('2026-10-11T00:00:00Z'), label: 'week' },
+    bookings: [], managerSiteBookings: [], subcontractorBookings: [], subcontractors: [],
+    operatives: [operative], users: [person()], projects, smallWorks: [], holidays: [], orgDetails: null,
+    timesheetWeeks: [{
+      userId: 'u1', personName: 'Ada Booked', role: 'Operative', trade: 'General',
+      weekStart: new Date('2026-10-05T00:00:00Z'), weekEnd: new Date('2026-10-11T00:00:00Z'),
+      override: { approvedAt: day, approvedByUserId: 'admin', approvedByName: 'Admin', selfSigned: false, lines: [line('b1', own, false, 8, 200), line('b1-ot', site, true, 2, 75)], priceWork: [], expenses: [] },
+    }] as never,
+  })
+  const tables = (result: ReturnType<typeof report>) => result.projectGroups.map((group) => [group.projectName, group.rows.length, group.projectHours])
+  const name = project.siteName
+  assert.deepEqual(tables(report(`${name} (Overtime)`, name)), [[name, 1, 11]])
+  assert.equal(report(`${name} (Overtime)`, name).grandTotal, 275)
+  // A job that is not there any more, or is called something else by now: still one table.
+  assert.deepEqual(tables(report('Gone (Overtime)', 'Gone', [])), [['Gone', 1, 11]])
+  // A job whose own name ends so keeps its name.
+  const odd = { ...project, siteName: 'Night shift (Overtime)' }
+  assert.deepEqual(tables(report('Night shift (Overtime) (Overtime)', 'Night shift (Overtime)', [odd])), [['Night shift (Overtime)', 1, 11]])
+  assert.deepEqual(tables(report('Night shift (Overtime) (Overtime)', 'Night shift (Overtime)', [])), [['Night shift (Overtime)', 1, 11]])
+})
+
 test('1.29.0 review fix: PAYE days never reach hours, pay or additional-schedule rows from the timesheet feed or office bookings', () => {
   const paye = { ...person(), id: 'u2', email: 'pat@x.com', firstName: 'Pat', surname: 'Paye', employmentType: 'paye' } as User
   const feedLine = (id: string, locationKind: string) => ({

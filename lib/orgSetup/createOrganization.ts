@@ -4,7 +4,8 @@ import { withTimeout } from '@/lib/client/withTimeout'
 import { companyLogoWriteFields } from '@/lib/canonical/companyLogo'
 import { organizationCreateFields } from '@/lib/canonical/createDocuments'
 import { seedOrgDefaultDashboard } from '@/lib/dashboard/dashboardLayoutStorage'
-import { STARTER_CATALOGUE_VERSION, seedStarterMaterialCatalogue } from '@/lib/materials/starterCatalogue'
+import { seedStarterMaterialCatalogue } from '@/lib/materials/starterCatalogue'
+import { STARTER_CATALOGUE_ON_ITS_WAY } from '@/lib/materials/starterCatalogueProgress'
 import {
   STARTER_QUALIFICATION_LIBRARY_VERSION,
   seedStarterQualificationLibrary,
@@ -70,6 +71,8 @@ export type CreateOrganizationResult = {
   needsEmailConfirmation: boolean
   reusedPendingOrganization: boolean
   switchedActiveOrganization: boolean
+  /** Whether the chosen logo is on the company now; left out when none was chosen. */
+  logoUploaded?: boolean
 }
 
 function founderPermissionFields() {
@@ -258,7 +261,8 @@ export async function createPendingOrganization(
       planKey: input.planKey,
       createdAt: now,
       updatedAt: now,
-      settings: nestedSettings,
+      // Marked with the company itself, so a list that is cut short is finished later (`installStarterCatalogueFinish`).
+      settings: skipOptional || reusedPendingOrganization ? nestedSettings : { ...nestedSettings, ...STARTER_CATALOGUE_ON_ITS_WAY },
       setupFields: topLevelSetupFields,
     }) ?? {}
   const answersGiven = input.setupAnswersGiven ?? { companyDetails: true, features: true }
@@ -280,7 +284,9 @@ export async function createPendingOrganization(
   if (signedIn && signedIn.uid === userId) await waitForOrganizationClaims(signedIn, organizationId)
 
   const logoFile = skipOptional ? null : input.orgSetupSettings?.identity.logoFile
+  let logoUploaded: boolean | undefined
   if (logoFile) {
+    logoUploaded = false
     try {
       const prepared = await prepareClientUpload(logoFile, 'logo')
       if (prepared.error) throw new Error(prepared.error)
@@ -294,8 +300,10 @@ export async function createPendingOrganization(
         ...companyLogoWriteFields(companyLogoURL).set,
         updatedAt: now,
       })
-    } catch {
-      // Continue without a logo — activation should not hang on Storage.
+      logoUploaded = true
+    } catch (error) {
+      // Continue without a logo — activation should not hang on Storage. The page after payment says it is missing.
+      console.warn('[setup] logo not uploaded', error instanceof Error ? error.message : 'unknown')
     }
   }
 
@@ -310,15 +318,7 @@ export async function createPendingOrganization(
       organizationId,
       createdByUserId: userId,
       createdByName: founderName,
-    })
-      .then((result) => {
-        if (result.skipped) return
-        return updateDoc(doc(db, 'organizations', organizationId), {
-          starterMaterialCatalogueVersion: STARTER_CATALOGUE_VERSION,
-          updatedAt: Timestamp.now(),
-        })
-      })
-      .catch(() => undefined)
+    }).catch(() => undefined)
   }
 
   void seedStarterQualificationLibrary({ organizationId })
@@ -446,5 +446,6 @@ export async function createPendingOrganization(
     needsEmailConfirmation,
     reusedPendingOrganization,
     switchedActiveOrganization: switchActive,
+    ...(logoUploaded === undefined ? {} : { logoUploaded }),
   }
 }

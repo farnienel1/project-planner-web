@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
-import { OperativeQualificationsEditor } from '@/components/qualifications/OperativeQualificationsEditor'
+import { OperativeQualificationsEditor, type UnsavedQualificationsSave } from '@/components/qualifications/OperativeQualificationsEditor'
 import { FormSection, SectionBlock } from '@/components/users/profile-ui'
 import { fileReportAllowed } from '@/lib/canonical'
 import { operativeRecordForUser, qualificationRowPlanForUser } from '@/lib/operatives/operativeRosterUtils'
@@ -19,6 +19,9 @@ import { useAuthStore } from '@/lib/stores/authStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useRosterDocuments } from '@/lib/stores/siteAuditStore'
 import type { Operative, Qualification, User } from '@/types'
+
+/** The page's own Save, when this section could not be saved: the section itself says why. */
+export const QUALIFICATIONS_NOT_SAVED = 'Not saved yet: the qualifications could not be saved. The Qualifications section says why.'
 
 /** What "Add qualification" offers: the company's library, live while the page is open (§1), and what is assigned already. */
 export function useQualificationTemplates(organizationId: string | undefined, operatives: Operative[]): Qualification[] {
@@ -38,8 +41,11 @@ export function useQualificationTemplates(organizationId: string | undefined, op
   )
 }
 
-/** The Qualifications section of a person's edit page (`EditUserProfile`, `EditOperativeHere`). It saves by itself. */
-export function PersonQualificationsSection({ person, templates }: { person: User; templates: Qualification[] }) {
+/**
+ * The Qualifications section of a person's edit page (`EditUserProfile`, `EditOperativeHere`). It saves by itself; the
+ * page's own Save asks `unsavedSave` first, since it closes the page.
+ */
+export function PersonQualificationsSection({ person, templates, unsavedSave }: { person: User; templates: Qualification[]; unsavedSave?: UnsavedQualificationsSave }) {
   const { user: currentUser, organization } = useAuthStore()
   const { operatives, patchOperativeQualifications } = useOperativeStore()
   const rosterDocs = useRosterDocuments(organization?.id)
@@ -53,6 +59,7 @@ export function PersonQualificationsSection({ person, templates }: { person: Use
         {error ? <p className="up-err">{error}</p> : null}
         <OperativeQualificationsEditor
           variant="profile"
+          unsavedSave={unsavedSave}
           linked={linked}
           notLinkedMessage={linked ? null : qualificationRowPlanForUser(person, operatives, rosterDocs, null, emailClaimsHere(organization?.id)).message}
           templates={templates}
