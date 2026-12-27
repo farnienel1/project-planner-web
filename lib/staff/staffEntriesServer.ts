@@ -7,7 +7,6 @@ import {
   organizationDeletionState,
   organizationDetailsPerson,
   parseMemberNameDocument,
-  parseUserDocument,
   parseUserEmailClaim,
   resolveOrganizationCurrency,
   securitySwitchOn,
@@ -15,12 +14,13 @@ import {
   staffEntryCreateDocument,
   type StaffEntryNeeded,
 } from '@/lib/canonical'
+import { parseOrgUser } from '@/lib/firebase/parseUser'
 import { restFieldsToPlain } from '@/lib/owner/firestoreRest'
 import { membershipFromDocuments, timestampMs } from '@/lib/security/requireOrgAccess'
 import { companyMemberList, withMembershipLevel } from '@/lib/staff/rosterLevel'
+import { rosterParseRecord } from '@/lib/staff/rosterRetain'
 import { hasAccess, parseOrgBilling } from '@/lib/stripe/billing'
 import { adminFirestoreAccess, adminFirestoreCreateNamed, adminFirestoreGet, adminFirestoreList, firestoreValue } from '@/lib/stripe/writeOrgBilling'
-import type { User } from '@/types'
 
 type Row = Record<string, unknown>
 const textOf = (value: unknown) => (typeof value === 'string' ? value.trim() : '')
@@ -30,9 +30,11 @@ const TOGETHER = 5
 /**
  * Rulebook 1.202.0 §11 (`staffEntriesNeeded`, `staffEntryCreateDocument`): the missing entries on Operatives and Managers
  * of these people, made by the server, because an invited operative may not make their own. Everything comes from what is
- * stored, and every account is read as the pages read it (`parseUserDocument`, `withMembershipLevel`), so both find the
- * same people. Only somebody who may use this company now gets one, nothing that exists is written over, and nothing is
- * made in a company that is closed (`hasAccess`, `organizationDeletionState`), as the security rules have it.
+ * stored, and every account goes through the pages' own readers (`rosterParseRecord`, `parseOrgUser`,
+ * `withMembershipLevel`), so both find the same people at the same level. The stored account is never read beside it: what
+ * it says at the top (`adminAccess`) is the level in the person's own company. Only somebody who may use this company now
+ * gets an entry, nothing that exists is written over, and nothing is made in a company that is closed (`hasAccess`,
+ * `organizationDeletionState`), as the security rules have it.
  */
 export async function makeStaffEntries(input: { organizationId: string; userIds: readonly string[]; nowMs: number }): Promise<StaffEntryNeeded[]> {
   const { organizationId, nowMs } = input
@@ -51,16 +53,16 @@ export async function makeStaffEntries(input: { organizationId: string; userIds:
     await Promise.all(
       [...new Set(input.userIds)].map(async (id) => {
         const stored = await plainOf(`users/${encodeURIComponent(id)}`)
-        const read = parseUserDocument(id, stored)
+        const prepared = stored && rosterParseRecord(stored, organizationId, { allowNamedOrg: true })
+        const read = prepared && parseOrgUser(id, prepared)
         if (!stored || !read) return null
         const membership = await plainOf(`users/${encodeURIComponent(id)}/orgMemberships/${organizationId}`)
         const here = membershipFromDocuments({ uid: id, organizationId, organization, user: stored, membership })
         if (here.role === 'none' && !here.isCreator) return null
         const homeOrganizationId = stored.organizationId
         const atHome = textOf(homeOrganizationId).toLowerCase() === organizationId.toLowerCase()
-        const account = { ...stored, ...read, homeOrganizationId } as unknown as User
-        const seen = withMembershipLevel(account, stored, organizationId, members, membership)
-        const isActive = isActiveHere({ organizationId, person: { ...account, id }, membership })
+        const seen = withMembershipLevel(read, stored, organizationId, members, membership)
+        const isActive = isActiveHere({ organizationId, person: { ...read, homeOrganizationId }, membership })
         const joinedMs = timestampMs(atHome ? stored.createdAt : membership?.acceptedAt ?? membership?.invitedAt) ?? nowMs
         return { id, stored, homeOrganizationId, joinedMs, seen: { ...seen, isActive } }
       })

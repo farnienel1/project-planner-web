@@ -123,6 +123,25 @@ test('somebody whose own company is another one: the level and name they have he
   assert.equal(row.startDate.timestampValue, '2026-11-02T08:00:00.000Z')
 })
 
+test('the founder of another company who is an operative here goes on Operatives', async () => {
+  // As signing up stores them: every mark at the top of the account too.
+  const marks = { adminAccess: true, manager: true, operatives: true, operativeMode: false, isSuperAdmin: true }
+  docs['users/kay'] = { ...docs['users/kay'], ...marks, role: 'admin', permissions: marks }
+  docs[`users/kay/orgMemberships/${ORG}`].permissions = { adminAccess: false, manager: false, operatives: false, operativeMode: true }
+  assert.equal((await ask(['kay'])).body.made, 1)
+  assert.deepEqual(created, [`organizations/${ORG}/operatives/kay`])
+})
+
+test('an account that names no company goes by its membership here', async () => {
+  for (const organizationId of ['', undefined]) {
+    docs['users/kay'].organizationId = organizationId
+    if (organizationId === undefined) delete docs['users/kay'].organizationId
+    delete docs[`organizations/${ORG}/operatives/kay`]
+    assert.equal((await ask(['kay'])).body.made, 1, String(organizationId))
+  }
+  assert.deepEqual(new Set(created), new Set([`organizations/${ORG}/operatives/kay`]))
+})
+
 test('somebody switched off here gets none', async () => {
   docs['users/ed'].isActive = false
   assert.equal((await ask(['ed'])).body.made, 0)
