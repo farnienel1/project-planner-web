@@ -14,7 +14,7 @@ import { EditUserSkeleton } from '@/components/users/profile-ui/skeletons'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { resendInvitationEmail } from '@/lib/orgSetup/resendInvitation'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
-import { useOrgUserStore, useRosterDocuments } from '@/lib/stores/siteAuditStore'
+import { useOrgUserStore, useRosterDocuments, worksElsewhereOnly } from '@/lib/stores/siteAuditStore'
 import { ownNewEmailRefusal, useUserStore } from '@/lib/stores/userStore'
 import { loadSentInvitation, type SentInvitation } from '@/lib/orgSetup/openInvitation'
 import { findOperativeForUser, operativeRecordForUser, qualificationRowPlanForUser } from '@/lib/operatives/operativeRosterUtils'
@@ -371,6 +371,7 @@ export function EditUserProfile({
   // What this company pays somebody of another company could not be read: nothing is edited or saved until it is.
   const [payNotRead, setPayNotRead] = useState(false)
   const [notRead, setNotRead] = useState('User not found.')
+  const elsewhereOnly = useOrgUserStore((state) => worksElsewhereOnly(state, organization?.id, target))
   const [openAttempt, setOpenAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
   // Owner answer 17 Nov (#371): a save the server has not confirmed within 15 s keeps this page open with an amber note
@@ -1757,7 +1758,7 @@ export function EditUserProfile({
 
   if (loading) return <EditUserSkeleton />
 
-  if (!target) {
+  if (!target || elsewhereOnly) {
     return (
       <div className="mx-auto max-w-2xl card p-8 text-center">
         {payNotRead ? (

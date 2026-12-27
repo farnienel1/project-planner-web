@@ -20,10 +20,11 @@ import { usersOnOneEmailWithBookings } from '@/lib/dataHealth/usersOnOneEmailDat
 import { dayKeyInZone } from '@/lib/orgTime/zoneTime'
 import { accountNameOf } from '@/lib/staff/memberNameOverlay'
 import { currentOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
-import { useOrgUserStore, useRosterDocuments } from '@/lib/stores/siteAuditStore'
+import { rosterKnowsEverybody, useOrgUserStore, useRosterDocuments } from '@/lib/stores/siteAuditStore'
 
 export function UsersOnOneEmail({ organizationId }: { organizationId: string }) {
-  const { loadUsers, rosterServerOrgId, claimedEmails } = useOrgUserStore()
+  const { loadUsers, claimedEmails } = useOrgUserStore()
+  const everybody = useOrgUserStore((state) => rosterKnowsEverybody(state, organizationId))
   const roster = useRosterDocuments(organizationId)
   const timeZone = currentOrganizationTimeZone()
   const todayKey = dayKeyInZone(new Date(), timeZone)
@@ -33,7 +34,7 @@ export function UsersOnOneEmail({ organizationId }: { organizationId: string }) 
     void loadUsers(organizationId)
   }, [organizationId, loadUsers])
 
-  const loaded = rosterServerOrgId === organizationId
+  const loaded = everybody
   // Who shares an email, as text: the bookings are read again when one of them changes, not at every change of the roster.
   const sharing = useMemo(() => {
     const accounts = (loaded ? listedRosterUsers(roster, claimedEmails) : []).map((user): CompanyAccount => {

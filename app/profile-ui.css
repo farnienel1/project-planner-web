@@ -142,6 +142,7 @@
 
 /* Existing inputs restyled in place (same elements, same handlers). */
 .up-page .pp-in { height: 42px; border: 1px solid var(--pu-line); border-radius: 11px; background: var(--pu-field); padding: 0 12px; width: 100%; color: var(--pu-ink); font-size: 14px; box-shadow: none; }
+.up-page .search .pp-in { padding-left: 44px; }
 .up-page textarea.pp-in { height: auto; min-height: 76px; padding: 10px 12px; }
 .up-page .pp-in:focus { outline: 0; border-color: var(--pu-blue); background: var(--pu-card); box-shadow: 0 0 0 3px var(--up-focus-ring); }
 .up-page .pp-in:disabled { opacity: 1; background: var(--up-ro); color: var(--up-ro-ink); cursor: not-allowed; }

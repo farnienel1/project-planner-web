@@ -35,7 +35,7 @@ import {
   type UnresolvedBookingInput,
   type UnresolvedBookingPerson,
 } from '@/lib/canonical'
-import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
+import { rosterKnowsEverybody, useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useFormerPeople } from '@/lib/people/formerPeople'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -53,7 +53,9 @@ function jobLabel(data: Record<string, unknown>): string {
 }
 
 export function BookingsNotLinkedToPerson({ organizationId }: { organizationId: string }) {
-  const { users, userIdAliases, loadUsers, rosterLoadedOrgId } = useOrgUserStore()
+  const { users, userIdAliases, loadUsers } = useOrgUserStore()
+  // Somebody hidden from the signed-in person would read as unknown here, and could be linked to somebody else.
+  const everybody = useOrgUserStore((state) => rosterKnowsEverybody(state, organizationId))
   const { operatives, loadOperatives, managers, loadManagers } = useOperativeStore()
   // Rulebook 1.59.0 §11: deleted people's ids are listed apart, "Former person · Jane Smith".
   const formerPeople = useFormerPeople(organizationId)
@@ -245,7 +247,7 @@ export function BookingsNotLinkedToPerson({ organizationId }: { organizationId: 
     }
   }
 
-  if (rosterLoadedOrgId !== organizationId) return null
+  if (!everybody) return null
 
   return (
     <section className="card p-4" aria-label={UNRESOLVED_BOOKINGS_HEADING}>

@@ -9,12 +9,14 @@
 
 import { useEffect, useMemo } from 'react'
 import Link from 'next/link'
-import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
+import { rosterKnowsEverybody, useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { rosterDisplayName } from '@/lib/staff/userRosterUtils'
 import { userLineManagerRequiredError, usersWithoutRequiredLineManager } from '@/lib/annualLeave/holidayApprovalUtils'
 
 export function UsersMissingLineManager({ organizationId }: { organizationId: string }) {
-  const { users, claimedEmails, loadUsers, rosterLoadedOrgId } = useOrgUserStore()
+  const { users, claimedEmails, loadUsers } = useOrgUserStore()
+  // A line manager hidden from the signed-in person would read as none.
+  const everybody = useOrgUserStore((state) => rosterKnowsEverybody(state, organizationId))
 
   useEffect(() => {
     void loadUsers(organizationId)
@@ -27,7 +29,7 @@ export function UsersMissingLineManager({ organizationId }: { organizationId: st
     [users, claimedEmails]
   )
 
-  if (rosterLoadedOrgId !== organizationId) return null
+  if (!everybody) return null
 
   return (
     <section className="card p-4" aria-label="People who need a line manager">
