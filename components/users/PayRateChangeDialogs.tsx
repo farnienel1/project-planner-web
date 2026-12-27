@@ -53,7 +53,7 @@ export function payDayStart(which: 'today' | 'tomorrow', now = new Date()): Date
 const PAYE_MESSAGE =
   'This user is currently set as PAYE. If you add a rate, it will appear on the weekly report and on their timesheet.'
 const RATE_MESSAGE =
-  'When the day rate is changed, the weekly report and invoicing use the new rate from the working day you choose. If you want the new rate to apply from tomorrow, choose Tomorrow.'
+  'When the rate is changed, the weekly report and invoicing use the new rate from the working day you choose. If you want the new rate to apply from tomorrow, choose Tomorrow.'
 
 type Gate =
   | { kind: 'paye'; resolve: (value: Date | 'cancel') => void }
@@ -111,7 +111,7 @@ export function usePaySaveGate() {
       </Modal>
       <Modal
         open={gate?.kind === 'when'}
-        title="Day rate change"
+        title="Rate change"
         onClose={() => finish('cancel')}
         footer={
           <>

@@ -3345,3 +3345,17 @@ Asked of the owner on 27 December, with a recommendation for each ("Shall I go w
 | 27 Dec | **Leave asked for in another leave year** shows what is left in that year. | done web 1.201.0; iPhone: launch version |
 | 27 Dec | **An expense or price work added to an earlier timesheet** starts on a day of that timesheet that counts for the person. | done web 1.201.0; iPhone: launch version |
 | 27 Dec | After launch: people listed as unbooked before they were added; bank holidays in the proposed delivery day; PAYE overtime and claims of an earlier time after somebody became self-employed. | open |
+
+## 27 December, afternoon: the last points before launch
+
+The owner answered "Go with your recomendations / Work faster" to the list of nine points.
+
+| Date | Decision | Status |
+|---|---|---|
+| 27 Dec | **1. The iPhone launch version is joined into the main iPhone app** once its checks pass (project-planner-ios#394). | open: its checks are running |
+| 27 Dec | **"Rate change" and "the rate"** instead of "Day rate change" and "the day rate" on the website, at the moment the iPhone launch version is joined, so both say the same. | web #675 |
+| 27 Dec | **7. "Start subscription" on Settings → Billing** for a company whose subscription has ended: monthly or yearly, no second free trial. With the tick "renews automatically" of set-up, as recommended; the owner can still say no to the tick. | web #674 |
+| 27 Dec | **5 and 8. The updated building blocks and the last repairs of the audit** go live at once. | done web #660, #672 |
+| 27 Dec | **9. The OpenStreetMap credit on every map** that shows its tiles. | iPhone: launch version; web #675 |
+| 27 Dec | **Fewer live builds of the website: "Can we merge a bit less to reduce web netlify credits? Only if its safe to do so."** Merges are grouped. One that need not go live at once carries `[skip netlify]` in its commit message and goes out with the next one. Security and pay repairs never wait. | standing |
+| 27 Dec | **A second checklist for set-up and start-up, Stripe first, with everything still open** ("Go-live checklist"). The first checklist stays as the record of what was built. | done |
