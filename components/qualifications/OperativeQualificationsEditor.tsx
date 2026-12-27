@@ -281,7 +281,7 @@ export function OperativeQualificationsEditor({
             : 'sticky bottom-20 z-10 flex flex-wrap items-center justify-end gap-3 rounded-[18px] bg-[color-mix(in_srgb,var(--card)_95%,transparent)] p-3 shadow-(--sh) backdrop-blur-sm lg:bottom-4'
         }
       >
-        <Button variant="ghost" onClick={openPicker}>
+        <Button variant="ghost" disabled={saving || uploading} onClick={openPicker}>
           Add qualifications
         </Button>
         <Button variant="primary" disabled={saving || uploading || !dirty} onClick={() => void handleSave()}>
@@ -294,7 +294,7 @@ export function OperativeQualificationsEditor({
           Unsaved changes — click Save to keep expiry dates and certificates.
         </p>
       ) : null}
-      <div className={pv ? 'up-qgrid' : 'grid gap-4 md:grid-cols-2'}>
+      <div inert={saving || uploading} className={pv ? 'up-qgrid' : 'grid gap-4 md:grid-cols-2'}>
         {draft.qualifications.map((qual) => {
           const expiry = qualificationExpiryDate(draft.qualificationExpiryDates, qual.id)
           const cert = certificateUrlForQualification(draft.qualificationCertificateURLs, qual.id)

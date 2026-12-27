@@ -560,7 +560,8 @@ export function EditorSheet({
     <Sheet
       title={existing ? 'Edit deadline' : 'New deadline'}
       subtitle={contextKind}
-      onClose={onClose}
+      // Not while it saves: the save would go on, and close the form opened since. Every wait in it has its own limit.
+      onClose={saving ? () => undefined : onClose}
       footer={
         <div>
           {formError ? <p className="mb-2 text-xs font-semibold text-(--red)">{formError}</p> : null}
@@ -570,7 +571,7 @@ export function EditorSheet({
         </div>
       }
     >
-      <form id="deadline-editor" className="space-y-5" onSubmit={submit}>
+      <form id="deadline-editor" inert={saving} className="space-y-5" onSubmit={submit}>
         <section>
           <h3 className="mb-2 text-[11px] font-bold tracking-[0.08em] text-(--ink3)">WHAT IS DUE</h3>
           <div className="card space-y-3 p-4">

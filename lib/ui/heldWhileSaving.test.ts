@@ -43,6 +43,14 @@ test('the completion notes and the status of a task are held too', () => {
   assert.match(read('components/tasks/upgrade/TaskForm.tsx'), /disabled=\{saving \|\| task\?\.status === 'Completed'\}\s+onClick=\{\(\) => setStatus/)
 })
 
+test('a deadline, and the expiry dates and certificates of a person, are held too', () => {
+  assert.match(read('components/projects/features/deadlines/DeadlinePanels.tsx'), /<form id="deadline-editor" inert=\{saving\}/)
+  assert.match(read('components/projects/features/deadlines/DeadlinePanels.tsx'), /onClose=\{saving \? \(\) => undefined : onClose\}/)
+  const editor = read('components/qualifications/OperativeQualificationsEditor.tsx')
+  assert.match(editor, /<div inert=\{saving \|\| uploading\} className=\{pv \? 'up-qgrid'/)
+  assert.match(editor, /disabled=\{saving \|\| uploading\} onClick=\{openPicker\}/)
+})
+
 test('the three Health & Safety upload forms are held while their file goes up', () => {
   const source = read('components/projects/features/ProjectHealthSafetySection.tsx')
   const forms = source.match(/<form id="hs-upload-[^>]*>/g) ?? []
