@@ -368,7 +368,7 @@ test('1.33.1: a create and an update carrying server timestamps answer on every 
 })
 
 /**
- * Add user, as the website and both phones write it: the invitation, the placeholder users document and the email claim,
+ * Add user, as the website writes it: the invitation, the placeholder users document and the email claim,
  * both documents built by the rulebook (`invitationCreateFields`, `invitePlaceholderUserCreateFields`) and its
  * `serverTimeFields` on the server's clock. The website once wrote them on the computer's clock: the engine then crashed on
  * the placeholder (it carries `isSuperAdmin`) for everybody whose own document has `manager` and `operatives` on, and Save
@@ -430,6 +430,20 @@ test('Add user is answered for a founder, an admin and a manager with Operatives
     for (const role of ['admin', 'manager', 'operative'] as const) await allowed(uid, addUser(uid, `mt-add-${uid}-${role}`, role), `${uid} adds ${role}`)
   }
   await allowed(OPS, addUser(OPS, 'mt-add-ops-operative', 'operative'), 'a manager with Operatives adds an operative')
+  // A leftover placeholder whose email claim is gone is used again: the same whole write lands on a document that exists.
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore()
+    for (const uid of [ADMIN, FOUNDER, OPS]) {
+      await setDoc(doc(db, 'users', `mt-again-${uid}`), {
+        organizationId: ORG, email: `mt-again-${uid}@test.com`, firstName: 'Old', surname: 'Person', role: 'operative', operativeMode: true,
+        permissions: { operativeMode: true }, isActive: true, passwordSet: false, isSuperAdmin: false,
+        createdAt: Timestamp.now(), updatedAt: Timestamp.now(),
+      })
+    }
+  })
+  for (const uid of [ADMIN, FOUNDER]) await allowed(uid, addUser(uid, `mt-again-${uid}`, 'operative'), `${uid} uses a leftover placeholder again`)
+  // Which of a colleague's details a manager with Operatives may change is another rule; here only that it is answered.
+  await refused(OPS, addUser(OPS, `mt-again-${OPS}`, 'operative'), 'a manager with Operatives, a leftover of somebody else')
   // The answers to everybody else, and to more than the person may give, stay refusals.
   await refused(OPS, addUser(OPS, 'mt-add-ops-admin', 'admin'), 'a manager with Operatives adds an admin')
   await refused(MGR, addUser(MGR, 'mt-add-mgr', 'operative'), 'a manager without Operatives')

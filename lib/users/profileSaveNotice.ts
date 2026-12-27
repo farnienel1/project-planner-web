@@ -11,6 +11,7 @@
  * (`profileSaveNoticeFor`) and cleared when another organisation is opened (`keepOnlyOrganization`).
  */
 import { create } from 'zustand'
+import type { WaitingWrite } from '@/lib/works/watchWrite'
 
 export type ProfileSaveNoticeStatus = 'pending' | 'refused' | 'unconfirmed' | 'failed'
 
@@ -93,3 +94,24 @@ export const useProfileSaveNotice = create<State>((set, get) => ({
     if (current && current.organizationId !== organizationId) set({ notice: null })
   },
 }))
+
+/**
+ * The notice of one Add user save. While the page is open it shows the notice itself and says how the save ended; once
+ * the person has left it, the people list says what went wrong. Nobody waits on "Saving…" without a word.
+ */
+export function addUserSaveNotice(of: { saveId: number; organizationId: string; name: string }, pageOpen: () => boolean) {
+  const target: ProfileSaveTarget = { ...of, personId: '' }
+  const notices = () => useProfileSaveNotice.getState()
+  const clear = () => notices().settled(target, { status: 'saved' })
+  const elsewhere = (message: string) => {
+    if (pageOpen()) clear()
+    else notices().failed(target, message)
+  }
+  return {
+    saveId: of.saveId,
+    onWaiting: (state: WaitingWrite) => (state === 'waiting' ? notices().pending(target) : notices().settled(target, { status: 'unconfirmed' })),
+    saved: clear,
+    notSaved: (reason: string) => elsewhere(`${of.name} was not added: ${reason}`),
+    emailNotSent: (note: string) => elsewhere(`${of.name}: ${note}`),
+  }
+}

@@ -22,6 +22,7 @@ import {
 import { rulebookRoster } from '@/lib/staff/rulebookPeople'
 import { loadInviteClaimState } from '@/lib/orgSetup/inviteUserCore'
 import { resolveInviteEmailClaim } from '@/lib/canonical/inviteEmailClaim'
+import { confirmedWrite, type WaitingWrite } from '@/lib/works/watchWrite'
 import type { User } from '@/types'
 
 function withServerTimes(write: GhostWrite): Record<string, unknown> {
@@ -36,6 +37,8 @@ export async function createGhostOperative(input: {
   actor: User
   draft: GhostDraft
   roster: ReadonlyArray<User>
+  /** Hears when the server has not answered the save yet, so the screen can say so. */
+  onWaiting?: (state: WaitingWrite) => void
 }): Promise<string> {
   if (!canCreateGhost(input.actor)) throw new Error(GHOST_CREATE_REFUSED_MESSAGE)
   const roster = rulebookRoster(input.roster)
@@ -54,9 +57,12 @@ export async function createGhostOperative(input: {
   })
   if (!plan) throw new Error('This ghost could not be saved.')
   const db = getFirebaseDb()
-  await setDoc(doc(db, plan.user.path), withServerTimes(plan.user))
-  // The pay profile's rule checks the users document, so it follows it (as Add User's pay profile does).
-  if (plan.payProfile) await setDoc(doc(db, plan.payProfile.path), withServerTimes(plan.payProfile), { merge: true })
+  const save = async () => {
+    await setDoc(doc(db, plan.user.path), withServerTimes(plan.user))
+    // The pay profile's rule checks the users document, so it follows it (as Add User's pay profile does).
+    if (plan.payProfile) await setDoc(doc(db, plan.payProfile.path), withServerTimes(plan.payProfile), { merge: true })
+  }
+  await confirmedWrite(save(), input.onWaiting)
   void (async () => {
     const { notifyOperativeCreated } = await import('@/lib/notifications/companyActivity')
     await notifyOperativeCreated({

@@ -227,7 +227,7 @@ export async function inviteUserCore(input: InviteUserCoreInput): Promise<Invite
   const created = invitePlaceholderUserCreateFields(invitationData, { userId })
   if (!created.ok) throw new Error('This person could not be invited. Check their details and try again.')
   const placeholder: Record<string, unknown> = { ...created.set }
-  // The server's clock, as the rulebook says and both phones do. With this computer's clock in both fields the security
+  // The server's clock, as the rulebook says (`serverTimeFields`). With this computer's clock in both fields the security
   // rules never answered the save of a founder, an admin with every switch on or a manager with Operatives
   // (tests/methodTernary.rules.test.ts).
   for (const key of created.serverTimeFields) placeholder[key] = serverTimestamp()
@@ -243,20 +243,23 @@ export async function inviteUserCore(input: InviteUserCoreInput): Promise<Invite
   batch.set(doc(db, 'invitations', invitationId), invitationData)
   batch.set(doc(db, 'users', userId), sharedDocumentPayWrite(placeholder, { privatePay }))
   batch.set(doc(db, 'organizations', input.organizationId, 'userEmails', emailLower), { userId })
-  await confirmedWrite(batch.commit(), input.onWaiting)
-  const payFields = privatePay ? payProfileWriteFieldsFromProfileWrite(userId, placeholder) : null
-  if (payFields) {
-    await setDoc(
-      doc(db, 'organizations', input.organizationId, PAY_PROFILES_COLLECTION, userId),
-      { ...payFields, ...(writeMetadataFields(input.invitedBy, 'web') || {}), updatedAt: Timestamp.now() },
-      { merge: true }
-    )
+  const save = async () => {
+    await batch.commit()
+    const payFields = privatePay ? payProfileWriteFieldsFromProfileWrite(userId, placeholder) : null
+    if (payFields) {
+      await setDoc(
+        doc(db, 'organizations', input.organizationId, PAY_PROFILES_COLLECTION, userId),
+        { ...payFields, ...(writeMetadataFields(input.invitedBy, 'web') || {}), updatedAt: serverTimestamp() },
+        { merge: true }
+      )
+    }
+    if (input.utrNumber?.trim() || input.vatNumber?.trim()) {
+      await saveTaxIds(userId, { utrNumber: input.utrNumber, vatNumber: input.vatNumber }, input.invitedBy, {
+        stripLegacy: false,
+      })
+    }
   }
-  if (input.utrNumber?.trim() || input.vatNumber?.trim()) {
-    await saveTaxIds(userId, { utrNumber: input.utrNumber, vatNumber: input.vatNumber }, input.invitedBy, {
-      stripLegacy: false,
-    })
-  }
+  await confirmedWrite(save(), input.onWaiting)
   if (inviteWritesOperativeProfile()) {
     throw new Error('inviteWritesOperativeProfile must stay false; rates belong on users/{uid}')
   }

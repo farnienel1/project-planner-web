@@ -64,7 +64,6 @@ import { homeCompanyEditRefusal, invitationListConstraints, invitationReadErrorI
 import { privatePayFor, securitySwitchesReady } from '@/lib/access/securitySwitches'
 import { addPartialDocumentToBatch, firestoreUpdateFields } from '@/lib/firebase/partialWrite'
 import { notifyCompanyActivity, notifyOperativeDeleted } from '@/lib/notifications/companyActivity'
-import type { GhostDraft } from '@/lib/canonical'
 import { createGhostOperative } from '@/lib/staff/ghostWrites'
 import {
   documentOrganizationId,
@@ -183,7 +182,7 @@ interface UserStoreState {
     options?: { actor?: LinkedRosterRowActor; roster?: ReadonlyArray<User>; previousEmail?: string; previousMobile?: string; activeHere?: boolean; opened?: User }
   ) => Promise<void>
   /** Rulebook 1.34.0 §11 `ghostCreateWrites`: add a ghost operative (bookable, no app login). Returns its users id. */
-  createGhost: (input: { organizationId: string; actor: User; draft: GhostDraft; roster: ReadonlyArray<User> }) => Promise<string>
+  createGhost: (input: Parameters<typeof createGhostOperative>[0]) => Promise<string>
   /**
    * Rulebook 1.31.0 `jobManagerRemovalWrites`: a person made an operative, deactivated or deleted is taken off every
    * job they manage (one batch) and the admins are told (`job_manager_removed`). Returns the number of jobs changed.
