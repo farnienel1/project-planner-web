@@ -134,9 +134,11 @@ export function DailyOverviewBookingSheet({
       managerSiteBookings.find((entry) => entry.id === row.bookingId)?.otMultiplierOverride
     return typeof stored === 'number' ? stored : null
   })()
-  // The stored rate the field was last filled from (`rateOnScreen`).
+  // The stored rate the field was last filled from.
   const [rateSeen, setRateSeen] = useState<number | null>(rateNow)
   const [overtimeRate, setOvertimeRate] = useState<number | null>(rateNow)
+  // A rate picked in this sheet stays, also after a save of it was refused and the stored one is back.
+  const [ratePicked, setRatePicked] = useState(false)
   // Rulebook 1.32.0 (review fix r274 S4): the rate travels with every save — hours, another job, Other — and with a
   // move to the other collection (a new document); never stored when it equals the organisation's (decision A).
   const { data: rateOrgDocument } = useOrganizationDocument()
@@ -180,12 +182,13 @@ export function DailyOverviewBookingSheet({
     setOpenedBreakRemoved(storedBreakRemoved)
     setRateSeen(rateNow)
     setOvertimeRate(rateNow)
+    setRatePicked(false)
     setSlot(sheetSlotChoiceFromRaw(row.timeSlotRaw, row))
     setWorkStartTime(row.workStartTime || prefill.start)
     setWorkEndTime(row.workEndTime || prefill.end)
   } else if (rateNow !== rateSeen) {
     setRateSeen(rateNow)
-    setOvertimeRate(rateOnScreen({ shown: overtimeRate, seen: rateSeen, now: rateNow }))
+    setOvertimeRate(rateOnScreen({ shown: overtimeRate, picked: ratePicked, now: rateNow }))
   }
 
   // Until the hours are edited, a booking with no clock times follows the day's prefill as it loads.
@@ -618,7 +621,10 @@ export function DailyOverviewBookingSheet({
               workEndTime={workEndTime}
               isBreakRemoved={breakRemoved}
               value={overtimeRate}
-              onChange={setOvertimeRate}
+              onChange={(rate) => {
+                setOvertimeRate(rate)
+                setRatePicked(true)
+              }}
             />
           ) : null}
           </>

@@ -5,8 +5,8 @@ import { rateOnScreen } from './bookingSheetRate.ts'
 
 /** What is saved when the booking opened with `opened`, somebody else then stored `now`, and `chosen` was picked here. */
 function saved(input: { opened: number | null; now: number | null; chosen?: number | null; company?: number; move?: boolean }) {
-  const picked = 'chosen' in input ? (input.chosen as number | null) : input.opened
-  const shown = rateOnScreen({ shown: picked, seen: input.opened, now: input.now })
+  const picked = 'chosen' in input
+  const shown = rateOnScreen({ shown: picked ? (input.chosen as number | null) : input.opened, picked, now: input.now })
   return overtimeMultiplierMoveFields({ stored: input.now, chosen: shown, organizationMultiplier: input.company ?? 1.5, newDocument: input.move === true })
 }
 
@@ -22,6 +22,11 @@ test('a rate chosen in the sheet is saved, and taken off again', () => {
   assert.deepEqual(saved({ opened: null, now: 1.75, chosen: 2 }), { otMultiplierOverride: 2 })
   assert.deepEqual(saved({ opened: 2, now: 2, chosen: null }), { otMultiplierOverride: null })
   assert.deepEqual(saved({ opened: 2, now: 2, chosen: 1.5 }), { otMultiplierOverride: null }, "the company's own rate is not stored")
+})
+
+test('a rate picked here stays when its save was refused and the stored one is back', () => {
+  const during = rateOnScreen({ shown: 2, picked: true, now: 2 })
+  assert.equal(rateOnScreen({ shown: during, picked: true, now: null }), 2)
 })
 
 test('a move to the other list carries the rate stored now, or the one chosen here', () => {
