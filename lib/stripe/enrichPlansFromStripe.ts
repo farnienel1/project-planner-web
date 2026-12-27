@@ -6,6 +6,7 @@ import {
   PLAN_KEYS,
   STRIPE_LOOKUP_ANNUAL,
   STRIPE_LOOKUP_MONTHLY,
+  PRICES_NOT_LOADED,
   stripeNotConfiguredMessage,
 } from '@/lib/stripe/plans'
 import { getStripe } from '@/lib/stripe/stripe'
@@ -40,6 +41,7 @@ export async function loadSubscriptionPlansWithStatus(): Promise<{
   pricingError?: string
 }> {
   if (!process.env.STRIPE_SECRET_KEY?.trim()) {
+    console.error('[stripe] STRIPE_SECRET_KEY is missing: add it in Netlify, Site configuration, Environment variables, then redeploy.')
     return {
       plans: getSubscriptionPlans(),
       pricingLoaded: false,
@@ -78,7 +80,7 @@ export async function loadSubscriptionPlansWithStatus(): Promise<{
     return {
       plans: getSubscriptionPlans(),
       pricingLoaded: false,
-      pricingError: error instanceof Error ? error.message : 'Could not load Stripe prices.',
+      pricingError: PRICES_NOT_LOADED,
     }
   }
 }

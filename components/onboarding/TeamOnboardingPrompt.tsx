@@ -72,7 +72,7 @@ export function TeamOnboardingPrompt() {
 
         <div className="space-y-5 px-6 py-5">
           <div className="rounded-2xl border border-blue-100 bg-blue-50 px-4 py-4 text-sm text-blue-900">
-            Once you are signed into the web app, you will be guided to the <strong>Manage Users</strong> page. In
+            Once you are signed in, you will be guided to the <strong>Manage Users</strong> page. In
             here, you will be able to set up all users for your organisation. Admin, manager and operative levels are
             available.
           </div>

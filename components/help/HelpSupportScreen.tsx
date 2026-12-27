@@ -121,7 +121,7 @@ const TOPICS: Topic[] = [
         href: '/dashboard/book-labour',
         body: [
           'Pick a job, a day and a time window, then choose people who are free and qualified.',
-          'Clashes and already-booked hours are blocked the same way as on iOS.',
+          'Clashes and already-booked hours are blocked the same way in the apps.',
           'Custom hours use the organisation start/end times and overtime rules.',
         ],
       },
@@ -164,8 +164,8 @@ const TOPICS: Topic[] = [
           'Add Price Work and Expenses before you sign. Signing after extras means you must re-sign.',
           'If you have a line manager: “If you don’t agree with the hours shown, contact your line manager…”',
           'If you have no line manager (typical admin/founder): amend the booking schedule yourself, then Continue to sign. You do not need a counter-signature.',
-          'Continue to sign is blue. Type your name to sign in handwriting, or draw in the box — you can do both. The web saves that as the same signature image iOS already shows. Generate Timesheet stays grey until you have signed, and until your line manager has counter-signed if you have one. It turns green when the timesheet is fully approved.',
-          'Generate Timesheet builds a PDF titled Timesheet that matches the iPhone (company, name, period, day-by-day job, hours and rates). Download timesheet saves the PDF to your computer; Share timesheet opens the device share sheet and shows only when the browser can share files. Generating it does not export the sheet; line managers export PDFs from Signed off.',
+          'Continue to sign is blue. Type your name to sign in handwriting, or draw in the box — you can do both. The apps show the same signature. Generate Timesheet stays grey until you have signed, and until your line manager has counter-signed if you have one. It turns green when the timesheet is fully approved.',
+          'Generate Timesheet builds a PDF titled Timesheet (company, name, period, day-by-day job, hours and rates). Download timesheet saves the PDF to your computer; Share timesheet opens the device share sheet and shows only when the browser can share files. Generating it does not export the sheet; line managers export PDFs from Signed off.',
         ],
       },
       {
@@ -187,8 +187,7 @@ const TOPICS: Topic[] = [
         summary: 'The organisation country sets the calendar, not the phone.',
         body: [
           'Payment-run dates, month length and timesheet stamps use the organisation’s origin country (for example United Kingdom → Europe/London, Ireland → Europe/Dublin, Australia → Australia/Sydney). Every region offered at organisation setup is mapped.',
-          'If you are abroad in a time zone that is a day ahead, the web app still uses the organisation country. It does not follow the iPhone or Android location.',
-          'iOS currently still uses the device calendar until that app is updated to the same org-country rule. For UK organisations both already match unless the phone is set to another region.',
+          'If you are abroad in a time zone that is a day ahead, Project Planner still uses the organisation country, on the website and in the apps. It does not follow the phone’s location.',
         ],
       },
     ],
@@ -269,7 +268,7 @@ const TOPICS: Topic[] = [
         href: '/dashboard/wholesalers',
         body: [
           'Store wholesaler companies and contacts, then send a materials list from a job before the cut-off.',
-          'Order history stays on this page so you can see what was sent from web or iOS.',
+          'Order history stays on this page so you can see what was sent from the website or the apps.',
         ],
       },
       {
@@ -289,7 +288,7 @@ const TOPICS: Topic[] = [
         href: '/dashboard/tasks',
         body: [
           'Job tasks sit on a project or small works. Assigned people see them on Home and on the job hub.',
-          'Statuses match iOS: To do, In progress, Completed. Overdue is a task still open after its due date.',
+          'A task is To do, In progress or Completed. Overdue is a task still open after its due date.',
         ],
       },
       {
@@ -301,7 +300,7 @@ const TOPICS: Topic[] = [
           'Open a job, then Health & safety. Documents and toolbox talks stay with that job so operatives see the pack on site.',
           'Issue a toolbox talk opens the library. Upload a talk opens the library and the custom-talk sheet. Upload RAMS and Add H&S document open those tabs with their upload buttons. You can store more than one RAMS copy.',
           'Tracking shows the signed percentage for each issued talk. Open a talk to view the TBT, sign it, and download it. Signed talks stay available to read again.',
-          'Schedule a toolbox talk with a date, time, talk categories, and recipients grouped by trade. Signing a talk or timesheet: type your name (handwriting in the box) or draw — both save as the same signature image iOS already shows.',
+          'Schedule a toolbox talk with a date, time, talk categories, and recipients grouped by trade. Signing a talk or timesheet: type your name (handwriting in the box) or draw — the apps show the same signature.',
         ],
       },
       {
@@ -338,7 +337,7 @@ const TOPICS: Topic[] = [
         body: [
           'Open Manage users (or Users) from Team. Each operative or manager can have one or more line managers, or none (typical for the founding admin).',
           'No line manager means their own signature completes the timesheet. A line manager means they sign first, then the manager counter-signs.',
-          'Add user invites a person with the same email they will use on iOS. Do not create a second login for the same email.',
+          'Add user invites a person with the email they will use on the website and in the apps. Do not create a second login for the same email.',
         ],
       },
       {
@@ -357,7 +356,7 @@ const TOPICS: Topic[] = [
         summary: 'Country, working hours, invoicing, leave.',
         href: '/dashboard/settings',
         body: [
-          'Company region/country drives bank holidays and the calendar used for pay runs on web.',
+          'Company region/country drives bank holidays and the calendar used for pay runs.',
           'Working hours set standard paid hours, unpaid break and overtime multipliers.',
           'Invoicing sets payment-run date ranges or a recurring week, plus payout days and the note shown on timesheets.',
         ],
@@ -397,7 +396,7 @@ const TOPICS: Topic[] = [
         href: '/dashboard/clients',
         body: [
           'Clients sit on projects and small works. Add the company name and contacts once, then pick them when you create a job.',
-          'The same client list is shared with iOS. Deleting a client does not delete the jobs that already used it.',
+          'The apps show the same client list. Deleting a client does not delete the jobs that already used it.',
         ],
       },
       {
@@ -437,7 +436,7 @@ const TOPICS: Topic[] = [
         href: '/dashboard/materials',
         body: [
           'Build the send list on a job, grouped by category. Send it to the wholesaler before the company cut-off.',
-          'Order history stays under Wholesalers. The same send is visible on iOS.',
+          'Order history stays under Wholesalers. The apps show the same orders.',
         ],
       },
       {

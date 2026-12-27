@@ -142,16 +142,14 @@ export function AnnualLeaveSetupSection({
           <p className="text-xs text-slate-400">
             Currently set to{' '}
             <strong className="font-semibold text-slate-600">{bankHolidayRegionLabel(countryCode)}</strong>. This
-            syncs with your organisation region and is shared with the iOS app.
+            syncs with your organisation region and is the same in the apps.
           </p>
         </div>
       </SetupCard>
 
       <SetupWarningNote>
-        These settings apply to any new users that are added to your organisation. You can manually adjust individual
-        allowances on each user&apos;s profile after. An example would be, where some user&apos;s recieve more annual
-        leave than others, so you can set your standard annual leave terms, with any custom agreements defined on that
-        user&apos;s profile in the web app or ios/android app after this setup.
+        These settings apply to any new users that are added to your organisation. You can adjust one person&apos;s
+        allowance on their profile afterwards, for example where some people get more annual leave than others.
       </SetupWarningNote>
     </div>
   )

@@ -48,10 +48,8 @@ export function formatSetupError(err: unknown): string {
     message.includes('api-key-not-valid') ||
     message.includes('invalid-api-key')
   ) {
-    return (
-      getFirebaseConfigError() ||
-      'Firebase authentication failed. Check NEXT_PUBLIC_FIREBASE_* values in .env.local, run rm -rf .next, then restart npm run dev.'
-    )
+    // For a developer: the NEXT_PUBLIC_FIREBASE_* values are wrong.
+    return getFirebaseConfigError() || 'Signing up does not work at the moment. Please try again later, or contact info@projectplanner.us.'
   }
 
   // For a developer: a leftover login without a profile must write ageConfirmed, ageConfirmedAt and ageConfirmedYears on

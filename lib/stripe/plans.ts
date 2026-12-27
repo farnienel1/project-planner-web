@@ -130,9 +130,12 @@ export function automaticTaxEnabled(): boolean {
   return (process.env.STRIPE_AUTOMATIC_TAX || '').trim().toLowerCase() === 'true'
 }
 
+/** What a new customer reads while the prices are the ones built in, not Stripe's. */
+export const PRICES_NOT_LOADED = 'The current prices could not be loaded. You see our standard prices.'
+
 export function stripeNotConfiguredMessage(): string {
   if (process.env.NODE_ENV === 'production') {
-    return 'Stripe is not configured on the live site. Add STRIPE_SECRET_KEY (a sandbox test key) in Netlify → Site configuration → Environment variables, then redeploy. The live site does not read .env.local.'
+    return 'Subscriptions cannot be started at the moment. Please try again later, or contact info@projectplanner.us.'
   }
   return 'Stripe is not configured yet. Add STRIPE_SECRET_KEY to .env.local and restart the dev server.'
 }

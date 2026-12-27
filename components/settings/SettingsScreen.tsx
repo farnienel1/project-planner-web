@@ -377,7 +377,7 @@ function ProfilePanel({ onBack }: { onBack: () => void }) {
           )}
           <div className="flex-1">
             <p className="text-sm font-bold text-(--ink)">Profile photo</p>
-            <p className="text-xs text-(--ink3)">Used across Home and Settings. Image only · max 2MB. Same photo as iOS.</p>
+            <p className="text-xs text-(--ink3)">Used across Home and Settings. Image only · max 2MB. The apps show the same photo.</p>
           </div>
           <label className={`btn sm ${uploadingPhoto ? 'opacity-50' : ''}`}>
             {uploadingPhoto ? (photoProgress != null && photoProgress > 0 ? `Uploading ${Math.min(99, Math.round(photoProgress * 100))}%…` : 'Uploading…') : 'Change photo'}

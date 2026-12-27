@@ -363,7 +363,7 @@ export function OrganisationHubPanel({
           onClick={() => {
             setFeedback({
               kind: 'error',
-              msg: 'Subscriptions can be turned off via the web app. To delete and organisation entirely, please contact info@projectplanner.us',
+              msg: 'You do both under Billing: cancel the subscription with Manage billing, or delete the organisation. Only the Super Admin can delete it.',
             })
           }}
         />
