@@ -88,7 +88,7 @@ export function OwnerUserAccountMenu({
 
   return (
     <td className="relative px-4 py-3">
-      <button ref={buttonRef} type="button" className="btn sm ghost" onClick={toggleMenu} aria-haspopup="menu" aria-expanded={open}>
+      <button ref={buttonRef} type="button" className="btn sm ghost" onClick={toggleMenu} aria-label="Account actions" aria-haspopup="menu" aria-expanded={open}>
         ⋯
       </button>
       {typeof document !== 'undefined' && menu ? createPortal(menu, document.body) : menu}
