@@ -32,6 +32,8 @@ export type PayrollHoursChoice = {
   endTime: string
   breakRemoved: boolean
   otMultiplierOverride?: number | null
+  /** The stored AM or PM these times stand for: it is paid by its slot until something is changed. */
+  halfDay?: 'AM' | 'PM'
 }
 
 export function bookingIdFromLineId(lineId: string): string | null {
@@ -66,6 +68,22 @@ export function timesFromPayrollLineDetails(
   }
 }
 
+/** The stored AM or PM while Edit Hours still shows what it opened on; null once the times or the break are changed. */
+export function untouchedHalfDay(
+  opened: PayrollHoursChoice | null,
+  now: { startTime: string; endTime: string; breakRemoved: boolean }
+): 'AM' | 'PM' | null {
+  const same =
+    opened != null && opened.startTime === now.startTime && opened.endTime === now.endTime && opened.breakRemoved === now.breakRemoved
+  return (same && opened.halfDay) || null
+}
+
+/** What a booking is paid on the sheet: its standard line and, when it has one, its overtime line. */
+export function bookingLinesAmount(row: TimesheetPayrollLineItem, lines: ReadonlyArray<TimesheetPayrollLineItem>): number {
+  const bookingId = bookingIdFromLineId(row.id)
+  return lines.filter((line) => line.id === row.id || (bookingId != null && bookingIdFromLineId(line.id) === bookingId)).reduce((sum, line) => sum + line.amount, 0)
+}
+
 export function initialHoursChoice(input: {
   row: TimesheetPayrollLineItem
   operativeBooking?: Booking | null
@@ -87,15 +105,19 @@ export function initialHoursChoice(input: {
       breakRemoved: Boolean(managerBooking.isBreakRemoved),
     }
   }
-  // A stored AM or PM with no times of its own opens on its own half of its day (`editSlotChoices`), as Edit booking
-  // does; it opened on the whole day, so a later finish wrote a day from its start.
-  const half = [operativeBooking, managerBooking].find((booking) => {
-    const slot = normalizeBookingTimeSlot(booking?.timeSlot)
-    return slot === 'AM' || slot === 'PM'
-  })
-  if (half) {
-    const { start, end } = storedBookingTimesForDate(half, policy)
-    return { startTime: start, endTime: end, breakRemoved: Boolean(half.isBreakRemoved) }
+  // A stored Full day, AM or PM with no times of its own opens on its slot's times of its own day (`editSlotChoices`)
+  // with its own break. An AM or PM opened on the whole day; a Full day opened on Monday to Friday's hours with the
+  // unpaid break on, so an untouched Save took the pay for a break worked through away.
+  const named = operativeBooking ?? managerBooking
+  const slot = normalizeBookingTimeSlot(named?.timeSlot)
+  if (named && (slot === 'FULL DAY' || slot === 'AM' || slot === 'PM')) {
+    const { start, end } = storedBookingTimesForDate(named, policy)
+    return {
+      startTime: start,
+      endTime: end,
+      breakRemoved: Boolean(named.isBreakRemoved),
+      ...(slot === 'FULL DAY' ? {} : { halfDay: slot }),
+    }
   }
   // 1.43.0: a line's details show only its own part (standard or overtime times), so the booking's whole times
   // come from the line's booking fields; older lines without them are read from their details as before.
