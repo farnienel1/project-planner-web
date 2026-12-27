@@ -2271,7 +2271,8 @@ export function TimesheetPeriodPage({
           notices={(() => {
           const notices: TimesheetNotice[] = []
           if (snapshotBeingRebuilt) notices.push({ key: 'rebuilt', tone: 'info', content: snapshotRebuiltNote })
-          if (reviewNotice) {
+          // "Keep reviewing" has nothing to say once the sheet is signed off; a sheet its change reopened is not.
+          if (reviewNotice && !(reviewNotice === TIMESHEET_REVIEW_BOOKING_UPDATED_MESSAGE && fullyApproved)) {
             notices.push({ key: 'review', tone: reviewNotice === TIMESHEET_REVIEW_BOOKING_NOT_RECORDED_MESSAGE || reviewNotice === TIMESHEET_SIGNATURE_REMOVED_MESSAGE ? 'amber' : 'green', content: reviewNotice })
           }
           if (notSavedMessage) {
@@ -3451,8 +3452,7 @@ function ReviewExtras({
                       {entry.kind === 'priceWork' ? 'Price work' : 'Expense'} · {entry.title}
                     </b>
                     <span className="pu-sub">
-                      {abbreviatedDate(when, timeZone)} · {entry.kind === 'priceWork' ? priceWorkJobNumberText(entry.jobNumber) : entry.jobNumber}
-                      {entry.evidence?.length ? ` · ${claimEvidenceCountText(entry.evidence.length)}` : ''}
+                      {[abbreviatedDate(when, timeZone), entry.kind === 'priceWork' ? priceWorkJobNumberText(entry.jobNumber) : entry.jobNumber, claimEvidenceCountText(entry.evidence?.length ?? 0)].filter(Boolean).join(' · ')}
                     </span>
                     <EvidenceLinks evidence={entry.evidence} />
                     {ignoredLabel ? (
@@ -3506,8 +3506,7 @@ function ReviewExtras({
                   <span className="grow">
                     <b style={removed ? { textDecoration: 'line-through' } : undefined}>{entry.title}</b>
                     <span className="pu-sub" style={removed ? { textDecoration: 'line-through' } : undefined}>
-                      {abbreviatedDate(entry.date, timeZone)} · {entry.jobNumber}
-                      {entry.evidence?.length ? ` · ${claimEvidenceCountText(entry.evidence.length)}` : ''}
+                      {[abbreviatedDate(entry.date, timeZone), entry.jobNumber, claimEvidenceCountText(entry.evidence?.length ?? 0)].filter(Boolean).join(' · ')}
                     </span>
                     <EvidenceLinks evidence={entry.evidence} />
                     {!entry.evidence?.length && entry.receiptName ? (
