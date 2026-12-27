@@ -23,7 +23,13 @@ const under = (parent: string, name: string) => {
   const start = parent ? `${parent}/${name}/` : `${name}/`
   return [...store.keys()].filter((path) => path.startsWith(start) && !path.slice(start.length).includes('/'))
 }
-const valueAt = (data: Data | undefined, field: string) => field.split('.').reduce<unknown>((value, key) => (value as Data | undefined)?.[key], data)
+/** A field path as the real server reads it: a name that is no plain word stands in backticks, else the path is refused. */
+const segments = (field: string): string[] | null => {
+  if (!/^(?:[A-Za-z_]\w*|`(?:[^`\\]|\\.)+`)(?:\.(?:[A-Za-z_]\w*|`(?:[^`\\]|\\.)+`))*$/.test(field)) return null
+  return (field.match(/`(?:[^`\\]|\\.)+`|\w+/g) ?? []).map((name) => name.replace(/^`|`$/g, '').replace(/\\(.)/g, '$1'))
+}
+const valueAt = (data: Data | undefined, names: string[]) => names.reduce<unknown>((value, key) => (value as Data | undefined)?.[key], data)
+const badPath = (field: string) => answer(400, { error: { code: 400, message: `Invalid property path "${field}".`, status: 'INVALID_ARGUMENT' } })
 
 async function serve(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   const url = String(input)
@@ -32,17 +38,30 @@ async function serve(input: RequestInfo | URL, init?: RequestInit): Promise<Resp
   if (!url.startsWith(ROOT)) return answer(200, {})
   const [route, search = ''] = url.slice(ROOT.length).replace(/^\//, '').split('?')
   if (route.endsWith(':runQuery')) {
-    const { from, where } = JSON.parse(String(init?.body)).structuredQuery
+    const { from, where, startAt, limit } = JSON.parse(String(init?.body)).structuredQuery
     const { field, value } = where.fieldFilter
-    const hits = under(decodeURIComponent(route.slice(0, -':runQuery'.length)), from[0].collectionId)
-    return answer(200, hits.filter((path) => valueAt(store.get(path), field.fieldPath) === value.stringValue).map((path) => ({ document: stored(path) })))
+    const names = segments(field.fieldPath)
+    if (!names) return badPath(field.fieldPath)
+    const after = startAt?.values[0].referenceValue.split('/documents/')[1] ?? ''
+    const hits = under(decodeURIComponent(route.slice(0, -':runQuery'.length)), from[0].collectionId).filter((path) => valueAt(store.get(path), names) === value.stringValue)
+    // The real server answers a query without a hit with one row that holds the time it was read, and no document.
+    const page = hits.sort().filter((path) => path > after).slice(0, limit)
+    return answer(200, page.length ? page.map((path) => ({ document: stored(path) })) : [{ readTime: '2026-12-27T09:00:00Z' }])
   }
   const path = decodeURIComponent(route)
   if (method === 'DELETE') return answer(200, void store.delete(path) ?? {})
   if (method === 'PATCH') {
     const fields = restFieldsToPlain(JSON.parse(String(init?.body)).fields)
-    const next = { ...store.get(path) }
-    for (const name of new URLSearchParams(search).getAll('updateMask.fieldPaths')) if (name in fields) next[name] = fields[name]
+    const next = structuredClone(store.get(path) ?? {})
+    for (const field of new URLSearchParams(search).getAll('updateMask.fieldPaths')) {
+      const names = segments(field)
+      if (!names) return badPath(field)
+      const last = names.at(-1)!
+      const holder = valueAt(next, names.slice(0, -1)) as Data | undefined
+      const value = valueAt(fields, names)
+      if (value !== undefined) (holder ?? next)[last] = value
+      else if (holder) delete holder[last]
+    }
     store.set(path, next)
     return answer(200, {})
   }
@@ -176,4 +195,69 @@ test('and in every other company they were in, also when the delete is tried aga
   assert.equal(store.has(theirs), false)
   await samDeletesNamedRows(other, 'u-sam', { email: '', firstName: 'Deleted', surname: 'user', name: 'Deleted user' })
   assert.deepEqual([store.has('users/u-sam'), store.has(theirs)], [false, false])
+})
+
+/** Ann made the company and wants her account gone. Nobody else is on the company's own list. */
+async function annDeletes(others: Record<string, Data>, listed: Record<string, string> = {}) {
+  store.clear()
+  store.set('organizations/org-1', { name: 'Site Ltd', creatorUserId: 'u-ann', members: { 'u-ann': 'admin', ...listed } })
+  store.set('users/u-ann', account('Ann', { email: 'ann@site.example', role: 'admin', isSuperAdmin: true, isActive: true }))
+  for (const [id, data] of Object.entries(others)) store.set(`users/${id}`, data)
+  const answer = await evaluateAccountOrgs('u-ann')
+  return 'handover' in answer ? answer.handover.path : answer.paths.map((row) => row.path)
+}
+
+test('somebody who joined by an invitation is a member: the company is handed over, never deleted with the account', async () => {
+  assert.equal(await annDeletes({ 'u-kim': account('Kim', { email: 'kim@site.example', isActive: true }) }), 'handover_required')
+})
+
+test('nobody to hand it to: invited and not signed up, switched off, no app login, of another company, or Ann\'s own older account', async () => {
+  assert.deepEqual(
+    await annDeletes({
+      'u-new': account('New', { email: 'new@site.example', isActive: true, passwordSet: false }),
+      'u-off': account('Off', { email: 'off@site.example', isActive: false }),
+      'u-ghost': account('Ghost', { email: '', isActive: true, passwordSet: false, ghost: true }),
+      'u-else': account('Else', { email: 'else@site.example', isActive: true, organizationId: 'org-2' }),
+      'u-ann-old': account('Ann', { email: 'Ann@site.example', isActive: true }),
+    }),
+    ['delete_with_company']
+  )
+})
+
+test('an old account that says neither signed up nor active counts, as in the apps; so do a former id stored as a map and the company\'s list', async () => {
+  const old = account('Kim', { email: 'kim@site.example', passwordSet: undefined })
+  delete old.passwordSet
+  assert.equal(await annDeletes({ 'u-kim': old }), 'handover_required')
+  assert.equal(await annDeletes({ 'u-kim': old }, { 'u-kim': 'operative' }), 'handover_required')
+  assert.equal(await annDeletes({ 'u-kim': { ...old, formerUserIds: { a: 'x' } } }), 'handover_required')
+  assert.deepEqual(await annDeletes({}, { 'u-kim': 'operative' }), ['delete_with_company'], 'a name on the list without an account is nobody')
+})
+
+test('an account id that starts with a digit goes completely: the company\'s list, every notification, the account', async () => {
+  const uid = '5AbCdEfGhIjKlMnOpQrStUvWxYz1'
+  store.clear()
+  store.set('organizations/org-1', { name: 'Site Ltd', creatorUserId: 'u-ann', members: { 'u-ann': 'admin', [uid]: 'operative' } })
+  // Known through the list alone: no home company on the account, no membership document.
+  store.set(`users/${uid}`, account('Sam', { organizationId: '', isActive: true }))
+  store.set('users/u-ann', account('Ann', { email: 'ann@site.example', role: 'admin', isActive: true }))
+  for (let index = 0; index < 650; index += 1) store.set(`organizations/org-1/notifications/n${String(index).padStart(3, '0')}`, { userId: uid })
+  store.set('organizations/org-1/notifications/of-ann', { userId: 'u-ann' })
+  const { snapshots } = await evaluateAccountOrgs(uid)
+  assert.equal(snapshots.length, 1)
+  assert.equal(await executeAccountDelete({ uid, email: EMAIL, snapshots }), 'completed')
+  assert.deepEqual(store.get('organizations/org-1')?.members, { 'u-ann': 'admin' })
+  assert.equal(store.has(`users/${uid}`), false)
+  assert.deepEqual([...store.keys()].filter((path) => path.includes('/notifications/')), ['organizations/org-1/notifications/of-ann'])
+})
+
+test('nothing is deleted while the company\'s people, or the person\'s companies, cannot be read', async () => {
+  const usual = globalThis.fetch
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+    String(init?.body ?? '').includes(refused) ? answer(503, { error: { message: 'unavailable' } }) : usual(input, init)) as typeof fetch
+  let refused = ''
+  try {
+    for (refused of ['"organizationId"', '"members.`u-ann`"', '"creatorUserId"']) await assert.rejects(annDeletes({}), refused)
+  } finally {
+    globalThis.fetch = usual
+  }
 })
