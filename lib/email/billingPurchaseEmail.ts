@@ -61,7 +61,7 @@ export function buildTrialWillEndEmailHtml(endLabel: string, interval?: 'month' 
   })
 }
 
-/** `invoice.payment_failed`: the Stripe customer portal (or billing settings) link is passed in unescaped. */
+/** `invoice.payment_failed`: the link to the website's Billing page is passed in unescaped. */
 export function buildPaymentFailedEmailHtml(link: string): string {
   return emailDocument({
     title: 'Project Planner payment failed',
