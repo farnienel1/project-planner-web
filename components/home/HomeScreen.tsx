@@ -113,6 +113,7 @@ import { shouldShowTeamOnboardingPrompt } from '@/lib/orgSetup/teamOnboarding'
 import { useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
 import { useSubcontractorStore } from '@/lib/stores/subcontractorStore'
 import { watchSubcontractorBookings } from '@/lib/weekly-report/loadSubcontractorBookings'
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import type { SubcontractorBookingRow } from '@/lib/weekly-report/weeklyReportData'
 import { useDailyOverviewModel } from '@/lib/daily-overview/useDailyOverviewModel'
 import { overviewFormatHours } from '@/lib/daily-overview/buildDailyOverview'
@@ -209,6 +210,7 @@ export function HomeScreen() {
   const teamPanels = hasAdminAccess(displayUser) && !isOperativeMode(displayUser) && !pauseHomeLoads
   const [subcontractorBookings, setSubcontractorBookings] = useState<SubcontractorBookingRow[]>([])
   const [subcontractorBookingsOrgId, setSubcontractorBookingsOrgId] = useState('')
+  const [subcontractorBookingsError, setSubcontractorBookingsError] = useState<string | null>(null)
 
   // First paint: the collections the tiles and quick actions read.
   useEffect(() => {
@@ -312,10 +314,12 @@ export function HomeScreen() {
       orgId,
       (rows) => {
         setSubcontractorBookings(rows)
+        setSubcontractorBookingsError(null)
         setSubcontractorBookingsOrgId(orgId)
       },
-      () => {
-        setSubcontractorBookings([])
+      // The rows shown stay: a list that could not be read is not "none booked".
+      (error) => {
+        setSubcontractorBookingsError(plainErrorMessage(error, 'Failed to load bookings'))
         setSubcontractorBookingsOrgId(orgId)
       }
     )
@@ -323,6 +327,7 @@ export function HomeScreen() {
       stop()
       // The rows belong to this listener: clear them when it stops (not in the next run's body).
       setSubcontractorBookings([])
+      setSubcontractorBookingsError(null)
       setSubcontractorBookingsOrgId('')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- zustand loaders are stable
@@ -971,7 +976,7 @@ export function HomeScreen() {
           />
           <div className="dash-col">
             <HomeStatStrip tiles={statTiles} />
-            <WhosOnTodayCard rows={whosOn} />
+            <WhosOnTodayCard rows={whosOn} failed={subcontractorBookingsError} />
           </div>
         </div>
       ) : (

@@ -33,6 +33,7 @@ import {
 } from '@/lib/canonical'
 import { Card, Chip, DataTable, EmptyState, IconTile, Note, PageBand, PageShell, PuButton, StatRow, WarnIcon, type PuTone } from '@/components/ui/page'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { watchSubcontractorBookings } from '@/lib/weekly-report/loadSubcontractorBookings'
 import type { SubcontractorBookingRow } from '@/lib/weekly-report/weeklyReportData'
 import {
@@ -63,6 +64,7 @@ export function DailyOverviewScreen() {
   const { loadBookings: loadHolidays } = useHolidayStore()
   const { subcontractors, loadSubcontractors } = useSubcontractorStore()
   const [subcontractorBookings, setSubcontractorBookings] = useState<SubcontractorBookingRow[]>([])
+  const [subcontractorBookingsError, setSubcontractorBookingsError] = useState<string | null>(null)
   const [day, setDay] = useState(() => londonMidnight(new Date(), organizationZoneOr()))
   // Today moves on at the organisation's midnight and when the tab is focused again. A viewer who was on
   // the old today follows to the new one; a viewer on another day stays there.
@@ -121,11 +123,22 @@ export function DailyOverviewScreen() {
   const [prevSubcontractorOrgId, setPrevSubcontractorOrgId] = useState(organization?.id)
   if (prevSubcontractorOrgId !== organization?.id) {
     setPrevSubcontractorOrgId(organization?.id)
-    if (organization?.id) setSubcontractorBookings([])
+    if (organization?.id) {
+      setSubcontractorBookings([])
+      setSubcontractorBookingsError(null)
+    }
   }
   useEffect(() => {
     if (!organization?.id) return
-    return watchSubcontractorBookings(organization.id, setSubcontractorBookings, () => setSubcontractorBookings([]))
+    return watchSubcontractorBookings(
+      organization.id,
+      (rows) => {
+        setSubcontractorBookings(rows)
+        setSubcontractorBookingsError(null)
+      },
+      // The rows shown stay: a list that could not be read is not "none booked".
+      (error) => setSubcontractorBookingsError(plainErrorMessage(error, 'Failed to load bookings'))
+    )
   }, [organization?.id])
 
   // Owner decision 5 (5 Nov 2026): one Daily Overview set-up shared with Home (`useDailyOverviewModel`): the live
@@ -280,9 +293,9 @@ export function DailyOverviewScreen() {
         )}
       </PageBand>
 
-      {bookingsError ? (
+      {bookingsError || subcontractorBookingsError ? (
         <Note tone="red" role="alert">
-          {bookingsError}
+          {bookingsError || subcontractorBookingsError}
         </Note>
       ) : null}
 
