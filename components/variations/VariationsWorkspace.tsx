@@ -40,6 +40,7 @@ import {
   subscribeVariationTracker,
   variationCopyWarning,
 } from '@/lib/variations/variationStorage'
+import { VARIATIONS_LOADING, VARIATIONS_NOT_LOADED, VARIATION_TRACKER_NOT_LOADED } from '@/lib/variations/trackerReads'
 import type { Project } from '@/types'
 import { ReportFileLink } from '@/components/fileReports/ReportFileLink'
 import {
@@ -68,8 +69,6 @@ type Filter = VariationListFilter
 
 const STATUS_HUE: Record<VariationStatus, string> = { open: 'warn', submitted: 'green', closed: 'lib' }
 const STATUS_LABEL: Record<VariationStatus, string> = { open: 'Open', submitted: 'Submitted', closed: 'Closed' }
-
-const TRACKER_NOT_LOADED = 'Variation numbering settings did not load. Check the connection and reload before adding variations.'
 
 function displayUser(user: { firstName?: string; surname?: string; email?: string } | null): string {
   if (!user) return 'Someone'
@@ -103,6 +102,7 @@ export function VariationsWorkspace({
   const [loading, setLoading] = useState(true)
   /** Each place a variation of this job can be kept has answered: one that is not among the rows is not there. */
   const [complete, setComplete] = useState(false)
+  const [failed, setFailed] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState<Variation | null | 'new'>(null)
   const [openId, setOpenId] = useState<string | null>(null)
@@ -143,11 +143,11 @@ export function VariationsWorkspace({
       .then(setTrades)
       .catch((err) => console.warn('[variations] trades did not load', err))
     // The tracker decides numbering: a failed read is shown, never treated as "no tracker".
-    const trackerFailed = () => setError(TRACKER_NOT_LOADED)
+    const trackerFailed = () => setError(VARIATION_TRACKER_NOT_LOADED)
     const trackerRead = (next: VariationTracker) => {
       setTracker(next)
       // Read after all (the signal is back).
-      setError((shown) => (shown === TRACKER_NOT_LOADED ? null : shown))
+      setError((shown) => (shown === VARIATION_TRACKER_NOT_LOADED ? null : shown))
     }
     loadVariationTracker(organization.id, project.id).then(trackerRead).catch(trackerFailed)
     const unsubRows = subscribeParentVariations(
@@ -159,7 +159,8 @@ export function VariationsWorkspace({
         if (answered || next.length > 0) setLoading(false)
       },
       () => {
-        setError('Variations did not load. Check the connection and try again.')
+        setError(VARIATIONS_NOT_LOADED)
+        setFailed(true)
         setComplete(true)
         setLoading(false)
       }
@@ -168,6 +169,7 @@ export function VariationsWorkspace({
     return () => {
       unsubRows()
       unsubTracker()
+      setFailed(false)
     }
   }, [allowed, organization?.id, project.id, loadUsers, loadManagers, loadSubcontractors, setTrades])
 
@@ -205,6 +207,8 @@ export function VariationsWorkspace({
   const live = useMemo(() => rows.filter((row) => !row.isDeleted), [rows])
   // Rulebook 1.52.0: every figure is `variationListTotals` / `variationTotals`.
   const totals = useMemo(() => variationListTotals(live), [live])
+  /** No figure and no "No variations yet" before the variations were read, nor after a read that failed. */
+  const rowsRead = !loading && !failed
   const counts = {
     all: live.length,
     open: live.filter((row) => row.status === 'open').length,
@@ -279,17 +283,17 @@ export function VariationsWorkspace({
                 onClick={() => setFilter(filter === status ? 'all' : status)}
                 style={filter === status ? { background: 'rgba(255,255,255,0.3)' } : undefined}
               >
-                <b>{counts[status]}</b>
+                <b>{rowsRead ? counts[status] : '—'}</b>
                 <span>{STATUS_LABEL[status]}</span>
               </button>
             ))}
-            <div className="st" aria-label={`${totals.labourHours} labour hours`}>
-              <b>{hoursText(totals.labourHours)}</b>
+            <div className="st" aria-label={rowsRead ? `${totals.labourHours} labour hours` : undefined}>
+              <b>{rowsRead ? hoursText(totals.labourHours) : '—'}</b>
               <span>Labour hours</span>
             </div>
             {showCost ? (
-              <div className="st" aria-label={`Total cost ${money(totals.costTotal)}`}>
-                <b>{money(totals.costTotal)}</b>
+              <div className="st" aria-label={rowsRead ? `Total cost ${money(totals.costTotal)}` : undefined}>
+                <b>{rowsRead ? money(totals.costTotal) : '—'}</b>
                 <span>Total cost</span>
               </div>
             ) : null}
@@ -301,7 +305,7 @@ export function VariationsWorkspace({
         <div className="seg" role="tablist" aria-label="Filter by status">
           {filters.map((item) => (
             <button key={item.id} type="button" role="tab" aria-selected={filter === item.id} className={filter === item.id ? 'on' : ''} onClick={() => setFilter(item.id)}>
-              {item.label} <span className="tabular-nums" style={{ opacity: 0.7 }}>{counts[item.id]}</span>
+              {item.label} <span className="tabular-nums" style={{ opacity: 0.7 }}>{rowsRead ? counts[item.id] : '—'}</span>
             </button>
           ))}
         </div>
@@ -341,8 +345,8 @@ export function VariationsWorkspace({
         <p className="muted small" style={{ margin: 0 }}>{VARIATION_STATUS_COPY[filter]}</p>
       ) : null}
       {error ? <p className="muted" role="alert">{error}</p> : null}
-      {loading ? <p className="muted">Loading variations…</p> : null}
-      {!loading && visible.length === 0 ? (
+      {loading ? <p className="muted">{VARIATIONS_LOADING}</p> : null}
+      {rowsRead && visible.length === 0 ? (
         <div className="empty card pad">
           <h3>{live.length === 0 ? 'No variations yet' : 'Nothing matches'}</h3>
           <p>{live.length === 0 ? VARIATION_HEADER_COPY : 'Try another status or search.'}</p>
