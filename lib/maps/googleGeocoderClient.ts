@@ -60,6 +60,10 @@ function loadGoogleMaps(): Promise<GoogleMapsGlobal> {
       script.onerror = () => reject(new Error('Google Maps script failed to load'))
       document.head.appendChild(script)
     })
+    // A script that did not arrive is asked for again the next time an address is looked up.
+    loader.catch(() => {
+      loader = null
+    })
   }
 
   return loader
