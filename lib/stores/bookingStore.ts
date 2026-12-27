@@ -344,13 +344,14 @@ export const useBookingStore = create<BookingState>((set, get) => ({
 
   deleteBooking: async (id, organizationId) => {
     const firestore = requireDb()
-    const { bookings } = get()
+    const removed = get().bookings.find((row) => row.id === id)
+    const captured = captureOrganizationContext()
     try {
       const result = await deleteBookingWithTombstone(firestore, { organizationId, collection: 'bookings', bookingId: id })
       forgetOrgPlanDoc('bookings', organizationId, id)
       forgetOrgCollectionDoc('bookings', organizationId, id)
-      set({ bookings: bookings.filter((row) => row.id !== id) })
-      const removed = bookings.find((row) => row.id === id)
+      // From the list as it is now: a colleague's booking may have come in, or another company been opened, meanwhile.
+      if (organizationContextStillCurrent(organizationId, captured)) set({ bookings: get().bookings.filter((row) => row.id !== id) })
       if (removed) {
         notifyOvertimeReopenedSoon(removed, null)
         if (result === 'deleted') notifyBookingCancelledSoon(organizationId, removed)
@@ -359,7 +360,7 @@ export const useBookingStore = create<BookingState>((set, get) => ({
         announceSignedTimesheetDelete({ organizationId, personId: removed.operativeId, date: removed.date })
       }
     } catch (error: unknown) {
-      set({ error: plainErrorMessage(error, 'Failed to delete booking') })
+      if (organizationContextStillCurrent(organizationId, captured)) set({ error: plainErrorMessage(error, 'Failed to delete booking') })
       throw error
     }
   },

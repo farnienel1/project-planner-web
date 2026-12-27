@@ -69,6 +69,8 @@ import { bookableWorks } from '@/lib/access/workAccess'
 import { UserRole, type User } from '@/types'
 import { SubcontractorBookingEditSheet } from '@/components/projects/scheduling/SubcontractorBookingEditSheet'
 import { watchSubcontractorBookings } from '@/lib/weekly-report/loadSubcontractorBookings'
+import { plainErrorMessage } from '@/lib/errors/plainError'
+import { ErrorBanner } from '@/components/dashboard/PageShell'
 import { bookingHoursOfUpdates, managerSiteBookingToScheduleBooking } from '@/lib/scheduling/managerSiteBookingUtils'
 import type { Booking, Project } from '@/types'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
@@ -320,6 +322,7 @@ export function ProjectScheduleWeekOverview({
     managerBookingsLoading ||
     (earlierWeek && ((bookingCoverage === null && !bookingsError) || (managerCoverage === null && !managerBookingsError)))
   const [subBookings, setSubBookings] = useState<SubBooking[]>([])
+  const [subBookingsError, setSubBookingsError] = useState<string | null>(null)
   const [expanded, setExpanded] = useState(variant !== 'hub')
   const [editingRow, setEditingRow] = useState<DayRow | null>(null)
   // Rulebook 1.41.0 §21: a person-day with several bookings is one tile; tapping it lists them to pick one to edit.
@@ -351,6 +354,7 @@ export function ProjectScheduleWeekOverview({
   // Rulebook 1.9.0 §1: subcontractor bookings are live while this grid is open.
   useEffect(() => {
     const stop = watchSubcontractorBookings(organizationId, (rows) => {
+      setSubBookingsError(null)
       setSubBookings(
         rows
           .filter((parsed) => idsMatch(parsed.projectId, project.id) && bookingOccupiesDay(parsed.status))
@@ -369,7 +373,7 @@ export function ProjectScheduleWeekOverview({
             return row
           })
       )
-    })
+    }, (error) => setSubBookingsError(plainErrorMessage(error, 'Failed to load bookings')))
     const onRefreshed = () => {
       loadOrganizationDetails(organizationId, { fromServer: true, allowCacheFallback: true })
         .then((details) => {
@@ -380,6 +384,7 @@ export function ProjectScheduleWeekOverview({
     window.addEventListener(ORG_DATA_REFRESHED_EVENT, onRefreshed)
     return () => {
       stop()
+      setSubBookingsError(null)
       window.removeEventListener(ORG_DATA_REFRESHED_EVENT, onRefreshed)
     }
   }, [organizationId, project.id])
@@ -849,9 +854,10 @@ export function ProjectScheduleWeekOverview({
           </div>
         </div>
 
+        {subBookingsError ? <div className="mb-2" role="alert"><ErrorBanner message={subBookingsError} /></div> : null}
         {people.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-200 bg-white px-4 py-10 text-center">
-            <p className="text-sm text-slate-400">{bookingsWaiting ? 'Loading bookings…' : 'No bookings this week'}</p>
+            {subBookingsError ? null : <p className="text-sm text-slate-400">{bookingsWaiting ? 'Loading bookings…' : 'No bookings this week'}</p>}
             <Link
               href={`${scheduleBasePath}/operatives`}
               className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline"

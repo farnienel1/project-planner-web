@@ -26,7 +26,8 @@ function initialsTone(name: string): number {
   return (sum % 6) + 1
 }
 
-export function WhosOnTodayCard({ rows }: { rows: WhosOnRow[] | null }) {
+/** `failed`: bookings that could not be read, said above the rows there are. */
+export function WhosOnTodayCard({ rows, failed = null }: { rows: WhosOnRow[] | null; failed?: string | null }) {
   const [filter, setFilter] = useState<'all' | WhosOnKind>('all')
   const [sort, setSort] = useState<Sort>('list')
   const shown = useMemo(() => {
@@ -60,9 +61,14 @@ export function WhosOnTodayCard({ rows }: { rows: WhosOnRow[] | null }) {
           View all
         </Link>
       </div>
+      {failed ? (
+        <p className="dash-empty" role="alert">
+          {failed}
+        </p>
+      ) : null}
       {shown == null ? (
         <p className="dash-empty">Loading today…</p>
-      ) : shown.length === 0 ? (
+      ) : failed && rows?.length === 0 ? null : shown.length === 0 ? (
         <p className="dash-empty">{rows && rows.length > 0 ? 'Nobody in this filter today.' : 'Nobody is on Daily overview today.'}</p>
       ) : (
         <div className="dash-tw" style={{ maxHeight: 420 }}>

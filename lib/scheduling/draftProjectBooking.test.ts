@@ -272,3 +272,75 @@ test('1.41.0 carryDayDecisions keeps a Replace only while the day clashes with e
   const other = { ...same, clashByDay: { d: [clash('OLD1'), clash('OLD2')] } }
   assert.equal(mod.carryDayDecisions(previous, other).dayStates.d, 'clash_pending', 'a new overlapping booking asks again')
 })
+
+const heldClash = (id: string) => ({
+  operativeId: 'p1', operativeName: 'P', date: new Date(), newTimeSlot: 'FULL DAY', existingBookingId: id,
+  existingProjectId: 'J', existingTimeSlot: 'FULL DAY', existingProjectLabel: 'J',
+})
+const picked = { personId: 'p1', kind: 'operative' as const, name: 'P', email: '', badge: 'Op' }
+
+test('bookings that change while the form is open: a new clash asks, answers stay', async () => {
+  const { carryDayDecisionsOverNewBookings } = await import('./draftProjectBooking')
+  const free = { ...picked, dayStates: { a: 'free' as const, b: 'free' as const }, clashByDay: {} }
+  const booked = { ...picked, dayStates: { a: 'clash_pending' as const, b: 'free' as const }, clashByDay: { a: [heldClash('NEW')] } }
+  assert.deepEqual(carryDayDecisionsOverNewBookings(free, booked).dayStates, { a: 'clash_pending', b: 'free' }, 'a colleague booked them meanwhile')
+
+  const answered = { ...booked, dayStates: { a: 'clash_accepted' as const, b: 'removed' as const } }
+  assert.deepEqual(carryDayDecisionsOverNewBookings(answered, booked).dayStates, { a: 'clash_accepted', b: 'removed' }, 'asked and answered once')
+  const second = { ...booked, clashByDay: { a: [heldClash('new'), heldClash('OTHER')] } }
+  assert.equal(carryDayDecisionsOverNewBookings(answered, second).dayStates.a, 'clash_pending', 'another booking nobody was asked about')
+  const gone = { ...free }
+  assert.deepEqual(carryDayDecisionsOverNewBookings(answered, gone).dayStates, { a: 'free', b: 'removed' })
+})
+
+test("a ✓ comes back when a booking that was there for a moment goes again: this form's own, refused by the server", async () => {
+  const { acceptDayClash, removeDayFromPerson, carryDayDecisionsOverNewBookings: carry } = await import('./draftProjectBooking')
+  const read = (...ids: string[]) => ({ ...picked, dayStates: { a: ids.length ? ('clash_pending' as const) : ('free' as const) }, clashByDay: ids.length ? { a: ids.map(heldClash) } : {} })
+  const waits = carry(acceptDayClash(read('A'), 'a'), read('A', 'OWN'))
+  assert.equal(waits.dayStates.a, 'clash_pending')
+  assert.equal(carry(waits, read('a')).dayStates.a, 'clash_accepted', 'nothing left that nobody was asked about')
+  assert.equal(carry(carry(waits, read('A', 'OWN')), read('A')).dayStates.a, 'clash_accepted', 'also when it was read twice')
+  assert.equal(carry(waits, read('A', 'OTHER')).dayStates.a, 'clash_pending')
+  assert.equal(carry(waits, read()).dayStates.a, 'free')
+  assert.equal(carry(acceptDayClash(waits, 'a'), read('A', 'OWN')).dayStates.a, 'clash_accepted', 'asked again and answered')
+  assert.equal(carry(removeDayFromPerson(waits, 'a'), read('A')).dayStates.a, 'removed')
+  assert.equal(carry(read('A', 'OWN'), read('A')).dayStates.a, 'clash_pending', 'never answered')
+})
+
+test("a day this page has just saved is no question, somebody else's booking on another day is", async () => {
+  const { savedDaysAreDone, allDraftPeopleResolved } = await import('./draftProjectBooking')
+  const rebuilt = {
+    ...picked,
+    dayStates: { a: 'clash_pending' as const, b: 'clash_pending' as const },
+    clashByDay: { a: [heldClash('MINE')], b: [heldClash('THEIRS')] },
+  }
+  const done = savedDaysAreDone(rebuilt, ['a'])
+  assert.deepEqual([done.dayStates, Object.keys(done.clashByDay)], [{ a: 'free', b: 'clash_pending' }, ['b']])
+  assert.equal(allDraftPeopleResolved([savedDaysAreDone(rebuilt, ['a', 'b'])]), true)
+  assert.equal(savedDaysAreDone(rebuilt, []), rebuilt)
+})
+
+test('a past day waits for its bookings; a day already loaded, a failed read and no company do not', async () => {
+  const { bookingHistoryWaits } = await import('../stores/useBookingHistory')
+  const from = (fromDayKey: string | null, fullHistory = false) => ({ coverage: { organizationId: 'org', fullHistory, fromDayKey }, error: null })
+  assert.equal(bookingHistoryWaits(from('2026-11-01'), 'org', '2026-10-05'), true, 'before the loaded list')
+  assert.equal(bookingHistoryWaits({ coverage: null, error: null }, 'org', '2026-10-05'), true, 'asked for, not answered yet')
+  assert.equal(bookingHistoryWaits(from('2026-10-05'), 'org', '2026-10-05'), false)
+  assert.equal(bookingHistoryWaits(from(null, true), 'org', '2020-01-01'), false)
+  assert.equal(bookingHistoryWaits(from('2026-10-01'), 'other', '2026-10-05'), true, "another company's list is no answer")
+  assert.equal(bookingHistoryWaits({ coverage: null, error: 'Failed to load bookings' }, 'org', '2026-10-05'), false, 'never stuck')
+  assert.equal(bookingHistoryWaits(from('2026-11-01'), '', '2026-10-05'), false)
+})
+
+test('both booking forms ask again when bookings change and wait for a past day', async () => {
+  const { readFileSync } = await import('node:fs')
+  const form = readFileSync(new URL('../../components/projects/scheduling/ScheduleOperativeForm.tsx', import.meta.url), 'utf8')
+  assert.match(form, /const bookingsWaiting = useBookingHistoryFrom\(organization\?\.id, /)
+  assert.equal(form.match(/&& !multiBlocked && !bookingsWaiting/g)?.length, 2, 'Review and Confirm both wait')
+  assert.match(form, /!saving && \(draftsBuiltFor\.bookings !== bookings \|\| draftsBuiltFor\.managerSiteBookings !== managerSiteBookings\)/)
+  assert.match(form, /carryDayDecisionsOverNewBookings\(draft, rebuildDraftPerson\(draft, slotsList\)\)/)
+  assert.match(form, /return savedDaysAreDone\(rebuilt, /)
+  const bookLabour = readFileSync(new URL('../../components/book-labour/BookLabourFlowScreen.tsx', import.meta.url), 'utf8')
+  assert.match(bookLabour, /const bookingsWaiting = useBookingHistoryFrom\(organization\?\.id, day\)/)
+  assert.equal(bookLabour.match(/ && !bookingsWaiting, error/g)?.length, 2)
+})
