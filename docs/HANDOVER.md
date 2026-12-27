@@ -1,4 +1,44 @@
-# Handover — 27 Dec 2026, morning — READ THIS FIRST
+# Handover — 27 Dec 2026, evening — READ THIS FIRST
+
+> Everything below this section is history. Then read `docs/agent-rules/owner-working-style.md`, and search the 24–27 Dec rows of `docs/OWNER_DECISIONS.md` (how: `CLAUDE.md`; never load the whole file).
+
+**The goal:** launch on 1 January. The iPhone app goes to Apple by 29 December, Android to Google Play as soon as the owner's account there is checked. The website chat keeps the shared rules and holds website, iPhone and Android together.
+
+**The list to work from:** the Go-live checklist, https://claude.ai/artifact/MGfE1S5rpgAGgQnHKAzQqe (set-up and start-up, Stripe first, with everything still open). Update its rows as things land.
+
+## 1. Where things stand [Certain, 27 Dec, 19:50 UTC]
+- **Website main:** rulebook **1.201.1**, live since 18:55 (#675). With it: people in several companies, employment type and payment runs, "Start subscription" on Settings → Billing for a company whose subscription has ended, "Rate change", the map credit.
+- **Security rules live:** those of 1.201.0. 1.201.1 changed none.
+- **iPhone main:** the launch version, project-planner-ios#394, commit `672d9df4`, rulebook 1.201.0. All its tests passed, on three phone sizes.
+- **iPhone, waiting:** project-planner-ios#396, the copy of rulebook 1.201.1, no change on any screen, all green. **The owner said yes to joining it once his phone test is done, not before** (the steps he has name the commit above). Until then `web-drift` (iPhone) and `ios-mirror` (website) are red: expected.
+- **Android:** rulebook 1.201.1 on its main. Its own chat builds it, compared itself with the iPhone launch version page by page and cures its own differences.
+- **The list of 189 smaller faults:** 176 fixed, 13 decided or left as they are.
+
+## 2. In work, in this order
+1. The owner's phone test of the iPhone launch version (8 steps to fetch it, then 21 steps). A fault found there is repaired before the launch build.
+2. Then join #396 and send him the steps for the launch build (version 1.1, build number above 28).
+3. The 20 steps with the website, an iPhone and an Android phone side by side.
+4. Stripe: first find out whether the live site takes test or real payments, then the rows of section 1 of the checklist.
+5. After the launch: the small questions kept for the owner, one per difference; four easy pages of the owner console (`docs/owner-console/PLAN.md` PRs 3, 4, 10, 8).
+
+## 3. How a release is made
+As in the section of 24 Dec below: worktree, rule and tests, notes for the phones, one independent review and one re-check, green checks, merge in version order. New since 27 Dec: **fewer live builds**. A merge that need not go live at once carries `[skip netlify]` in its commit message; the next one without it brings everything along. Security and pay repairs never wait. "Merged" is not "live": check the deploy.
+
+The next rulebook version corrects one sentence of §29.1: the weekly report PDF has the company name at the left of its band and the logo alone at the right (the owner's yes of 26 Dec, point 149). Android's change is built and waits for that version.
+
+## 4. Waiting for the owner
+- His phone test, by 29 Dec.
+- `STRIPE_MODE` in Netlify: test or live?
+- The server functions he deploys by hand (he has the steps).
+- His legal adviser: Privacy Policy and the questions about the Terms.
+- Google Play: the check of his developer account.
+
+## 5. Not checked
+"Start subscription" with the real Stripe; the iPhone launch version on a real phone; Safari.
+
+---
+
+# Handover — 27 Dec 2026, morning (history)
 
 > Everything below this section is history. Then read `docs/agent-rules/owner-working-style.md`, and search the 24–26 Dec rows of `docs/OWNER_DECISIONS.md` (how: `CLAUDE.md`; never load the whole file).
 
