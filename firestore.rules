@@ -235,12 +235,10 @@ service cloud.firestore {
   }
 
   function orgBillingOpen(orgId) {
-    let path = /databases/(default)/documents/organizations/$(orgId);
-    let org = exists(path) ? get(path).data : {};
-    let c = org.get(['billing', 'accessClosesAt'], null);
-    return org.get(['deletion', 'status'], '') != 'scheduled' &&
-      org.get(['billing', 'accessOpen'], true) != false &&
-      !(c is timestamp && request.time >= c);
+    let org = get(/databases/(default)/documents/organizations/$(orgId));
+    return org == null || org.data.get(['deletion', 'status'], '') != 'scheduled' &&
+      org.data.get(['billing', 'accessOpen'], true) != false &&
+      !(org.data.get(['billing', 'accessClosesAt'], null) is timestamp && request.time >= org.data.billing.accessClosesAt);
   }
 
   function canAccessOrganization(orgId) {
@@ -269,6 +267,11 @@ service cloud.firestore {
 
   function isOrganizationAdmin(orgId) {
     return request.auth != null && 'H' in callerOrg(orgId) && orgBillingOpen(orgId);
+  }
+
+  function adminHere(orgId) {
+    let c = callerOrg(orgId);
+    return c[0] == 'admin' && ('H' in c || !('h' in c)) && orgBillingOpen(orgId);
   }
 
   function callerListedRole(orgId) {
@@ -884,20 +887,20 @@ service cloud.firestore {
        (resource.data.get('passwordSet', false) == true && resource.data.get('isActive', true) != false || callerAcceptedPlaceholder(userId, resource.data.get('organizationId',''))) ||
       adminDeletesUser(userId)
     );
+    function marked(d, key) {
+      return [d.get(key, false)].hasAny([true, 1, 1.0]) ||
+        d.get(key, null) == null && d.get('permissions', null) is map && [d.permissions.get(key, false)].hasAny([true, 1, 1.0]);
+    }
     function adminDeletesUser(targetId) {
-      let hp0 = /databases/(default)/documents/organizations/$(resource.data.organizationId);
+      let d = resource.data;
       let u = callerHomeFlags();
-      return !('i' in u) && orgIdsMatch(callerHomeOrgRaw(), resource.data.organizationId) && (
-        ('t' in u &&
-         (!exists(hp0) ||
-          !('creatorUserId' in get(hp0).data) ||
-          get(hp0).data.creatorUserId != targetId)) ||
-        'a' in u &&
-         !('t' in u) &&
-         !('isSuperAdmin' in resource.data && resource.data.isSuperAdmin == true) &&
-         !('adminAccess' in resource.data && resource.data.adminAccess == true) &&
-         !('role' in resource.data && resource.data.role == 'admin')
-      );
+      let org = get(/databases/(default)/documents/organizations/$(d.organizationId));
+      let plain = d.get('role', '') != 'admin' && !marked(d, 'isSuperAdmin') && !marked(d, 'adminAccess');
+      return orgIdsMatch(callerHomeOrgRaw(), d.organizationId) ?
+        'a' in u && !('i' in u) && ('t' in u ? org == null || org.data.get('creatorUserId', null) != targetId : plain) :
+        org.data.get('creatorUserId', null) != targetId && org.data.members[request.auth.uid] == 'admin' && adminHere(d.organizationId) &&
+          (plain && org.data.members.get(targetId, '') != 'admin' ||
+           !marked(d, 'isSuperAdmin') && 'C' in callerOrg(d.organizationId));
     }
 
     match /private/{privateDocId} {
@@ -934,7 +937,8 @@ service cloud.firestore {
           request.auth.token.email is string &&
           subjectUserData().email.lower() == request.auth.token.email.lower() &&
           (subjectUserData().get('passwordSet', false) == true || callerAcceptedPlaceholder(userId, subjectUserData().get('organizationId', ''))) ||
-        subjectExists() && managerMayManageOperative(userId, subjectUserData())
+        subjectExists() && (managerMayManageOperative(userId, subjectUserData()) ||
+          !existsAfter(userPath(userId)) && adminHere(subjectUserData().organizationId))
       );
     }
 
@@ -1244,7 +1248,7 @@ service cloud.firestore {
           affected().hasOnly(['qualifications','qualificationExpiryDates','qualificationCertificateURLs','firstName',
             'lastName','name','phone','tradeTypePreset','tradeTypeCustom','updatedAt','updatedBy','updatedFrom'])) &&
         payStaysPrivate(orgId) && metadataKept();
-      allow delete: if isOrganizationAdmin(orgId) ||
+      allow delete: if adminHere(orgId) ||
         isManagerWithOperativesAccess() && userOrgIdMatchesPath(orgId) &&
         !(request.auth.token.email is string &&
           string(resource.data.get('email','')).lower() == request.auth.token.email.lower())
@@ -1889,7 +1893,7 @@ service cloud.firestore {
         string(request.resource.data.get('email', '')).trim().lower() != string(resource.data.get('email', '')).trim().lower()) || adminOrOwner(orgId)) &&
         payStaysPrivate(orgId) &&
         metadataKept()) : false;
-      allow delete: if isOrganizationAdmin(orgId);
+      allow delete: if adminHere(orgId);
     }
 
     match /notifications/{notificationId} {

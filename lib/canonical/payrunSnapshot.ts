@@ -60,7 +60,9 @@ import {
   parseTimesheetStatusFields,
   pickTimesheetRowForPeriod,
   timesheetListBucket,
-  timesheetPaymentRunPeriodsFromWindow,
+  signedRunsHoldRun,
+  timesheetPaymentRunsInRange,
+  timesheetPeriodKey,
   timesheetStoredStartDayKey,
   parseTimesheetRevisionDocId,
   timesheetVersionSignedOff,
@@ -70,6 +72,7 @@ import { timesheetRevisionReportState, timesheetRevisionWaitingForLabel } from '
 import { signedTimesheetChangeForReports } from './timesheetBookingChanges'
 import { timesheetReportWaiting, TIMESHEET_REPORT_AWAITING_RESIGN_LABEL, TIMESHEET_SNAPSHOT_AWAITING_APPROVAL_LABEL } from './timesheetClarity'
 import { isAnonymisedDeletedProfile, isGhostUser, rosterPersonName, rosterSegment } from './userRosterSegment'
+import { timesheetIsEmptyDraft } from './userTimesheetQueue'
 
 // MARK: - Copy
 
@@ -219,6 +222,8 @@ export type PayrunSnapshotSheet = {
   signedOff?: boolean | null
   /** 1.90.0: a reviewer's draft revision (`timesheetRevisionIsDraft`) — it waits for the line manager, not the person. */
   revisionDraft?: boolean | null
+  /** 1.201.0: `timesheetIsEmptyDraft`; missing = it is not known, and the run is waited for. */
+  emptyDraft?: boolean | null
 }
 
 /** The request fields the Snapshot reads (`parseOvertimeRequestDocument`). */
@@ -427,7 +432,7 @@ export function parsePayrunSnapshotSheet(docId: string, data: Record<string, unk
   if (!userId || !DAY_KEY.test(startDayKey)) return null
   const endKey = text(row.weekEndKey)
   const endDayKey = DAY_KEY.test(endKey) ? endKey : timesheetStoredStartDayKey(row.weekEnd, timeZone)
-  return { userId, startDayKey, endDayKey: DAY_KEY.test(endDayKey) ? endDayKey : '', status: parseTimesheetStatusFields(row), documentId: text(docId), signedOff: timesheetVersionSignedOff(row), ...(timesheetRevisionIsDraft(row) ? { revisionDraft: true } : {}) }
+  return { userId, startDayKey, endDayKey: DAY_KEY.test(endDayKey) ? endDayKey : '', status: parseTimesheetStatusFields(row), documentId: text(docId), signedOff: timesheetVersionSignedOff(row), ...(timesheetRevisionIsDraft(row) ? { revisionDraft: true } : {}), ...(timesheetIsEmptyDraft(text(docId), row) ? { emptyDraft: true } : {}) }
 }
 
 // MARK: - Rows
@@ -435,40 +440,36 @@ export function parsePayrunSnapshotSheet(docId: string, data: Record<string, unk
 const TIMESHEET_ORDER = { notStarted: 0, submitted: 1, signed: 2 } as const
 type TimesheetState = keyof typeof TIMESHEET_ORDER
 
-/** The payment runs of the organisation's current window that overlap the period, plus pay runs already on sheets. */
+/**
+ * The payment runs of the person whose `sheets` these are that overlap the period, oldest first. 1.201.0: the runs their
+ * sheets are stored for stand in place of a run of the settings with the same first day or over the same days
+ * (`timesheetPaymentRunsInRange`), so no run is waited for that nobody can sign. No settings: the runs on sheets.
+ */
 function payRunsInPeriod(
   organization: unknown,
   period: { start: string; end: string },
   sheets: ReadonlyArray<PayrunSnapshotSheet>,
   timeZone: string
 ): Array<{ startDayKey: string; endDayKey: string }> {
-  const out: Array<{ startDayKey: string; endDayKey: string }> = []
-  const seen = new Set<string>()
-  const add = (startDayKey: string, endDayKey: string) => {
-    const key = `${startDayKey}|${endDayKey}`
-    if (seen.has(key) || !overlaps(period, startDayKey, endDayKey)) return
-    seen.add(key)
-    out.push({ startDayKey, endDayKey })
-  }
+  const storedRuns = sheets.flatMap(({ startDayKey, endDayKey }) => (endDayKey ? [{ startDayKey, endDayKey }] : []))
   const invoicing = invoicingOf(organization)
-  if (invoicing) {
-    const settings = parseInvoicing(invoicing)
-    const runs = timesheetPaymentRunPeriodsFromWindow({
+  if (!invoicing) {
+    const runs = new Map(storedRuns.filter((run) => overlaps(period, run.startDayKey, run.endDayKey)).map((run) => [timesheetPeriodKey(run), run]))
+    return [...runs.values()].sort((a, b) => a.startDayKey.localeCompare(b.startDayKey))
+  }
+  const settings = parseInvoicing(invoicing)
+  return timesheetPaymentRunsInRange({
+    range: { startDayKey: period.start, endDayKey: period.end },
+    current: {
       paymentRunMode: settings.paymentRunMode,
       ranges: settings.paymentRunDateRanges,
       recurringRunStartDay: settings.recurringRunStartDay,
       recurringRunEndDay: settings.recurringRunEndDay,
-      referenceDayKey: period.end,
-      lookbackCount: 120,
-      timeZone,
-    })
-    for (const run of runs) {
-      if (run.endDayKey < period.start) break
-      add(run.startDayKey, run.endDayKey)
-    }
-  }
-  for (const sheet of sheets) if (sheet.endDayKey) add(sheet.startDayKey, sheet.endDayKey)
-  return out.sort((a, b) => a.startDayKey.localeCompare(b.startDayKey))
+    },
+    historicalWindows: settings.paymentRunHistory,
+    storedRuns,
+    timeZone,
+  })
 }
 
 function timesheetCell(
@@ -477,18 +478,24 @@ function timesheetCell(
   roster: ReadonlyArray<PayrunSnapshotPerson>,
   sheets: ReadonlyArray<PayrunSnapshotSheet>,
   runs: ReadonlyArray<{ startDayKey: string; endDayKey: string }>,
-  period: { start: string; end: string }
+  period: { start: string; end: string },
+  timeZone: string
 ): PayrunSnapshotCell {
   const theirs = sheets.filter((sheet) => ids.has(idKey(sheet.userId)))
   const lineManager = hasActiveLineManager(person, roster as never)
   // A self-signed person's own signature completes the sheet (§8): never "waiting for line manager".
   const selfSigned = timesheetSelfSigned(person as LeaveSelfBookUser)
-  const states = runs.map((run) => {
-    const index = pickTimesheetRowForPeriod(
-      // 1.55.0: of an original and its revisions, the latest version.
-      theirs.map((sheet) => ({ startDayKey: sheet.startDayKey, endDayKey: sheet.endDayKey || null, documentId: sheet.documentId ?? null })),
-      run
-    )
+  // 1.55.0: of an original and its revisions, the latest version.
+  const candidates = theirs.map((sheet) => ({ startDayKey: sheet.startDayKey, endDayKey: sheet.endDayKey || null, documentId: sheet.documentId ?? null }))
+  const sheetOf = (run: { startDayKey: string; endDayKey: string }) => pickTimesheetRowForPeriod(candidates, run)
+  const isSigned = (run: { startDayKey: string; endDayKey: string }) => ['signed', 'exported'].includes(timesheetListBucket(theirs[sheetOf(run)].status, lineManager))
+  // 1.201.0: a run somebody only opened, whose days are all signed on other sheets, is not waited for.
+  const waitedFor = runs.filter((run) => {
+    const index = sheetOf(run)
+    return index < 0 || !theirs[index].emptyDraft || !signedRunsHoldRun(run, theirs.filter((sheet) => sheet.endDayKey && isSigned(sheet)), timeZone)
+  })
+  const states = waitedFor.map((run) => {
+    const index = sheetOf(run)
     // 1.57.0: a change that is only a snapshot gap keeps the signed state here (J1, `SNAPSHOT_GAP_REPORTS`).
     const reportChange = index < 0 ? null : signedTimesheetChangeForReports(theirs[index].bookingsChange)
     const bucket = index < 0 ? 'unsigned' : timesheetListBucket(theirs[index].status, lineManager, reportChange)
@@ -692,7 +699,7 @@ export function payrunSnapshotRows(input: PayrunSnapshotInput): PayrunSnapshotRo
       : {
           timesheet: isGhostUser(person)
             ? cell('notApplicable', PAYRUN_SNAPSHOT_GHOST_CELL, 'neutral', null)
-            : timesheetCell(person, ids, roster, theirSheets, payRunsInPeriod(input.organization, period, theirSheets, zone), period),
+            : timesheetCell(person, ids, roster, theirSheets, payRunsInPeriod(input.organization, period, theirSheets, zone), period, zone),
           overtime: blocked(selfEmployedCell),
           expenses: blocked(selfEmployedCell),
           priceWork: blocked(selfEmployedCell),

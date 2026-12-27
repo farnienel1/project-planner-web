@@ -29,15 +29,19 @@ import {
   formatPaymentPeriodLine,
   listSelectablePayPeriods,
   organizationCreatedAt,
+  payRunOfFirstDay,
   periodStartKey,
 } from '@/lib/timesheets/paymentRunCopy'
 import { retryOrganizationDocument, useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
 import { useLiveTimesheetList } from '@/components/timesheets/useLiveTimesheetList'
-import { failedWhenSlow, useSameWhileEqual, useSlowKey, useTimesheetOrgSettings } from '@/components/timesheets/useTimesheetOrgSettings'
+import { useStoredSheetOfLink } from '@/components/timesheets/useStoredSheetOfFirstDay'
+import { failedWhenSlow, useSlowKey } from '@/components/timesheets/useSlowKey'
+import { useSameWhileEqual, useTimesheetOrgSettings } from '@/components/timesheets/useTimesheetOrgSettings'
 import { TimesheetsScreen, type TeamTimesheetTab } from '@/components/timesheets/TimesheetsScreen'
 import { TimesheetPeriodPage } from '@/components/timesheets/TimesheetPeriodPage'
 import { TimesheetScreenBoundary } from '@/components/timesheets/TimesheetScreenBoundary'
 import { dateFromDayKey, dayKey } from '@/lib/ios-parity/londonTime'
+import { isPlainCalendarDay } from '@/lib/canonical/dayKeys'
 import { ownTimesheetPerPeriod, payRunListStartDayKey, resolveTimesheetPeriod, timesheetPeriodFromInvoicing, type PayrollTimePolicyState } from '@/lib/canonical'
 import { organizationTimeZone, TIMESHEET_LOOKBACK_PERIODS, timesheetsLandingIsAdmin } from '@/lib/canonical'
 import { computeInvoicingPeriod } from '@/lib/warnings/warningLookahead'
@@ -79,6 +83,7 @@ import {
   type OperativeDayRateHistoryCollection,
 } from '@/lib/timesheets/dayRateHistoryStorage'
 import {
+  TIMESHEET_HISTORY_LOAD_FAILED_MESSAGE,
   payProfilesInputLoad,
   timesheetInputsStatus,
   withBookingsGate,
@@ -86,6 +91,7 @@ import {
   type TimesheetInputsState,
 } from '@/lib/timesheets/timesheetInputs'
 import type { User } from '@/types'
+import { LoadingSpinner } from '@/components/dashboard/PageShell'
 import { employmentTypeChangeUnread, OVERTIME_HUB_LABEL, overtimeHubAccess } from '@/lib/canonical'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 import { OVERTIME_PATH } from '@/components/overtime/OvertimeScreen'
@@ -299,22 +305,70 @@ export function TimesheetsHub() {
       ),
     [invoicing, timeZone, currentPeriod, listFromDayKey]
   )
+  const teamTab = TEAM_TABS.some((item) => item.id === tabParam) ? tabParam : 'awaiting'
+  // Only someone on this viewer's User Timesheets (`userTimesheetSubjects`) opens from the link.
+  // 1.31.0: on the Exported tab, the people of `exportedTimesheetHistorySubjects` (the viewer's own exported sheets
+  // and inactive people in scope) open too — read-only for their own (`timesheetWriterIsReviewer` is false).
+  const selectedUser = useMemo(() => {
+    if (surface !== 'team' || !user || !userParam) return undefined
+    const openable = teamTab === 'exported' ? exportedTimesheetSubjectIds(user, users) : userTimesheetSubjectIds(user, users)
+    if (!openable.includes(userParam)) return undefined
+    return users.find((row) => row.id === userParam) ?? (user.id === userParam ? user : undefined)
+  }, [surface, user, users, userParam, teamTab])
+  // Rulebook 1.201.0 §8: which run a link means, the stored sheet of its first day says: the run may be one of an earlier
+  // payment run setting. A notification's link carries the first day only. One with both days is asked about where the
+  // setting was ever changed: it may name the run of the setting after (one that names its sheet has that sheet's days).
+  // Nothing opens to be signed before it was read.
+  const daysUnsure = !docParam && (invoicing.paymentRunHistory ?? []).length > 0
+  const linkDay = useMemo(
+    () => (periodParam && (!periodEndParam || daysUnsure) && isPlainCalendarDay(periodParam) ? periodParam : null),
+    [periodParam, periodEndParam, daysUnsure]
+  )
+  const linkPerson = !linkDay || !user ? undefined : surface === 'mine' ? users.find((row) => row.id === user.id) ?? user : selectedUser
+  const linkWaits = Boolean(linkPerson) && (!organization?.id || (usersLoading && users.length === 0))
+  const openedRun = useCallback(
+    (startDayKey: string, stored: { lastDayKey: string } | null) =>
+      payRunOfFirstDay({ startDayKey, endDayKey: periodEndParam, stored, runs: [currentPeriod, ...pastPeriods], invoicing, timeZone }),
+    [periodEndParam, currentPeriod, pastPeriods, invoicing, timeZone]
+  )
+  const openedDay = useMemo(() => {
+    try {
+      return linkDay && periodStartKey(openedRun(linkDay, null).start, timeZone)
+    } catch {
+      return null
+    }
+  }, [linkDay, openedRun, timeZone])
+  const linkSheet = useStoredSheetOfLink(
+    linkDay && linkPerson && organization?.id && !linkWaits
+      ? {
+          organizationId: organization.id,
+          userId: linkPerson.id,
+          startDayKey: linkDay,
+          timeZone,
+          ownerUserIds: timesheetMemberIds(linkPerson, users),
+          own: surface === 'mine',
+        }
+      : null,
+    openedDay,
+    linkWaits ? `${organization?.id ?? ''}|${inputsAttempt}` : null
+  )
+  const linkStatus = linkSheet.status
+  const retryLink = () => {
+    if (!linkWaits) return linkSheet.retry()
+    setInputsAttempt((value) => value + 1)
+    // Asked again from the start: the list that never answered is not waited for any more.
+    if (organization?.id) void loadUsers(organization.id, { force: true })
+  }
+  const { sheet: linkStored, startDayKey: linkStoredDay } = linkSheet
   // The same days keep the same period, so a settings save elsewhere never loads the open sheet again.
   const selectedPeriod = useSameWhileEqual(useMemo(() => {
     if (!periodParam) return currentPeriod
-    if (periodEndParam) {
-      return { start: dateFromDayKey(periodParam, timeZone), end: dateFromDayKey(periodEndParam, timeZone) }
-    }
-    const match = [currentPeriod, ...pastPeriods].find(
-      (period) => periodStartKey(period.start, timeZone) === periodParam
-    )
-    if (match) return match
     try {
-      return computeInvoicingPeriod(dateFromDayKey(periodParam, timeZone), invoicing, timeZone)
+      return openedRun((linkStored && linkStoredDay) || periodParam, linkStored)
     } catch {
       return currentPeriod
     }
-  }, [periodParam, periodEndParam, invoicing, currentPeriod, pastPeriods, timeZone]))
+  }, [periodParam, linkStored, linkStoredDay, openedRun, currentPeriod]))
 
   const legacyRedirect = pathSurface === 'hub' ? legacyTimesheetRedirect(searchParams.get('surface'), searchParams.toString()) : null
 
@@ -441,7 +495,14 @@ export function TimesheetsHub() {
     const mineBackHref = timesheetNestedParentHref({ surface: 'mine', hasDetail: Boolean(periodParam) })
     return (
       <PageShell className="pb-10">
-        {periodParam ? (
+        {periodParam && linkStatus !== 'ready' ? (
+          <LinkSheetNotice
+            status={linkStatus}
+            heading="Timesheet"
+            back={{ label: 'My Timesheets', onClick: () => router.replace(mineBackHref) }}
+            onRetry={retryLink}
+          />
+        ) : periodParam ? (
           <TimesheetScreenBoundary resetKey={searchParams.toString()} backLabel="My Timesheets" onBack={() => router.replace(mineBackHref)}>
             <TimesheetPeriodPage
               {...periodPageProps}
@@ -458,6 +519,7 @@ export function TimesheetsHub() {
             users={users}
             currentPeriod={currentPeriod}
             pastPeriods={minePastPeriods}
+            listFromDayKey={listFromDayKey}
             invoicing={invoicing}
             runCopyPeriodLine={runCopy.periodLine}
             timeZone={timeZone}
@@ -471,21 +533,19 @@ export function TimesheetsHub() {
   if (surface === 'team') {
     // Somebody without User Timesheets is on the way to the main page (the effect above).
     if (user && !showTeam) return <p className="muted">Opening timesheets…</p>
-    const tab = TEAM_TABS.some((item) => item.id === tabParam) ? tabParam : 'awaiting'
-    // Only someone on this viewer's User Timesheets (`userTimesheetSubjects`) opens from the link.
-    // 1.31.0: on the Exported tab, the people of `exportedTimesheetHistorySubjects` (the viewer's own exported sheets
-    // and inactive people in scope) open too — read-only for their own (`timesheetWriterIsReviewer` is false).
-    const openable =
-      tab === 'exported' ? exportedTimesheetSubjectIds(user, users) : userTimesheetSubjectIds(user, users)
-    const selectedUser =
-      userParam && openable.includes(userParam)
-        ? users.find((row) => row.id === userParam) ?? (user && user.id === userParam ? user : undefined)
-        : undefined
+    const tab = teamTab
     const teamTitle = timesheetsLandingIsAdmin(user) ? 'User Timesheets' : 'Operative Timesheets'
     const teamBackHref = timesheetNestedParentHref({ surface: 'team', hasDetail: Boolean(userParam), tab })
     return (
       <PageShell className="pb-10">
-        {selectedUser ? (
+        {selectedUser && linkStatus !== 'ready' ? (
+          <LinkSheetNotice
+            status={linkStatus}
+            heading="Review Timesheet"
+            back={{ label: teamTitle, onClick: () => router.replace(teamBackHref) }}
+            onRetry={retryLink}
+          />
+        ) : selectedUser ? (
           <TimesheetScreenBoundary resetKey={searchParams.toString()} backLabel={teamTitle} onBack={() => router.replace(teamBackHref)}>
             <TimesheetPeriodPage
               {...periodPageProps}
@@ -657,12 +717,42 @@ function pastSubtitle(draft: TimesheetDraft | undefined, user: User, users: Read
   return 'Saved draft'
 }
 
+/** A link's timesheet while its run is looked up (`useStoredSheetOfLink`), and when that could not be read. */
+function LinkSheetNotice({
+  status,
+  heading,
+  back,
+  onRetry,
+}: {
+  status: 'loading' | 'failed'
+  heading: string
+  back: { label: string; onClick: () => void }
+  onRetry: () => void
+}) {
+  return (
+    <>
+      <PageBand back={back} title={heading} />
+      {status === 'loading' ? (
+        <LoadingSpinner />
+      ) : (
+        <Note tone="red" role="alert">
+          {TIMESHEET_HISTORY_LOAD_FAILED_MESSAGE}{' '}
+          <button type="button" className="pu-link" style={{ fontWeight: 600, textDecoration: 'underline' }} onClick={onRetry}>
+            Retry
+          </button>
+        </Note>
+      )}
+    </>
+  )
+}
+
 function MineTimesheetsList({
   organizationId,
   subject,
   users,
   currentPeriod,
   pastPeriods,
+  listFromDayKey,
   invoicing,
   runCopyPeriodLine,
   timeZone,
@@ -676,6 +766,8 @@ function MineTimesheetsList({
   users: ReadonlyArray<User>
   currentPeriod: { start: Date; end: Date }
   pastPeriods: Array<{ start: Date; end: Date }>
+  /** The first day the list goes back to (`payRunListStartDayKey`). */
+  listFromDayKey: string | null
   invoicing: OrgInvoicingSettings
   runCopyPeriodLine: string
   timeZone: string
@@ -744,8 +836,6 @@ function MineTimesheetsList({
       setUnread(ownUnread)
       // Nothing read is not "no timesheets": what is on the screen stays.
       if (ownUnread && rows.length === 0) return
-      const byKey = new Map<string, { start: Date; end: Date }>()
-      for (const period of pastPeriods) byKey.set(periodKey(period), period)
       const live = timesheetPeriodFromInvoicing({
         paymentRunMode: invoicing.paymentRunMode,
         ranges: invoicing.paymentRunDateRanges,
@@ -767,16 +857,17 @@ function MineTimesheetsList({
         })),
         plan.ids[0] ?? ''
       )
-      for (const sheet of listed) {
-        const period = {
-          start: dateFromDayKey(sheet.startDayKey, timeZone),
-          end: dateFromDayKey(sheet.endDayKey, timeZone),
-        }
+      // 1.201.0 §4.5: the person's stored runs and the runs of the settings, one for each first day.
+      const stored = listed.map((sheet) => ({
+        start: dateFromDayKey(sheet.startDayKey, timeZone),
+        end: dateFromDayKey(sheet.endDayKey, timeZone),
+      }))
+      const storedKeys = new Set(stored.map(periodKey))
+      const merged = listSelectablePayPeriods(invoicing, new Date(), 120, timeZone, stored, listFromDayKey).filter((period) => {
         const key = periodKey(period)
-        if (key === currentKey) continue
-        if (!byKey.has(key)) byKey.set(key, period)
-      }
-      const merged = Array.from(byKey.values()).sort((a, b) => b.start.getTime() - a.start.getTime())
+        if (key === currentKey) return false
+        return storedKeys.has(key) || timesheetDayKeysForPeriod(subject, period.start, period.end, timeZone).length > 0
+      })
       setDiscoveredPast(merged)
       const next = new Map<string, TimesheetDraft>()
       next.set(currentKey, emptyTimesheetDraft())
@@ -807,9 +898,19 @@ function MineTimesheetsList({
     return () => {
       cancelled = true
     }
-    // `subjectIds` is read through `subjectIdsKey` (a new roster array with the same ids does not reload).
+    // `subjectIds` is read through `subjectIdsKey` (a new roster array with the same ids does not reload); `subject` through
+    // `pastPeriods`, which is worked out for them.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [organizationId, subject.id, subjectIdsKey, subjectIsOperative, subjectIsAdmin, lookupPrivatePay, currentPeriod, pastPeriods, invoicing, timeZone, changes, attempt, loadLive])
+
+  // 1.201.0 §4.5: the present run begins on the first day of a stored sheet of another run (a setting changed in between).
+  // Both would be one sheet, so the stored run is listed and the current one is the listed run that holds today.
+  const currentReplaced = discoveredPast.some((period) => periodStartKey(period.start, timeZone) === periodStartKey(currentPeriod.start, timeZone))
+  const todayKey = dayKey(new Date(), timeZone)
+  const openRun =
+    (currentReplaced &&
+      discoveredPast.find((period) => periodStartKey(period.start, timeZone) <= todayKey && dayKey(period.end, timeZone) >= todayKey)) ||
+    currentPeriod
 
   // Rulebook 1.47.0 §8: a signed, unexported sheet whose bookings changed is back with the person.
   const changeOf = (period: { start: Date; end: Date }) =>
@@ -817,8 +918,9 @@ function MineTimesheetsList({
   const needsSigningAgain = (period: { start: Date; end: Date }) => changeOf(period)?.waitingFor === 'person'
   // Rulebook 1.55.0 §8: the listed (latest) version is exported and a booking changed — an update (revision) to sign.
   const revisionDue = (period: { start: Date; end: Date }) => revisionDueOf(drafts.get(periodKey(period)), changeOf(period))
-  const currentChanged = needsSigningAgain(currentPeriod) || revisionDue(currentPeriod)
-  const pending = [currentPeriod, ...discoveredPast].filter((period) => {
+  const currentChanged = needsSigningAgain(openRun) || revisionDue(openRun)
+  const pastRuns = discoveredPast.filter((period) => periodKey(period) !== periodKey(openRun))
+  const pending = [openRun, ...pastRuns].filter((period) => {
     const draft = drafts.get(periodKey(period))
     if (!draft) return false
     if (needsSigningAgain(period) || revisionDue(period)) return true
@@ -826,10 +928,10 @@ function MineTimesheetsList({
     return awaitingManagerSignOff(draft, subject, users) || change?.waitingFor === 'lineManager'
   })
   const pendingKeys = new Set(pending.map((period) => periodKey(period)))
-  const pastVisible = discoveredPast.filter((period) => !pendingKeys.has(periodKey(period)))
+  const pastVisible = pastRuns.filter((period) => !pendingKeys.has(periodKey(period)))
 
   const openCurrent = () =>
-    router.push(timesheetsMineHref(periodStartKey(currentPeriod.start, timeZone), dayKey(currentPeriod.end, timeZone)))
+    router.push(timesheetsMineHref(periodStartKey(openRun.start, timeZone), dayKey(openRun.end, timeZone)))
   const openPeriod = (period: { start: Date; end: Date }) =>
     router.push(timesheetsMineHref(periodStartKey(period.start, timeZone), dayKey(period.end, timeZone)))
 
@@ -844,7 +946,7 @@ function MineTimesheetsList({
             </IconTile>
           }
           title="Current pay run period"
-          description={runCopyPeriodLine}
+          description={openRun === currentPeriod ? runCopyPeriodLine : formatPaymentPeriodLine(openRun.start, openRun.end, timeZone)}
           onClick={openCurrent}
         >
           <span className="pu-sub">Review bookings, add extras, and sign your timesheet.</span>

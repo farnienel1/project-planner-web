@@ -81,3 +81,8 @@ export function webWriterManagesOperative(writer: User | null | undefined, subje
     subject: { ...subject.permissions, role: subject.role },
   })
 }
+
+/** The line under the name on a person's edit page, for whoever may change it. */
+export function nameHereHint(companyName: string | null | undefined): string {
+  return `The name ${companyName || 'this company'} uses for them. Their other companies keep their own.`
+}

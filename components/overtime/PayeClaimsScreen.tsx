@@ -50,6 +50,7 @@ import {
   payeClaimReportReady,
   payeClaimReportsOfKind,
   payeClaimsInRange,
+  payeClaimsLaterText,
   payeClaimsTotal,
   payeCustomRange,
   payePastPayruns,
@@ -341,6 +342,7 @@ function ClaimList(props: Omit<Props, 'range'> & { range: { start: string; end: 
     [organizationId, idsKey, kind, props.timeZone]
   )
   const inRange = payeClaimsInRange(items, range)
+  const laterText = payeClaimsLaterText(items, range)
   const preview = payeClaimReviewWrites({
     items: inRange,
     decisions,
@@ -446,6 +448,7 @@ function ClaimList(props: Omit<Props, 'range'> & { range: { start: string; end: 
           <b>Total {formatMoney(payeClaimsTotal(inRange), currency)}</b>
         </p>
       ) : null}
+      {loaded && laterText ? <p className="pu-sub">{laterText}</p> : null}
       {!mine ? <p className="pu-sub">{personName(subject)} adds these themselves.{reviewer ? ' Tick or cross each item, then Approve.' : ''}</p> : null}
       {reviewer && inRange.length > 0 ? (
         <button type="button" className="pu-btn primary" disabled={busy || preview.writes.length === 0} onClick={() => void approve()}>

@@ -5,7 +5,7 @@
  * - **One week per person.** Approved weeks (a signed sheet's `weeklyReportOverride`) of two accounts that share an
  *   email are one person's week (the person key is the roster email, else the user id; the week key is the
  *   organisation-zone day of `weekStart`). The first week of a group keeps its fields; its lines are the union of the
- *   group's lines by identity — a booking line by its `bookingId`, else by its day, place, job, hours, days, amount,
+ *   group's lines by identity — a booking line by its `bookingId` and whether it is the overtime, else by its day, place, job, hours, days, amount,
  *   overtime flag and details; a money line by its `id`, else its day, job, title, amount and details — each identity
  *   counted as many times as the most any one week has it, so a shared booking counts once and lines only one account
  *   has stay.
@@ -67,7 +67,8 @@ function personKey(userId: string, people: ReadonlyArray<FeedPerson>): string {
 
 function labourIdentity(line: FeedLabourLine, zone: string): string {
   const bookingId = String(line.bookingId ?? '').trim()
-  if (bookingId) return `booking:${bookingId}`
+  // 1.201.0: its normal hours and its overtime are two lines, or one with overtime on one side paid the normal hours twice.
+  if (bookingId) return `booking:${bookingId}|${line.isOvertime === true ? 'overtime' : 'normal'}`
   return [
     'row',
     dayKeyOf(line.date, zone),
@@ -138,6 +139,8 @@ export function mergeTimesheetFeedWeeks<W extends FeedWeek>(
     }
     merged.push({
       ...primary,
+      // 1.201.0: two runs with one first day (a payment run setting changed in between): the days of both.
+      weekEnd: group.reduce((last, week) => (dayKeyOf(week.weekEnd, zone) > dayKeyOf(last.weekEnd, zone) ? week : last), primary).weekEnd,
       override: {
         ...primary.override,
         lines: unionByIdentity(group.map((week) => week.override.lines || []), (line) => labourIdentity(line, zone)),

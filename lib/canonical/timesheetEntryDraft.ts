@@ -69,6 +69,16 @@ export type TimesheetEntryDraftErrors = {
 }
 
 /**
+ * 1.201.0: the day a new expense or price work line starts on, from the days that count on this person's timesheet
+ * (`timesheetDaysForPerson`): today, else the last of them before today, else the first. It was always today, so a line
+ * added to an earlier sheet, or by somebody who is PAYE by now, carried a day that pays nothing.
+ */
+export function timesheetEntryStartDayKey(input: { todayKey: string; dayKeys?: ReadonlyArray<string> | null }): string {
+  const days = (Array.isArray(input?.dayKeys) ? input.dayKeys : []).filter((key) => /^\d{4}-\d{2}-\d{2}$/.test(String(key))).sort()
+  return days.filter((key) => key <= input.todayKey).pop() ?? days[0] ?? input.todayKey
+}
+
+/**
  * `entry` with every date as epoch ms (the first instant of that day in the organisation's zone), or null with `error`,
  * the first thing missing in the form's order. `errors` says which field each message belongs under.
  */

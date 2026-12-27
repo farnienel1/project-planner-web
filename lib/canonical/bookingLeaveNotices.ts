@@ -95,8 +95,8 @@ export function bookingCreatedNotice(input: {
 
 /**
  * One annual leave request (or cancellation request) row for one approver (`holidayRequestRecipients`):
- * "{name} requested annual leave 11 Dec 2026 – 12 Dec 2026. Tap to review." The row carries no `dayKey` (as both apps
- * write it); `relatedId` is the leave record id. Null when there is no approver or record id.
+ * "{name} requested annual leave 11 Dec 2026 – 12 Dec 2026. Tap to review.", or for one day "… annual leave for
+ * 11 Dec 2026. …" (1.201.0; it said the day twice). The row carries no `dayKey` (as both apps write it); `relatedId` is the leave record id. Null when there is no approver or record id.
  */
 export function holidayRequestNotice(input: {
   approverUserId: string
@@ -118,10 +118,11 @@ export function holidayRequestNotice(input: {
   const what = cancellation ? 'annual leave cancellation' : 'annual leave'
   const prefix = cancellation ? 'holidayCancellation' : 'holidaySubmitted'
   const request = cancellation ? leaveCancellationRequestKeyPart(input.cancellationRequestedAtMs) : ''
+  const days = start === end ? `for ${start}` : `${start} – ${end}`
   return {
     id: notificationDocumentId(`${prefix}|${holidayId.toUpperCase()}|${approver}${request}`),
     title: cancellation ? HOLIDAY_CANCELLATION_NOTICE_TITLE : HOLIDAY_REQUEST_NOTICE_TITLE,
-    message: `${name} requested ${what} ${start} – ${end}. Tap to review.`,
+    message: `${name} requested ${what} ${days}. Tap to review.`,
     dayKey: null,
     relatedId: holidayId,
   }

@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 import { SUBSCRIPTION_LAPSED_ADMIN_NOTE, SUBSCRIPTION_LAPSED_MESSAGE } from '@/lib/canonical'
+import { SwitchOrganisationChoice } from '@/components/auth/SwitchOrganisationChoice'
 import { useAuthStore } from '@/lib/stores/authStore'
 
 /** The billing screen an admin of a lapsed organisation may still open (rulebook 1.13.0 §19). */
@@ -26,6 +27,7 @@ export function SubscriptionLapsedScreen({ admin }: { admin: boolean }) {
               Open billing
             </Link>
           ) : null}
+          <SwitchOrganisationChoice saysLoadError />
           <button type="button" className="btn" onClick={() => void signOut()}>
             Sign out
           </button>
@@ -45,6 +47,9 @@ export function LapsedBillingOnly({ children }: { children: React.ReactNode }) {
         <button type="button" className="btn" onClick={() => void signOut()}>
           Sign out
         </button>
+      </div>
+      <div className="mx-auto mb-4 max-w-3xl">
+        <SwitchOrganisationChoice saysLoadError />
       </div>
       {children}
     </div>

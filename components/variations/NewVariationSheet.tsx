@@ -27,6 +27,7 @@ import {
   variationMaterialQuantityTyped,
   variationNewLabourHours,
   variationMaterialSuggestions,
+  variationOpenLineMessage,
   variationSubcontractorLineError,
   variationTotals,
 } from '@/lib/canonical';
@@ -249,6 +250,8 @@ export function NewVariationSheet({
   const [undo, setUndo] = useState<PendingUndo | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Save was pressed while a line was typed but not added: what is open is named until it is added or cleared. */
+  const [saveStopped, setSaveStopped] = useState(false);
 
   const hoursRef = useRef<HTMLInputElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -524,8 +527,25 @@ export function NewVariationSheet({
   const draftTotal = (line: { quantity: string; cost: string; storedCost?: number }) => variationLineTotal(withLineCost(line));
   const costTotal = [...customLines, ...subLines].reduce((sum, line) => sum + draftTotal(line), 0);
 
+  // Rulebook 1.201.0 §22 `variationOpenLineMessage`: Save left out a labour line or material that was typed, not added.
+  const editedLabour = lc.editId ? labour.find((line) => line.id === lc.editId) : undefined;
+  const editedMaterial = mEditId ? materials.find((line) => line.id === mEditId) : undefined;
+  const openLineMessage = variationOpenLineMessage([
+    ...(lc.open && !(editedLabour && editedLabour.trade === lc.trade && editedLabour.operatives === lc.operatives && editedLabour.hoursEach === lc.hoursEach)
+      ? [{ kind: 'labour' as const, name: lc.trade, hours: composerTotal, editing: Boolean(editedLabour) }]
+      : []),
+    ...(!(editedMaterial && editedMaterial.name === mName && (editedMaterial.legacyText ?? editedMaterial.quantity) === mQty && editedMaterial.unit === mUnit)
+      ? [{ kind: 'material' as const, name: mName, typed: Boolean(mQty.trim()), editing: Boolean(editedMaterial) }]
+      : []),
+  ]);
+  // Added or cleared: the next line that is typed is not named before Save is pressed again.
+  if (saveStopped && !openLineMessage) setSaveStopped(false);
+  const shownError = saveStopped && openLineMessage ? openLineMessage : error;
+
   const handleSave = async () => {
     if (!canSave) return;
+    setSaveStopped(Boolean(openLineMessage));
+    if (openLineMessage) return;
     setSaving(true);
     setError(null);
     try {
@@ -1022,7 +1042,7 @@ export function NewVariationSheet({
           {costTotal > 0 ? <span className="rounded-full border border-(--line) bg-(--proj-t) px-3 py-1 text-(--proj)">{formatCost(costTotal)}</span> : null}
           <span className={`rounded-full border border-(--line) px-3 py-1 ${evidenceTotal ? 'bg-(--proj-t) text-(--proj)' : 'bg-(--card) text-(--ink2)'}`}>{evidenceTotal} evidence file{evidenceTotal === 1 ? '' : 's'}</span>
         </div>
-        {error ? <p className="mb-2 text-center text-sm font-semibold text-(--red)">{error}</p> : null}
+        {shownError ? <p role="alert" className="mb-2 text-center text-sm font-semibold text-(--red)">{shownError}</p> : null}
         <button type="button" onClick={handleSave} disabled={!canSave} className="w-full rounded-[17px] bg-(--blue) py-4 text-base font-bold text-white shadow-lg disabled:opacity-40 disabled:shadow-none">
           {saving ? 'Saving…' : 'Save variation'}
         </button>

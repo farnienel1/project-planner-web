@@ -29,6 +29,7 @@ import { personIdSet, type PersonRosterRow } from './personIds'
 import { showsMyTimesheets, type TimesheetPerson } from './peopleDocuments'
 import { timesheetSelfSigned, type LeaveSelfBookUser } from './leaveRequests'
 import {
+  parseTimesheetRevisionDocId,
   parseTimesheetStatusFields,
   pickTimesheetRowForPeriod,
   timesheetDocumentSubjectId,
@@ -140,6 +141,21 @@ export function timesheetSheetHasActivity(data: Record<string, unknown> | null |
     'managerNote',
     'weeklyReportOverride',
   ].some((key) => filled(sheet[key]))
+}
+
+/**
+ * Rulebook 1.201.0 §7: a stored timesheet with nothing of its own on it: no `timesheetSheetHasActivity`, no decision of a
+ * line manager, no revision. The Weekly report and the Payrun Snapshot do not wait for one whose days are all on the
+ * person's signed sheets (`signedRunsHoldRun`).
+ */
+export function timesheetIsEmptyDraft(documentId: string, data: Record<string, unknown> | null | undefined): boolean {
+  const sheet = data && typeof data === 'object' ? data : {}
+  const decided = (value: unknown) => filled(value) && (typeof value !== 'object' || Object.keys(value as object).length > 0)
+  return (
+    !timesheetSheetHasActivity(sheet) &&
+    !['approvedAt', 'payrollLineReviews', 'extraEntryReviews', 'revisionOf', 'revisionDraft'].some((key) => decided(sheet[key])) &&
+    !(parseTimesheetRevisionDocId(documentId)?.revision ?? 0)
+  )
 }
 
 function sheetEnd(sheet: UserTimesheetQueueSheet): string {

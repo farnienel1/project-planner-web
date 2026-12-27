@@ -54,7 +54,7 @@ import {
   timesheetPersonIds,
 } from '@/lib/timesheets/timesheetBookingChanges'
 import { BookingsChangedWarning } from '@/components/timesheets/BookingsChangedWarning'
-import { TIMESHEET_ADJUSTMENTS_HEADING, timesheetAdjustmentsSummary, timesheetDecisionsApply, timesheetEntryListTitles, timesheetLineAmountShown, timesheetRateMissingNote, timesheetReviewerChangesForPerson, type TimesheetReviewerChanges } from '@/lib/canonical'
+import { TIMESHEET_ADJUSTMENTS_HEADING, timesheetAdjustmentsSummary, timesheetDecisionsApply, timesheetEntryListTitles, timesheetEntryStartDayKey, timesheetLineAmountShown, timesheetRateMissingNote, timesheetReviewerChangesForPerson, type TimesheetReviewerChanges } from '@/lib/canonical'
 import { dayKeyInOrganizationZone, TIMESHEET_DOCUMENT_TITLE, TIMESHEET_DOWNLOAD_LABEL, TIMESHEET_GENERATE_LABEL, TIMESHEET_GENERATED_TITLE, TIMESHEET_SHARE_LABEL, TIMESHEET_UTR_BLANK_MESSAGE, SNAPSHOT_BEING_REBUILT_NOTE, SNAPSHOT_BEING_REBUILT_SELF_SIGNED_NOTE, timesheetGenerateButton, organizationOvertimeMultiplier, signedTimesheetActions, SIGNED_TIMESHEET_CHANGED_MESSAGE } from '@/lib/canonical'
 import { moneyFieldValue, recordDatesOffCalendar, timesheetNotSavedMessage, timesheetReviewAmountTyped, typedMoney, type TimesheetNotSaved } from '@/lib/canonical'
 import { staffAccountRole } from '@/lib/permissions'
@@ -2677,7 +2677,6 @@ export function TimesheetPeriodPage({
 
               {fullyApproved ? (
                 <>
-                  {needsCounterSign ? <Note tone="green">{SIGNED_OFF_EDIT_NOTE}</Note> : null}
                   {canViewSubjectTaxIds ? (
                     <label className="pu-form-label" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                       <input type="checkbox" checked={includeTaxIds} onChange={(e) => setIncludeTaxIds(e.target.checked)} />
@@ -2796,6 +2795,7 @@ export function TimesheetPeriodPage({
             )
           }
           timeZone={timeZone}
+          sheetDays={sheetDays}
           onCancel={() => {
             extraFormRound.current += 1
             setExtraMode(null)
@@ -4030,6 +4030,7 @@ function ExtraForm({
   jobs,
   suggestManagers,
   timeZone,
+  sheetDays,
   organizationId,
   ownerId,
   onCancel,
@@ -4042,6 +4043,8 @@ function ExtraForm({
   /** Names to offer for "Manager who agreed this" as the person types (`agreedManagerSuggestions`). */
   suggestManagers: (query: string) => string[]
   timeZone: string
+  /** The days that count on this person's timesheet: a new line starts on one of them (`timesheetEntryStartDayKey`). */
+  sheetDays: string[] | null
   organizationId: string
   /** The signed-in owner: evidence goes to their own claim folder; their personal site audits are offered. */
   ownerId: string
@@ -4061,9 +4064,10 @@ function ExtraForm({
   const [jobNumber, setJobNumber] = useState(initial?.jobNumber ?? '')
   const [amount, setAmount] = useState(initial ? String(initial.amount) : '')
   const [agreedManagerName, setAgreedManagerName] = useState(startPriceWork?.agreedManagerName ?? '')
-  const [date, setDate] = useState(() =>
-    dayKey(startPriceWork?.startDate ?? startExpense?.date ?? new Date(), timeZone)
-  )
+  const [date, setDate] = useState(() => {
+    const stored = startPriceWork?.startDate ?? startExpense?.date
+    return stored ? dayKey(stored, timeZone) : timesheetEntryStartDayKey({ todayKey: dayKey(new Date(), timeZone), dayKeys: sheetDays })
+  })
   const [includeEndDate, setIncludeEndDate] = useState(Boolean(startPriceWork?.endDate))
   const [endDate, setEndDate] = useState(startPriceWork?.endDate ? dayKey(startPriceWork.endDate, timeZone) : '')
   const [evidence, setEvidence] = useState<EvidenceSlot[]>(() => slotsFromEvidence(initial?.evidence))

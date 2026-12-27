@@ -24,7 +24,7 @@ import { signedTimesheetChangeForReports, signedTimesheetLineBookingKey, type Si
 import { timesheetReportWaiting, TIMESHEET_REPORT_AWAITING_APPROVAL_LABEL, TIMESHEET_REPORT_AWAITING_RESIGN_LABEL } from './timesheetClarity'
 import { dayKeyInZone } from '../orgTime/zoneTime'
 import { PAY_REPORT_MAX_DAYS, eachDayKey, isoWeekdayOfDayKey, zoneOrLondon } from './dayKeys'
-import { typedDayKey } from './peopleDocuments'
+import { documentDayKey, typedDayKey } from './peopleDocuments'
 import { formatMoney } from './money'
 import { payRateOnDay, roundPennies, type PayRateHistoryRow, type PayRateProfile, type PayRateUser } from './payRate'
 import { payrollHoursResult, multipliedHoursText, parseMultipliedHoursText, weekendRuleForIsoWeekday, type PayrollHoursResult } from './payrollHours'
@@ -838,7 +838,8 @@ export function weeklyReportPayRows(input: WeeklyReportPayInput): WeeklyReportPa
         labourByDay: labourByDay.get(person.id) ?? new Map(),
         claimsByDay: claimsByDay.get(person.id) ?? new Map(),
         signedDays: signedDays.get(person.id) ?? new Set(),
-        approvedRun: (run) => timesheetFeedCovers(weeks as never, idsOf(person), run.startDayKey, zone) && timesheetFeedCovers(weeks as never, idsOf(person), run.endDayKey, zone),
+        // 1.201.0: by its own first day, so a run inside another signed run is not taken for signed itself.
+        approvedRun: (run) => weeks.some((week) => idsOf(person).includes(week.userId) && documentDayKey(week.weekStart, zone) === run.startDayKey && (documentDayKey(week.weekEnd, zone) ?? '') >= run.endDayKey),
       }),
     })
   }
@@ -906,6 +907,9 @@ function checkLine(
   const counted = new Set(selfEmployedDays)
   const money = (value: number) => formatMoney(value, currency)
   const sum = (byDay: Map<string, number>, days: string[]) => days.reduce((total, day) => total + (byDay.get(day) ?? 0), 0)
+  const labourDays = new Set<string>()
+  const claimDays = new Set<string>()
+  const notYetIn = (seen: Set<string>, days: string[]) => days.filter((day) => !seen.has(day) && seen.add(day))
   let invoice = 0
   let report = 0
   let awaitingPriceWork = 0
@@ -963,7 +967,8 @@ function checkLine(
       else if (invoiceRow.kind === 'priceWork') awaitingPriceWork += invoiceRow.amount
       else awaitingExpenses += invoiceRow.amount
     }
-    report += sum(ctx.labourByDay, days) + (approved ? sum(ctx.claimsByDay, days) : 0)
+    // 1.201.0: two sheets of one person may hold the same day; the report has its pay once.
+    report += sum(ctx.labourByDay, notYetIn(labourDays, days)) + (approved ? sum(ctx.claimsByDay, notYetIn(claimDays, days)) : 0)
     compared = true
   }
   if (states.length === 0) states.push('notStarted')

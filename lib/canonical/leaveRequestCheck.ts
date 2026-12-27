@@ -14,7 +14,7 @@
  * web refused a booked day ("This day is already booked.") and showed no warning.
  */
 
-import { annualLeaveBalance, type AnnualLeaveBalanceInput, type LeaveDayRecord } from './annualLeaveBalance'
+import { annualLeaveBalance, type AnnualLeaveBalance, type AnnualLeaveBalanceInput, type LeaveDayRecord } from './annualLeaveBalance'
 import { leaveRecordDayKeys } from './leaveRequests'
 import { calendarDayOfDayKey, ENGLISH_SHORT_MONTH_NAMES } from './englishText'
 
@@ -71,24 +71,32 @@ export function leaveRequestCheck(input: LeaveRequestCheckInput): LeaveRequestCh
   }
   if (picks.some((pick) => taken.has(pick.dayKey))) return { refusal: LEAVE_REQUEST_DAY_TAKEN_MESSAGE, warning: null }
 
-  const years = new Map<string, { onDayKey: string; requested: number }>()
-  for (const pick of [...picks].sort((a, b) => a.dayKey.localeCompare(b.dayKey))) {
-    const balance = annualLeaveBalance({ ...balanceInput, onDayKey: pick.dayKey, bookings: [...records] })
-    const entry = years.get(balance.yearKey) || { onDayKey: pick.dayKey, requested: 0 }
-    entry.requested += pickValue(pick.timeSlot)
-    years.set(balance.yearKey, entry)
-  }
-  for (const [, entry] of [...years.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
-    const balance = annualLeaveBalance({ ...balanceInput, onDayKey: entry.onDayKey, bookings: [...records] })
+  for (const { balance, requested } of pickedLeaveYears(picks, records, balanceInput)) {
     if (!balance.hasAllowance || balance.remaining == null) continue
-    if (entry.requested > balance.remaining + EPSILON) {
+    if (requested > balance.remaining + EPSILON) {
       return {
         refusal: null,
-        warning: leaveAllowanceWarningText(leaveYearLabel(balance.startDayKey, balance.endDayKey), balance.remaining, entry.requested),
+        warning: leaveAllowanceWarningText(leaveYearLabel(balance.startDayKey, balance.endDayKey), balance.remaining, requested),
       }
     }
   }
   return { refusal: null, warning: null }
+}
+
+/** The leave years the picked days fall in, oldest first: that year's balance (on its first picked day) and the days picked in it. */
+function pickedLeaveYears(
+  picks: ReadonlyArray<LeaveRequestPick>,
+  records: ReadonlyArray<LeaveDayRecord>,
+  balanceInput: LeaveRequestCheckInput['balance']
+): Array<{ balance: AnnualLeaveBalance; requested: number }> {
+  const years = new Map<string, { balance: AnnualLeaveBalance; requested: number }>()
+  for (const pick of [...picks].sort((a, b) => a.dayKey.localeCompare(b.dayKey))) {
+    const balance = annualLeaveBalance({ ...balanceInput, onDayKey: pick.dayKey, bookings: [...records] })
+    const entry = years.get(balance.yearKey) || { balance, requested: 0 }
+    entry.requested += pickValue(pick.timeSlot)
+    years.set(balance.yearKey, entry)
+  }
+  return [...years.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([, entry]) => entry)
 }
 
 export type LeavePicksSummary = {
@@ -106,9 +114,43 @@ export type LeavePicksSummary = {
 }
 
 /**
+ * Rulebook 1.201.0 §9: the figure after "Remaining after" (or, without an allowance, "Taken after") under the picked days,
+ * by the leave year the DAYS are in, as `leaveRequestCheck` warns; it was today's year, so days picked for next year were
+ * taken from this year's days left. "7.5"; where a picked day is not in the leave year of `todayKey`, each year is named:
+ * "7.5 in Jan 2026 – Dec 2026, 21 in Jan 2027 – Dec 2027". `text` null while nothing (valid) is picked.
+ */
+export function leavePicksAfter(input: LeaveRequestCheckInput & { todayKey: string }): {
+  hasAllowance: boolean
+  text: string | null
+  over: boolean
+} {
+  const picks = (input?.picks || []).filter((pick) => pick && /^\d{4}-\d{2}-\d{2}$/.test(String(pick.dayKey)))
+  const records = (input?.records || []).filter(Boolean)
+  const balanceInput = input?.balance || {}
+  const years = pickedLeaveYears(picks, records, balanceInput)
+  if (years.length === 0) return { hasAllowance: false, text: null, over: false }
+  // A year without an allowance beside one that has it (somebody who changed type) has no days left to name.
+  const allowed = years.filter(({ balance }) => balance.hasAllowance && balance.remaining != null)
+  const shown = allowed.length > 0 ? allowed : years
+  const thisYear = annualLeaveBalance({ ...balanceInput, onDayKey: input.todayKey, bookings: [...records] }).yearKey
+  const named = shown.some(({ balance }) => balance.yearKey !== thisYear)
+  const parts = shown.map(({ balance, requested }) => {
+    const raw = allowed.length > 0 ? (balance.remaining as number) - requested : balance.shownTaken + balance.shownPending + requested
+    const after = Math.abs(raw) < EPSILON ? 0 : raw
+    const figure = leaveAllowanceDaysText(after)
+    return { after, text: named ? `${figure} in ${leaveYearLabel(balance.startDayKey, balance.endDayKey)}` : figure }
+  })
+  return {
+    hasAllowance: allowed.length > 0,
+    text: parts.map((part) => part.text).join(', '),
+    over: allowed.length > 0 && parts.some((part) => part.after < -EPSILON),
+  }
+}
+
+/**
  * Rulebook 1.125.0 §9 (Android P199): the line under the days a person has picked — "2.5 days selected", "Remaining
  * after 7.5". `remaining` is `annualLeaveBalance(...).remaining`; pass null when the person has no allowance (then
- * there is no remaining figure and `over` is false).
+ * there is no remaining figure and `over` is false). 1.201.0: the figure after the picks is `leavePicksAfter`.
  */
 export function leavePicksSummary(input: {
   picks?: ReadonlyArray<LeaveRequestPick> | null

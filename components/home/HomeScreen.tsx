@@ -274,10 +274,11 @@ export function HomeScreen() {
     const stops: Array<() => void> = []
     const deferred = window.setTimeout(() => {
       if (cancelled) return
-      void loadAllMaterials(orgId).finally(() => {
+      // The stores keep the reason of a read that failed; nothing here waits for it.
+      void loadAllMaterials(orgId).catch(() => undefined).finally(() => {
         if (!cancelled) setMaterialsSettled(true)
       })
-      void loadSendRecords(orgId).finally(() => {
+      void loadSendRecords(orgId).catch(() => undefined).finally(() => {
         if (!cancelled) setSendRecordsSettled(true)
       })
       stops.push(
@@ -311,7 +312,7 @@ export function HomeScreen() {
   useEffect(() => {
     const orgId = organization?.id
     if (!orgId || !teamPanels) return
-    void loadSubcontractors(orgId)
+    void loadSubcontractors(orgId).catch(() => undefined)
     const stop = watchSubcontractorBookings(
       orgId,
       (rows) => {

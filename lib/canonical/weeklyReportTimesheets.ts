@@ -7,14 +7,13 @@
  * organisation zone, instants ISO-8601 UTC or epoch ms in, ISO-8601 UTC out.
  */
 
-import { addDaysInZone, dateFromDayKeyInZone, dayKeyInZone } from '../orgTime/zoneTime'
-import { zoneOrLondon } from './dayKeys'
-import { invoicingPeriod } from './engine'
-import { timesheetSelfSigned, type LeaveSelfBookUser } from './leaveRequests'
+import { dateFromDayKeyInZone } from '../orgTime/zoneTime'
+import { isPlainCalendarDay, zoneOrLondon } from './dayKeys'
+import { hasActiveLineManager, timesheetSelfSigned, type LeaveSelfBookUser } from './leaveRequests'
 import { parsePaymentRunDateRanges, type OrgInvoicingSettings } from './organizationSettings'
 import { documentDayKey, documentInstantMs, timesheetParticipant } from './peopleDocuments'
 import { normalizeDocumentId } from './scheduleSources'
-import { timesheetLinesAsSigned, type SignedTimesheetSheet, type TimesheetReportChange } from './timesheetBookingChanges'
+import { signedTimesheetLineBookingKey, timesheetLinesAsSigned, type SignedTimesheetSheet, type TimesheetReportChange } from './timesheetBookingChanges'
 import { timesheetEntryFingerprintMap } from './timesheetEntryReviews'
 import { timesheetLateExtraFingerprintMap, timesheetSnapshotMoneyRowsCurrent } from './timesheetLateExtras'
 import { timesheetLoadedSheet, type LoadedSignedCopy, type TimesheetLoadedSheet } from './timesheetLoadedSheet'
@@ -29,12 +28,18 @@ import {
 } from './timesheetPayrollLines'
 import {
   isTimesheetFullySigned,
+  parsePaymentRunHistory,
   parseTimesheetRevisionDocId,
+  signedRunsHoldRun,
+  timesheetListBucket,
+  timesheetPaymentRunsInRange,
+  timesheetPeriodKey,
   timesheetRequiresManagerCounterSign,
   type TimesheetStatusFields,
 } from './timesheetPeriod'
 import { timesheetLatestVersion, timesheetVersionsForPeriod } from './timesheetRevisions'
 import type { WeeklyReportFeedWeek } from './weeklyReportData'
+import { timesheetIsEmptyDraft } from './userTimesheetQueue'
 import { weeklyReportFeedKeepsSignedWeek, weeklyReportFeedWeeks } from './weeklyReportFeed'
 import type { WeeklyReportPaySheet } from './weeklyReportPay'
 import {
@@ -50,7 +55,7 @@ import {
 export const WEEKLY_REPORT_TIMESHEET_LIMIT = 80
 
 type DayRange = { startDayKey: string; endDayKey: string }
-type PaymentRunSettings = Partial<Pick<OrgInvoicingSettings, 'paymentRunMode' | 'paymentRunDateRanges' | 'recurringRunStartDay' | 'recurringRunEndDay'>>
+type PaymentRunSettings = Partial<Pick<OrgInvoicingSettings, 'paymentRunMode' | 'paymentRunDateRanges' | 'recurringRunStartDay' | 'recurringRunEndDay' | 'paymentRunHistory'>>
 
 /** A `users/{uid}` document as `parseUserDocument` gives it, with who signs their own timesheet. */
 export type WeeklyReportTimesheetUser = WeeklyReportUser &
@@ -65,28 +70,28 @@ export type WeeklyReportTimesheetUser = WeeklyReportUser &
   }
 
 /**
- * The pay runs that touch the range, oldest first (at most 80). The first is the run containing the range's first day,
- * so it may start before the range, and the last may end after it.
+ * The pay runs that touch the range, oldest first. The first may start before the range, and the last may end after it.
+ * 1.201.0: each payment run setting lists the runs of its own time (`paymentRunHistory`). `storedRuns`, the runs of one
+ * person's stored sheets, gives that person's runs (`timesheetPaymentRunsInRange`).
  */
-export function payRunsOverlapping(input: { range: DayRange; invoicing: PaymentRunSettings; timeZone: string }): DayRange[] {
-  const zone = zoneOrLondon(input.timeZone)
-  const runs: DayRange[] = []
-  let cursor = input.range.startDayKey
-  for (let guard = 0; cursor <= input.range.endDayKey && guard < 80; guard += 1) {
-    const { startDayKey, endDayKey } = invoicingPeriod({
-      referenceIso: dateFromDayKeyInZone(cursor, zone).toISOString(),
-      timeZone: zone,
-      paymentRunMode: input.invoicing.paymentRunMode,
+export function payRunsOverlapping(input: {
+  range: DayRange
+  invoicing: PaymentRunSettings
+  timeZone: string
+  storedRuns?: ReadonlyArray<DayRange> | null
+}): DayRange[] {
+  return timesheetPaymentRunsInRange({
+    range: input.range,
+    current: {
+      paymentRunMode: input.invoicing.paymentRunMode ?? 'date_ranges',
       ranges: parsePaymentRunDateRanges({ paymentRunDateRanges: input.invoicing.paymentRunDateRanges }),
       recurringRunStartDay: input.invoicing.recurringRunStartDay,
       recurringRunEndDay: input.invoicing.recurringRunEndDay,
-    })
-    if (!runs.some((run) => run.startDayKey === startDayKey)) runs.push({ startDayKey, endDayKey })
-    const next = dayKeyInZone(addDaysInZone(dateFromDayKeyInZone(endDayKey, zone), 1, zone), zone)
-    if (next <= cursor) break
-    cursor = next
-  }
-  return runs
+    },
+    historicalWindows: parsePaymentRunHistory(input.invoicing.paymentRunHistory),
+    storedRuns: input.storedRuns,
+    timeZone: zoneOrLondon(input.timeZone),
+  })
 }
 
 /** Rulebook 1.11.0: self-employed on a day of the run (`timesheetParticipant`). */
@@ -119,17 +124,32 @@ export function weeklyReportTimesheetReads(input: {
 
 export type WeeklyReportStoredSheet = { id: string; data: Record<string, unknown> }
 
+type StoredRunSheet = {
+  startDayKey: string
+  /** '' when the sheet is stored without its last day. */
+  endDayKey: string
+  sheet: TimesheetLoadedSheet
+  /** `timesheetIsEmptyDraft` */
+  emptyDraft: boolean
+}
+
+/** The last day a sheet is stored with; '' when it has none after its first day. */
+function storedLastDay(data: Record<string, unknown>, startDayKey: string, zone: string): string {
+  const key = String(data.weekEndKey ?? '').trim()
+  const day = isPlainCalendarDay(key) ? key : documentDayKey(data.weekEnd, zone) ?? ''
+  return day > startDayKey ? day : ''
+}
+
 /**
- * A person's stored sheets by pay-run start day. Of an original and its revisions only the latest version is kept
- * (`timesheetLatestVersion`), then the newest `limit` runs. Two sheets on one start day: the one that starts earlier in
- * the day wins, else the higher document id.
+ * A person's stored sheets, newest run first. Of an original and its revisions only the latest version is kept
+ * (`timesheetLatestVersion`), then the newest `limit` runs.
  */
-function sheetsByRunStart(
+function storedRunSheets(
   stored: ReadonlyArray<WeeklyReportStoredSheet>,
   read: WeeklyReportTimesheetRead,
   zone: string,
   nowMs: number
-): Map<string, TimesheetLoadedSheet> {
+): StoredRunSheet[] {
   const rows = stored.flatMap((sheet) => {
     if (!sheet.id.startsWith('timesheet_') || !read.userIds.includes(sheet.data.userId as string)) return []
     const startMs = documentInstantMs(sheet.data.weekStart)
@@ -137,16 +157,28 @@ function sheetsByRunStart(
   })
   rows.sort((a, b) => (a.documentId < b.documentId ? -1 : a.documentId > b.documentId ? 1 : 0))
   const latest = new Set(timesheetVersionsForPeriod(rows).map((chain) => timesheetLatestVersion(chain)?.documentId))
-  return new Map(
-    rows
-      .filter((row) => latest.has(row.documentId) || !parseTimesheetRevisionDocId(row.documentId))
-      .sort((a, b) => b.startMs - a.startMs)
-      .slice(0, Math.max(1, read.limit))
-      .map((row) => [
-        documentDayKey(row.data.weekStart, zone) ?? '',
-        timesheetLoadedSheet(row.data, { documentId: row.documentId, timeZone: zone, includeSignatures: false, nowMs }),
-      ])
-  )
+  return rows
+    .filter((row) => latest.has(row.documentId) || !parseTimesheetRevisionDocId(row.documentId))
+    .sort((a, b) => b.startMs - a.startMs)
+    .slice(0, Math.max(1, read.limit))
+    .map((row) => {
+      const startDayKey = documentDayKey(row.data.weekStart, zone) ?? ''
+      return {
+        startDayKey,
+        endDayKey: storedLastDay(row.data, startDayKey, zone),
+        emptyDraft: timesheetIsEmptyDraft(row.documentId, row.data),
+        sheet: timesheetLoadedSheet(row.data, { documentId: row.documentId, timeZone: zone, includeSignatures: false, nowMs }),
+      }
+    })
+}
+
+/**
+ * The sheet of a run: the one stored with its first and last day, else one stored without its last day. Two of them: the
+ * one that starts earlier in the day, else the higher document id.
+ */
+function sheetOfRun(stored: ReadonlyArray<StoredRunSheet>, run: DayRange): StoredRunSheet | null {
+  const sameStart = stored.filter((row) => row.startDayKey === run.startDayKey)
+  return sameStart.filter((row) => row.endDayKey === run.endDayKey).at(-1) ?? sameStart.filter((row) => !row.endDayKey).at(-1) ?? null
 }
 
 function iso(ms: number): string {
@@ -291,9 +323,115 @@ export type WeeklyReportTimesheetInputsInput = {
   nowMs: number
 }
 
+type RunFigures = { person: string; run: DayRange; row: WeeklyReportPaySheet; week: WeeklyReportFeedWeek | null }
+
+/** The part of a booking a line stands for, its normal hours or its overtime (decided apart), and the part it does not. */
+function partsOf(line: unknown, key: string): { part: string; otherPart: string } {
+  const row = line as { isOvertime?: unknown; isOvertimeLine?: unknown }
+  const [normal, overtime] = [`${key}|normal`, `${key}|overtime`]
+  return row.isOvertime === true || row.isOvertimeLine === true ? { part: overtime, otherPart: normal } : { part: normal, otherPart: overtime }
+}
+const declined = (row: unknown) => (row as { decision?: unknown }).decision === 'declined'
+
+/**
+ * What a run with a stored sheet counts: its signed copy, else its live lines. What was declined on it is not counted,
+ * so another sheet that holds it still can.
+ */
+function countedOnRun({ run, row, week }: RunFigures, zone: string) {
+  const copy = (week?.override ?? row.sheet?.weeklyReportOverride) as LoadedSignedCopy | null | undefined
+  const labour = copy
+    ? copy.lines.map((line) => ({ line, key: signedTimesheetLineBookingKey(line as never), dayKey: documentDayKey(line.date, zone) ?? '' }))
+    : (row.payrollLines ?? []).map((line) => ({ line, key: signedTimesheetLineBookingKey(line as never), dayKey: String(line.dayKey ?? '') }))
+  const [refused, counted] = [labour.filter(({ line }) => declined(line)), labour.filter(({ line }) => !declined(line))]
+  const daysWithoutBooking = (rows: typeof labour) => new Set(rows.filter((line) => !line.key).map((line) => line.dayKey))
+  const partsIn = (rows: typeof labour) => new Set(rows.filter((line) => line.key).map((line) => partsOf(line.line, line.key).part))
+  return {
+    run,
+    signed: week !== null,
+    bookings: new Set(counted.map((line) => line.key).filter(Boolean)),
+    days: new Set(counted.map((line) => line.dayKey)),
+    daysWithoutBooking: daysWithoutBooking(counted),
+    parts: partsIn(counted),
+    allParts: partsIn(labour),
+    declinedParts: partsIn(refused),
+    declinedDays: daysWithoutBooking(refused),
+    entries: new Set([...(copy?.priceWork ?? []), ...(copy?.expenses ?? [])].filter((entry) => !declined(entry)).map((entry) => normalizeDocumentId(entry.id)).filter(Boolean)),
+  }
+}
+
+/**
+ * Rulebook 1.201.0 §7: two sheets of one person may hold the same days (a run of an earlier payment run setting beside a
+ * later one). What stands on both counts on one of them: the sheet whose signed figures the report shows, else the run
+ * that begins first. A booking is known by its id, a line that names no booking by its day, price work and expenses by
+ * the entry's id. What one sheet declined, or overtime it has not got, counts on the other where that one approved it; on
+ * a sheet that is not signed off yet it does not, as the report shows the signed sheet for that day. Runs that share no
+ * day are returned as they are.
+ */
+function countedOnce(figures: ReadonlyArray<RunFigures>, zone: string): RunFigures[] {
+  const out = [...figures]
+  const order = figures
+    .flatMap((entry, at) => (entry.row.sheet ? [at] : []))
+    .sort((a, b) => Number(!figures[a].week) - Number(!figures[b].week) || (figures[a].run.startDayKey < figures[b].run.startDayKey ? -1 : figures[a].run.startDayKey > figures[b].run.startDayKey ? 1 : a - b))
+  const sharingDays = ({ person, run }: RunFigures, among: number[]) => among
+    .map((index) => out[index])
+    .filter((other) => other.person === person && timesheetPeriodKey(other.run) !== timesheetPeriodKey(run) && other.run.startDayKey <= run.endDayKey && other.run.endDayKey >= run.startDayKey)
+    .map((other) => countedOnRun(other, zone))
+  order.forEach((at, place) => {
+    const { person, run, row, week } = figures[at]
+    const others = sharingDays(figures[at], order.slice(0, place))
+    if (others.length === 0) return
+    const own = countedOnRun(figures[at], zone)
+    const labourLeft = (line: unknown, dayKey: string) => {
+      const key = signedTimesheetLineBookingKey(line as never)
+      const { part, otherPart } = partsOf(line, key)
+      return !others.some((other) => {
+        if (dayKey < other.run.startDayKey || dayKey > other.run.endDayKey) return false
+        if (!key) return other.days.has(dayKey)
+        // Declined there, or a part that sheet has not got (overtime approved after it was signed).
+        const extra = other.declinedParts.has(part) || (other.bookings.has(key) && !other.parts.has(part) && own.allParts.has(otherPart))
+        if (extra) return other.signed && !week
+        return other.bookings.has(key) || other.daysWithoutBooking.has(dayKey) || (other.signed && !week && other.declinedDays.has(dayKey))
+      })
+    }
+    const entryLeft = (entry: { id: string }) => !others.some((other) => other.entries.has(normalizeDocumentId(entry.id)))
+    const left = (copy: LoadedSignedCopy): LoadedSignedCopy => ({
+      ...copy,
+      lines: copy.lines.filter((line) => labourLeft(line, documentDayKey(line.date, zone) ?? '')),
+      priceWork: copy.priceWork.filter(entryLeft),
+      expenses: copy.expenses.filter(entryLeft),
+    })
+    const signedCopy = row.sheet?.weeklyReportOverride as LoadedSignedCopy | null | undefined
+    out[at] = {
+      person,
+      run,
+      row: {
+        ...row,
+        sheet: signedCopy ? { ...row.sheet, weeklyReportOverride: left(signedCopy) } : row.sheet,
+        payrollLines: (row.payrollLines ?? []).filter((line) => labourLeft(line, String(line.dayKey ?? ''))),
+      },
+      week: week && { ...week, override: left(week.override as LoadedSignedCopy) },
+    }
+  })
+  // A week's declined row goes where another sheet counts it: weeks with one first day are made one afterwards, and
+  // the declined row would stand for both.
+  return out.map((entry) => {
+    const copy = entry.week?.override as LoadedSignedCopy | undefined
+    if (!copy || ![...copy.lines, ...copy.priceWork, ...copy.expenses].some(declined)) return entry
+    const others = sharingDays(entry, order)
+    if (others.length === 0) return entry
+    const lineStays = (line: LoadedSignedCopy['lines'][number]) => {
+      const key = signedTimesheetLineBookingKey(line as never)
+      return !declined(line) || !others.some((other) => (key ? other.bookings.has(key) : other.days.has(documentDayKey(line.date, zone) ?? '')))
+    }
+    const entryStays = (row: LoadedSignedCopy['expenses'][number]) => !declined(row) || !others.some((other) => other.entries.has(normalizeDocumentId(row.id)))
+    return { ...entry, week: { ...entry.week!, override: { ...copy, lines: copy.lines.filter(lineStays), priceWork: copy.priceWork.filter(entryStays), expenses: copy.expenses.filter(entryStays) } } }
+  })
+}
+
 /**
  * The Weekly report's timesheet figures. `sheets` has one row per person and pay run (every run they have a timesheet
- * for, with or without a stored sheet): the sheet, its status, its change, the live payroll lines and the revision, for
+ * for, with or without a stored sheet; 1.201.0: the runs of their stored sheets are read as stored, `payRunsOverlapping`,
+ * and what two sheets of the same days both hold counts once): the sheet, its status, its change, the live payroll lines and the revision, for
  * the check line. `weeks` holds the runs whose signed figures stand in the report — fully signed
  * (`isTimesheetFullySigned`) and still so for the report (`weeklyReportFeedKeepsSignedWeek`) — one week per person
  * (`weeklyReportFeedWeeks`). A run left out of `weeks` is reported from its live bookings. Throws
@@ -305,18 +443,44 @@ export function weeklyReportTimesheetInputs(input: WeeklyReportTimesheetInputsIn
 } {
   const zone = zoneOrLondon(input.timeZone)
   const { users, operatives, nowMs } = input
-  const runs = payRunsOverlapping(input)
+  const settingsRuns = payRunsOverlapping(input)
+  const settingsRunKeys = new Set(settingsRuns.map(timesheetPeriodKey))
+  // The days of the range and of the runs that touch it.
+  const days = [input.range.startDayKey, input.range.endDayKey, ...settingsRuns.flatMap((run) => [run.startDayKey, run.endDayKey])].sort()
   const usersById = new Map([...users].reverse().map((user) => [user.id, user]))
-  const weeks: WeeklyReportFeedWeek[] = []
-  const sheets: WeeklyReportPaySheet[] = []
+  const figures: RunFigures[] = []
   // Rulebook 1.45.0: evidence per price work / expense entry (by id), shared by every week so a merged week keeps it.
   const evidenceCounts: Record<string, number> = {}
   const emailKey = (user: WeeklyReportTimesheetUser) => String(user.email ?? '').trim().toLowerCase()
-
-  for (const read of weeklyReportTimesheetReads(input)) {
+  const personOf = (user: WeeklyReportTimesheetUser) => emailKey(user) || user.id
+  const people = weeklyReportTimesheetReads(input).flatMap((read) => {
     const user = usersById.get(read.personId)
-    if (!user) continue
-    const stored = sheetsByRunStart(input.storedSheets, read, zone, nowMs)
+    return user ? [{ user, person: personOf(user), stored: storedRunSheets(input.storedSheets, read, zone, nowMs) }] : []
+  })
+  const runsByPerson = new Map<string, DayRange[]>()
+  const runsOf = (person: string): DayRange[] => {
+    const known = runsByPerson.get(person)
+    if (known) return known
+    const theirs = people.filter((row) => row.person === person)
+    const storedRuns = theirs
+      .flatMap((row) => row.stored)
+      .filter((sheet) => sheet.endDayKey && sheet.endDayKey >= days[0] && sheet.startDayKey <= days[days.length - 1])
+    // Sheets of the settings' own runs change nothing.
+    const all = storedRuns.every((run) => settingsRunKeys.has(timesheetPeriodKey(run))) ? settingsRuns : payRunsOverlapping({ ...input, storedRuns })
+    // A run somebody only opened, whose days are all signed on other sheets, is not waited for (1.201.0).
+    const lineManager = theirs.some(({ user }) => hasActiveLineManager(user as LeaveSelfBookUser, input.users as never))
+    const signedRuns = theirs
+      .flatMap((row) => row.stored)
+      .filter((sheet) => sheet.endDayKey && ['signed', 'exported'].includes(timesheetListBucket(statusFields(sheet.sheet), lineManager)))
+    const runs = all.filter((run) => {
+      const sheets = theirs.flatMap(({ stored }) => sheetOfRun(stored, run) ?? [])
+      return sheets.length === 0 || !sheets.every((sheet) => sheet.emptyDraft) || !signedRunsHoldRun(run, signedRuns, zone)
+    })
+    runsByPerson.set(person, runs)
+    return runs
+  }
+
+  for (const { user, person, stored } of people) {
     const { operative } = weeklyReportUserAndOperative(users, operatives, { userId: user.id })
     const selfSigned = typeof user.timesheetSelfSigned === 'boolean' ? user.timesheetSelfSigned : timesheetSelfSigned(user as LeaveSelfBookUser)
     const linesInput: Omit<TimesheetPayrollLinesInput, 'period'> = {
@@ -332,9 +496,9 @@ export function weeklyReportTimesheetInputs(input: WeeklyReportTimesheetInputsIn
     }
     const aliasUserIds = users.filter((row) => emailKey(row) === emailKey(user)).map((row) => row.id)
 
-    for (const run of runs) {
+    for (const run of runsOf(person)) {
       if (!takesPart(user, run, zone)) continue
-      const sheet = stored.get(run.startDayKey) ?? null
+      const sheet = sheetOfRun(stored, run)?.sheet ?? null
       const fingerprints = sheet ? entryFingerprints(sheet) : null
       const change = sheet
         ? (signedTimesheetChangeForPeriod({
@@ -355,7 +519,7 @@ export function weeklyReportTimesheetInputs(input: WeeklyReportTimesheetInputsIn
         sheet: sheet as unknown as SignedTimesheetSheet | null,
         change,
       })
-      sheets.push({
+      const row = {
         personId: user.id,
         ...run,
         sheet: sheet ? sheetFields(withCurrentLateRows(sheet, fingerprints!)) : null,
@@ -366,7 +530,9 @@ export function weeklyReportTimesheetInputs(input: WeeklyReportTimesheetInputsIn
         entryFingerprints: fingerprints,
         // Rulebook 1.55.0: the check line reads "· REV N", "Revision due" or "REV N waiting for signature".
         revision: sheet?.revision ?? 0,
-      })
+      }
+      const figure: RunFigures = { person, run, row, week: null }
+      figures.push(figure)
       if (!sheet || !isTimesheetFullySigned(statusFields(sheet), timesheetRequiresManagerCounterSign(!selfSigned))) continue
       if (!weeklyReportFeedKeepsSignedWeek({ revision: sheet.revision ?? 0, exported: Boolean(sheet.exportedAt), change })) continue
       let signed = sheet
@@ -389,7 +555,7 @@ export function weeklyReportTimesheetInputs(input: WeeklyReportTimesheetInputsIn
         const count = entry.evidence?.length ?? 0
         if (count > 0) evidenceCounts[normalizeDocumentId(entry.id)] = count
       }
-      weeks.push({
+      figure.week = {
         userId: user.id,
         personName: weeklyReportPersonName(user, operative),
         role: weeklyReportPersonRole(user, operative),
@@ -398,8 +564,10 @@ export function weeklyReportTimesheetInputs(input: WeeklyReportTimesheetInputsIn
         weekEnd: dateFromDayKeyInZone(run.endDayKey, zone).toISOString(),
         override: withCurrentLateRows(signed, fingerprints!).weeklyReportOverride!,
         evidenceCounts,
-      })
+      }
     }
   }
-  return { weeks: weeklyReportFeedWeeks({ weeks, users, timeZone: zone }), sheets }
+  const counted = countedOnce(figures, zone)
+  const weeks = counted.flatMap((entry) => (entry.week ? [entry.week] : []))
+  return { weeks: weeklyReportFeedWeeks({ weeks, users, timeZone: zone }), sheets: counted.map((entry) => entry.row) }
 }

@@ -135,6 +135,41 @@ export function variationLabourText(crew: { operatives?: unknown; hoursEach?: un
   return operatives > 1 ? `${operatives} × ${text(each)}h = ${text(hours)}h` : `${text(hours)}h`
 }
 
+export type VariationOpenLine = {
+  kind: 'labour' | 'material' | 'custom' | 'subcontractor'
+  /** The trade, or the name typed. */
+  name?: unknown
+  /** Something else was typed in the box (a cost, a quantity, a description): open without a name too. */
+  typed?: boolean | null
+  /** Labour: the hours of the whole line. */
+  hours?: unknown
+  /** A line that is on the variation already is being changed. */
+  editing?: boolean | null
+}
+
+const OPEN_LINE_WORDS: Record<VariationOpenLine['kind'], string> = {
+  labour: 'labour line',
+  material: 'material',
+  custom: 'custom item',
+  subcontractor: 'sub contractor',
+}
+
+/**
+ * 1.201.0: what a variation's Save says, and it saves nothing, while a line was typed but not added: it left that line out
+ * without a word. The first open one of `lines`, in the page's order; null when there is none.
+ */
+export function variationOpenLineMessage(lines: ReadonlyArray<VariationOpenLine> | null | undefined): string | null {
+  for (const line of lines || []) {
+    const what = line && OPEN_LINE_WORDS[line.kind]
+    const name = text(line?.name)
+    if (!what || (!name && line.typed !== true)) continue
+    const hours = documentNumber(line.hours) ?? 0
+    if (line.editing === true) return `The change to the ${what}${name ? ` (${name})` : ''} is not saved yet. Update it or cancel it first.`
+    return `The ${what}${name ? ` (${name}${hours > 0 ? `, ${variationHoursText(hours)} hrs` : ''})` : ''} is not added yet. Add it or clear it first.`
+  }
+  return null
+}
+
 /** The trades every company can pick, in this order (1.178.0, Android P590; moved from web and iPhone, the same list). */
 export const VARIATION_STANDARD_TRADES = [
   'Electrician',

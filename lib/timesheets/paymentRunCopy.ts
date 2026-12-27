@@ -161,6 +161,31 @@ export function listSelectablePayPeriods(
   }))
 }
 
+/**
+ * Rulebook 1.201.0 §8: the pay run a link means. The run of the person's stored sheet of that first day
+ * (`storedSheetOfFirstDay`) first: it may be one of an earlier setting, which the settings of today cannot say, nor a link
+ * made after the change. Then the last day the link carries (`endDayKey`; a notification's link has none), then the listed
+ * run with that first day (`runs`), then the run of the present setting around the day.
+ */
+export function payRunOfFirstDay(input: {
+  startDayKey: string
+  endDayKey?: string | null
+  stored: { lastDayKey: string } | null
+  runs: ReadonlyArray<{ start: Date; end: Date }>
+  invoicing: OrgInvoicingSettings
+  timeZone: string
+}): { start: Date; end: Date } {
+  const { startDayKey, stored, timeZone } = input
+  const start = dateFromDayKey(startDayKey, timeZone)
+  if (stored && stored.lastDayKey > startDayKey) return { start, end: dateFromDayKey(stored.lastDayKey, timeZone) }
+  if (input.endDayKey) return { start, end: dateFromDayKey(input.endDayKey, timeZone) }
+  const listed = input.runs.find((run) => periodStartKey(run.start, timeZone) === startDayKey)
+  if (listed) return listed
+  const around = computeInvoicingPeriod(start, input.invoicing, timeZone)
+  // A sheet stored without its last day keeps its first day, as User Timesheets lists it (`userTimesheetQueueRows`).
+  return stored ? { start, end: around.end } : around
+}
+
 function paymentDayNumbers(dates: string[]): number[] {
   return dates
     .map((value) => Number(String(value).replace(/\D/g, '')))

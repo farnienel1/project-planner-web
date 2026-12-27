@@ -335,7 +335,8 @@ export const TIMESHEET_DOCUMENT_COLUMNS: ReadonlyArray<string> = Object.freeze([
 export const TIMESHEET_DOCUMENT_PERIOD_LABEL = 'TIMESHEET PERIOD'
 export const TIMESHEET_DOCUMENT_PAYMENT_RUN_LABEL = 'PAYMENT RUN'
 export const TIMESHEET_DOCUMENT_EMPTY_MESSAGE = 'No work entries were found for this timesheet period.'
-export const TIMESHEET_DOCUMENT_NOTES_TITLE = 'Rate change notes'
+/** 1.201.0: "Notes"; the two signature lines stand under it as well, also when no rate changed. */
+export const TIMESHEET_DOCUMENT_NOTES_TITLE = 'Notes'
 export const TIMESHEET_DOCUMENT_NO_RATE_TEXT = TIMESHEET_RATE_NOT_SET_TEXT
 
 export type TimesheetDocumentMeta = { label: string; value: string }

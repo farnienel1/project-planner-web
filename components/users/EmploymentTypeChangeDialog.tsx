@@ -3,7 +3,7 @@
 import { useCallback, useState } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Modal } from '@/components/ui/overlays'
-import { addLondonDays, londonMidnight } from '@/lib/ios-parity/londonTime'
+import { addLondonDays, dateFromDayKey, londonMidnight } from '@/lib/ios-parity/londonTime'
 import { employmentTypeLabel, normalizeEmploymentType } from '@/lib/canonical/userProfile'
 
 function sameType(left?: string | null, right?: string | null): boolean {
@@ -68,7 +68,7 @@ export function useEmploymentTypeSaveGate() {
         <Button
           className="mt-3"
           variant="secondary"
-          onClick={() => finish(new Date(`${picked}T12:00:00`))}
+          onClick={() => finish(dateFromDayKey(picked))}
         >
           Use this date
         </Button>

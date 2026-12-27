@@ -14,6 +14,7 @@ import { FormActions, FormInput, FormLabel, FormSelect } from '@/components/form
 import { PayBasisFields, payChoiceFromProfile, payChoiceToRates, typedPayRateError } from '@/components/users/PayBasisFields'
 import { usePaySaveGate } from '@/components/users/PayRateChangeDialogs'
 import { isPlausibleDayKey } from '@/lib/security/boundedValue'
+import { isVisitingOperativesManager } from '@/lib/permissions'
 import { operativeFromForm } from '@/lib/operatives/operativeFormRow'
 import { linkedAccountToSave, linkedPayBaseline, linkedPayLocked } from '@/lib/pay/linkedPayBaseline'
 import { watchPayEditorPrivatePay, withPayFieldsFrom } from '@/lib/pay/payEditorSwitchReload'
@@ -106,7 +107,10 @@ export function OperativeForm({
   // Somebody of another company: what this company pays them is changed by its admins only, so anybody else sees the
   // entry's own rate as it is and saves the rest.
   const linkedNow = users.find((row) => row.email.trim().toLowerCase() === form.email.trim().toLowerCase())
-  const payLocked = linkedPayLocked(signedInUser, organization?.id, linkedNow)
+  // A manager with Operatives whose own company is another one changes neither the pay nor the email of an entry: the
+  // security rules refuse both and take the rest.
+  const visiting = isVisitingOperativesManager(signedInUser)
+  const payLocked = visiting || linkedPayLocked(signedInUser, organization?.id, linkedNow)
   const payShown = payLocked ? payChoiceFromProfile(payStart) : { payBasis: form.payBasis, amount: form.rateAmount }
 
   const handleSubmit = async (e: FormEvent) => {
@@ -242,7 +246,7 @@ export function OperativeForm({
         </div>
         <div>
           <FormLabel required>Email</FormLabel>
-          <FormInput aria-label="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
+          <FormInput aria-label="Email" type="email" value={form.email} disabled={visiting} onChange={(e) => setForm({ ...form, email: e.target.value })} required />
         </div>
         <div>
           <FormLabel required>Phone</FormLabel>

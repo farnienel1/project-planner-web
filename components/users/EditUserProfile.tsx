@@ -8,7 +8,7 @@ import { useRouter } from 'next/navigation'
 import { useToast } from '@/components/ui/ToastProvider'
 import { FORMER_PERSON_RECORD_SKIPPED_MESSAGE } from '@/lib/canonical/formerPeople'
 import { MEMBER_NAME_REFUSED_MESSAGE, canWriteMemberName } from '@/lib/canonical/memberNames'
-import { webWriterManagesOperative } from '@/lib/staff/memberNameOverlay'
+import { nameHereHint, webWriterManagesOperative } from '@/lib/staff/memberNameOverlay'
 import { usePendingNavigation } from '@/lib/navigation/usePendingNavigation'
 import { EditUserSkeleton } from '@/components/users/profile-ui/skeletons'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -17,7 +17,7 @@ import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useOrgUserStore, useRosterDocuments, worksElsewhereOnly } from '@/lib/stores/siteAuditStore'
 import { ownNewEmailRefusal, useUserStore } from '@/lib/stores/userStore'
 import { loadSentInvitation, type SentInvitation } from '@/lib/orgSetup/openInvitation'
-import { findOperativeForUser, operativeRecordForUser, qualificationRowPlanForUser } from '@/lib/operatives/operativeRosterUtils'
+import { findOperativeForUser } from '@/lib/operatives/operativeRosterUtils'
 import { isOfAnotherCompany, typeNotChosen } from '@/lib/pay/organizationPayUser'
 import { personRateHistoryIds } from '@/lib/pay/personRateHistoryIds'
 import { tradeTextOf, STAFF_TRADE_TYPES } from '@/lib/staff/staffTradeTypes'
@@ -67,7 +67,6 @@ import {
   leaveRecordsForAccount,
   personSignatureName,
   editUserTradeError,
-  fileReportAllowed,
 } from '@/lib/canonical'
 import { loadTaxIds, saveTaxIds, taxIdsValidationError } from '@/lib/sensitiveProfile/taxIdsService'
 import { readTaxIds, TAX_IDS_LOADING, TAX_IDS_NOT_LOADED_MESSAGE, taxIdsToSave, type TaxIdsRead } from '@/lib/sensitiveProfile/taxIdsForm'
@@ -90,16 +89,8 @@ import {
 } from '@/lib/settings/organizationSettings'
 import { useEmploymentTypeSaveGate } from '@/components/users/EmploymentTypeChangeDialog'
 import type { User, UserPermissions } from '@/types'
-import { OperativeQualificationsEditor } from '@/components/qualifications/OperativeQualificationsEditor'
-import {
-  mergeQualificationTemplates,
-  watchOrganisationQualificationLibrary,
-  type OrganisationQualificationLibrary,
-  assignedQualificationTemplates,
-} from '@/lib/qualifications/orgQualificationStorage'
-import { loadOrganisationQualificationsEnsuringStarter } from '@/lib/qualifications/starterLibrary'
-import { canonicalCertificateUrls, formatCertificateSaveError } from '@/lib/qualifications/certificateUpload'
-import { canManageOperativesOnly, canManageOrganisationQualifications, staffAccountRole } from '@/lib/permissions'
+import { PersonQualificationsSection, useQualificationTemplates } from '@/components/users/PersonQualificationsSection'
+import { canManageOperativesOnly, staffAccountRole } from '@/lib/permissions'
 import {
   SUPER_ADMIN_SUCCESSOR_EMPTY,
   canChangeSuperAdmin,
@@ -351,7 +342,7 @@ export function EditUserProfile({
   const { user: currentUser, organization, reloadSignedInProfile } = useAuthStore()
   const organizationTimeZone = useOrganizationTimeZone()
   const { users, userIdAliases, loadUsers, setListedUserActive, patchListedUser, removeListedUser } = useOrgUserStore()
-  const { operatives, loadOperatives, patchOperativeQualifications } = useOperativeStore()
+  const { operatives, loadOperatives } = useOperativeStore()
   const {
     getUser,
     saveUser,
@@ -446,9 +437,6 @@ export function EditUserProfile({
   const [activeSaving, setActiveSaving] = useState(false)
   const [rateHistory, setRateHistory] = useState<OperativeDayRateHistoryCollection>(emptyDayRateHistory())
   const [orgLeaveDefaults, setOrgLeaveDefaults] = useState<OrgAnnualLeaveDefaults>(DEFAULT_ANNUAL_LEAVE)
-  const [qualificationLibrary, setQualificationLibrary] = useState<OrganisationQualificationLibrary | null>(null)
-  const [qualSaving, setQualSaving] = useState(false)
-  const [qualError, setQualError] = useState<string | null>(null)
   const { request: requestPaySave, ui: payDialogs } = usePaySaveGate()
   const { request: requestEmploymentSave, ui: employmentDialogs } = useEmploymentTypeSaveGate()
   const profileLoadGen = useRef(0)
@@ -482,12 +470,6 @@ export function EditUserProfile({
     return watchOperativeDayRateHistory(organization.id, setRateHistory)
   }, [organization?.id])
 
-  // §1: the qualification library is live while this profile is open.
-  useEffect(() => {
-    if (!organization?.id) return
-    return watchOrganisationQualificationLibrary(organization.id, setQualificationLibrary)
-  }, [organization?.id])
-
   useEffect(() => {
     if (!organization?.id) return
     const generation = ++profileLoadGen.current
@@ -499,8 +481,6 @@ export function EditUserProfile({
         if (details?.annualLeaveDefaults) setOrgLeaveDefaults(details.annualLeaveDefaults)
       })
       .catch(() => undefined)
-    // Puts missing ready-made entries in the library; the list itself is live (`watchOrganisationQualificationLibrary`).
-    void loadOrganisationQualificationsEnsuringStarter(organization.id, { fromServer: true }).catch(() => undefined)
     // Rulebook 1.26.1 §8 (`payEditorStartingValues`): the form, `savedUser` (the save diff) and the original rate /
     // basis / employment type (the rate-history "previous" row) all start from the same copy — the pay profile laid
     // over the users document while `privatePay` is on, the users document as stored while it is off.
@@ -609,12 +589,7 @@ export function EditUserProfile({
     }
   }, [organization?.id, userId, getUser])
 
-  const qualificationTemplates = useMemo(
-    () =>
-      mergeQualificationTemplates(qualificationLibrary?.rows ?? [], assignedQualificationTemplates(operatives), qualificationLibrary?.removed),
-    [qualificationLibrary, operatives]
-  )
-  const linkedOperative = target ? operativeRecordForUser(target, operatives, organization?.id, rosterDocs, emailClaimsHere(organization?.id)) : undefined
+  const qualificationTemplates = useQualificationTemplates(organization?.id, operatives)
   // Rulebook 1.35.0 §12: the person's leave under every id they go by (`leaveRecordsForAccount`: former and same-email
   // ids, catalogue rows on their email, the email itself), with the region's bank holidays — the same figure as their
   // Annual leave screen and My Profile. Before 1.35.0 this matched one users id and one operatives row, no bank holidays.
@@ -747,7 +722,7 @@ export function EditUserProfile({
     })
   const nameHint = target
     ? canEditName
-      ? `The name ${organization?.name || 'this company'} uses for them. Their other companies keep their own.`
+      ? nameHereHint(organization?.name)
       : MEMBER_NAME_REFUSED_MESSAGE
     : undefined
   const canEditMatrix = target ? canEditPermissionsMatrix(currentUser, target) : false
@@ -819,7 +794,6 @@ export function EditUserProfile({
   const employmentTypeSection = editUserEmploymentTypeSection(currentUser, target, users)
   const showEmploymentType = employmentTypeSection.shown
   const showQualifications = Boolean(target && canEdit)
-  const canManageOrgQuals = canManageOrganisationQualifications(currentUser)
   // Which company the person's account names, and whether that is another one than the open company.
   const targetCompanies = { organizationId: organization?.id, homeOrganizationId: target?.homeOrganizationId || target?.organizationId }
   const canViewTaxIds = Boolean(
@@ -1812,7 +1786,10 @@ export function EditUserProfile({
   const fromInvitation = Object.keys(untouchedFromInvitation(filledIn, target)).length > 0
   const pageTitle = currentAccountType(target) === 'operative' ? 'Edit operative' : 'Edit user'
   const status = rosterStatusLabel(target)
-  const deleteQuestion = deleteUserQuestion(target, { actorManagesOperatives: canManageOperativesOnly(currentUser) })
+  const deleteQuestion = deleteUserQuestion(target, {
+    actorManagesOperatives: canManageOperativesOnly(currentUser),
+    ownCompanyIsAnother: ownCompanyIsAnother(targetCompanies),
+  })
 
   return (
     <form onSubmit={handleSave} className="pu-page up-page">
@@ -2102,46 +2079,7 @@ export function EditUserProfile({
         </FormSection>
       )}
 
-      {showQualifications ? (
-        <FormSection title="Qualifications" icon="badge" tone="amber">
-          <SectionBlock>
-              {qualError ? <p className="up-err">{qualError}</p> : null}
-              <OperativeQualificationsEditor
-                variant="profile"
-                linked={linkedOperative}
-                notLinkedMessage={linkedOperative ? null : qualificationRowPlanForUser(target, operatives, rosterDocs, null, emailClaimsHere(organization?.id)).message}
-                templates={qualificationTemplates}
-                saving={qualSaving}
-                organizationId={organization?.id || ''}
-                canManageOrg={canManageOrgQuals}
-                showReportLink={fileReportAllowed({
-                  surface: 'qualification_certificate',
-                  viewerUserId: currentUser?.id,
-                  ownerUserId: target?.id,
-                })}
-                onSave={async (next, baseline) => {
-                  if (!organization?.id) return
-                  setQualSaving(true)
-                  setQualError(null)
-                  try {
-                    const urls = canonicalCertificateUrls(next.qualifications, next.qualificationCertificateURLs)
-                    await patchOperativeQualifications(
-                      organization.id,
-                      { ...next, qualificationCertificateURLs: urls },
-                      baseline
-                    )
-                  } catch (err: unknown) {
-                    const message = formatCertificateSaveError(err)
-                    setQualError(message)
-                    throw err instanceof Error ? err : new Error(message)
-                  } finally {
-                    setQualSaving(false)
-                  }
-                }}
-              />
-          </SectionBlock>
-        </FormSection>
-      ) : null}
+      {showQualifications ? <PersonQualificationsSection person={target} templates={qualificationTemplates} /> : null}
 
       {/* Annual leave access */}
       {/* Owner decision 9 (14 Nov): "Annual leave in app" and "Annual leave" are one section; content unchanged and

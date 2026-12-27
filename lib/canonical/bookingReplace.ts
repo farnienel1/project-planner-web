@@ -44,8 +44,9 @@ export function bookingConflictAnswerHolds(input: {
 }): boolean {
   if (input?.value === 'drop') return true
   if (input?.value !== 'confirm' && input?.value !== 'replace') return false
-  const answered = new Set((input.answeredFor || []).map(idKey).filter(Boolean))
-  const now = new Set((input.clashBookingIds || []).map(idKey).filter(Boolean))
+  const keys = (ids: unknown) => new Set((Array.isArray(ids) ? ids : []).map(idKey).filter(Boolean))
+  const answered = keys(input.answeredFor)
+  const now = keys(input.clashBookingIds)
   if (![...now].every((id) => answered.has(id))) return false
   return input.value === 'confirm' || now.size === answered.size
 }

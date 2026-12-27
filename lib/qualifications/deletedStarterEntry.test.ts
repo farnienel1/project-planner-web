@@ -69,7 +69,7 @@ test('§1: the library is live: entries added, renamed or deleted elsewhere reac
   arrive()
   assert.deepEqual(seen.at(0), { names: ['House rules'], removed: 0 })
   assert.deepEqual(seen.at(-1), { names: ['Abseiling', 'Site rules'], removed: 1 })
-  for (const screen of ['../../components/qualifications/QualificationsScreen.tsx', '../../components/users/EditUserProfile.tsx']) {
+  for (const screen of ['../../components/qualifications/QualificationsScreen.tsx', '../../components/users/PersonQualificationsSection.tsx']) {
     assert.match(readFileSync(new URL(screen, import.meta.url), 'utf8'), /watchOrganisationQualificationLibrary\(/, screen)
   }
 })

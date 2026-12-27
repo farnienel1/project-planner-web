@@ -3,7 +3,7 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const canonical = require('./loadCanonical')
-const { createTimesheetSignOffReminders } = require('./timesheetSignOffReminder')
+const { createAdminSignOffReminderStore, createTimesheetSignOffReminders } = require('./timesheetSignOffReminder')
 
 // Rulebook 1.78.0 §8 / §13: the scheduled sign-off reminder writer (reads and writes only; the rule is the rulebook's).
 
@@ -83,6 +83,29 @@ test('1.78.0 sign-off reminders: one row per reviewer per pay run; a second run 
   assert.equal(second[0].written, 0)
   assert.equal(second[0].existing, 1)
   assert.equal(store.created.size, 1)
+})
+
+test('1.201.0 sign-off reminders: the sheets of an earlier payment run setting that end in the pay run are read and counted', async () => {
+  const signed = { operativeSignedAt: SIGNED, operativeSignedByName: 'Signed' }
+  const docs = [
+    { id: 'timesheet_OP1_a', data: { userId: 'OP1', weekStartKey: '2026-11-16', weekEndKey: '2026-11-22', ...signed } },
+    { id: 'timesheet_OP2_b', data: { userId: 'OP2', weekStartKey: '2026-11-23', weekEndKey: '2026-11-30', ...signed } },
+    { id: 'timesheet_OP2_c', data: { userId: 'OP2', weekStartKey: '2026-12-01', weekEndKey: '2026-12-15', ...signed } },
+  ]
+  const query = (filters) => ({
+    where: (field, op, value) => query([...filters, [field, op, value]]),
+    limit: () => query(filters),
+    get: async () => ({
+      docs: docs
+        .filter(({ data }) => filters.every(([field, op, value]) => typeof data[field] === typeof value && (op === '==' ? data[field] === value : op === '>=' ? data[field] >= value : op === '<=' ? data[field] <= value : data[field] < value)))
+        .map(({ id, data }) => ({ id, data: () => data })),
+    }),
+  })
+  const admin = createAdminSignOffReminderStore({ collection: () => query([]) }, { fromMillis: (ms) => ({ ms }) })
+  const store = { ...storeWith({ orgs: [{ id: ORG, data: { countryCode: 'GB', invoicing: INVOICING, creatorUserId: 'ADMIN' } }], users, sheets: [] }), sheetsForRun: admin.sheetsForRun }
+  const reminders = createTimesheetSignOffReminders({ store, canonical, logger: { info() {}, error() {} }, now: () => DUE_NOW, serverTimestamp: () => 'SERVER_TIME' })
+  await reminders.run()
+  assert.deepEqual([...store.created.values()].map((row) => [row.userId, row.detail]), [['MGR', 'Olly One, Pat Two']])
 })
 
 test('1.78.0 sign-off reminders: no reads beyond the organisation list when nothing is due; deleted and lapsed organisations skipped', async () => {

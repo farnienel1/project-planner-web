@@ -3321,3 +3321,27 @@ Faults, repaired under the owner's yes to a website, rulebook and Android withou
 | Date | Decision | Status |
 |---|---|---|
 | 27 Dec | **A full code audit** (owner: "do a full audit for anything you can see that needs improving code wise"). Faults on the website that need no choice are repaired, each after its own review; whatever changes pay, a step on the iPhone, a security rule or who may do what is asked first. | repairs on the website: under way; the questions: asked 27 Dec, open |
+
+## 27 December: several companies, employment type, payment runs, and the walk through every page (1.201.0)
+
+Asked of the owner on 27 December, with a recommendation for each ("Shall I go with my recommendation on all nine, with the security repairs first?"); his answer the same afternoon: "Go with your recomendations / Work faster".
+
+| Date | Decision | Status |
+|---|---|---|
+| 27 Dec | **1. The iPhone shows and saves each company's own details of a person** in the version that launches, as the website does since 1.195.0. | iPhone: launch version |
+| 27 Dec | **2. The delete question says it on every app:** "If they also work for another company on Project Planner, they lose their access there too." Not where they only leave this company. A delete that takes only this company's part comes after launch. | done web + rulebook 1.201.0 |
+| 27 Dec | **3. A company that is locked or deleted:** "Switch organisation" and "Sign out", only for somebody with another company. | done web 1.201.0; iPhone: launch version |
+| 27 Dec | **4. The VAT number, the UTR number and the notification switches stay one per person.** | as it was |
+| 27 Dec | **5. A manager with Operatives whose own company is another one** keeps the name and the qualifications of any operative here; what the server refuses is not offered. The full right after launch. | done web 1.201.0; iPhone: launch version |
+| 27 Dec | **6. An admin of a second company may delete that company's own people there.** Never its creator or a Super Admin; an admin only by the one who made the company. | security rules, with 1.201.0 |
+| 27 Dec | **A change of employment type taken back before it has counted for a whole day stores no change.** Taken back from a later day, the weeks in between are not kept. | done web 1.201.0 |
+| 27 Dec | **Payment runs after the setting was changed:** the old runs stop at the change; one new run may overlap some days of the last old one. My Timesheets lists one run for each first day, a stored timesheet's own run before the setting's; days left over at the change are a run of their own. | done web 1.201.0 |
+| 27 Dec | **A weekly payment run covers all seven days.** | done web 1.201.0 |
+| 27 Dec | **PAYE price work counts once,** in the pay run its last day is in. | done web 1.201.0; iPhone: launch version |
+| 27 Dec | **A variation line that is typed but not added:** Save stops and names it, on every app. | done web 1.201.0; iPhone: launch version; Android: next |
+| 27 Dec | **A leave request for one day** reads "for 29 Dec 2026". | shared rule 1.201.0 |
+| 27 Dec | **The person's own signed-off timesheet** no longer sends them to a page they do not have. The manager keeps the sentence. | done web 1.201.0; iPhone: launch version |
+| 27 Dec | **Timesheet PDF:** "Notes" above the signature lines. **Weekly report:** "No project hours to list. PAYE people's normal days are not listed." **Export email:** "Timesheets → Signed off". | shared rule 1.201.0; the phones' email with the next function deploy |
+| 27 Dec | **Leave asked for in another leave year** shows what is left in that year. | done web 1.201.0; iPhone: launch version |
+| 27 Dec | **An expense or price work added to an earlier timesheet** starts on a day of that timesheet that counts for the person. | done web 1.201.0; iPhone: launch version |
+| 27 Dec | After launch: people listed as unbooked before they were added; bank holidays in the proposed delivery day; PAYE overtime and claims of an earlier time after somebody became self-employed. | open |

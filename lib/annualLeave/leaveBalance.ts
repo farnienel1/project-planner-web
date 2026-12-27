@@ -5,6 +5,7 @@ import {
   applyRemainingOverride,
   canViewPersonPay,
   isPlatformOwnerEmail,
+  leavePicksAfter,
   leaveRequestCheck,
   leaveSlotIncreaseCheck,
   memberLeaveCarriesOver,
@@ -163,6 +164,12 @@ export function userLeaveBalanceInput(input: UserLeaveBalanceArgs): AnnualLeaveB
 export function userLeaveRequestCheck(input: UserLeaveBalanceArgs & { picks: ReadonlyArray<LeaveRequestPick> }): LeaveRequestCheck {
   const { onDayKey: _onDayKey, bookings, ...balance } = userLeaveBalanceInput(input)
   return leaveRequestCheck({ picks: input.picks, records: bookings ?? [], balance })
+}
+
+/** Rulebook 1.201.0 §9: `leavePicksAfter` for the same picked days and balance inputs. */
+export function userLeavePicksAfter(input: UserLeaveBalanceArgs & { picks: ReadonlyArray<LeaveRequestPick> }): ReturnType<typeof leavePicksAfter> {
+  const { onDayKey, bookings, ...balance } = userLeaveBalanceInput(input)
+  return leavePicksAfter({ picks: input.picks, records: bookings ?? [], balance, todayKey: onDayKey })
 }
 
 /**

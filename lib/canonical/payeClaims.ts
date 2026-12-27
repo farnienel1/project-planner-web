@@ -608,17 +608,23 @@ export function payeClaimDayKey(item: Pick<ExpenseItem, 'kind' | 'date'> | Pick<
   return item.kind === 'expense' ? (item as ExpenseItem).date : (item as PriceWorkItem).startDate
 }
 
+/** 1.201.0: the last day of price work, its start when it has no end (or one before the start); '' when unreadable. */
+export function priceWorkFinishedDayKey(item: Pick<PriceWorkItem, 'startDate' | 'endDate'>): string {
+  if (!isDayKey(item.startDate)) return ''
+  return isDayKey(item.endDate) && item.endDate > item.startDate ? item.endDate : item.startDate
+}
+
 /**
  * The items of a range, oldest first (ties by name, then id): an expense whose date is in the range; price work whose
- * from–to dates overlap it. Items with no readable date are left out.
+ * last day is in it (1.201.0: once, in the payrun it was finished in; it counted in full in every payrun its dates
+ * touched). Items with no readable date are left out.
  */
 export function payeClaimsInRange<T extends PayeClaimItem>(items: ReadonlyArray<T> | null | undefined, range: { start: string; end: string } | null | undefined): T[] {
   if (!range || !isDayKey(range.start) || !isDayKey(range.end)) return []
   const out = (items || []).filter((item) => {
     if (item.kind === 'expense') return isDayKey(item.date) && item.date >= range.start && item.date <= range.end
-    const start = item.startDate
-    const end = item.endDate || start
-    return isDayKey(start) && start <= range.end && end >= range.start
+    const finished = priceWorkFinishedDayKey(item)
+    return finished !== '' && finished >= range.start && finished <= range.end
   })
   return out.sort(
     (a, b) =>
@@ -626,6 +632,22 @@ export function payeClaimsInRange<T extends PayeClaimItem>(items: ReadonlyArray<
       a.title.localeCompare(b.title, 'en', { sensitivity: 'base' }) ||
       a.id.localeCompare(b.id)
   )
+}
+
+/**
+ * 1.201.0: price work that starts in the range (or before it) and ends after it stands in the payrun its last day is in.
+ * The line under the list, so what somebody just added is never simply missing; null when there is none.
+ */
+export function payeClaimsLaterText(items: ReadonlyArray<PayeClaimItem> | null | undefined, range: { start: string; end: string } | null | undefined): string | null {
+  if (!range || !isDayKey(range.start) || !isDayKey(range.end)) return null
+  const later = (items || []).filter((item): item is PriceWorkItem => {
+    if (item.kind === 'expense') return false
+    const finished = priceWorkFinishedDayKey(item)
+    return finished > range.end && item.startDate <= range.end
+  })
+  if (later.length === 0) return null
+  if (later.length > 1) return `${later.length} more end after these dates. Each counts in the payrun its last day is in.`
+  return `“${later[0].title || 'Untitled'}” ends on ${formatPaymentRunDay(priceWorkFinishedDayKey(later[0]))}, after these dates. It counts in the payrun that day is in.`
 }
 
 /** The sum of the items' amounts, to the penny. */

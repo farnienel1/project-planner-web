@@ -153,8 +153,8 @@ export function partialSaveMessage(message: string, saved: ReadonlyArray<string>
 /** A refusal beside bookings that were saved: without its "nothing was saved", which is not true of them. */
 function whyNotSaved(message: string): string {
   return text(message)
-    .replace(/\s*—\s*nothing was saved\.?/i, '.')
-    .replace(/\s*Nothing was saved\.?/i, '')
+    .replace(/\s*—\s*nothing was saved\.?/gi, '.')
+    .replace(/\s*Nothing was saved\.?/gi, '')
     .trim()
     .replace(/(^|:)$/, (end) => `${end ? ': ' : ''}${BOOKING_NOT_SAVED_MESSAGE}`)
 }

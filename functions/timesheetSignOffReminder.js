@@ -25,8 +25,8 @@ const { bookingDocument } = require('./timesheetBookingNotice')
  * due: its users (one query, at most 2,000), the users documents of the `members` keys and the creator not already
  * read, and their memberships here (batched `getAll`, rulebook §1 anchored people); the pay profiles this company keeps
  * (`payKeptInCompanyProfile`: of people whose own company is another one, of everybody while `privatePay` is on); the names it gave its people
- * (`memberNames`, one query); its `operatives` rows (one query, a few fields); and per pay run its timesheets (three queries: `weekStartKey ==` the run's first day, `weekStart`
- * within a day of it as a Timestamp, and as text) and its labour and manager site bookings dated inside the run (two
+ * (`memberNames`, one query); its `operatives` rows (one query, a few fields); and per pay run its timesheets (four queries: `weekStartKey ==` the run's first day, `weekEndKey`
+ * a day of the run, `weekStart` within a day of its first day as a Timestamp, and as text) and its labour and manager site bookings dated inside the run (two
  * queries, at most 5,000 each). Organisations are processed four at a time.
  * Known limits: a users document whose stored `organizationId` is a path or a reference is on the roster only when it
  * is anchored (a `members` key or the creator) — the `==` query matches the plain id only; a booking whose `date` is not
@@ -85,9 +85,10 @@ async function mapLimited(items, limit, worker) {
  *   payProfiles?(orgId, ids) → { [id]: data }               (organizations/{orgId}/payProfiles/{id} that exist)
  *   memberNames?(orgId) → [{ id, data }]                   (organizations/{orgId}/memberNames: the names given in this company)
  *   operatives?(orgId) → [{ id, data }]                    (operatives rows: email, linkedUserId, userId, uid)
- *   sheetsForRun(orgId, startDayKey, startMs) → [{ id, data }]
- *     (settings where weekStartKey == startDayKey, and settings where weekStart within a day of startMs as a Timestamp
- *      or as text; merged by id)
+ *   sheetsForRun(orgId, startDayKey, startMs, endDayKey) → [{ id, data }]
+ *     (settings where weekStartKey == startDayKey, where weekEndKey is a day of the run (1.201.0: a sheet of an earlier
+ *      payment run setting begins on another day), and where weekStart within a day of startMs as a Timestamp or as
+ *      text; merged by id)
  *   bookingsForRun?(orgId, startMs, endExclusiveMs) → { rows: [{ collection, id, data }], complete }
  *     (bookings and managerSiteBookings whose date is inside the run; complete false when a query hit its limit)
  *   createNotification(orgId, id, fields) → 'created' | 'exists'
@@ -217,7 +218,7 @@ function createTimesheetSignOffReminders({ store, canonical, logger = console, s
       const key = `${run.startDayKey}|${run.endDayKey}`
       if (!sheetsByRun.has(key)) {
         const startInstant = Number.isFinite(run.startMs) ? run.startMs : null
-        const rows = await store.sheetsForRun(orgId, run.startDayKey, startInstant)
+        const rows = await store.sheetsForRun(orgId, run.startDayKey, startInstant, run.endDayKey)
         if (rows.length >= SHEET_QUERY_LIMIT) warn('timesheet sign-off reminder: sheet limit reached', { orgId, run: key, limit: SHEET_QUERY_LIMIT })
         sheetsByRun.set(key, rows.map((row) => ({ documentId: row.id, data: plain(row.data || {}) })))
       }
@@ -381,9 +382,12 @@ function createAdminSignOffReminderStore(db, Timestamp) {
       }
       return { rows, complete }
     },
-    sheetsForRun: async (orgId, startDayKey, startMs) => {
+    sheetsForRun: async (orgId, startDayKey, startMs, endDayKey) => {
       const settings = db.collection(`organizations/${orgId}/settings`)
-      const queries = [settings.where('weekStartKey', '==', startDayKey).limit(SHEET_QUERY_LIMIT).get()]
+      const queries = [
+        settings.where('weekStartKey', '==', startDayKey).limit(SHEET_QUERY_LIMIT).get(),
+        settings.where('weekEndKey', '>=', startDayKey).where('weekEndKey', '<=', endDayKey).limit(SHEET_QUERY_LIMIT).get(),
+      ]
       if (typeof startMs === 'number') {
         queries.push(
           settings

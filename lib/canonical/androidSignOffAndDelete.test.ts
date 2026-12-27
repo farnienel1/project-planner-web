@@ -18,6 +18,7 @@ import {
   RESEND_NO_OPEN_INVITATION_MESSAGE,
   USER_DELETE_REFUSAL_MESSAGES,
   companyActivityRecipients,
+  DELETE_USER_OTHER_COMPANIES_SENTENCE,
   deleteUserQuestion,
   invitationRole,
   lineManagerPeerNoticeKey,
@@ -290,7 +291,7 @@ test('P480: which Operatives and Managers rows are the person\'s, as the website
 test('P483: the question names the person and what happens to their bookings', () => {
   assert.deepEqual(deleteUserQuestion({ firstName: 'Sam', surname: 'Lee' }), {
     title: 'Delete user?',
-    message: 'Delete Sam Lee? Their bookings from today on are removed; past ones stay. This cannot be undone.',
+    message: 'Delete Sam Lee? Their bookings from today on are removed; past ones stay. If they also work for another company on Project Planner, they lose their access there too. This cannot be undone.',
     cancel: 'Cancel',
     confirm: 'Delete',
   })
@@ -298,6 +299,16 @@ test('P483: the question names the person and what happens to their bookings', (
   assert.equal(start({ firstName: 'Ann  Marie', surname: ' ' }), 'Delete Ann Marie')
   assert.equal(start({ firstName: '', surname: '', email: 'sam@site.example' }), 'Delete sam@site.example')
   assert.equal(start(null), 'Delete this person')
+})
+
+test('1.201.0: the question says that other companies lose the person too, except where they only leave this one', () => {
+  const sam = { firstName: 'Sam', surname: 'Lee' }
+  for (const options of [undefined, null, {}, { actorManagesOperatives: true }, { ownCompanyIsAnother: false }, { ownCompanyIsAnother: null }])
+    assert.ok(deleteUserQuestion(sam, options).message.includes(DELETE_USER_OTHER_COMPANIES_SENTENCE), JSON.stringify(options))
+  assert.equal(
+    deleteUserQuestion(sam, { ownCompanyIsAnother: true }).message,
+    'Delete Sam Lee? Their bookings from today on are removed; past ones stay. This cannot be undone.'
+  )
 })
 
 test('P483: what the question says is what `userDeleteWrites` removes, in the company\'s time zone', () => {

@@ -70,6 +70,9 @@ export const WEEKLY_REPORT_SECTION_ICONS: Record<WeeklyReportSectionKey, string>
   paySummary: '💷',
 }
 
+/** 1.201.0: PAYE people's normal days are left out by decision, so "No project bookings" was untrue where only they were booked. */
+export const NO_PROJECT_HOURS_TEXT = "No project hours to list. PAYE people's normal days are not listed."
+
 const fixed = (value: number) => value.toFixed(2)
 const hours = (value: number) => `${Math.round(value * 100) / 100}h`
 
@@ -112,14 +115,14 @@ export function weeklyReportSections(data: WeeklyReportSectionFigures): WeeklyRe
     })
   }
   if (data.projectGroups.length === 0) {
-    sections.push({ key: 'project', title: 'Project Breakdown', columns: projectHeaders, rows: [], empty: 'No project bookings in this period' })
+    sections.push({ key: 'project', title: 'Project Breakdown', columns: projectHeaders, rows: [], empty: NO_PROJECT_HOURS_TEXT })
   }
   sections.push({
     key: 'allProjects',
     title: 'All Project Work',
     columns: ['', 'Hours', 'Paid days'],
     rows: [['All Project Work', hours(data.allProjectHoursTotal ?? 0), fixed(data.allProjectWorkTotal)]],
-    empty: 'No project bookings in this period',
+    empty: NO_PROJECT_HOURS_TEXT,
     tones: ['total'],
   })
 

@@ -178,6 +178,7 @@ export function payrunSnapshotSheetWithChange(
     documentId: sheet.documentId ?? null,
     signedOff: sheet.signedOff ?? null,
     revisionDraft: sheet.revisionDraft ?? null,
+    ...(sheet.emptyDraft ? { emptyDraft: true } : {}),
   }
   return change ? { ...parsed, bookingsChange: reportChangeFields(change) } : parsed
 }

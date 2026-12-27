@@ -141,6 +141,22 @@ test('1.78.0 sign-off reminder: sheets dated by stored instants in the organisat
   assert.deepEqual(out.map((row) => row.userId), ['MGR'], 'a sheet with no stored end takes the pay run end')
 })
 
+test('1.201.0 sign-off reminder: a sheet of an earlier payment run setting, and of the days left after it, waits in the run it ends in', () => {
+  const sheets = [
+    sheet('OP1', personSigned, '2026-11-16', '2026-11-22'), // a week from before the change
+    sheet('OP1', personSigned, '2026-11-23', '2026-11-30'), // the days left of the run
+    sheet('OP2', personSigned, '2026-11-09', '2026-11-16'), // begins before the run, ends in it
+    sheet('OP3', personSigned, '2026-11-23', '2026-12-06'), // ends in the next run
+    sheet('MGR', personSigned, '2026-11-16', '2026-11-16'), // stored without its last day
+  ]
+  for (const read of [{}, { bookings: [], bookingsLoaded: true }]) {
+    const out = R.timesheetSignOffReminderRecipients({ sheets, roster, payRun: run, timeZone: LONDON, ...read })
+    assert.deepEqual(out.map((row) => [row.userId, row.count, row.names]), [['ADMIN', 1, ['Mo Manager']], ['MGR', 3, ['Olly One', 'Pat Two']]])
+    const admins = R.timesheetSignOffEscalationRecipients({ sheets, roster, payRun: run, timeZone: LONDON, ...read })
+    assert.deepEqual(admins.find((row) => row.userId === 'ADMIN')?.names.sort(), ['Mo Manager', 'Olly One', 'Pat Two'])
+  }
+})
+
 test('1.78.0 sign-off reminder notice text and a stable id', () => {
   assert.deepEqual(R.timesheetSignOffReminderNotice({ count: 3, paymentDayKey: '2026-11-27', names: ['A', 'B', 'C'] }), {
     title: 'Timesheets waiting for your sign-off',

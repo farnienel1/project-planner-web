@@ -2682,18 +2682,21 @@ test('selectable payment runs keep the old window after a mode or range change',
   })
   const keys = selectable.map((row) => `${row.startDayKey}|${row.endDayKey}`)
   assert.ok(keys.includes('2026-10-01|2026-10-15'), 'new 1–15 window appears')
-  assert.ok(keys.includes('2026-10-01|2026-10-07'), 'historical 1–7 window remains')
+  // 1.201.0: a sheet is filed by its first day, so of 1–7 and 1–15 October one is listed: a stored 1–7, else the later setting's.
+  assert.ok(!keys.includes('2026-10-01|2026-10-07'), 'one run with one first day')
+  const signed = selectableTimesheetPaymentRunPeriods({ current, historicalWindows: history, observedPeriods: [{ startDayKey: '2026-10-01', endDayKey: '2026-10-07' }], referenceDayKey: '2026-10-12', lookbackCount: 6, timeZone: 'Europe/London' })
+  assert.deepEqual(signed.map((row) => `${row.startDayKey}|${row.endDayKey}`).filter((key) => key > '2026-10'), ['2026-10-08|2026-10-15', '2026-10-01|2026-10-07'], 'historical 1–7 window remains')
   assert.ok(keys.includes('2026-09-01|2026-09-07'), 'observed stored period remains')
   const recurringHistory = paymentRunHistoryAfterChange({
     previous: { paymentRunMode: 'recurring_timeframe', recurringRunStartDay: 'monday', recurringRunEndDay: 'sunday' },
     next: current,
     existingHistory: history,
-    recordedAtDayKey: '2026-10-12',
+    recordedAtDayKey: '2026-10-19',
   })
   const afterRecurring = selectableTimesheetPaymentRunPeriods({
     current,
     historicalWindows: recurringHistory,
-    referenceDayKey: '2026-10-12',
+    referenceDayKey: '2026-10-19',
     lookbackCount: 4,
     timeZone: 'Europe/London',
   })
@@ -9410,6 +9413,10 @@ test('1.15.0 accountDeletionPath: handover, delete with company, delete', () => 
   const sameEmail = { id: 'SA-OLD', email: 'SA@x.com', isActive: true, passwordSet: true, firstName: 'Sa' }
   assert.equal(r1150Del.accountDeletionPath(sa, [sa, member], org), 'handover_required')
   assert.equal(r1150Del.accountDeletionPath(sa, [sa, pending, inactive, sameEmail], org), 'delete_with_company')
+  // 1.201.0: an operative without an app login cannot take the company over, so they do not hold the Super Admin back.
+  const ghost = { id: 'G', email: '', isActive: true, passwordSet: false, ghost: true, firstName: 'Gus' }
+  assert.equal(r1150Del.accountDeletionPath(sa, [sa, ghost], org), 'delete_with_company')
+  assert.equal(r1150Del.accountDeletionPath(sa, [sa, ghost, member], org), 'handover_required')
   assert.equal(r1150Del.accountDeletionPath(member, [sa, member], org), 'delete')
   assert.equal(r1150Del.accountDeletionPath({ id: 'S2', isSuperAdmin: true, organizationId: 'ORG' }, [sa], org), 'handover_required')
   const scheduled = { ...org, ...r1150Del.organizationDeletionWriteFields({ requestedBy: 'SA', requestedAtMs: Date.now() }) }
@@ -12862,8 +12869,10 @@ test('1.30.0 readers, payrun ranges, totals and report readiness', () => {
   const org = { invoicing: { payePaydayHistory: [{ day: 25, effectiveFrom: '2026-01-01' }] } }
   const run = r130.payePayrunPeriod(org, '2026-11-04')!
   const inRun = r130.payeClaimsInRange([pw, exp, exp2], run)
-  assert.deepEqual(inRun.map((row) => row.id), ['E2', 'E1', 'P1'])
-  assert.equal(r130.payeClaimsTotal(inRun), 313.35)
+  // 1.201.0: the price work ends on 27 November, after this payrun: it counts once, in the next one.
+  assert.deepEqual(inRun.map((row) => row.id), ['E2', 'E1'])
+  assert.equal(r130.payeClaimsTotal(inRun), 13.35)
+  assert.deepEqual(r130.payeClaimsInRange([pw, exp, exp2], r130.payePayrunPeriod(org, '2026-11-27')!).map((row) => row.id), ['P1'])
   assert.deepEqual(r130.payeClaimsInRange([exp2], { start: '2026-11-01', end: '2026-11-30' }), [])
   assert.equal(r130.payeClaimReportReady([]), false)
   assert.equal(r130.payeClaimReportReady(inRun), true)
@@ -23424,7 +23433,7 @@ test('1.200.1 P964 bookingSavePlan: an answer holds only for the bookings it was
   assert.equal(plan(['B-9', 'NEW'], 'confirm').canBook, true)
   // Annual leave alone has no booking: the ✓ holds, until a booking comes in.
   const holds = (value: unknown, answeredFor: unknown, clashBookingIds: unknown) => r1123.bookingConflictAnswerHolds({ value, answeredFor, clashBookingIds } as never)
-  assert.deepEqual([holds('confirm', [], []), holds('confirm', [], ['NEW']), holds('confirm', null, ['NEW']), holds('drop', null, ['NEW']), holds('maybe', ['NEW'], ['NEW'])], [true, false, false, true, false])
+  assert.deepEqual([holds('confirm', [], []), holds('confirm', [], ['NEW']), holds('confirm', null, ['NEW']), holds('drop', null, ['NEW']), holds('maybe', ['NEW'], ['NEW']), holds('confirm', 'NEW', ['NEW'])], [true, false, false, true, false, false])
 })
 
 test('1.123.0 P53 bookingSavePlan: Replace not offered when the booker may not delete; replace then stays unresolved', () => {
@@ -23534,7 +23543,7 @@ test('1.123.0 P55 holidayRequestNotice: request and cancellation words and ids a
   assert.equal(request?.dayKey, null)
   const cancel = r1123.holidayRequestNotice({ approverUserId: 'M-1', holidayId: 'h-1', startDayKey: '2026-09-01', cancellation: true })
   assert.equal(cancel?.title, 'Annual Leave Cancellation')
-  assert.equal(cancel?.message, 'Someone requested annual leave cancellation 1 Sept 2026 – 1 Sept 2026. Tap to review.')
+  assert.equal(cancel?.message, 'Someone requested annual leave cancellation for 1 Sept 2026. Tap to review.')
   assert.equal(cancel?.id, r1123.notificationDocumentId('holidayCancellation|H-1|M-1'))
 })
 
