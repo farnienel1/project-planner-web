@@ -187,7 +187,7 @@ export function MaterialsAddSheet({ project, selectedDate, existing, onClose, on
       <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-4 shadow-xl">
         <div className="mb-4 flex items-center justify-between">
           <p className="text-base font-bold text-slate-900">{editing ? 'Edit material' : 'Add material'}</p>
-          <button type="button" onClick={onClose} className="text-slate-400 hover:text-slate-600">
+          <button type="button" onClick={onClose} aria-label="Close" className="text-slate-400 hover:text-slate-600">
             ✕
           </button>
         </div>

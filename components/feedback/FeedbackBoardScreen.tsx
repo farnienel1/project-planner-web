@@ -100,7 +100,8 @@ export function FeedbackBoardScreen() {
       const current = unifiedStatus(row)
       if (status === 'all') {
         if (current === 'not_planned' || current === 'merged') return false
-      } else if (current !== status) {
+      } else if (CUSTOMER_STATUS_LABEL[current] !== CUSTOMER_STATUS_LABEL[status]) {
+        // "New" and "under review" read the same to a customer: one choice shows both.
         return false
       }
       if (mine === 'mine' && row.authorUserId !== user?.id) return false
@@ -241,7 +242,6 @@ export function FeedbackBoardScreen() {
                 onChange={(e) => setStatus(e.target.value as StatusFilter)}
               >
                 <option value="all">All open</option>
-                <option value="new">Under review</option>
                 <option value="under_review">Under review</option>
                 <option value="planned">Planned</option>
                 <option value="in_progress">In progress</option>

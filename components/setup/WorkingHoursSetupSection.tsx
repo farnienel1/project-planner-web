@@ -81,6 +81,7 @@ function StepperRow({
         <button
           type="button"
           onClick={onDecrement}
+          aria-label={`Less: ${label}`}
           className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-50"
         >
           −
@@ -88,6 +89,7 @@ function StepperRow({
         <button
           type="button"
           onClick={onIncrement}
+          aria-label={`More: ${label}`}
           className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-50"
         >
           +

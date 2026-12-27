@@ -26,6 +26,7 @@ export function ScheduleCalendar({
         <button
           type="button"
           onClick={() => onMonthChange(addMonths(month, -1))}
+          aria-label="Previous month"
           className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
         >
           ‹
@@ -34,6 +35,7 @@ export function ScheduleCalendar({
         <button
           type="button"
           onClick={() => onMonthChange(addMonths(month, 1))}
+          aria-label="Next month"
           className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
         >
           ›

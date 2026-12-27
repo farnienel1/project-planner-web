@@ -112,6 +112,7 @@ export function WarningsSetupSection({ value, onChange }: WarningsSetupSectionPr
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
+                      aria-label="One day less"
                       onClick={() =>
                         patch({
                           clashLookaheadDays: Math.max(1, value.clashLookaheadDays - 1),
@@ -123,6 +124,7 @@ export function WarningsSetupSection({ value, onChange }: WarningsSetupSectionPr
                     </button>
                     <button
                       type="button"
+                      aria-label="One day more"
                       onClick={() => patch({ clashLookaheadDays: value.clashLookaheadDays + 1 })}
                       className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-300 bg-white font-bold text-slate-700 hover:bg-slate-50"
                     >

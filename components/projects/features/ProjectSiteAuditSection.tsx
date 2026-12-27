@@ -240,7 +240,7 @@ export function ProjectSiteAuditSection({ project }: { project: Project }) {
               </div>
               <div className="flex items-center gap-3">
                 <SiteAuditEditButton audit={selectedAudit} />
-                <button type="button" onClick={() => setSelectedAudit(null)} className="text-slate-400 hover:text-slate-600">
+                <button type="button" onClick={() => setSelectedAudit(null)} aria-label="Close" className="text-slate-400 hover:text-slate-600">
                   ✕
                 </button>
               </div>
