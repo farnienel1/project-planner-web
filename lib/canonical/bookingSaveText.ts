@@ -8,6 +8,7 @@
 import { formatClockMinutes, namedSlotKind, slotInterval, type StandardDayInput } from './engine'
 import { bookingClock } from './bookings'
 import { bookingStandardDayOn, type PayrollTimePolicyState } from './payrollPolicySchedule'
+import { SUBCONTRACTOR_BOOKING_UNKNOWN_MESSAGE } from './subcontractorBookingRepeat'
 import { PENDING_SYNC_MESSAGE } from './writeRules'
 
 function text(value: unknown): string {
@@ -106,14 +107,22 @@ export const BOOKING_ALL_DROPPED_MESSAGE = 'Nothing booked. Every clashing day w
 export const BOOKING_NOT_SAVED_MESSAGE = 'This booking could not be saved.'
 export const BOOKING_EDIT_SAVED_MESSAGE = 'Booking saved.'
 
-/** One booking's own result. `alreadySaving`: a second tap while a save runs; the running save reports it. */
-export type BookingSaveResultInput = { status: 'saved' | 'queued' | 'refused' | 'alreadySaving'; message?: string | null }
+/**
+ * One booking's own result. `alreadySaving`: a second tap while a save runs; the running save reports it. `label` (1.200.0):
+ * whose booking it is as the screen names it ("Ann Admin", with several days "Ann Admin — Mon 17 Nov"); leave it out when
+ * the request is one person on one day.
+ */
+export type BookingSaveResultInput = {
+  status: 'saved' | 'queued' | 'refused' | 'alreadySaving'
+  message?: string | null
+  label?: string | null
+}
 
 export type BookingSaveOutcome = {
   kind: 'confirmed' | 'pendingSync' | 'savedWithProblem' | 'notSaved' | 'nothingToSave'
   title: string
   message: string
-  /** The screen's choices are kept only when nothing was saved, so the person can try again. */
+  /** The screen's choices are kept when a booking was refused, so the person can try again (1.200.0: also when others saved). */
   clearsSelection: boolean
   /** OK on the message closes the screen. */
   closesScreen: boolean
@@ -125,6 +134,44 @@ const OUTCOME_TITLES: Record<BookingSaveOutcome['kind'], string> = {
   savedWithProblem: 'Some bookings not saved',
   notSaved: 'Booking not saved',
   nothingToSave: 'Nothing to save',
+}
+
+/**
+ * A save that stopped part way (a refused booking or Replace, a cancelled signed-timesheet confirm): the message names
+ * what is saved already instead of saying that nothing was. `saved` are the labels as the screen names them. The same
+ * words on every app (1.200.0; the website's and the iPhone's own copies before). While nobody knows whether the stopped
+ * one went through (no answer), it is not said that the rest were not saved.
+ */
+export function partialSaveMessage(message: string, saved: ReadonlyArray<string>): string {
+  const names = (Array.isArray(saved) ? saved : []).map((label) => text(label)).filter(Boolean)
+  if (names.length === 0) return message
+  const stopped = whyNotSaved(message)
+  const unknown = [BOOKING_REPLACE_NOT_CONFIRMED_MESSAGE, SUBCONTRACTOR_BOOKING_UNKNOWN_MESSAGE].some((words) => stopped.includes(words))
+  return `${stopped}${/[.!?]$/.test(stopped) ? '' : '.'} Already saved: ${names.join('; ')}.${unknown ? '' : ' The rest were not saved.'}`
+}
+
+/** A refusal beside bookings that were saved: without its "nothing was saved", which is not true of them. */
+function whyNotSaved(message: string): string {
+  return text(message)
+    .replace(/\s*—\s*nothing was saved\.?/i, '.')
+    .replace(/\s*Nothing was saved\.?/i, '')
+    .trim()
+    .replace(/(^|:)$/, (end) => `${end ? ': ' : ''}${BOOKING_NOT_SAVED_MESSAGE}`)
+}
+
+/**
+ * Every refused booking with its reason, by name where the screen gives one; those refused for the same reason together.
+ * `partly`: other bookings of this save were saved.
+ */
+function refusedText(refused: ReadonlyArray<BookingSaveResultInput>, partly: boolean): string {
+  const reasons = new Map<string, string[]>()
+  for (const result of refused) {
+    const stored = text(result.message) || BOOKING_NOT_SAVED_MESSAGE
+    const reason = partly ? whyNotSaved(stored) : stored
+    const who = text(result.label)
+    reasons.set(reason, [...(reasons.get(reason) ?? []), ...(who ? [who] : [])])
+  }
+  return [...reasons].map(([reason, names]) => `${names.length > 0 ? `${names.join('; ')}: ` : ''}${reason}`).join(' ')
 }
 
 /**
@@ -143,7 +190,7 @@ export function bookingSaveOutcome(input: {
   if (all.length > 0 && results.length === 0) return null
   const edit = input?.edit === true
   const kept = results.filter((result) => result.status === 'saved' || result.status === 'queued').length
-  const refused = results.find((result) => result.status === 'refused')
+  const refused = results.filter((result) => result.status === 'refused')
   const queued = results.find((result) => result.status === 'queued')
   let kind: BookingSaveOutcome['kind']
   let message: string
@@ -152,10 +199,16 @@ export function bookingSaveOutcome(input: {
     message = input?.everyClashingDayDropped === true ? BOOKING_ALL_DROPPED_MESSAGE : BOOKING_NOTHING_TO_SAVE_MESSAGE
   } else if (kept === 0) {
     kind = 'notSaved'
-    message = text(refused?.message) || BOOKING_NOT_SAVED_MESSAGE
-  } else if (refused) {
+    message = refused.length > 1 ? refusedText(refused, false) : text(refused[0]?.message) || BOOKING_NOT_SAVED_MESSAGE
+  } else if (refused.length > 0) {
     kind = 'savedWithProblem'
-    message = text(refused.message) || BOOKING_NOT_SAVED_MESSAGE
+    // An edit is one booking: only why it was not saved.
+    message = edit
+      ? text(refused[0].message) || BOOKING_NOT_SAVED_MESSAGE
+      : partialSaveMessage(
+          refusedText(refused, true),
+          results.filter((result) => result.status === 'saved' || result.status === 'queued').map((result) => text(result.label))
+        )
   } else if (queued) {
     kind = 'pendingSync'
     message = text(queued.message) || PENDING_SYNC_MESSAGE
@@ -167,12 +220,14 @@ export function bookingSaveOutcome(input: {
   if (edit && (kind === 'confirmed' || (kind === 'nothingToSave' && input?.everyClashingDayDropped !== true))) {
     return { kind: 'confirmed', title: 'Booking saved', message: BOOKING_EDIT_SAVED_MESSAGE, clearsSelection: true, closesScreen: true }
   }
+  // 1.200.0 (§37): a new booking that was refused keeps its page open with what was chosen, also when others were saved.
+  const closes = kind !== 'notSaved' && (kind !== 'savedWithProblem' || edit)
   return {
     kind,
     title: edit && kind === 'savedWithProblem' ? OUTCOME_TITLES.notSaved : OUTCOME_TITLES[kind],
     message,
-    clearsSelection: kind !== 'notSaved',
-    closesScreen: kind !== 'notSaved',
+    clearsSelection: closes,
+    closesScreen: closes,
   }
 }
 

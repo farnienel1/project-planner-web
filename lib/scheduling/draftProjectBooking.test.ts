@@ -293,6 +293,20 @@ test('bookings that change while the form is open: a new clash asks, answers sta
   assert.deepEqual(carryDayDecisionsOverNewBookings(answered, gone).dayStates, { a: 'free', b: 'removed' })
 })
 
+test("a ✓ comes back when a booking that was there for a moment goes again: this form's own, refused by the server", async () => {
+  const { acceptDayClash, removeDayFromPerson, carryDayDecisionsOverNewBookings: carry } = await import('./draftProjectBooking')
+  const read = (...ids: string[]) => ({ ...picked, dayStates: { a: ids.length ? ('clash_pending' as const) : ('free' as const) }, clashByDay: ids.length ? { a: ids.map(heldClash) } : {} })
+  const waits = carry(acceptDayClash(read('A'), 'a'), read('A', 'OWN'))
+  assert.equal(waits.dayStates.a, 'clash_pending')
+  assert.equal(carry(waits, read('a')).dayStates.a, 'clash_accepted', 'nothing left that nobody was asked about')
+  assert.equal(carry(carry(waits, read('A', 'OWN')), read('A')).dayStates.a, 'clash_accepted', 'also when it was read twice')
+  assert.equal(carry(waits, read('A', 'OTHER')).dayStates.a, 'clash_pending')
+  assert.equal(carry(waits, read()).dayStates.a, 'free')
+  assert.equal(carry(acceptDayClash(waits, 'a'), read('A', 'OWN')).dayStates.a, 'clash_accepted', 'asked again and answered')
+  assert.equal(carry(removeDayFromPerson(waits, 'a'), read('A')).dayStates.a, 'removed')
+  assert.equal(carry(read('A', 'OWN'), read('A')).dayStates.a, 'clash_pending', 'never answered')
+})
+
 test("a day this page has just saved is no question, somebody else's booking on another day is", async () => {
   const { savedDaysAreDone, allDraftPeopleResolved } = await import('./draftProjectBooking')
   const rebuilt = {

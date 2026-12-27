@@ -13,7 +13,7 @@ import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useHolidayStore } from '@/lib/stores/holidayStore'
 import { DEFAULT_PAYROLL_POLICY, loadOrganizationDetails, type OrgPayrollTimePolicy } from '@/lib/settings/organizationSettings'
 import { bookingGroups } from '@/lib/bookings/bookingGroup'
-import { bookingBookedByText, organizationOvertimeMultiplier, overtimeMultiplierCreateFields, type PayrollTimePolicyState } from '@/lib/canonical'
+import { bookingBookedByText, organizationOvertimeMultiplier, partialSaveMessage, overtimeMultiplierCreateFields, type PayrollTimePolicyState } from '@/lib/canonical'
 import { CreateOvertimeRateField } from '@/components/overtime/OvertimeRateField'
 import { useOrganizationDocument } from '@/lib/stores/organizationDocumentStore'
 import { dateFromDayKeyInZone } from '@/lib/orgTime/zoneTime'
@@ -38,7 +38,6 @@ import {
   type WizardStep,
   replacesNotYetTaken,
   markReplaced,
-  partialSaveMessage,
   savedDaysAreDone,
 } from '@/lib/scheduling/draftProjectBooking'
 import type { ManagerLocationType } from '@/lib/scheduling/managerSiteBookingUtils'

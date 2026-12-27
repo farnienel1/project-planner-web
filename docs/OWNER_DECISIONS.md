@@ -3315,3 +3315,9 @@ Faults, repaired under the owner's yes to a website, rulebook and Android withou
 | 26 Dec | A new booking the server refuses keeps the page open and says why; with several people it names the person. | done (website, 1.199.0); iPhone in the launch version |
 | 26 Dec | Somebody whose own company is another one could get a second Operatives entry here when qualifications were saved. | done (website, 1.199.0); iPhone with the next sync |
 | 26 Dec | Security rules: the older copy of a job's Health & Safety record cannot be deleted either (part of point 19). | in the rules of 1.199.0, live once published |
+
+## 27 December: a full audit of the code before launch
+
+| Date | Decision | Status |
+|---|---|---|
+| 27 Dec | **A full code audit** (owner: "do a full audit for anything you can see that needs improving code wise"). Faults on the website that need no choice are repaired, each after its own review; whatever changes pay, a step on the iPhone, a security rule or who may do what is asked first. | repairs on the website: under way; the questions: asked 27 Dec, open |

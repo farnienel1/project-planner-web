@@ -2,7 +2,7 @@
 
 import { plainErrorMessage } from '@/lib/errors/plainError'
 import { create } from 'zustand'
-import { collection, deleteDoc, doc, getDocs, onSnapshot, query, serverTimestamp, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore'
+import { collection, deleteDoc, doc, getDocFromServer, getDocs, onSnapshot, query, serverTimestamp, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore'
 import {
   captureOrganizationContext,
   jobRecordIds,
@@ -20,6 +20,7 @@ import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { dateFromDayKeyInZone, dayKeyInZone } from '@/lib/orgTime/zoneTime'
 import { db } from '@/lib/firebase/config'
 import { listenToList } from '@/lib/firebase/firstAnswer'
+import { serverCopyOf } from '@/lib/firebase/newRecordWrite'
 import { withAuthReadRetry } from '@/lib/firebase/waitForAuthToken'
 import type { MaterialSendRecord, ProjectMaterialLine } from '@/types'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
@@ -467,41 +468,48 @@ export const useMaterialProjectStore = create<MaterialProjectState>((set, get) =
     })
     if (!document) throw new Error('This send could not be recorded.')
     const payload = withTimestamps(document)
-    await setDoc(doc(db, 'organizations', organizationId, 'materialSendRecords', id), payload)
+    const captured = captureOrganizationContext()
+    const ref = doc(db, 'organizations', organizationId, 'materialSendRecords', id)
+    await setDoc(ref, payload).catch(async (error: unknown) => {
+      // When the answer is lost the SDK sends the record again, and the rules refuse a manager the second one: it is there.
+      if ((await serverCopyOf(() => getDocFromServer(ref))).state !== 'found') throw error
+    })
     const mapped = mapSendRecord(id, payload)
-    if (mapped) {
+    // The sheet does not wait for a slow save: another company may be open by now.
+    if (mapped && organizationContextStillCurrent(organizationId, captured)) {
       set({ sendRecords: [mapped, ...get().sendRecords.filter((r) => r.id !== id)] })
     }
   },
 
   updateMaterialWorkflowStatuses: async (organizationId, materialIds, requestType) => {
     const now = new Date()
-    const next = [...get().materials]
+    const sent = new Map<string, Pick<ProjectMaterialLine, 'status' | 'lastSentAt' | 'lastSentRequestType'>>()
     const writes: Promise<void>[] = []
     // Only these fields: the security rules' material update path lets staff who are not the line's owner change only
     // status, lastSentAt, lastSentRequestType and updatedAt (plus updatedBy / updatedFrom, which must name the writer
     // and the app when present; not sent here).
     for (const materialId of materialIds) {
-      const index = next.findIndex((row) => row.id === materialId)
-      if (index < 0) continue
+      const line = get().materials.find((row) => row.id === materialId)
+      if (!line) continue
       // `materialSendStatusUpdate`: an ordered line is never moved back to sent-for-quote.
-      const update = materialSendStatusUpdate(next[index].status, requestType, now.getTime())
+      const update = materialSendStatusUpdate(line.status, requestType, now.getTime())
       if (!update) continue
+      const ref = doc(db, 'organizations', organizationId, 'materials', materialId)
       writes.push(
-        updateDoc(doc(db, 'organizations', organizationId, 'materials', materialId), {
-          ...withTimestamps(update),
-          updatedAt: serverTimestamp(),
-        })
+        updateDoc(ref, { ...withTimestamps(update), updatedAt: serverTimestamp() }).then(
+          () => void sent.set(materialId, { status: update.set.status, lastSentAt: now, lastSentRequestType: update.set.lastSentRequestType }),
+          async (error: unknown) => {
+            // A line a colleague has just deleted has nothing left to mark.
+            if ((await serverCopyOf(() => getDocFromServer(ref))).state !== 'missing') throw error
+          }
+        )
       )
-      next[index] = {
-        ...next[index],
-        status: update.set.status,
-        lastSentAt: now,
-        lastSentRequestType: update.set.lastSentRequestType,
-      }
     }
-    await Promise.all(writes)
-    set({ materials: next })
+    const results = await Promise.allSettled(writes)
+    // Onto the list as it is now: it can have changed while the server had not answered.
+    set({ materials: get().materials.map((row) => (sent.has(row.id) ? { ...row, ...sent.get(row.id) } : row)) })
+    const failed = results.find((result) => result.status === 'rejected')
+    if (failed) throw failed.reason
   },
 
   deleteMaterialLine: async (organizationId, materialId) => {

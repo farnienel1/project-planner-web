@@ -6,30 +6,10 @@
  * from the Firebase SDK gives the screen's `fallback`, and the reason where the person can act on it.
  */
 
+import { failureMessage, NO_CONNECTION_REASON, serverErrorReason, SERVER_REFUSED_REASON } from '@/lib/canonical/serverErrorReason'
+
 const SDK_WORDS =
   /^\[?(Firebase|FirebaseError)\b|^Missing or insufficient permissions|^PERMISSION[_ -]DENIED|^Failed to get documents? (from|because)|^Function \w+\(\) called with/i
-
-const REFUSED = 'The server refused it.'
-const NO_CONNECTION = 'Check your connection and try again.'
-
-const REASONS: Readonly<Record<string, string>> = {
-  'permission-denied': REFUSED,
-  'storage/unauthorized': REFUSED,
-  'functions/permission-denied': REFUSED,
-  unavailable: NO_CONNECTION,
-  'deadline-exceeded': NO_CONNECTION,
-  'functions/unavailable': NO_CONNECTION,
-  'storage/retry-limit-exceeded': NO_CONNECTION,
-  'auth/network-request-failed': NO_CONNECTION,
-  unauthenticated: 'Sign in again, then try once more.',
-  'storage/unauthenticated': 'Sign in again, then try once more.',
-  'auth/user-token-expired': 'Sign in again, then try once more.',
-  'auth/requires-recent-login': 'Sign in again, then try once more.',
-  'auth/wrong-password': 'The password is not right.',
-  'auth/invalid-credential': 'The password is not right.',
-  'auth/too-many-requests': 'Too many tries. Wait a few minutes, then try again.',
-  'auth/user-disabled': 'This login is switched off.',
-}
 
 function codeOf(error: unknown): string {
   return typeof error === 'object' && error !== null && 'code' in error ? String((error as { code?: unknown }).code ?? '') : ''
@@ -44,11 +24,11 @@ export function isSdkError(error: unknown): boolean {
 /** The reason alone, for a place inside another sentence: the app's own words or a plain one; '' when there is none. */
 export function plainErrorReason(error: unknown): string {
   if (error instanceof Error && error.message && !isSdkError(error)) return error.message
-  const known = REASONS[codeOf(error)]
+  const known = serverErrorReason(codeOf(error))
   if (known) return known
   const words = error instanceof Error ? error.message : ''
-  if (/client is offline/i.test(words)) return NO_CONNECTION
-  return /insufficient permissions|permission[_ -]denied/i.test(words) ? REFUSED : ''
+  if (/client is offline/i.test(words)) return NO_CONNECTION_REASON
+  return /insufficient permissions|permission[_ -]denied/i.test(words) ? SERVER_REFUSED_REASON : ''
 }
 
 /**
@@ -59,13 +39,9 @@ export function plainErrorMessage(error: unknown, fallback: string): string {
   const reason = plainErrorReason(error)
   const own = error instanceof Error && reason !== '' && reason === error.message
   if (!reason || (!fallback && !own)) return fallback
-  if (!fallback) return reason
-  if (!/^[A-Z]/.test(fallback)) return fallback.endsWith('.') ? reason : reason.replace(/\.$/, '')
-  if (own) return reason
-  if (reason === REFUSED && /refused/i.test(fallback)) return fallback
-  // "Could not save this client. Try again. Check your connection and try again." says it twice.
-  const said = fallback.replace(/([.!?])\s+(Please )?try again\.?$/i, '$1')
-  return `${/[.!?]$/.test(said) ? said : `${said}.`} ${reason}`
+  // Words the app threw itself are a whole sentence of their own.
+  if (own && (!fallback || /^[A-Z]/.test(fallback))) return reason
+  return failureMessage(fallback, reason)
 }
 
 /**
@@ -73,5 +49,5 @@ export function plainErrorMessage(error: unknown, fallback: string): string {
  * this person's to see: it is "not found" here. Any other failure says it could not be read, never that it is not there.
  */
 export function notShownMessage(error: unknown, notFound: string, couldNotLoad: string): string {
-  return plainErrorReason(error) === REFUSED ? notFound : plainErrorMessage(error, couldNotLoad)
+  return plainErrorReason(error) === SERVER_REFUSED_REASON ? notFound : plainErrorMessage(error, couldNotLoad)
 }

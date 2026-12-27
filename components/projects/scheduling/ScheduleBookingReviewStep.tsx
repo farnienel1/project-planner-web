@@ -23,18 +23,20 @@ function DayChip({
 }) {
   const removed = state === 'removed'
   const accepted = state === 'clash_accepted'
+  // A clash that came in on this page: nobody has given it a ✓ yet.
+  const waiting = state === 'clash_pending'
 
   return (
     <span
       className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium ${
         removed
           ? 'bg-slate-100 text-slate-400 line-through'
-          : accepted
+          : accepted || waiting
             ? 'bg-amber-50 text-amber-800'
             : 'bg-blue-50 text-blue-700'
       }`}
     >
-      {!removed && <span className="font-bold">✓</span>}
+      {!removed && <span className="font-bold">{waiting ? '⚠' : '✓'}</span>}
       {format(date, 'EEE d MMM')}
     </span>
   )
@@ -179,7 +181,7 @@ export function ScheduleBookingReviewStep({
                     {slots
                       .filter((slot) => {
                         const state = person.dayStates[slotKey(slot.date)]
-                        return state === 'clash_accepted' || state === 'clash_replace'
+                        return state === 'clash_accepted' || state === 'clash_replace' || state === 'clash_pending'
                       })
                       .map((slot) => {
                         const key = slotKey(slot.date)

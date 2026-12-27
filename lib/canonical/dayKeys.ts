@@ -17,6 +17,9 @@ export function zoneOrLondon(timeZone?: string | null): string {
   return value || LONDON_TIME_ZONE
 }
 
+/** 1.200.0: how many days a pay report may span: ten years. A shorter limit left later days out of the total unsaid. */
+export const PAY_REPORT_MAX_DAYS = 3660
+
 /** Inclusive list of day keys, capped so a bad range cannot loop forever. */
 export function eachDayKey(startKey: string, endKey: string, timeZone: string, cap = 400): string[] {
   if (!startKey || !endKey || startKey > endKey) return []

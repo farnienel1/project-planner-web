@@ -6,6 +6,7 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useFormWindow } from '@/lib/ui/formWindow'
 import type { Project } from '@/types'
 import type { DashboardNavItem } from '@/lib/navigation/dashboardNavigation'
 import {
@@ -49,6 +50,7 @@ export function CustomiseNavigateSheet({
   const [pickerTick, setPickerTick] = useState(0)
   const [dragIndex, setDragIndex] = useState<number | null>(null)
   const pickerRef = useRef<HTMLDivElement>(null)
+  const { windowRef, background } = useFormWindow({ onClose })
   const available = useMemo(() => availableCatalogItems(config, catalog), [config, catalog])
   // Rulebook 1.21.0: status on the organisation's day (`jobWorkStatus`); a shortcut is offered for jobs not inactive.
   const timeZone = useOrganizationTimeZone()
@@ -97,9 +99,14 @@ export function CustomiseNavigateSheet({
     : []
 
   return (
-    <div className="fixed inset-0 z-80 flex items-start justify-center bg-black/40 p-4 pt-16" onClick={onClose}>
+    <div className="fixed inset-0 z-80 flex items-start justify-center bg-black/40 p-4 pt-16" {...background}>
       <div
-        className="max-h-[85vh] w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl"
+        ref={windowRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Customise Navigate"
+        className="max-h-[85vh] w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-2xl outline-hidden"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">

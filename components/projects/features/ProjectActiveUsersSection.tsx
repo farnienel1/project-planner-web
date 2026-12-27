@@ -34,6 +34,7 @@ import {
 } from '@/lib/projects/activeUsers'
 import type { SubcontractorBookingRow } from '@/lib/weekly-report/weeklyReportData'
 import type { Project } from '@/types'
+import { ErrorBanner } from '@/components/dashboard/PageShell'
 import { EmptyState } from '@/components/ios/primitives'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 
@@ -246,6 +247,7 @@ export function ProjectActiveUsersSection({ project, basePath }: { project: Proj
           {countLabel}
         </p>
       </section>
+      {data.loadError && data.summaries.length > 0 ? <ErrorBanner message={data.loadError} /> : null}
 
       {data.summaries.length === 0 ? (
         <EmptyState

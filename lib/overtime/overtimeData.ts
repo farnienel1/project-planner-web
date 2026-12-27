@@ -141,7 +141,7 @@ export function overtimeBookingInputs(input: {
  * One listener: its rows whenever they change, and (`onRead`) how far it has come. Rows out of this tab's own memory may
  * be only some of them: they are given, but only the server's own answer counts as read (`overtimeReportCheck`).
  */
-function listenRows(
+export function listenRows(
   source: Query,
   onRows: (rows: QueryDocumentSnapshot[]) => void,
   onRead?: (state: OvertimeReadState) => void,

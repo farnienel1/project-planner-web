@@ -240,6 +240,7 @@ export function JobTypesScreen() {
           title="Add New Job Type"
           error={error}
           onCancel={() => setAddOpen(false)}
+          saving={saving}
           footer={
             <button
               type="submit"

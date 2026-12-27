@@ -39,6 +39,15 @@ export function reloadOnceOnStaleChunk(error: unknown): boolean {
   return true
 }
 
+/**
+ * Retry on a screen that crashed. A script that did not arrive is not asked for again by drawing the screen once more, so
+ * then the page itself is loaded again.
+ */
+export function retryScreen(error: unknown, reset: () => void, reload: () => void = () => window.location.reload()): void {
+  if (isChunkLoadError(error)) reload()
+  else reset()
+}
+
 export function clearStaleChunkReloadFlag(): void {
   if (typeof window === 'undefined') return
   try {

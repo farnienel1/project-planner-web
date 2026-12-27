@@ -1,10 +1,13 @@
+'use client'
+
 /**
  * Shared list/detail primitives. Visuals follow the v2 prototype;
  * handlers stay with each screen.
  */
 
-import type { ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { cn } from '@/lib/ui/cn'
+import { useFormWindow } from '@/lib/ui/formWindow'
 import type { SectionHue } from '@/lib/ui/sectionHue'
 
 export function StatusPill({
@@ -103,6 +106,7 @@ export function IosFormModal({
   footer,
   width = 'sm',
   error,
+  saving,
 }: {
   title: string
   onCancel: () => void
@@ -111,20 +115,27 @@ export function IosFormModal({
   width?: 'sm' | 'md'
   /** Why the save was refused: above the button of this window, never on the page behind it. */
   error?: string | null
+  /** While true, Escape and a press outside do not close the window; its Cancel button still does. */
+  saving?: boolean
 }) {
+  const titleId = useId()
+  const { windowRef, background } = useFormWindow({ saving, onClose: onCancel })
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(10,20,40,.4)] p-4" onClick={onCancel}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(10,20,40,.4)] p-4" {...background}>
       <div
+        ref={windowRef}
+        tabIndex={-1}
         role="dialog"
-        aria-labelledby="ios-form-title"
+        aria-modal="true"
+        aria-labelledby={titleId}
         className={cn(
-          'flex max-h-[85vh] w-full flex-col overflow-hidden rounded-[24px] bg-(--card) shadow-(--sh-pop)',
+          'flex max-h-[85vh] w-full flex-col overflow-hidden rounded-[24px] bg-(--card) shadow-(--sh-pop) outline-hidden',
           width === 'md' ? 'max-w-[860px]' : 'max-w-[620px]'
         )}
         onClick={(e) => e.stopPropagation()}
       >
         <header className="flex items-center gap-3.5 px-6 pb-3 pt-[22px]">
-          <h3 id="ios-form-title" className="flex-1 text-xl font-extrabold tracking-tight">
+          <h3 id={titleId} className="flex-1 text-xl font-extrabold tracking-tight">
             {title}
           </h3>
           <button type="button" onClick={onCancel} className="btn sm ghost">
