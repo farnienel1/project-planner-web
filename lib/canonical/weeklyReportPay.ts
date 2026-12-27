@@ -23,7 +23,7 @@ import { timesheetRevisionReportState } from './timesheetRevisions'
 import { signedTimesheetChangeForReports, signedTimesheetLineBookingKey, type SignedPayLine, type TimesheetReportChange } from './timesheetBookingChanges'
 import { timesheetReportWaiting, TIMESHEET_REPORT_AWAITING_APPROVAL_LABEL, TIMESHEET_REPORT_AWAITING_RESIGN_LABEL } from './timesheetClarity'
 import { dayKeyInZone } from '../orgTime/zoneTime'
-import { eachDayKey, isoWeekdayOfDayKey, zoneOrLondon } from './dayKeys'
+import { PAY_REPORT_MAX_DAYS, eachDayKey, isoWeekdayOfDayKey, zoneOrLondon } from './dayKeys'
 import { typedDayKey } from './peopleDocuments'
 import { formatMoney } from './money'
 import { payRateOnDay, roundPennies, type PayRateHistoryRow, type PayRateProfile, type PayRateUser } from './payRate'
@@ -523,7 +523,7 @@ export function weeklyReportPayRows(input: WeeklyReportPayInput): WeeklyReportPa
   const currency = String(input.currency || 'GBP')
   const start = String(input.range?.start || '')
   const end = String(input.range?.end || '')
-  const days = eachDayKey(start, end, zone)
+  const days = eachDayKey(start, end, zone, PAY_REPORT_MAX_DAYS)
   const inRange = (dayKey: string) => Boolean(dayKey) && dayKey >= start && dayKey <= end
   const people = (input.people || []).filter((person) => person && idKey(person.id))
   const byId = new Map<string, WeeklyReportPayPerson>()
@@ -901,7 +901,7 @@ function checkLine(
   const end = input.range.end
   // 1.53.0 (A1): both sides count the same days — the self-employed days and the days of signed non-PAYE lines.
   const signedDays = ctx.signedDays ?? new Set<string>()
-  const selfEmployedDays = eachDayKey(start, end, zone).filter((day) => signedDays.has(day) || !rateOn(person, input, zone, day).isPaye)
+  const selfEmployedDays = eachDayKey(start, end, zone, PAY_REPORT_MAX_DAYS).filter((day) => signedDays.has(day) || !rateOn(person, input, zone, day).isPaye)
   if (selfEmployedDays.length === 0) return null
   const counted = new Set(selfEmployedDays)
   const money = (value: number) => formatMoney(value, currency)
@@ -947,7 +947,7 @@ function checkLine(
     const waiting = timesheetReportWaiting(row.change, { state: revisionState.state, personSigned: fields.operativeSignedAtMs != null, draft: timesheetRevisionIsDraft((row.sheet as Record<string, unknown> | null) ?? null) })
     if (waiting === 'person') awaitingResign = true
     else if (waiting === 'lineManager') awaitingApproval = true
-    const days = eachDayKey(row.startDayKey, row.endDayKey, zone).filter((day) => counted.has(day))
+    const days = eachDayKey(row.startDayKey, row.endDayKey, zone, PAY_REPORT_MAX_DAYS).filter((day) => counted.has(day))
     const approved = ctx.approvedRun(row)
     // 1.167.0: a declined booking lowers the sheet's figure here once the sheet is signed off, as before; until then the
     // report's own pay, which reads the bookings, has nothing to differ from.

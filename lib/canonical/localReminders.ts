@@ -22,6 +22,7 @@ import {
   personQualifications,
   type QualificationOperativeRow,
 } from './operativeQualifications'
+import type { CompanyEmailClaims } from './operativeRowGiven'
 import { noticePersonName } from './notificationRecipients'
 import { orgComplianceReminderDayKey } from './orgComplianceReminders'
 import { resolveMaterialCutOffClock } from './organizationSettings'
@@ -150,7 +151,8 @@ type ReminderOperativeRow = QualificationOperativeRow & { email?: string | null;
 /**
  * The qualification reminders the signed-in person's phone holds: an operative their own qualifications; everyone else
  * those of the active people they line-manage (`lineManagerIds`), each person once. Read from the person's active
- * `operatives` rows (`operativeRowsForPerson`, `personQualifications`). Reminders already due are left out.
+ * `operatives` rows (`operativeRowsForPerson`, `personQualifications`). Reminders already due are left out. 1.200.0: with
+ * `emailClaims` also the rows on an email this company gave the person, as the qualifications page shows them.
  */
 export function qualificationExpiryReminders(input: {
   viewer: QualificationReminderPerson
@@ -158,6 +160,8 @@ export function qualificationExpiryReminders(input: {
   operatives: ReadonlyArray<ReminderOperativeRow>
   nowMs: number
   timeZone?: string | null
+  /** The company's `userEmails` (email → users id), as `operativeRowsForPerson` takes them. */
+  emailClaims?: CompanyEmailClaims | null
 }): QualificationExpiryReminder[] {
   const zone = zoneOrLondon(input.timeZone)
   const viewer = input.viewer
@@ -166,6 +170,7 @@ export function qualificationExpiryReminders(input: {
   const roster = people as ReadonlyArray<PersonRosterRow>
 
   const operatives = input.operatives || []
+  const emailClaims = input.emailClaims
 
   const forPerson = (
     person: QualificationReminderPerson,
@@ -209,12 +214,12 @@ export function qualificationExpiryReminders(input: {
   }
 
   if (permissionLevelOf(viewer) === 'operative') {
-    return forPerson(viewer, 'own', operativeRowsForPerson({ person: viewer, operatives, roster }))?.reminders ?? []
+    return forPerson(viewer, 'own', operativeRowsForPerson({ person: viewer, operatives, roster, emailClaims }))?.reminders ?? []
   }
 
   const viewerIds = new Set(personIdSet(viewer, roster).map(idKey))
   // Every report is on `people`, so the people are folded once for all of them.
-  const rowsOf = operativeRowsByPerson({ operatives, roster })
+  const rowsOf = operativeRowsByPerson({ operatives, roster, emailClaims })
   const seen = new Set<string>()
   const out: QualificationExpiryReminder[] = []
   for (const person of people) {
