@@ -283,6 +283,7 @@ export function TimesheetsScreen({
   const [exportedSort, setExportedSort] = useState<'firstName' | 'lastName' | 'dateNewest' | 'dateOldest'>('dateNewest')
   const [exportedRunKey, setExportedRunKey] = useState('all')
   const paintedListKey = useRef('')
+  const paintedRoster = useRef('')
   const reloadGeneration = useRef(0)
 
   // The recent pay runs the background snapshot repair covers, newest first (the current run when none are given).
@@ -324,6 +325,10 @@ export function TimesheetsScreen({
     const listKey = `${reloadOrganizationId}|${teamTab}`
     const first = paintedListKey.current !== listKey
     paintedListKey.current = listKey
+    // Read for fewer people than there are now: an empty list is not "none" until it is read for all of them.
+    const rosterKey = userIds.join(',')
+    const newPeople = paintedRoster.current !== rosterKey
+    paintedRoster.current = rosterKey
     const failed = () => {
       paintedListKey.current = ''
       setLoadError(TIMESHEETS_LOAD_FAILED_MESSAGE)
@@ -335,7 +340,7 @@ export function TimesheetsScreen({
         setRecordsLoading(false)
         return
       }
-      if (first) setRecordsLoading(true)
+      if (first || newPeople) setRecordsLoading(true)
       setLoadError(null)
       // Wait for the former-person records (admins) so the rows load once with their names.
       if (!formerPeopleReady) return
@@ -365,10 +370,8 @@ export function TimesheetsScreen({
       return
     }
 
-    if (first) {
-      setQueueSheets([])
-      setRecordsLoading(true)
-    }
+    if (first) setQueueSheets([])
+    if (first || newPeople) setRecordsLoading(true)
     setLoadError(null)
     try {
       // 17 Nov follow-up (guardrail 1): every id each listed person goes by (`personIdSet`), so a sheet filed under a
@@ -961,7 +964,9 @@ export function TimesheetsScreen({
     }
   }
 
-  if ((loading && users.length === 0) || (recordsLoading && visible.length === 0)) return <LoadingSpinner />
+  // The list of people is still being read for the first time: nobody can be missing from the list yet.
+  const peopleStillRead = rosterReading && rosterServerOrgId !== organization?.id
+  if ((loading && users.length === 0) || ((recordsLoading || peopleStillRead) && visible.length === 0)) return <LoadingSpinner />
 
   if (loadError) {
     return (

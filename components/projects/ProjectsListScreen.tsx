@@ -41,8 +41,10 @@ type Filter = WorksListTab
 
 export function ProjectsListScreen() {
   const { organization, user } = useAuthStore()
-  const { projects, loading, loadProjects } = useProjectStore()
+  const { projects, projectsLoadedOrgId, loading, error, loadProjects } = useProjectStore()
   const jobsAnswered = useJobListsAnswered(organization?.id, 'projects')
+  // The store's one error is for projects, small works and clients: this list's only while it was not read itself.
+  const loadError = projectsLoadedOrgId !== organization?.id ? error : null
   const accessAnswered = useJobAccessAnswered(organization?.id)
   const { tasks, loadTasks } = useTaskStore()
   const { bookings, loadBookings } = useBookingStore()
@@ -152,8 +154,8 @@ export function ProjectsListScreen() {
       {visible.length === 0 ? (
         <EmptyState
           icon={<FolderIcon className="h-12 w-12" />}
-          title={unmatchedOperative ? 'Jobs couldn’t be matched to you' : 'No projects found'}
-          subtitle={unmatchedOperative ? undefined : emptySubtitle}
+          title={unmatchedOperative ? 'Jobs couldn’t be matched to you' : loadError ? 'Could not load projects' : 'No projects found'}
+          subtitle={unmatchedOperative ? undefined : (loadError ?? emptySubtitle)}
         />
       ) : (
         <>

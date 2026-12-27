@@ -40,7 +40,7 @@ export function ScheduleSubcontractorForm({
 }) {
   const router = useRouter()
   const { organization, user } = useAuthStore()
-  const { subcontractors, loading: subcontractorsLoading, loadSubcontractors } = useSubcontractorStore()
+  const { subcontractors, loading: subcontractorsLoading, error: subcontractorsError, loadSubcontractors } = useSubcontractorStore()
 
   const [month, setMonth] = useState(new Date())
   const [quickDays, setQuickDays] = useState<number | null>(null)
@@ -259,7 +259,7 @@ export function ScheduleSubcontractorForm({
         </div>
         <div className="max-h-56 space-y-2 overflow-y-auto card pad">
           {filteredSubcontractors.length === 0 ? (
-            <p className="text-sm text-slate-500">{subcontractorsLoading ? 'Loading…' : 'No sub contractors found.'}</p>
+            <p className="text-sm text-slate-500">{subcontractorsLoading ? 'Loading…' : (subcontractors.length === 0 && subcontractorsError) || 'No sub contractors found.'}</p>
           ) : (
             filteredSubcontractors.map((sub) => (
               <button

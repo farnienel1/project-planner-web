@@ -117,7 +117,11 @@ function SubcontractorsScreenInner({ selectedId }: { selectedId?: string }) {
 
   const list = (
     <div className="stack" style={{ gap: 12 }}>
-      {filtered.length === 0 ? (
+      {filtered.length === 0 && error && subcontractors.length === 0 ? (
+        <div className="empty card pad">
+          <h3>Could not load sub contractors</h3>
+        </div>
+      ) : filtered.length === 0 ? (
         <div className="empty card pad">
           <h3>No sub contractors yet</h3>
           <p>Add your first sub contractor to start booking them to projects and small works.</p>

@@ -212,6 +212,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
   const { users, loadUsers } = useOrgUserStore()
   const notifications = useNotificationStore((s) => s.notifications)
   const loadNotifications = useNotificationStore((s) => s.loadNotifications)
+  const notificationsEmptyText = useNotificationStore((s) => s.error ?? (s.loading ? 'Loading…' : 'You’re all caught up.'))
   const markAsRead = useNotificationStore((s) => s.markAsRead)
   const markAllAsRead = useNotificationStore((s) => s.markAllAsRead)
   // Every id of the signed-in person (`personIdSet`): the inbox owner ids.
@@ -739,6 +740,7 @@ function AppShellInner({ children }: { children: ReactNode }) {
                     open={notifOpen}
                     onClose={() => setNotifOpen(false)}
                     notifications={visibleNotifications}
+                    emptyText={notificationsEmptyText}
                     user={user}
                     onOpenRow={(row) => {
                       if (organization?.id) void markAsRead(organization.id, row.id).catch(() => undefined)

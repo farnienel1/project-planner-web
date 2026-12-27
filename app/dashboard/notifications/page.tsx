@@ -24,7 +24,7 @@ type FilterOption = 'Newest' | 'Oldest' | 'Date'
 export default function NotificationsPage() {
   const { user, organization } = useAuthStore()
   const users = useOrgUserStore((state) => state.users)
-  const { notifications, loadNotifications, markAsRead, markAllAsRead } = useNotificationStore()
+  const { notifications, loading, error, loadNotifications, markAsRead, markAllAsRead } = useNotificationStore()
   // Every id of the signed-in person: the inbox lists rows addressed to any of them (`inboxNotificationVisibleToUser`).
   const ownerIds = useMemo(() => inboxOwnerIds(user, users), [user, users])
   const [filter, setFilter] = useState<FilterOption>('Newest')
@@ -103,11 +103,13 @@ export default function NotificationsPage() {
           </label>
         </div>
       </div>
-      {rows.length === 0 ? (
+      {rows.length === 0 && loading ? (
+        <p className="text-sm text-(--ink3)">Loading notifications…</p>
+      ) : rows.length === 0 ? (
         <EmptyState
           icon={<BellSlashIcon className="h-16 w-16" />}
-          title="No Notifications"
-          subtitle="You're all caught up!"
+          title={error ? 'Could not load notifications' : 'No Notifications'}
+          subtitle={error ?? "You're all caught up!"}
         />
       ) : (
         <div className="rows">

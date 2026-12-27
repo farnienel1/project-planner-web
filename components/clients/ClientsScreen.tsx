@@ -138,7 +138,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
   const router = useRouter()
   const { navigate: navigateTo, prefetch, pendingHref } = usePendingNavigation()
   const { user, organization } = useAuthStore()
-  const { clients, projects, smallWorks, loadClients, loadProjects, loadSmallWorks, createClient, updateClient, deleteClient } =
+  const { clients, projects, smallWorks, loadClients, loadProjects, loadSmallWorks, createClient, updateClient, deleteClient, clientsLoadedOrgId, error: loadError } =
     useProjectStore()
   const clientsAnswered = useJobListsAnswered(organization?.id, 'clients')
   const { bookings, loadBookings } = useBookingStore()
@@ -305,7 +305,9 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
 
   const list = (
     <div className="rows">
-      {clients.length === 0 ? (
+      {clients.length === 0 && loadError && clientsLoadedOrgId !== organization?.id ? (
+        <EmptyState icon={<UserGroupIcon className="h-12 w-12" />} title="Could not load clients" subtitle={loadError} hue="blue" />
+      ) : clients.length === 0 ? (
         <EmptyState
           icon={<UserGroupIcon className="h-12 w-12" />}
           title="No clients added yet"

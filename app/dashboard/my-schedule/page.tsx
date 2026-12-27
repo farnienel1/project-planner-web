@@ -36,18 +36,19 @@ import { webJobAccessViewer } from '@/lib/access/readPlan'
 import { enforcedReadsFor } from '@/lib/access/securitySwitches'
 import { MyScheduleSelfBookingScreen } from '@/components/schedule/MyScheduleSelfBookingScreen'
 import { MyScheduleReadOnlyScreen } from '@/components/schedule/MyScheduleReadOnlyScreen'
-import { LoadingSpinner } from '@/components/dashboard/PageShell'
+import { ErrorBanner, LoadingSpinner } from '@/components/dashboard/PageShell'
 import type { Booking } from '@/types'
 import { bookingRowText } from '@/lib/scheduling/bookingRowHours'
 
 function MySchedulePageContent() {
   const router = useRouter()
   const { user, organization, loading } = useAuthStore()
-  const { bookings, loadBookings, loading: bookingsLoading, updateBooking, deleteBooking } = useBookingStore()
+  const { bookings, loadBookings, loading: bookingsLoading, ready: bookingsReady, error: bookingsError, updateBooking, deleteBooking } = useBookingStore()
   const {
     managerSiteBookings,
     loadManagerSiteBookings,
     loading: managerBookingsLoading,
+    error: managerBookingsError,
   } = useManagerScheduleStore()
   const { operatives, loadOperatives, managers, operativesLoadedOrgId, error: rosterError } = useOperativeStore()
   const { users, userIdAliases, loadUsers } = useOrgUserStore()
@@ -320,8 +321,14 @@ function MySchedulePageContent() {
     )
   }
 
+  // Bookings that could not be read: said above the days, which would otherwise look free.
+  const unread = (!bookingsReady && bookingsError) || (!isOperativeMode(user) && managerBookingsError)
+  const unreadBanner = unread ? <div className="mb-4" role="alert"><ErrorBanner message={unread} /></div> : null
+
   if (selfBooking) {
     return (
+      <>
+      {unreadBanner}
       <MyScheduleSelfBookingScreen
         userId={user.id}
         organizationId={organization.id}
@@ -332,10 +339,13 @@ function MySchedulePageContent() {
         canEditBookings={canBookWork(user)}
         clashMarkers={clashMarkers}
       />
+      </>
     )
   }
 
   return (
+    <>
+    {unreadBanner}
     <MyScheduleReadOnlyScreen
       organizationName={organization.name || 'your organisation'}
       organizationId={organization.id}
@@ -355,6 +365,7 @@ function MySchedulePageContent() {
       clashMarkers={clashMarkers}
       calendarRows={calendarRows}
     />
+    </>
   )
 }
 
