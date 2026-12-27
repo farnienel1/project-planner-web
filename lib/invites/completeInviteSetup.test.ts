@@ -113,3 +113,24 @@ test('1.31.1 (S-1): the membership is written in the accept batch, in the invite
   const later = source.indexOf('await ensurePrimaryOrgMembership(authUid, record.organizationId, plan.role)')
   assert.ok(source.lastIndexOf('try {', later) > used, 'the fallback membership write never stops the setup')
 })
+
+test('somebody who has an account already opens the company they just joined, also after the emailed code', () => {
+  const setup = readFileSync(new URL('./completeInviteSetup.ts', import.meta.url), 'utf8')
+  const another = setup.slice(setup.indexOf('if (plan.mode === \'existingAccount\' && plan.joinsAnotherCompany)'), setup.indexOf('// 4. Copy the placeholder'))
+  const inOrder = ['await acceptIntoAnotherCompany(', 'writeWebActiveOrg(authUid, record.organizationId)', 'await waitForOrganizationClaims(', 'return { joinedCompanyId: record.organizationId }']
+  assert.deepEqual(inOrder.map((step) => another.indexOf(step)).sort((a, b) => a - b), inOrder.map((step) => another.indexOf(step)))
+  assert.ok(inOrder.every((step) => another.includes(step)))
+  // Invited again by their own company: that one, not a third one this browser had open.
+  assert.match(setup, /if \(plan\.mode === 'existingAccount'\) \{\s+writeWebActiveOrg\(authUid, record\.organizationId\)\s+return \{ joinedCompanyId: record\.organizationId \}/)
+  assert.equal(setup.split('writeWebActiveOrg(authUid').length, 4)
+  assert.ok(another.lastIndexOf('writeWebActiveOrg(') > another.indexOf('await askForStaffEntries('), 'and last, after the sign-in wrote the old one back')
+  const page = readFileSync(new URL('../../app/setup-password/SetupPasswordClient.tsx', import.meta.url), 'utf8')
+  assert.match(page, /if \(joinedCompanyId\) window\.location\.assign\(`\/dashboard\?switchOrg=\$\{encodeURIComponent\(joinedCompanyId\)\}`\)\s+else router\.push\('\/dashboard'\)/)
+})
+
+test('a lost connection after the invitation was used does not end the setup', () => {
+  const setup = readFileSync(new URL('./completeInviteSetup.ts', import.meta.url), 'utf8')
+  assert.equal(setup.split('await grantMfaSkip(').length, 2, 'asked in one place only')
+  assert.match(setup, /async function skipCodeAfterSetup\(invitationId: string\) \{\s+try \{[^}]+\} = await import[^}]+await grantMfaSkip\(\{ invitationId \}\)\s+\} catch \(error\) \{/)
+  assert.equal(setup.split('await skipCodeAfterSetup(').length, 3)
+})

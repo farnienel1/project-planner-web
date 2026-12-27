@@ -150,6 +150,12 @@ test('somebody switched off here gets none', async () => {
   assert.deepEqual(created, [])
 })
 
+test('somebody switched off in their own company, and active here, gets one', async () => {
+  docs['users/kay'].isActive = false
+  assert.equal((await ask(['kay'])).body.made, 1)
+  assert.deepEqual(created, [`organizations/${ORG}/operatives/kay`])
+})
+
 test('somebody of another company whose entry is on the email this company gave them keeps that one, with what is on it', async () => {
   docs[`organizations/${ORG}/userEmails/kay@here.test`] = { userId: 'kay' }
   // On the second page of the list.

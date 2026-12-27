@@ -33,7 +33,7 @@ import { timesheetListHoursText, timesheetRevisionLabel, personSignatureName,
 } from '@/lib/canonical'
 import { emptyTimesheetDraft, type TimesheetDraft } from '@/lib/timesheets/timesheetDraft'
 import { draftTimesheetTotals } from '@/lib/timesheets/timesheetAdjustments'
-import { SIGNED_OFF_EDIT_NOTE, userTimesheetSelfSigned } from '@/lib/timesheets/timesheetApprovalPolicy'
+import { SIGNED_OFF_LIST_NOTE, userTimesheetSelfSigned } from '@/lib/timesheets/timesheetApprovalPolicy'
 import {
   SENSITIVE_EXPORT_OPTION_LABEL,
   canViewSensitiveProfile,
@@ -997,7 +997,7 @@ export function TimesheetsScreen({
     teamTab === 'exported'
       ? 'Exported timesheets stay here for years. Open a row to edit agreed days, price work or expenses; those changes feed the weekly report.'
       : teamTab === 'signed'
-        ? `Counter-signed and ready. Email and export sends timesheet PDFs to your email for filing. ${SIGNED_OFF_EDIT_NOTE}`
+        ? `Counter-signed and ready. Email and export sends timesheet PDFs to your email for filing. ${SIGNED_OFF_LIST_NOTE}`
         : 'People appear here only after they have signed their own timesheet. Unsigned booked hours stay on My Timesheets until they sign.'
 
   if (teamTab === 'exported') {
@@ -1109,7 +1109,7 @@ export function TimesheetsScreen({
       {teamTab === 'signed' ? (
         <Card>
         <div className="pu-card-b">
-          <Note tone="green">{SIGNED_OFF_EDIT_NOTE}</Note>
+          <Note tone="green">{SIGNED_OFF_LIST_NOTE}</Note>
           {user && canViewSensitiveProfile({ viewerRole: staffAccountRole(user), viewerUserId: user.id, subjectUserId: '' }) ? (
             <label className="pu-form-label" style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
               <input type="checkbox" checked={exportTaxIds} onChange={(e) => setExportTaxIds(e.target.checked)} />
