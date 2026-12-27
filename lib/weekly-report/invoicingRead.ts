@@ -11,8 +11,8 @@ function storageKey(organizationId: string): string {
 export function rememberInvoicingSettings(organizationId: string, settings: OrgInvoicingSettings): void {
   if (!organizationId) return
   memory.set(organizationId, settings)
-  if (typeof sessionStorage === 'undefined') return
   try {
+    if (typeof sessionStorage === 'undefined') return
     sessionStorage.setItem(storageKey(organizationId), JSON.stringify(settings))
   } catch {
     /* The in-memory copy still covers this visit. */
@@ -23,8 +23,8 @@ export function readRememberedInvoicing(organizationId: string): OrgInvoicingSet
   if (!organizationId) return null
   const cached = memory.get(organizationId)
   if (cached) return cached
-  if (typeof sessionStorage === 'undefined') return null
   try {
+    if (typeof sessionStorage === 'undefined') return null
     const raw = sessionStorage.getItem(storageKey(organizationId))
     if (!raw) return null
     const parsed = JSON.parse(raw) as OrgInvoicingSettings

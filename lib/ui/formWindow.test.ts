@@ -44,6 +44,11 @@ test('a window closes only on a press that began and ended on the grey around it
   assert.equal(window.closed(), 1, 'a click outside')
 })
 
+test('My Schedule: the sheet lets go of the keyboard while "Check these days" is asked', () => {
+  const screen = readFileSync('components/schedule/MyScheduleSelfBookingScreen.tsx', 'utf8')
+  assert.match(screen, /open: bookSheetDay !== null && leaveGate\.dialog === null,\s+saving: busy \|\| leaveGate\.dialog !== null,/)
+})
+
 test('nothing outside closes a window that is saving', () => {
   const window = windowOf(true)
   window.press('grey', 'grey')
@@ -51,14 +56,17 @@ test('nothing outside closes a window that is saving', () => {
 })
 
 test('Escape closes the innermost window alone, and a Tab it handled is not handled again', () => {
-  const keyed = (key: string, defaultPrevented = false) => {
+  const keyed = (key: string, defaultPrevented = false, isComposing = false) => {
     const seen = { stopped: 0, closed: 0, looked: 0 }
     const node = { querySelectorAll: () => ((seen.looked += 1), []) }
-    const event = { key, defaultPrevented, stopPropagation: () => (seen.stopped += 1), preventDefault: () => undefined }
+    const event = { key, defaultPrevented, isComposing, stopPropagation: () => (seen.stopped += 1), preventDefault: () => undefined }
     formWindowKey(event as never, node as never, () => (seen.closed += 1))
     return seen
   }
   assert.deepEqual(keyed('Escape'), { stopped: 1, closed: 1, looked: 0 })
+  // An Escape that ended a word being composed, or closed the browser's own list, is not one for the window.
+  assert.deepEqual(keyed('Escape', false, true), { stopped: 0, closed: 0, looked: 0 })
+  assert.deepEqual(keyed('Escape', true), { stopped: 0, closed: 0, looked: 0 })
   assert.deepEqual(keyed('Tab', true), { stopped: 0, closed: 0, looked: 0 })
   assert.deepEqual(keyed('a'), { stopped: 0, closed: 0, looked: 0 })
 })

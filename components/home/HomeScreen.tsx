@@ -1006,8 +1006,12 @@ export function HomeScreen() {
           showHint={hint}
           onToggleCustomise={() => setCustomise((v) => !v)}
           onDismissHint={() => {
-            localStorage.setItem(homeQuickActionHintStorageKey(user.id), '1')
             setHint(false)
+            try {
+              localStorage.setItem(homeQuickActionHintStorageKey(user.id), '1')
+            } catch {
+              /* storage is full or blocked: the hint is back at the next visit */
+            }
           }}
           onRemove={(id) => persistActions(actionIds.filter((x) => x !== id))}
           onAdd={() => setAddOpen(true)}

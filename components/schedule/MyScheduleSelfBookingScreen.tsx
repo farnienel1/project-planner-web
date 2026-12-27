@@ -283,9 +283,10 @@ export function MyScheduleSelfBookingScreen({
   const [projectStatus, setProjectStatus] = useState<JobFilter>('active')
   const [smallStatus, setSmallStatus] = useState<JobFilter>('active')
   const [bookSheetDay, setBookSheetDay] = useState<Date | null>(null)
-  // Not closed under a save or the "Check these days" question asked from it.
+  // Not closed under a save or the "Check these days" question asked from it. That question stands outside the sheet, so
+  // the sheet lets go of the Tab key until it is answered.
   const { windowRef: bookSheetRef, background: bookSheetBackground } = useFormWindow({
-    open: bookSheetDay !== null,
+    open: bookSheetDay !== null && leaveGate.dialog === null,
     saving: busy || leaveGate.dialog !== null,
     onClose: () => setBookSheetDay(null),
   })

@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useState } from 'react'
+import { reportCaught } from '@/lib/clientErrors/reportCaught'
 import { LEAVE_NOT_SAVED_MESSAGE, leaveDecisionErrorText } from '@/lib/stores/holidayStore'
 
 /**
@@ -16,7 +17,10 @@ export function useLeaveDecision(): {
   const [decisionError, setDecisionError] = useState<string | null>(null)
   const decide = useCallback((decision: Promise<void>) => {
     setDecisionError(null)
-    return decision.catch((error) => setDecisionError(leaveDecisionErrorText(error) ?? LEAVE_NOT_SAVED_MESSAGE))
+    return decision.catch((error) => {
+      setDecisionError(leaveDecisionErrorText(error) ?? LEAVE_NOT_SAVED_MESSAGE)
+      reportCaught(error)
+    })
   }, [])
   const clearDecisionError = useCallback(() => setDecisionError(null), [])
   return { decisionError, decide, clearDecisionError }

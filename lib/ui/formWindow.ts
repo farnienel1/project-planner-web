@@ -13,6 +13,8 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), selec
 /** A key pressed inside the open window `node`. A window inside a window answers first and alone. */
 export function formWindowKey(event: KeyboardEvent, node: HTMLElement, onEscape: () => void): void {
   if (event.key === 'Escape') {
+    // Meant for something else: letters still being composed, or a list the browser has just closed with it.
+    if (event.isComposing || event.defaultPrevented) return
     event.stopPropagation()
     onEscape()
     return

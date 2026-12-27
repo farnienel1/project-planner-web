@@ -26,7 +26,7 @@ test('a leave step the database refuses is kept as words, never an error nobody 
   await decide(Promise.reject(Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' })))
   await decide(Promise.reject(Object.assign(new Error('offline'), { code: 'unavailable' })))
   await decide(Promise.resolve())
-  assert.match(hook, /setDecisionError\(leaveDecisionErrorText\(error\) \?\? LEAVE_NOT_SAVED_MESSAGE\)/)
+  assert.match(hook, /setDecisionError\(leaveDecisionErrorText\(error\) \?\? LEAVE_NOT_SAVED_MESSAGE\)\s+reportCaught\(error\)/)
 })
 
 test('booking, changing, approving, declining and removing leave for somebody all go through it', () => {

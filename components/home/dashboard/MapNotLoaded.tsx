@@ -1,4 +1,5 @@
 import type { ComponentType } from 'react'
+import { reportCaught } from '@/lib/clientErrors/reportCaught'
 
 /** Home's map card when its script did not arrive. The rest of Home stays; only a reload asks for the script again. */
 export function MapNotLoaded() {
@@ -11,5 +12,8 @@ export function MapNotLoaded() {
 
 /** The map card's script, or `MapNotLoaded` in its place. */
 export function orMapNotLoaded<Props>(card: Promise<{ default: ComponentType<Props> }>): Promise<{ default: ComponentType<Props> }> {
-  return card.catch(() => ({ default: MapNotLoaded }))
+  return card.catch((error) => {
+    reportCaught(error)
+    return { default: MapNotLoaded }
+  })
 }

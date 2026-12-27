@@ -6,6 +6,7 @@ import { loadWithFakeFirestore, resetFirestore, store, writes } from '../testing
 import { homeCountStorage } from '../home/homeLoadDisplay.ts'
 import { saveQuickActionOrder } from '../home/quickActions.ts'
 import { saveOverviewMetrics } from '../home/overviewMetrics.ts'
+import { readRememberedInvoicing, rememberInvoicingSettings } from '../weekly-report/invoicingRead.ts'
 import { clearWebActiveOrg, readWebActiveOrg, writeWebActiveOrg } from '../orgMembership/webActiveOrg.ts'
 
 const { loadNotificationPreferencesFromFirestore, loadUserNotificationPreferences, saveNotificationPreferences, saveUserNotificationPreferences } =
@@ -49,6 +50,10 @@ test('Home and the open company work in a browser that blocks site data', () => 
   assert.equal(readWebActiveOrg('sam'), null)
   writeWebActiveOrg('sam', 'ORG-A')
   clearWebActiveOrg('sam')
+  assert.equal(readRememberedInvoicing('ORG-A'), null)
+  const settings = { paymentRunMode: 'date_ranges' } as Parameters<typeof rememberInvoicingSettings>[1]
+  rememberInvoicingSettings('ORG-A', settings)
+  assert.equal(readRememberedInvoicing('ORG-A'), settings)
   assert.doesNotMatch(readFileSync('components/home/HomeScreen.tsx', 'utf8'), /typeof sessionStorage|\bsessionStorage\./)
 })
 
