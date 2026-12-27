@@ -59,6 +59,7 @@ export function OperativeQualificationsEditor({
   showReportLink = false,
   variant,
   unsavedSave,
+  onDiscard,
   notLinkedMessage,
 }: {
   linked?: LinkedOperative
@@ -82,6 +83,8 @@ export function OperativeQualificationsEditor({
   variant?: 'profile'
   /** For a page with a Save of its own: set while something here is not saved yet, so that Save takes it along. */
   unsavedSave?: UnsavedQualificationsSave
+  /** "Discard these changes" was pressed: the page takes its own message away. */
+  onDiscard?: () => void
 }) {
   const pv = variant === 'profile'
   const timeZone = useOrganizationTimeZone()
@@ -313,7 +316,10 @@ export function OperativeQualificationsEditor({
           type="button"
           disabled={saving || uploading}
           // The way out when a certificate keeps being refused: the row and the files go back to what is stored.
-          onClick={() => setDirty(false)}
+          onClick={() => {
+            setDirty(false)
+            onDiscard?.()
+          }}
           className={pv ? 'up-lk rd' : 'text-sm font-semibold text-red-600'}
         >
           Discard these changes

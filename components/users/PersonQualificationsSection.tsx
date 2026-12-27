@@ -64,6 +64,7 @@ export function PersonQualificationsSection({ person, templates, unsavedSave }: 
           notLinkedMessage={linked ? null : qualificationRowPlanForUser(person, operatives, rosterDocs, null, emailClaimsHere(organization?.id)).message}
           templates={templates}
           saving={saving}
+          onDiscard={() => setError(null)}
           organizationId={organization?.id || ''}
           canManageOrg={canManageOrganisationQualifications(currentUser)}
           showReportLink={fileReportAllowed({

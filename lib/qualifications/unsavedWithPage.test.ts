@@ -20,7 +20,7 @@ test('"Add qualifications" saves the row through the one save that uploads the c
   assert.doesNotMatch(picker, /onSave\(|setDirty\(false\)/)
   assert.match(between(editor, 'const writeRow', 'useEffect('), /pending: pendingFiles/)
   assert.match(between(editor, 'const saveRow', 'const writeRow'), /running\.current \?\?= writeRow\(row\)/, 'one save at a time')
-  assert.match(editor, /onClick=\{\(\) => setDirty\(false\)\}\s*className=[^>]*>\s*Discard these changes/, 'a way out when a file keeps being refused')
+  assert.match(editor, /setDirty\(false\)\s*onDiscard\?\.\(\)\s*\}\}\s*className=[^>]*>\s*Discard these changes/, 'a way out when a file keeps being refused')
 })
 
 test("the page's own Save takes the qualifications along, and stays open when they did not save", () => {

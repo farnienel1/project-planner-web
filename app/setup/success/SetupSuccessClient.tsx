@@ -65,7 +65,12 @@ export default function SetupSuccessClient() {
     const verifiedSessionId = sessionId
 
     /** The next page: after a moment, or once a notice could be read. "Continue" does not wait for that. */
-    function openNext(open: () => void, delayMs: number, noticed: boolean) {
+    function openNext(next: () => void, delayMs: number, noticed: boolean) {
+      const open = () => {
+        // This company is made: what is kept in the tab must not answer for the next one set up here.
+        clearSetupWizardDraft()
+        next()
+      }
       if (!noticed) {
         window.setTimeout(open, delayMs)
         return
@@ -219,6 +224,7 @@ export default function SetupSuccessClient() {
 
   async function goToDashboard() {
     await grantMfaSkip({ organizationId: choice?.newOrganizationId }).catch(() => undefined)
+    clearSetupWizardDraft()
     window.location.href = '/dashboard'
   }
 

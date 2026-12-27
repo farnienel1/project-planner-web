@@ -31,7 +31,11 @@ test('cleared when the company is made and has its first details (both ways) and
   assert.match(wizard, /companyMade\.current = true\s+clearSetupWizardDraft\(\)\s+if \(!created\.needsEmailConfirmation\)/)
   assert.match(wizard, /if \(!draftReady \|\| companyMade\.current\) return\s+saveSetupWizardDraft\(/)
   const paid = read('../../app/setup/success/SetupSuccessClient.tsx')
-  assert.equal(paid.split('clearSetupWizardDraft').length, 3, 'the import, and once the details are saved')
+  // Kept while the page after payment is open, so a reload can save them; gone on every way out, or the next company set
+  // up in this tab would be answered with this one.
+  assert.equal(paid.split('clearSetupWizardDraft').length, 5, 'the import, once the details are saved, and both ways out')
+  assert.match(paid, /const open = \(\) => \{[^}]*clearSetupWizardDraft\(\)\s+next\(\)/)
+  assert.match(paid, /clearSetupWizardDraft\(\)\s+window\.location\.href = '\/dashboard'/)
   assert.match(paid, /persistGuidedSetupDraftIfNeeded\(data\.organizationId, adminUserId, typedHere\?\.guided\)\.then\(clearSetupWizardDraft\)/)
   const auth = read('../stores/authStore.ts')
   const signOut = auth.slice(auth.indexOf('signOut: async (opts) => {'))
