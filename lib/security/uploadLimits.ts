@@ -43,11 +43,19 @@ export function fileExtension(name: string): string {
   return uploadFileExtension(name)
 }
 
+let lastUploadMs = 0
+
+/** The time for the next stored file's name. Never the same one twice: files added together start in one millisecond. */
+function nextUploadMs(): number {
+  lastUploadMs = Math.max(Date.now(), lastUploadMs + 1)
+  return lastUploadMs
+}
+
 /**
  * Rulebook 1.25.0 §24: every upload is a new object `{uid}_{unixMs}.{ext}` (`storedFileObjectName`), so a
  * replacement never overwrites the file it replaces and storage.rules can tell who uploaded it.
  */
-export function generatedStorageFileName(originalName: string, uid: string, timestamp = Date.now()): string {
+export function generatedStorageFileName(originalName: string, uid: string, timestamp = nextUploadMs()): string {
   const ext = fileExtension(originalName)
   const named = storedFileObjectName({ uid, unixMs: timestamp, extension: ext })
   if (named) return named
