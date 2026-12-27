@@ -16949,6 +16949,25 @@ test('1.51.0 working hours history: a 1970 seed entry and a 3 Nov entry (the own
 // 1.53.0 — calculation sweep fixes
 // ---------------------------------------------------------------------------------------------------------------------
 
+test('1.203.1 a signed overtime line names its own job for the Project Breakdown; every other row has only jobName', () => {
+  const row = (id: string, projectName: string, isOvertime: boolean) => ({
+    id, bookingId: 'b02', date: '2026-11-02', jobNumber: 'J-1', projectName, locationKind: 'project', paidHours: 2, days: 0.24, amount: 50, isOvertime, payBasis: 'day',
+  })
+  const override = {
+    lines: [row('op-b02-normal', 'Leaky Tap', false), row('op-b02-ot', 'Leaky Tap (Overtime)', true), row('op-b02-ot2', 'Night (Overtime) (Overtime)', true), row('op-b02-n2', 'Night (Overtime)', false)],
+    priceWork: [],
+    expenses: [],
+  }
+  const paid = wr151Run({ timesheetWeeks: [{ userId: 'u-admin', weekStart: '2026-11-01', weekEnd: '2026-11-15', override }] as never }).paidDays
+  assert.deepEqual(paid.filter((day) => day.source === 'signed').map((day) => [day.jobName, day.breakdownName]), [
+    ['Leaky Tap', undefined],
+    ['Leaky Tap (Overtime)', 'Leaky Tap'],
+    ['Night (Overtime) (Overtime)', 'Night (Overtime)'],
+    ['Night (Overtime)', undefined],
+  ])
+  assert.ok(wr151Run().paidDays.every((day) => !('breakdownName' in day)))
+})
+
 test('1.53.0 A1 a signed run keeps its pay on the weekly report after a later switch to PAYE', () => {
   const switched = {
     ...wr151Admin,

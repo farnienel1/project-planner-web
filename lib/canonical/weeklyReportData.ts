@@ -675,7 +675,7 @@ export function weeklyReportFigures(input: WeeklyReportInput): WeeklyReportFigur
       } else {
         const jobNumber = row.jobNumber || 'N/A'
         // 1.203.0: an overtime line's job is the job itself ("Leaky Tap (Overtime)" is Leaky Tap): one table for each project.
-        const projectName = (row.isOvertime ? row.jobName.replace(/ \(Overtime\)$/, '') : row.jobName) || 'Unknown'
+        const projectName = (row.breakdownName ?? row.jobName) || 'Unknown'
         const matched = mergedWorks.find((project) => project.jobNumber === row.jobNumber && (project.siteName || project.jobNumber) === projectName)
         addProjectRow(matched?.id || `timesheet|${projectName}|${jobNumber}`, matched?.siteName || projectName, matched?.jobNumber || jobNumber, row.personId, row.bookingPersonId, row.hours, row.days)
       }

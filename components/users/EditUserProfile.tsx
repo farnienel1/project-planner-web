@@ -2088,7 +2088,7 @@ export function EditUserProfile({
         </FormSection>
       )}
 
-      {showQualifications ? <PersonQualificationsSection person={target} templates={qualificationTemplates} unsavedSave={unsavedQualifications} /> : null}
+      {showQualifications ? <PersonQualificationsSection person={target} templates={qualificationTemplates} unsavedSave={unsavedQualifications} onDiscard={() => setError((shown) => (shown === QUALIFICATIONS_NOT_SAVED ? null : shown))} /> : null}
 
       {/* Annual leave access */}
       {/* Owner decision 9 (14 Nov): "Annual leave in app" and "Annual leave" are one section; content unchanged and
