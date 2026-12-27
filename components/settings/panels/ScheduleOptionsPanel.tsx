@@ -16,7 +16,6 @@ import {
   Toggle,
   Input,
   SuccessBanner,
-  ErrorBanner,
   SaveBar,
   SaveButton,
 } from '@/components/settings/primitives'
@@ -118,11 +117,6 @@ export function ScheduleOptionsPanel({ onBack }: { onBack: () => void }) {
           <SuccessBanner message={feedback.msg} />
         </div>
       )}
-      {feedback?.kind === 'error' && (
-        <div className="mt-4">
-          <ErrorBanner message={feedback.msg} />
-        </div>
-      )}
 
       <SettingsFormBody state={loadState}>
       <p className="mt-4 px-1 text-xs text-slate-500">
@@ -208,7 +202,7 @@ export function ScheduleOptionsPanel({ onBack }: { onBack: () => void }) {
 
       </SettingsFormBody>
 
-      <SaveBar dirty={dirty} hint={settingsSaveBarHint(loadState)}>
+      <SaveBar dirty={dirty} hint={settingsSaveBarHint(loadState)} error={feedback?.kind === 'error' ? feedback.msg : null}>
         <SaveButton saving={saving} saved={saved} dirty={dirty} onClick={save} />
       </SaveBar>
     </div>

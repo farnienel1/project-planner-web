@@ -12,7 +12,6 @@ import { STAFF_TRADE_TYPES } from '@/lib/ios-parity/enums'
 import { FormActions, FormInput, FormLabel, FormSelect } from '@/components/forms/FormShell'
 import { PayBasisFields, payChoiceFromProfile, payChoiceToRates, typedPayRateError } from '@/components/users/PayBasisFields'
 import { usePaySaveGate } from '@/components/users/PayRateChangeDialogs'
-import { ErrorBanner } from '@/components/dashboard/PageShell'
 import { isPlausibleDayKey } from '@/lib/security/boundedValue'
 import { operativeFromForm } from '@/lib/operatives/operativeFormRow'
 import { linkedAccountToSave, linkedPayBaseline, linkedPayLocked } from '@/lib/pay/linkedPayBaseline'
@@ -231,7 +230,6 @@ export function OperativeForm({
   return (
     <form onSubmit={handleSubmit} className="card pad stack">
       {payDialogs}
-      {error && <ErrorBanner message={error} />}
       <div className="grid gap-4 md:grid-cols-2">
         <div>
           <FormLabel required>First Name</FormLabel>
@@ -286,7 +284,7 @@ export function OperativeForm({
           <FormInput type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
         </div>
       </div>
-      <FormActions saving={saving} disabled={payReloading} submitLabel={initial ? 'Save operative' : 'Create New Operative'} cancelHref={backHref} />
+      <FormActions saving={saving} disabled={payReloading} submitLabel={initial ? 'Save operative' : 'Create New Operative'} cancelHref={backHref} error={error} />
     </form>
   )
 }

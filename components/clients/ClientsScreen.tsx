@@ -367,7 +367,6 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
 
   const formFields = (
     <div className="form" style={{ gridTemplateColumns: '1fr' }}>
-      {error ? <p className="banner" data-hue="red">{error}</p> : null}
       <Field label="Client name" value={name} onChange={setName} />
       <Field label="Email" value={email} onChange={setEmail} type="email" autoCapitalize="none" inputMode="email" />
       <Field label="Phone" value={phone} onChange={setPhone} type="tel" inputMode="tel" />
@@ -402,6 +401,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
       {createOpen ? (
         <IosFormModal
           title="New Client"
+          error={error}
           onCancel={() => setCreateOpen(false)}
           footer={
             <button
@@ -423,6 +423,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
       {editing && selected ? (
         <IosFormModal
           title="Edit Client"
+          error={error}
           onCancel={() => setEditing(null)}
           footer={
             <div className="space-y-3">
@@ -437,7 +438,10 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
               {canDelete ? (
                 <button
                   type="button"
-                  onClick={() => setDeleteOpen(true)}
+                  onClick={() => {
+                    setError(null)
+                    setDeleteOpen(true)
+                  }}
                   className="btn danger block"
                 >
                   Delete Client
@@ -455,6 +459,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
       {deleteOpen && selected ? (
         <IosFormModal
           title="Delete Client"
+          error={error}
           onCancel={() => setDeleteOpen(false)}
           footer={
             <div className="flex gap-3">

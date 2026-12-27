@@ -85,6 +85,12 @@ export function clearedWithGroup(
   return emptied.length === 0 ? write : { ...write, remove: [...write.remove, ...emptied] }
 }
 
+/** What a window says when its save or delete was refused: the app's own sentence, never the database's. */
+export function refusedWriteMessage(error: unknown, fallback: string): string {
+  if (error instanceof MissingDocumentError) return error.message
+  return error instanceof Error && !('code' in error) && error.message ? error.message : fallback
+}
+
 /** The document an edit was aimed at is gone (deleted elsewhere); the edit is not turned into a create. */
 export class MissingDocumentError extends Error {
   readonly code = 'not-found'

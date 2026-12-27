@@ -40,7 +40,6 @@ import {
   FormField,
   SaveButton,
   SuccessBanner,
-  ErrorBanner,
   ChoiceCard,
   Segmented,
   SaveBar,
@@ -215,11 +214,6 @@ export function PaymentRunsPanel({ onBack }: { onBack: () => void }) {
         onBack={() => requestLeave(onBack)}
       />
 
-      {error && (
-        <div className="mb-4">
-          <ErrorBanner message={error} />
-        </div>
-      )}
       {saved && (
         <div className="mb-4">
           <SuccessBanner message="Payment run settings saved" />
@@ -396,7 +390,7 @@ export function PaymentRunsPanel({ onBack }: { onBack: () => void }) {
       {/* Rulebook 1.32.0 §4.5: the PAYE payday, saved by this screen's Save. */}
       <PayePaydayCard canEdit={hasAdminAccess(user)} step={7} picked={paydayPick} onPick={setPaydayPick} />
 
-      <SaveBar dirty={dirty} hint={settingsSaveBarHint(loadState)}>
+      <SaveBar dirty={dirty} hint={settingsSaveBarHint(loadState)} error={error}>
         <SaveButton saving={saving} saved={saved} dirty={dirty} onClick={save} />
       </SaveBar>
     </div>

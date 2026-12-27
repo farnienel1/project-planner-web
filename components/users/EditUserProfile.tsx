@@ -396,6 +396,9 @@ export function EditUserProfile({
   // Rulebook 1.31.0 `lineManagerChangeBlock`: the people who report to this person, listed when a change is refused.
   const [reportsBlock, setReportsBlock] = useState<LineManagerReport[] | null>(null)
   const [rateError, setRateError] = useState<string | null>(null)
+  /** Save is at the end of this long page and the message stands under its field: the page goes to it. */
+  const goToFieldMessage = () =>
+    window.setTimeout(() => document.querySelector('.up-err')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50)
   // The pay rate as it is being typed ("1,250"); a text `typedMoney` cannot read is never saved.
   const [typedPay, setTypedPay] = useState<{ payBasis: 'day' | 'hourly'; amount: string } | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
@@ -1025,6 +1028,8 @@ export function EditUserProfile({
 
   const runSave = async () => {
     if (!target || !organization?.id || !canEdit) return
+    setError(null)
+    setReportsBlock(null)
 
     // `lineManagerRequiredError(user, roster)`: every operative and manager needs an active line manager, whatever
     // the self-book permission; 1.28.0: an admin may have none only with both self-manage toggles on.
@@ -1041,12 +1046,14 @@ export function EditUserProfile({
     // Rulebook 1.33.0 §11: a line manager once set is changed only by an admin (`canChangeLineManager`).
     if (!mayChangeLineManager && lineManagerChanged(savedUser.current, asSaved)) {
       setLineManagerError(LINE_MANAGER_LOCKED_MESSAGE)
+      goToFieldMessage()
       return
     }
     const lineManagerMessage = userLineManagerRequiredError(asSaved, users)
     setLineManagerError(lineManagerMessage)
     if (lineManagerMessage) {
       if (!lineManagerFieldShown) setError(lineManagerMessage)
+      else goToFieldMessage()
       return
     }
     // Point 85 (`editUserTradeError`): a trade that was changed is not saved empty. One that was stored empty stays as it is.
@@ -1075,6 +1082,7 @@ export function EditUserProfile({
     setRateError(payMessage)
     if (payMessage) {
       if (!showSetupCard || payMessage === EMPLOYMENT_TYPE_REQUIRED_MESSAGE) setError(payMessage)
+      else goToFieldMessage()
       return
     }
 
@@ -1830,12 +1838,16 @@ export function EditUserProfile({
         }
       />
 
-      {error && <ProfileBanner tone="red">{error}</ProfileBanner>}
+      {error || pageSaveNotice ? (
+        <div className="stay-in-view flex flex-col gap-2" role="alert">
+          {error ? <ProfileBanner tone="red">{error}</ProfileBanner> : null}
+          {pageSaveNotice ? (
+            <ProfileBanner tone={pageSaveNotice.status === 'pending' ? 'amber' : 'red'}>{pageSaveNotice.message}</ProfileBanner>
+          ) : null}
+        </div>
+      ) : null}
       {detailsMissing ? <ProfileBanner tone="red">{MEMBER_DETAILS_NOT_LOADED_MESSAGE}</ProfileBanner> : null}
       {fromInvitation && canEdit && dirty ? <ProfileBanner tone="amber">{MEMBER_DETAILS_FROM_INVITATION_MESSAGE}</ProfileBanner> : null}
-      {pageSaveNotice ? (
-        <ProfileBanner tone={pageSaveNotice.status === 'pending' ? 'amber' : 'red'}>{pageSaveNotice.message}</ProfileBanner>
-      ) : null}
       {reportsBlock && reportsBlock.length > 0 ? (
         <ProfileBanner tone="amber">
           <ul>

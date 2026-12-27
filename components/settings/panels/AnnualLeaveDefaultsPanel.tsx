@@ -35,7 +35,6 @@ import {
   FormField,
   SaveButton,
   SuccessBanner,
-  ErrorBanner,
   ToggleRow,
   Callout,
   SaveBar,
@@ -172,11 +171,6 @@ export function AnnualLeaveDefaultsPanel({ onBack }: { onBack: () => void }) {
         onBack={() => requestLeave(onBack)}
       />
 
-      {error && (
-        <div className="mb-4">
-          <ErrorBanner message={error} />
-        </div>
-      )}
       {saved && (
         <div className="mb-4">
           <SuccessBanner message="Annual leave defaults saved" />
@@ -311,7 +305,7 @@ export function AnnualLeaveDefaultsPanel({ onBack }: { onBack: () => void }) {
 
       </SettingsFormBody>
 
-      <SaveBar dirty={dirty} hint={settingsSaveBarHint(loadState)}>
+      <SaveBar dirty={dirty} hint={settingsSaveBarHint(loadState)} error={error}>
         <SaveButton saving={saving} saved={saved} dirty={dirty} onClick={save} />
       </SaveBar>
     </div>

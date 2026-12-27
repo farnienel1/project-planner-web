@@ -19,6 +19,7 @@ import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { BuildingOffice2Icon, PlusIcon } from '@heroicons/react/24/solid'
 import type { MaterialSendRecord, Wholesaler, WholesalerContact } from '@/types'
+import { refusedWriteMessage } from '@/lib/firebase/partialWrite'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { newWholesalerId, useWholesalerStore } from '@/lib/stores/wholesalerStore'
 import { useMaterialProjectStore } from '@/lib/stores/materialProjectStore'
@@ -312,6 +313,7 @@ function WholesalerEditor({
 }) {
   const [draft, setDraft] = useState(value)
   const [saving, setSaving] = useState(false)
+  const [refused, setRefused] = useState<string | null>(null)
   // Rulebook 1.128.0 `wholesalerFields`: the name and one contact with a name and an email.
   const formError = wholesalerFields(draft, value.contacts.map((contact) => ({ ...contact })), { nowIso: draft.updatedAt.toISOString(), wholesalerId: value.id }).error
   const canSave = formError === null
@@ -322,8 +324,11 @@ function WholesalerEditor({
     event.preventDefault()
     if (!canSave || !changed) return
     setSaving(true)
+    setRefused(null)
     try {
       await onSave({ ...draft, updatedAt: new Date() })
+    } catch (error) {
+      setRefused(refusedWriteMessage(error, 'Could not save this wholesaler. Try again.'))
     } finally {
       setSaving(false)
     }
@@ -332,6 +337,7 @@ function WholesalerEditor({
   return (
     <IosFormModal
       title={value.name ? 'Edit Wholesaler' : 'Add Wholesaler'}
+      error={refused}
       onCancel={onCancel}
       width="md"
       footer={
@@ -424,7 +430,10 @@ function WholesalerEditor({
           Add contact
         </button>
         {onDelete ? (
-          <button type="button" onClick={() => void onDelete()} className="block text-sm font-semibold text-red-600">
+          <button type="button" onClick={() => {
+              setRefused(null)
+              void onDelete().catch((error: unknown) => setRefused(refusedWriteMessage(error, 'Could not delete this wholesaler. Try again.')))
+            }} className="block text-sm font-semibold text-red-600">
             Delete Wholesaler
           </button>
         ) : null}

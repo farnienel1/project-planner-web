@@ -15,7 +15,7 @@ import { OrderUnitFields, orderUnitDraftFrom, orderUnitDraftValues, type OrderUn
 import { canManageMaterialCatalogue } from '@/lib/permissions'
 import { useCreateQuery } from '@/lib/navigation/useCreateQuery'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
-import { MissingDocumentError } from '@/lib/firebase/partialWrite'
+import { refusedWriteMessage } from '@/lib/firebase/partialWrite'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { filterCatalogueItems } from '@/lib/materials/materialCatalogSearch'
 import {
@@ -52,7 +52,6 @@ export function MaterialCatalogueScreen() {
   const [editor, setEditor] = useState<ReturnType<typeof emptyDraft> | null>(null)
   const [existingId, setExistingId] = useState<string | null>(null)
   const [csvOpen, setCsvOpen] = useState(false)
-  const [alert, setAlert] = useState<string | null>(null)
   const canManage = canManageMaterialCatalogue(user)
 
   useEffect(() => {
@@ -135,7 +134,6 @@ export function MaterialCatalogueScreen() {
         }
       />
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
-      {alert ? <p className="text-sm text-red-600">{alert}</p> : null}
 
       <div className="rounded-2xl bg-linear-to-br/srgb from-[#185FA5] to-[#0F4C81] p-5 text-white shadow-xs">
         <div className="flex items-start justify-between">
@@ -312,7 +310,7 @@ export function MaterialCatalogueScreen() {
               }, existingId ? editor : null)
               setEditor(null)
             } catch (error) {
-              setAlert(error instanceof MissingDocumentError ? error.message : 'Could not save material')
+              throw new Error(refusedWriteMessage(error, 'Could not save material'))
             }
           }}
           onDelete={
@@ -324,7 +322,7 @@ export function MaterialCatalogueScreen() {
                     await deleteItem(organization.id, existingId)
                     setEditor(null)
                   } catch {
-                    setAlert('Could not delete material')
+                    throw new Error('Could not delete material')
                   }
                 }
               : undefined
@@ -422,6 +420,8 @@ function MaterialEditor({
         contentAmount: values.contentAmount ?? undefined,
         contentMeasure: values.contentMeasure ?? undefined,
       })
+    } catch (error) {
+      setFormError(refusedWriteMessage(error, 'Could not save material'))
     } finally {
       setSaving(false)
     }
@@ -430,6 +430,7 @@ function MaterialEditor({
     <IosFormModal
       title={isNew ? 'New material' : 'Edit material'}
       onCancel={onCancel}
+      error={formError}
       footer={
         <button type="submit" form="material-editor" disabled={!form.name.trim() || saving} className="w-full rounded-xl bg-(--blue) py-3 font-semibold text-white disabled:opacity-50">
           Save
@@ -463,9 +464,11 @@ function MaterialEditor({
             className="mt-1 w-full rounded-lg border px-3 py-2"
           />
         </label>
-        {formError ? <p className="text-sm text-red-600">{formError}</p> : null}
         {onDelete ? (
-          <button type="button" onClick={() => void onDelete()} className="text-sm font-semibold text-red-600">
+          <button type="button" onClick={() => {
+              setFormError(null)
+              void onDelete().catch((error: unknown) => setFormError(refusedWriteMessage(error, 'Could not delete material')))
+            }} className="text-sm font-semibold text-red-600">
             Remove
           </button>
         ) : null}

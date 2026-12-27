@@ -14,7 +14,6 @@ import {
   saveUserNotificationPreferences,
 } from '@/lib/settings/notificationPreferences'
 import {
-  ErrorBanner,
   PanelHeader,
   SettingsCard,
   SettingsRow,
@@ -101,7 +100,6 @@ export function MyNotificationsPanel({ onBack }: { onBack: () => void }) {
     <div className="space-y-5">
       <PanelHeader title="My notifications" onBack={() => requestLeave(onBack)} />
       {feedback?.kind === 'success' ? <SuccessBanner message={feedback.msg} /> : null}
-      {feedback?.kind === 'error' ? <ErrorBanner message={feedback.msg} /> : null}
 
       <SettingsFormBody state={loadState}>
       <SettingsCard>
@@ -149,7 +147,7 @@ export function MyNotificationsPanel({ onBack }: { onBack: () => void }) {
         </SettingsRow>
       </SettingsCard>
 
-      <SaveBar dirty={dirty} hint={settingsSaveBarHint(loadState)}>
+      <SaveBar dirty={dirty} hint={settingsSaveBarHint(loadState)} error={feedback?.kind === 'error' ? feedback.msg : null}>
         <SaveButton saving={saving} saved={saved} dirty={dirty} onClick={save} />
       </SaveBar>
     </div>

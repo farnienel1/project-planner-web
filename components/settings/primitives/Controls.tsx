@@ -231,10 +231,13 @@ export function SaveBar({
   children,
   hint,
   dirty,
+  error,
 }: {
   children: ReactNode
   hint?: string
   dirty?: boolean
+  /** Why the last save was refused: beside the button, because the top of a long panel is out of sight when it is pressed. */
+  error?: string | null
 }) {
   const copy =
     hint ??
@@ -242,8 +245,12 @@ export function SaveBar({
   return (
     <div className="sticky bottom-0 z-10 -mx-1 mt-8 bg-[color-mix(in_srgb,var(--bg)_88%,transparent)] px-1 pb-4 pt-3 backdrop-blur-[6px]">
       <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <p className="text-[12.5px] text-(--ink3)">{copy}</p>
-        <div className="sm:w-[220px]">{children}</div>
+        {error ? (
+          <p role="alert" className="text-[13.5px] font-semibold text-(--red)">{error}</p>
+        ) : (
+          <p className="text-[12.5px] text-(--ink3)">{copy}</p>
+        )}
+        <div className="shrink-0 sm:w-[220px]">{children}</div>
       </div>
     </div>
   )

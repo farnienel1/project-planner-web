@@ -55,7 +55,7 @@ import {
   FormField,
   SaveButton,
   SuccessBanner,
-  ErrorBanner,
+  
   ToggleRow,
   Segmented,
   Stepper,
@@ -564,11 +564,6 @@ export function WorkingHoursPanel({ onBack }: { onBack: () => void }) {
         onBack={() => requestLeave(onBack)}
       />
 
-      {error && (
-        <div className="mb-4">
-          <ErrorBanner message={error} />
-        </div>
-      )}
       {saved && (
         <div className="mb-4">
           <SuccessBanner message={savedMessage} />
@@ -714,7 +709,7 @@ export function WorkingHoursPanel({ onBack }: { onBack: () => void }) {
       ) : null}
       </SettingsFormBody>
 
-      <SaveBar dirty={dirty} hint={settingsSaveBarHint(loadState)}>
+      <SaveBar dirty={dirty} hint={settingsSaveBarHint(loadState)} error={error}>
         <SaveButton saving={saving} saved={saved} dirty={dirty} onClick={openSave} />
       </SaveBar>
 
@@ -747,11 +742,12 @@ export function WorkingHoursPanel({ onBack }: { onBack: () => void }) {
                 </FormField>
               </div>
             )}
+            {error ? <p role="alert" className="mt-3 text-[13px] font-semibold text-(--red)">{error}</p> : null}
             <div className="mt-5 flex flex-wrap justify-end gap-2">
               <button
                 type="button"
                 className="rounded-xl px-4 py-2 text-[14px] font-semibold text-(--ink2) hover:bg-(--soft)"
-                onClick={() => setSaveChoice(saveChoice === 'schedule' ? 'choose' : 'closed')}
+                onClick={() => { setError(''); setSaveChoice(saveChoice === 'schedule' ? 'choose' : 'closed') }}
                 disabled={saving}
               >
                 {saveChoice === 'schedule' ? 'Back' : 'Cancel'}
@@ -761,7 +757,7 @@ export function WorkingHoursPanel({ onBack }: { onBack: () => void }) {
                   <button
                     type="button"
                     className="rounded-xl border border-(--line2) px-4 py-2 text-[14px] font-semibold text-(--ink) hover:bg-(--soft)"
-                    onClick={() => setSaveChoice('schedule')}
+                    onClick={() => { setError(''); setSaveChoice('schedule') }}
                     disabled={saving}
                   >
                     Schedule from a date

@@ -192,7 +192,7 @@ export function MaterialsAddSheet({ project, selectedDate, existing, onClose, on
         </div>
 
         {(localError || storeError) && (
-          <div className="mb-3">
+          <div className="stay-in-view in-panel mb-3" role="alert">
             <ErrorBanner message={localError || storeError || ''} />
           </div>
         )}

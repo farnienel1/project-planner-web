@@ -11,7 +11,6 @@ import { usePaySaveGate } from '@/components/users/PayRateChangeDialogs'
 import { linkedAccountToSave, linkedPayBaseline } from '@/lib/pay/linkedPayBaseline'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useUserStore } from '@/lib/stores/userStore'
-import { ErrorBanner } from '@/components/dashboard/PageShell'
 
 export function ManagerForm({
   initial,
@@ -132,7 +131,6 @@ export function ManagerForm({
   return (
     <form onSubmit={handleSubmit} className="card pad stack">
       {payDialogs}
-      {error && <ErrorBanner message={error} />}
       <div className="grid gap-4 md:grid-cols-2">
         <div>
           <FormLabel required>First Name</FormLabel>
@@ -189,7 +187,7 @@ export function ManagerForm({
           <FormTextarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
         </div>
       </div>
-      <FormActions saving={saving} submitLabel={initial ? 'Save manager' : 'Create manager'} cancelHref={backHref} />
+      <FormActions saving={saving} submitLabel={initial ? 'Save manager' : 'Create manager'} cancelHref={backHref} error={error} />
     </form>
   )
 }

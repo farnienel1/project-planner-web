@@ -224,7 +224,7 @@ export function ProjectMaterialsSection({ project }: { project: Project }) {
 
   return (
     <FeatureScreen>
-      {error && <div className="mb-4"><ErrorBanner message={error} /></div>}
+      {error && <div className="stay-in-view mb-4" role="alert"><ErrorBanner message={error} /></div>}
 
       <MaterialsWeekNavigator
         weekStart={weekStart}

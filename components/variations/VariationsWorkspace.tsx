@@ -619,7 +619,6 @@ function VariationDrawer({
           </div>
         ) : null}
         <p className="mt-2 small">{VARIATION_STATUS_COPY[draftStatus]}</p>
-        {saveError ? <p className="mt-2 small" role="alert" style={{ color: 'var(--red, #b42318)' }}>{saveError}</p> : null}
         {section(
           'Labour',
           row.labour.length === 0,
@@ -710,6 +709,7 @@ function VariationDrawer({
         {row.numberHistory.map((item, index) => (
           <p key={`${item.from}-${index}`}>Renumbered {item.from} → {item.to} · {when(item.at)}</p>
         ))}
+        {saveError ? <p className="mt-4 small" role="alert" style={{ color: 'var(--red, #b42318)' }}>{saveError}</p> : null}
         <div className="row mt-4" style={{ gap: 8 }}>
           {canStatus ? (
             <button

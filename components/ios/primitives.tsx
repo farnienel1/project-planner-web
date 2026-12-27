@@ -102,12 +102,15 @@ export function IosFormModal({
   children,
   footer,
   width = 'sm',
+  error,
 }: {
   title: string
   onCancel: () => void
   children: ReactNode
   footer?: ReactNode
   width?: 'sm' | 'md'
+  /** Why the save was refused: above the button of this window, never on the page behind it. */
+  error?: string | null
 }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(10,20,40,.4)] p-4" onClick={onCancel}>
@@ -129,6 +132,11 @@ export function IosFormModal({
           </button>
         </header>
         <div className="overflow-y-auto px-6 py-4">{children}</div>
+        {error ? (
+          <p role="alert" className="px-6 pb-3 text-[14px] font-semibold text-(--red)">
+            {error}
+          </p>
+        ) : null}
         {footer ? <div className="flex justify-end gap-2.5 border-t border-(--line) px-6 py-4">{footer}</div> : null}
       </div>
     </div>

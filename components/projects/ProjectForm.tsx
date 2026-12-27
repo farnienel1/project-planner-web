@@ -2,6 +2,7 @@
 
 import { formatPostcodeForDisplay, formatPostcodeForSave, postcodeInputValue } from '@/lib/maps/ukPostcode'
 import { FormEvent, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { refusedWriteMessage } from '@/lib/firebase/partialWrite'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useProjectStore } from '@/lib/stores/projectStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
@@ -14,7 +15,7 @@ import { notifyClientCreated, notifyJobCreated } from '@/lib/notifications/compa
 import type { ProjectSaveInput } from '@/lib/firebase/projectPayload'
 import { emptyProjectCreateIdentity } from '@/lib/projects/projectCreateRules'
 import { FormActions, FormInput, FormLabel, FormSelect, FormTextarea } from '@/components/forms/FormShell'
-import { EmptyState, ErrorBanner } from '@/components/dashboard/PageShell'
+import { EmptyState } from '@/components/dashboard/PageShell'
 import { canManageWorkCatalogue } from '@/lib/permissions'
 import { userCanChangeJobManagers, userCanEditJob } from '@/lib/access/bookingAccess'
 import { clientsListOrder, JOB_FORM_INCOMPLETE_MESSAGE, jobFormDefaultEndDay, jobFormRequiredProgress, jobManagerRequiredError, jobManagerUserIds, jobTypeStoredFields, personIdSet } from '@/lib/canonical'
@@ -72,6 +73,7 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
   const timeZone = useOrganizationTimeZone()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [newClientError, setNewClientError] = useState<string | null>(null)
   // Rulebook 1.31.0: whether the manager list was changed in this form, and the ids removed (a stored manager the
   // form cannot show is kept unless the user removed them).
   const [managersTouched, setManagersTouched] = useState(false)
@@ -380,7 +382,14 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
 
   const addQuickClient = async () => {
     if (!organization?.id || !newClientName.trim()) return
-    const client = await createClient({ name: newClientName.trim(), organizationId: organization.id })
+    setNewClientError(null)
+    let client: Awaited<ReturnType<typeof createClient>>
+    try {
+      client = await createClient({ name: newClientName.trim(), organizationId: organization.id })
+    } catch (err) {
+      setNewClientError(refusedWriteMessage(err, 'Could not add this client. Try again.'))
+      return
+    }
     // Point 82: the other admins are told, as for a client added on the Clients page (`clientCreatedNotices`).
     afterPrimaryWrite('notifyClientCreated', notifyClientCreated({ organizationId: organization.id, client, actor: user, users: foldedUsers }))
     setForm({ ...form, clientId: client.id })
@@ -403,8 +412,6 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
 
   return (
     <form onSubmit={handleSubmit} noValidate className="card pad stack">
-      {error && <ErrorBanner message={error} />}
-
       <div className="grid gap-4 md:grid-cols-2">
         <div>
           <FormLabel required>Project reference</FormLabel>
@@ -454,6 +461,7 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
               Add
             </button>
           </div>
+          {newClientError ? <p role="alert" className="mt-2 text-xs font-semibold text-red-700">{newClientError}</p> : null}
         </div>
         <div ref={managersFieldRef}>
           <FormLabel required>Managers</FormLabel>
@@ -621,6 +629,7 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
         saving={saving}
         submitLabel={initial ? 'Save' : collection === 'smallWorks' ? 'Create small works' : 'Create project'}
         cancelHref={backHref}
+        error={error}
       />
       {!initial && requiredProgress().missing.length > 0 ? (
         <p className="muted small">{JOB_FORM_INCOMPLETE_MESSAGE}</p>

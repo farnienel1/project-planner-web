@@ -8,6 +8,7 @@ import { FormEvent, Suspense, useEffect, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { PlusIcon, UserGroupIcon } from '@heroicons/react/24/solid'
 import type { Subcontractor, SubcontractorContact } from '@/types'
+import { refusedWriteMessage } from '@/lib/firebase/partialWrite'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useSubcontractorStore } from '@/lib/stores/subcontractorStore'
 import { canManageSubcontractors } from '@/lib/permissions'
@@ -348,10 +349,12 @@ function FirmEditor({
 }) {
   const [draft, setDraft] = useState(value)
   const [saving, setSaving] = useState(false)
+  const [refused, setRefused] = useState<string | null>(null)
   const valid = subcontractorFirmReady(draft)
   return (
     <IosFormModal
       title={value.name ? 'Edit sub contractor' : 'New sub contractor'}
+      error={refused}
       onCancel={onCancel}
       footer={
         <button
@@ -370,6 +373,7 @@ function FirmEditor({
           event.preventDefault()
           if (!valid) return
           setSaving(true)
+          setRefused(null)
           try {
             await onSave({
               ...draft,
@@ -379,6 +383,8 @@ function FirmEditor({
               address: draft.address?.trim(),
               updatedAt: new Date(),
             })
+          } catch (error) {
+            setRefused(refusedWriteMessage(error, 'Could not save this sub contractor. Try again.'))
           } finally {
             setSaving(false)
           }
@@ -421,7 +427,10 @@ function FirmEditor({
         </label>
         <p className="text-[13px] text-(--ink3)">Names only · no logins</p>
         {onDelete ? (
-          <button type="button" onClick={() => void onDelete()} className="text-sm font-semibold text-red-600">
+          <button type="button" onClick={() => {
+              setRefused(null)
+              void onDelete().catch((error: unknown) => setRefused(refusedWriteMessage(error, 'Could not delete this sub contractor. Try again.')))
+            }} className="text-sm font-semibold text-red-600">
             Delete
           </button>
         ) : null}
@@ -448,10 +457,12 @@ function OperativeEditor({
   const [position, setPosition] = useState<string>(value?.position || SUBCONTRACTOR_DEFAULT_POSITION)
   const [tradeType, setTradeType] = useState(value?.tradeType || '')
   const [saving, setSaving] = useState(false)
+  const [refused, setRefused] = useState<string | null>(null)
   const valid = subcontractorContactReady({ firstName: first, lastName: last })
   return (
     <IosFormModal
       title={value ? 'Edit operative' : 'Add operative'}
+      error={refused}
       onCancel={onCancel}
       footer={
         <button
@@ -484,8 +495,11 @@ function OperativeEditor({
           if (!contact) return
           const { createdAtMs, ...rest } = contact
           setSaving(true)
+          setRefused(null)
           try {
             await onSave({ ...rest, tradeType: rest.tradeType ?? '', createdAt: new Date(createdAtMs) })
+          } catch (error) {
+            setRefused(refusedWriteMessage(error, 'Could not save this operative. Try again.'))
           } finally {
             setSaving(false)
           }

@@ -45,7 +45,6 @@ import {
   FormField,
   SaveButton,
   SuccessBanner,
-  ErrorBanner,
   SaveBar,
 } from '@/components/settings/primitives'
 
@@ -319,11 +318,6 @@ export function CompanyDetailsPanel({ onBack }: { onBack: () => void }) {
     <div className="mx-auto max-w-2xl pb-12">
       <PanelHeader title="Company details" onBack={() => requestLeave(onBack)} />
 
-      {error && (
-        <div className="mt-4">
-          <ErrorBanner message={error} />
-        </div>
-      )}
       {saved && (
         <div className="mt-4">
           <SuccessBanner message="Company details saved" />
@@ -495,7 +489,7 @@ export function CompanyDetailsPanel({ onBack }: { onBack: () => void }) {
 
       </SettingsFormBody>
 
-      <SaveBar dirty={dirty} hint={settingsSaveBarHint(loadState)}>
+      <SaveBar dirty={dirty} hint={settingsSaveBarHint(loadState)} error={error}>
         <SaveButton saving={saving} saved={saved} dirty={dirty && !regionBlocked} onClick={save} />
       </SaveBar>
     </div>

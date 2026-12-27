@@ -544,6 +544,34 @@
     min-width: 0;
   }
 
+  /* The page itself inside the frame: no box of its own; while the page shows nothing it says so (after a moment). */
+  .page-content {
+    display: contents;
+  }
+  .page-content:empty::before {
+    content: 'Loading…';
+    display: block;
+    font-size: 15px;
+    color: var(--ink3);
+    opacity: 0;
+    animation: page-content-wait 0s linear 0.35s forwards;
+  }
+  /* Why a save was refused, on a form longer than the screen: stays in view under the top bar, wherever Save was pressed. */
+  .stay-in-view {
+    position: sticky;
+    top: 72px;
+    z-index: 9;
+  }
+  /* The same inside a window or panel that scrolls by itself. */
+  .stay-in-view.in-panel {
+    top: 0;
+  }
+  @keyframes page-content-wait {
+    to {
+      opacity: 1;
+    }
+  }
+
   .btn {
     display: inline-flex;
     align-items: center;

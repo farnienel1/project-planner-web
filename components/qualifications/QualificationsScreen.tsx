@@ -6,8 +6,10 @@
 'use client'
 
 import { FormEvent, useEffect, useMemo, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { AcademicCapIcon } from '@heroicons/react/24/solid'
 import { useAuthStore } from '@/lib/stores/authStore'
+import { listAnswered } from '@/lib/stores/listsAnswered'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useRosterDocuments } from '@/lib/stores/siteAuditStore'
 import {
@@ -38,8 +40,9 @@ import { canonicalCertificateUrls, formatCertificateSaveError } from '@/lib/qual
 type Tab = 'organisation' | 'mine'
 
 export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) {
+  const router = useRouter()
   const { user, organization } = useAuthStore()
-  const { operatives, operativesLoadedOrgId, loadOperatives, patchOperativeQualifications } = useOperativeStore()
+  const { operatives, operativesLoadedOrgId, error: operativesError, loadOperatives, patchOperativeQualifications } = useOperativeStore()
   const canManageOrg = canManageOrganisationQualifications(user)
   const canOpenHub = canAccessQualificationsHub(user) || canViewMyQualifications(user)
   const [tab, setTab] = useState<Tab>(initialTab || (canManageOrg ? 'organisation' : 'mine'))
@@ -132,6 +135,10 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
     [user, askAdmin, operatives, organization?.id, rosterDocuments]
   )
   const editing = templates.find((row) => row.id === editId) || null
+
+  useEffect(() => {
+    if (user && !canOpenHub) router.replace('/dashboard')
+  }, [user, canOpenHub, router])
 
   if (!user || !canOpenHub) return null
 
@@ -249,7 +256,7 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
         <h2 className="text-[22px] font-bold">My Qualifications</h2>
       )}
 
-      {error ? <p className="text-sm font-medium text-red-600">{error}</p> : null}
+      {error && !(editing && tab === 'organisation' && canManageOrg) ? <p className="text-sm font-medium text-red-600">{error}</p> : null}
 
       {tab === 'organisation' && canManageOrg ? (
         <div className="xl:grid xl:grid-cols-[400px_1fr] xl:gap-8">
@@ -262,7 +269,7 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
                   title="No Qualifications Added Yet"
                   subtitle="Add organisation qualification templates. Staff can then assign them on My Qualifications, with their own expiry dates and certificates."
                   action={
-                    <Button variant="primary" onClick={() => setAddOpen(true)}>
+                    <Button variant="primary" onClick={() => { setError(null); setAddOpen(true) }}>
                       Create New Qualification
                     </Button>
                   }
@@ -291,6 +298,7 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
                   {[editing.section, editing.awardingBody, editing.code].filter(Boolean).join(' · ')}
                 </p>
               ) : null}
+              {error ? <p role="alert" className="mt-4 text-sm font-medium text-red-600">{error}</p> : null}
               <div className="mt-6 flex flex-wrap gap-3">
                 <Button variant="primary" disabled={saving || !qualificationNameCheck({ name, library: templates, renamingId: editing.id }).canSave} type="submit">
                   Save
@@ -311,6 +319,8 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
             </div>
           )}
         </div>
+      ) : !listAnswered(operativesLoadedOrgId, organization?.id, error || operativesError) ? (
+        <p className="text-[15px] text-(--ink3)">Loading…</p>
       ) : (
         <OperativeQualificationsEditor
           linked={linked}
@@ -337,7 +347,7 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
       )}
 
       {addOpen ? (
-        <IosFormModal title="Add Qualification" onCancel={() => setAddOpen(false)} footer={
+        <IosFormModal title="Add Qualification" error={error} onCancel={() => { setError(null); setAddOpen(false) }} footer={
           <button type="submit" form="add-qual" disabled={saving || !qualificationNameCheck({ name: newName, library: templates }).canSave} className="w-full rounded-xl bg-(--blue) py-3 text-[16px] font-semibold text-white disabled:opacity-50">
             Save
           </button>
