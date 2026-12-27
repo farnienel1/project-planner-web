@@ -7,6 +7,7 @@ import '@/app/vo-tracker-ui.css'
 import { VariationStatusButtons } from './VariationStatusButtons'
 import { UploadBanner, VariationEditor, readableVariationError, useVariationEditorSave } from './VariationEditor'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
+import { MissingDocumentError } from '@/lib/firebase/partialWrite'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
@@ -956,6 +957,8 @@ export function VariationTrackerScreen({
                   const warning = variationCopyWarning(created.saveOutcome)
                   setMessage({ text: warning || `${created.voNumber} added.`, tone: warning ? 'warn' : 'ok' })
                 } catch (error) {
+                  // Saved by an earlier press and removed since: the next press adds a variation of its own.
+                  if (error instanceof MissingDocumentError) adding.current = null
                   setMessage({ text: error instanceof Error ? readableVariationError(error) : 'Could not add it.', tone: 'warn' })
                 } finally {
                   setBusy(false)

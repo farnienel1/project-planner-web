@@ -12,6 +12,7 @@ import { variationUploadErrorText } from '@/lib/variations/variationUploadStall'
 import { uploadVariationEvidenceFile, variationEvidencePath } from '@/lib/firebase/storageUtils'
 import { prepareClientUpload } from '@/lib/security/stripPhotoLocation'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
+import { MissingDocumentError } from '@/lib/firebase/partialWrite'
 import {
   EVIDENCE_MAX_FILES,
   evidenceFileAllowed,
@@ -183,7 +184,7 @@ export function useVariationEditorSave({
         missing === 0
           ? `${linked.linked.length} evidence file${linked.linked.length === 1 ? '' : 's'} added.`
           : linked.error
-            ? `${linked.linked.length} of ${files.length} files added to ${variation.voNumber}: ${linked.error instanceof Error ? linked.error.message : 'the variation could not be updated'}.${kept > 0 ? ' Files whose link could not be checked are kept for an admin to restore.' : ' Add the others again.'}`
+            ? `${linked.linked.length} of ${files.length} files added to ${variation.voNumber}: ${linked.error instanceof Error ? linked.error.message.replace(/\.$/, '') : 'the variation could not be updated'}.${kept > 0 ? ' Files whose link could not be checked are kept for an admin to restore.' : linked.error instanceof MissingDocumentError ? '' : ' Add the others again.'}`
             : `${linked.linked.length} of ${files.length} files added.${linked.notLinked.length ? ' A variation holds 10 files.' : ''}`,
     }))
     if (linked.copiesFailed.length) notify(variationCopyWarning({ copiesFailed: linked.copiesFailed }) || '', 'warn')
@@ -241,7 +242,7 @@ export function useVariationEditorSave({
       }
     } catch (err) {
       console.error('[variations] save failed', err)
-      throw new Error(readableVariationError(err))
+      throw err instanceof MissingDocumentError ? err : new Error(readableVariationError(err))
     }
     // A status picked on the summary before Edit is saved now, after the edits (owner 25 Nov), from the copy
     // just saved, so only the status fields are written.
@@ -388,7 +389,7 @@ export function VariationEditor({
   }, [focusOnOpen])
   // Rulebook 1.168.0: made once when the form opens. An earlier press whose answer was lost may have saved this very
   // variation, so its own row never counts against its number.
-  const [newId] = useState(newUuid)
+  const [newId, setNewId] = useState(newUuid)
   const others = siblings.filter((row) => normalizeDocumentId(row.id) !== normalizeDocumentId(newId))
   const suggested = nextFreeVoNumber(others, prefix, padding)
   const tradeOptions = variationTradeOptions(trades)
@@ -556,7 +557,11 @@ export function VariationEditor({
                 customTrades,
               },
               files
-            )
+            ).catch((error: unknown) => {
+              // Saved by an earlier press and removed since: the next press adds what was typed as a variation of its own.
+              if (!existing && error instanceof MissingDocumentError) setNewId(newUuid())
+              throw error
+            })
           }}
         />
       </div>
