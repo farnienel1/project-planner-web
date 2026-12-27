@@ -17,6 +17,7 @@
  * online only. Web is online only anyway.
  */
 
+import { idKey } from './personIds'
 import {
   BOOKING_TOMBSTONE_BATCH_DELETE_LIMIT,
   bookingTombstonePath,
@@ -26,6 +27,28 @@ import {
 
 export const BOOKING_CONFLICT_DECISIONS = ['confirm', 'drop', 'replace'] as const
 export type BookingConflictDecisionValue = (typeof BOOKING_CONFLICT_DECISIONS)[number]
+
+/** An answer with the bookings it was given for: the row's `clashBookingIds` when the booker pressed the button. */
+export type BookingConflictAnswer = { value: BookingConflictDecisionValue; bookingIds: ReadonlyArray<string> }
+
+/**
+ * Rulebook 1.200.1 §5 (Android P964): whether an answer still holds for the bookings the day overlaps now. A colleague's
+ * booking can come in after the answer, and nobody was asked about that one. ✓ holds while every booking now is one it
+ * was given for (one that went again changes nothing); Replace only for exactly those, so it never removes another; ✕
+ * always. Ids compare without case.
+ */
+export function bookingConflictAnswerHolds(input: {
+  value: BookingConflictDecisionValue | null | undefined
+  answeredFor: ReadonlyArray<string> | null | undefined
+  clashBookingIds: ReadonlyArray<string> | null | undefined
+}): boolean {
+  if (input?.value === 'drop') return true
+  if (input?.value !== 'confirm' && input?.value !== 'replace') return false
+  const answered = new Set((input.answeredFor || []).map(idKey).filter(Boolean))
+  const now = new Set((input.clashBookingIds || []).map(idKey).filter(Boolean))
+  if (![...now].every((id) => answered.has(id))) return false
+  return input.value === 'confirm' || now.size === answered.size
+}
 
 /** The third button on an orange double-booking row. */
 export const BOOKING_REPLACE_LABEL = 'Replace'

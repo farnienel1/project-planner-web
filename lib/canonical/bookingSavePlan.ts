@@ -14,7 +14,13 @@
 import { isSameBookingRequest } from './bookingSlots'
 import { bookingRequestClashIds } from './scheduleSources'
 import { bookingLeaveConflicts, type BookingLeaveConflict, type BookingLeaveHoliday } from './bookingLeaveConflicts'
-import { bookingReplaceOffer, type BookingConflictDecisionValue, type BookingReplaceRef } from './bookingReplace'
+import {
+  bookingConflictAnswerHolds,
+  bookingReplaceOffer,
+  type BookingConflictAnswer,
+  type BookingConflictDecisionValue,
+  type BookingReplaceRef,
+} from './bookingReplace'
 import { multiPersonBookingBlocks, type MultiPersonBookingBlock } from './multiPersonBooking'
 import { bookingOccupiesDay } from './warningRows'
 import { idKey, type PersonRosterRow } from './personIds'
@@ -81,8 +87,12 @@ export type BookingSavePlanInput = {
   requests: ReadonlyArray<BookingSaveRequest>
   /** The people's bookings around the requested days (the day before and after too, for overnight bookings). */
   existing?: ReadonlyArray<BookingSaveExisting> | null
-  /** The booker's choice per row, keyed by `requestId`. */
-  decisions?: Readonly<Record<string, BookingConflictDecisionValue | null | undefined>> | null
+  /**
+   * The booker's choice per row, keyed by `requestId`. 1.200.1: with the bookings it was given for (`bookingIds`, the
+   * row's `clashBookingIds` when it was pressed) it counts only while it still holds (`bookingConflictAnswerHolds`), else
+   * the row is unresolved again. A choice alone counts for whatever the day overlaps now.
+   */
+  decisions?: Readonly<Record<string, BookingConflictDecisionValue | BookingConflictAnswer | null | undefined>> | null
   booker?: BookingSaveBooker | null
   /** Annual leave (`parseHolidayDocument` / `labourHolidayInput` rows) and the roster, for the leave rows. */
   holidays?: ReadonlyArray<BookingLeaveHoliday> | null
@@ -255,9 +265,12 @@ export function bookingSavePlan(input: BookingSavePlanInput): BookingSavePlan {
       create.push(request)
       continue
     }
-    const raw = decisions[request.requestId]
+    const answer = decisions[request.requestId]
+    const given = answer && typeof answer === 'object' ? answer : null
+    const raw = given ? given.value : (answer as BookingConflictDecisionValue | null | undefined)
+    const holds = !given || bookingConflictAnswerHolds({ value: raw, answeredFor: given.bookingIds, clashBookingIds })
     const decision: BookingConflictDecisionValue | null =
-      raw === 'confirm' || raw === 'drop' || (raw === 'replace' && offer.offered) ? raw : null
+      holds && (raw === 'confirm' || raw === 'drop' || (raw === 'replace' && offer.offered)) ? raw : null
     rows.push({
       requestId: request.requestId,
       personId: request.personId,

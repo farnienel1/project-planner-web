@@ -17,6 +17,7 @@ import { bankHolidayDayKeysForRegion, bankHolidayNagerCountry } from './bankHoli
 import { bookingWriteFields } from './bookings'
 import { bookingCreateDocument, holidayRequestCreateDocument, isNewDocumentIdForm, subcontractorBookingCreateDocument } from './createWrites'
 import { bookingBookedByText, bookingSavePlan } from './bookingSavePlan'
+import { bookingConflictAnswerHolds } from './bookingReplace'
 import { bookingCreatedNotice, holidayRequestNotice, notificationDocumentId } from './bookingLeaveNotices'
 import { leaveRequestCheck } from './leaveRequestCheck'
 import { notificationCreateDocument } from './createWrites'
@@ -915,6 +916,16 @@ export function ruleCallCases(): RuleCallCase[] {
   call1123('bookingSavePlan', 'clash row not decided: cannot book', { requests: twoDays, existing: clash, booker: { firstName: 'Sam', surname: 'Lee' } }, bookingSavePlan)
   call1123('bookingSavePlan', 'clash dropped with ✕: only that day', { requests: twoDays, existing: clash, decisions: { r1: 'drop' }, booker: { email: 'sam@x.test' } }, bookingSavePlan)
   call1123('bookingSavePlan', 'clash replaced', { requests: twoDays, existing: clash, decisions: { r1: 'replace' } }, bookingSavePlan)
+  // 1.200.1 (Android P964): an answer with the bookings it was given for.
+  const cameIn = [...clash, { ...clash[0], id: 'came-in' }]
+  const forThis = [String(clash[0].id).toUpperCase()]
+  call1123('bookingSavePlan', '✓ given for the booking still there', { requests: twoDays, existing: clash, decisions: { r1: { value: 'confirm', bookingIds: forThis } } }, bookingSavePlan)
+  call1123('bookingSavePlan', '✓, then another booking came in: asked again', { requests: twoDays, existing: cameIn, decisions: { r1: { value: 'confirm', bookingIds: forThis } } }, bookingSavePlan)
+  call1123('bookingSavePlan', '✓ given for two, one went again', { requests: twoDays, existing: clash, decisions: { r1: { value: 'confirm', bookingIds: [...forThis, 'came-in'] } } }, bookingSavePlan)
+  call1123('bookingSavePlan', 'Replace, then another booking came in: asked again, nothing removed', { requests: twoDays, existing: cameIn, decisions: { r1: { value: 'replace', bookingIds: forThis } } }, bookingSavePlan)
+  call1123('bookingSavePlan', '✕ holds whatever came in', { requests: twoDays, existing: cameIn, decisions: { r1: { value: 'drop', bookingIds: forThis } } }, bookingSavePlan)
+  call1123('bookingConflictAnswerHolds', 'Replace given for two, one went again', { value: 'replace', answeredFor: ['A', 'b'], clashBookingIds: ['a'] }, bookingConflictAnswerHolds)
+  call1123('bookingConflictAnswerHolds', '✓ with no list of bookings', { value: 'confirm', answeredFor: null, clashBookingIds: ['a'] }, bookingConflictAnswerHolds)
   call1123('bookingSavePlan', 'exact repeat skipped, cancelled booking ignored', {
     requests: twoDays,
     existing: [

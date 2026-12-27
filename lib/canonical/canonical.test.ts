@@ -23405,6 +23405,28 @@ test('1.123.0 P53 bookingSavePlan: an unresolved clash row blocks the save; ✕ 
   assert.deepEqual(replaced.create.map((r) => r.requestId), ['r2'])
 })
 
+test('1.200.1 P964 bookingSavePlan: an answer holds only for the bookings it was given for', () => {
+  const booked = (id: string) => ({ id, collection: 'bookings', personId: 'u-1', dayKey: '2026-12-14', timeSlot: 'CUSTOM_HOURS', workStartTime: '08:00', workEndTime: '12:00', locationId: 'job-2', mayDelete: true })
+  const plan = (existing: string[], value: 'confirm' | 'replace' | 'drop', bookingIds?: string[]) =>
+    r1123.bookingSavePlan({ requests: [plan1123Request()], existing: existing.map(booked), decisions: { r1: bookingIds ? { value, bookingIds } : value } })
+  // ✓: the booking asked about, then a colleague's beside it, then one of two gone again.
+  assert.equal(plan(['B-9'], 'confirm', ['b-9']).canBook, true)
+  const asked = plan(['B-9', 'NEW'], 'confirm', ['B-9'])
+  assert.deepEqual([asked.canBook, asked.unresolvedRequestIds, asked.rows[0].decision, asked.create], [false, ['r1'], null, []])
+  assert.equal(plan(['B-9'], 'confirm', ['B-9', 'GONE']).canBook, true)
+  // Replace: only exactly the bookings it was given for are ever removed.
+  assert.deepEqual(plan(['B-9'], 'replace', ['B-9']).replace[0].replacedIds, ['B-9'])
+  for (const [now, answered] of [[['B-9', 'NEW'], ['B-9']], [['B-9'], ['B-9', 'GONE']], [['NEW'], ['B-9']]] as const) {
+    assert.deepEqual([plan([...now], 'replace', [...answered]).replace, plan([...now], 'replace', [...answered]).canBook], [[], false])
+  }
+  assert.equal(plan(['B-9', 'NEW'], 'drop', ['B-9']).droppedDays.length, 1)
+  // A choice alone, as every app passed it before, still counts.
+  assert.equal(plan(['B-9', 'NEW'], 'confirm').canBook, true)
+  // Annual leave alone has no booking: the ✓ holds, until a booking comes in.
+  const holds = (value: unknown, answeredFor: unknown, clashBookingIds: unknown) => r1123.bookingConflictAnswerHolds({ value, answeredFor, clashBookingIds } as never)
+  assert.deepEqual([holds('confirm', [], []), holds('confirm', [], ['NEW']), holds('confirm', null, ['NEW']), holds('drop', null, ['NEW']), holds('maybe', ['NEW'], ['NEW'])], [true, false, false, true, false])
+})
+
 test('1.123.0 P53 bookingSavePlan: Replace not offered when the booker may not delete; replace then stays unresolved', () => {
   const existing = [{ id: 'B-9', collection: 'bookings', personId: 'U-1', dayKey: '2026-12-14', timeSlot: 'FULL DAY', mayDelete: false }]
   const plan = r1123.bookingSavePlan({ requests: [plan1123Request()], existing, decisions: { r1: 'replace' } })
