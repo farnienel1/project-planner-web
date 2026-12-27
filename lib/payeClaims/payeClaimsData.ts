@@ -75,6 +75,8 @@ import { auth, db, storage } from '@/lib/firebase/config'
 import { listenToList } from '@/lib/firebase/firstAnswer'
 import { saveOwnReport } from '@/lib/firebase/newRecordWrite'
 import { uploadFile } from '@/lib/firebase/storageUtils'
+import { isUuidString } from '@/lib/ios-parity/uuid'
+import { listenRows } from '@/lib/overtime/overtimeData'
 import { fileExtension } from '@/lib/security/uploadLimits'
 import { timesheetClaimSheetsFromDocs, type TimesheetClaimSheet } from '@/lib/payeClaims/timesheetClaimSheets'
 
@@ -92,100 +94,78 @@ const COLLECTION: Record<PayeClaimKind, string> = { priceWork: PRICE_WORK_ITEMS_
 const unreadDates = (kind: PayeClaimKind, docs: ReadonlyArray<{ data: () => Record<string, unknown> }>) =>
   docs.some((row) => recordDatesOffCalendar(COLLECTION[kind], row.data()))
 
-/** Live items of one person (`userId ==`, the query the read rules allow for the person, their line managers and admins). */
-export function listenPayeClaims(
-  organizationId: string,
-  userId: string,
-  kind: PayeClaimKind,
-  timeZone: string,
-  onChange: (rows: PayeClaimItem[]) => void,
-  onError?: (error: Error) => void
-): Unsubscribe {
-  const q = query(collection(db, 'organizations', organizationId, COLLECTION[kind]), where('userId', '==', userId))
-  return listenToList(
-    q,
-    (snap) => {
-      if (unreadDates(kind, snap.docs)) return onError?.(new Error(STORED_DATE_UNREAD_MESSAGE))
-      onChange(
-        snap.docs.map((row) =>
-          kind === 'priceWork'
-            ? parsePriceWorkDocument(row.id, row.data(), { timeZone, organizationId })
-            : parseExpenseDocument(row.id, row.data(), { timeZone, organizationId })
-        )
-      )
-    },
-    (error) => onError?.(error)
-  )
-}
+/** An item is only ever added under a login, never under the id an invitation had before it was accepted (a UUID). */
+const wasALogin = (id: string) => !isUuidString(id)
 
 /**
  * Rulebook 1.32.0 (`overtimePersonIds`): live items of one person under every id they go by, one `userId ==` query per
- * id, merged. The first id is the person's users id; a refused read under another id is left out silently (the
- * security rules let a line manager read items only under a users id whose document names them as line manager).
+ * id, merged. The first id is the person's users id. 1.33.0: and the items stamped with it (`personUserId`, written on
+ * create and by the backfill), the query the read rules allow the line manager for an item filed under another of the
+ * person's ids.
+ *
+ * `answered`: the server has answered for every one of them, so a total misses nothing that can be read. The security
+ * rules refuse some of the others (a person's own page may read their present login only): that counts as an answer, and
+ * `refused` says it when items may be missing for it. Any other failure, and an item whose day is on no calendar, goes to
+ * `onError`, and the list is not `answered`.
  */
 export function listenPersonPayeClaims(
   organizationId: string,
   userIds: ReadonlyArray<string>,
   kind: PayeClaimKind,
   timeZone: string,
-  onChange: (rows: PayeClaimItem[]) => void,
+  onChange: (rows: PayeClaimItem[], reads: { answered: boolean; refused: boolean }) => void,
   onError?: (error: Error) => void
 ): Unsubscribe {
   const ids = Array.from(new Set(userIds.filter(Boolean)))
-  const byId = new Map<string, PayeClaimItem[]>()
+  const stamped = `personUserId:${ids[0]}`
+  const queries = ids.map((id) => ({ key: id, field: 'userId', id }))
+  if (ids[0]) queries.push({ key: stamped, field: 'personUserId', id: ids[0] })
+  const byKey = new Map<string, PayeClaimItem[]>()
+  const answers = new Map<string, 'read' | 'refused'>()
   const emit = () => {
     const seen = new Set<string>()
-    const rows: PayeClaimItem[] = []
-    for (const id of ids) for (const row of byId.get(id) ?? []) if (!seen.has(row.id)) (seen.add(row.id), rows.push(row))
-    onChange(rows)
+    const rows = queries.flatMap(({ key }) => byKey.get(key) ?? []).filter((row) => !seen.has(row.id) && seen.add(row.id))
+    onChange(rows, {
+      answered: answers.size === queries.length,
+      refused: answers.get(stamped) === 'refused' && ids.some((id) => answers.get(id) === 'refused' && wasALogin(id)),
+    })
   }
-  const stops = ids.map((id, index) =>
-    listenPayeClaims(
-      organizationId,
-      id,
-      kind,
-      timeZone,
-      (rows) => {
-        byId.set(id, rows)
+  const stops = queries.map(({ key, field, id }) => {
+    let offCalendar = false
+    return listenRows(
+      query(collection(db, 'organizations', organizationId, COLLECTION[kind]), where(field, '==', id)),
+      (docs) => {
+        offCalendar = unreadDates(kind, docs)
+        if (offCalendar) {
+          answers.delete(key)
+          return onError?.(new Error(STORED_DATE_UNREAD_MESSAGE))
+        }
+        byKey.set(
+          key,
+          docs.map((row) =>
+            kind === 'priceWork'
+              ? parsePriceWorkDocument(row.id, row.data(), { timeZone, organizationId })
+              : parseExpenseDocument(row.id, row.data(), { timeZone, organizationId })
+          )
+        )
+        emit()
+      },
+      (state) => {
+        if (state !== 'read' || offCalendar || answers.get(key) === 'read') return
+        answers.set(key, 'read')
         emit()
       },
       (error) => {
-        if (index === 0) onError?.(error)
-        else {
-          byId.set(id, [])
-          emit()
+        byKey.delete(key)
+        if (key !== ids[0] && (error as { code?: unknown }).code === 'permission-denied') {
+          answers.set(key, 'refused')
+          return emit()
         }
+        answers.delete(key)
+        onError?.(error)
       }
     )
-  )
-  // 1.33.0: items stamped with the person's current users id (`personUserId`, written on create and by the backfill),
-  // the query the read rules allow the line manager for an item filed under another of the person's ids.
-  const personUserId = ids[0]
-  if (personUserId) {
-    const key = `personUserId:${personUserId}`
-    ids.push(key)
-    stops.push(
-      listenToList(
-        query(collection(db, 'organizations', organizationId, COLLECTION[kind]), where('personUserId', '==', personUserId)),
-        (snap) => {
-          if (unreadDates(kind, snap.docs)) return onError?.(new Error(STORED_DATE_UNREAD_MESSAGE))
-          byId.set(
-            key,
-            snap.docs.map((row) =>
-              kind === 'priceWork'
-                ? parsePriceWorkDocument(row.id, row.data(), { timeZone, organizationId })
-                : parseExpenseDocument(row.id, row.data(), { timeZone, organizationId })
-            )
-          )
-          emit()
-        },
-        () => {
-          byId.set(key, [])
-          emit()
-        }
-      )
-    )
-  }
+  })
   return () => stops.forEach((stop) => stop())
 }
 
