@@ -40,6 +40,7 @@ import {
   subscribeVariationTracker,
   variationCopyWarning,
 } from '@/lib/variations/variationStorage'
+import { VARIATIONS_LOADING, VARIATIONS_NOT_LOADED, VARIATION_TRACKER_NOT_LOADED } from '@/lib/variations/trackerReads'
 import type { Project } from '@/types'
 import { ReportFileLink } from '@/components/fileReports/ReportFileLink'
 import {
@@ -68,8 +69,6 @@ type Filter = VariationListFilter
 
 const STATUS_HUE: Record<VariationStatus, string> = { open: 'warn', submitted: 'green', closed: 'lib' }
 const STATUS_LABEL: Record<VariationStatus, string> = { open: 'Open', submitted: 'Submitted', closed: 'Closed' }
-
-const TRACKER_NOT_LOADED = 'Variation numbering settings did not load. Check the connection and reload before adding variations.'
 
 function displayUser(user: { firstName?: string; surname?: string; email?: string } | null): string {
   if (!user) return 'Someone'
@@ -143,11 +142,11 @@ export function VariationsWorkspace({
       .then(setTrades)
       .catch((err) => console.warn('[variations] trades did not load', err))
     // The tracker decides numbering: a failed read is shown, never treated as "no tracker".
-    const trackerFailed = () => setError(TRACKER_NOT_LOADED)
+    const trackerFailed = () => setError(VARIATION_TRACKER_NOT_LOADED)
     const trackerRead = (next: VariationTracker) => {
       setTracker(next)
       // Read after all (the signal is back).
-      setError((shown) => (shown === TRACKER_NOT_LOADED ? null : shown))
+      setError((shown) => (shown === VARIATION_TRACKER_NOT_LOADED ? null : shown))
     }
     loadVariationTracker(organization.id, project.id).then(trackerRead).catch(trackerFailed)
     const unsubRows = subscribeParentVariations(
@@ -159,7 +158,7 @@ export function VariationsWorkspace({
         if (answered || next.length > 0) setLoading(false)
       },
       () => {
-        setError('Variations did not load. Check the connection and try again.')
+        setError(VARIATIONS_NOT_LOADED)
         setComplete(true)
         setLoading(false)
       }
@@ -341,7 +340,7 @@ export function VariationsWorkspace({
         <p className="muted small" style={{ margin: 0 }}>{VARIATION_STATUS_COPY[filter]}</p>
       ) : null}
       {error ? <p className="muted" role="alert">{error}</p> : null}
-      {loading ? <p className="muted">Loading variations…</p> : null}
+      {loading ? <p className="muted">{VARIATIONS_LOADING}</p> : null}
       {!loading && visible.length === 0 ? (
         <div className="empty card pad">
           <h3>{live.length === 0 ? 'No variations yet' : 'Nothing matches'}</h3>

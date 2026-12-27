@@ -95,19 +95,18 @@ test('the tracker keeps every visible string, aria-label, title, placeholder and
   const html = await renderTracker(true)
   // The full-screen overlay with its own scroll; its role and label.
   assert.match(html, /<div class="vt fixed inset-0 z-30 overflow-auto [^"]*" role="region" aria-label="VO tracker">/)
-  // Visible text, in order, word for word as before (the tracker document has not loaded, so it reads as off).
+  // Visible text, in order, word for word as before (nothing has loaded, so neither "Tracker is off" nor "No variations." is said).
   assert.equal(
     textOf(html),
     [
       '← Back to variations Tracker on Lock order VO tracker C984 · 71 Broadwick Street',
       // Owner 7 Dec: the band tile reads "Extra costs" (was "Total cost"); the figure is the same costTotal.
       '0 Variations 0h Labour hours £0.00 Extra costs',
-      'Tracker is off Variations keep the number they were given when raised. Turn the tracker on to reorder them. The rest of the app carries on unchanged.',
       'All Open Submitted Closed',
       // Owner 7 Dec: a Materials column between Hours and Extra costs ("Move the materials column inbetween hours and
       // extra costs"), and "Extra costs" (was "Cost").
       'VO Heading and description Status Hours Materials Extra costs Dates',
-      'No variations.',
+      'Loading variations…',
       'Add to tracker Add',
       'How the tracker works',
       'Every variation on the job is here, in its current order. Turning the tracker on renumbered nothing.',
@@ -124,8 +123,7 @@ test('the tracker keeps every visible string, aria-label, title, placeholder and
   // Links, labels, titles and placeholders.
   assert.match(html, /<a class="vt-back" href="\/dashboard\/projects\/p1\/variations">← Back to variations<\/a>/)
   assert.match(html, /<label class="vt-switch vt-switch-lock" title="Stops every move and renumber on this job, for everyone, until unlocked">/)
-  assert.match(html, /<input type="checkbox"\/>/, 'Tracker on: an unchecked checkbox, enabled')
-  assert.match(html, /<input type="checkbox" disabled=""\/>/, 'Lock order: disabled while the tracker is off and unlocked')
+  assert.equal((html.match(/<input type="checkbox" disabled=""\/>/g) || []).length, 2, 'Tracker on: waits until the tracker was read. Lock order: disabled while the tracker is off and unlocked')
   assert.match(html, /<h1 class="vt-title">VO tracker<\/h1>/)
   assert.match(html, /aria-label="Totals"/)
   assert.match(html, /role="tablist" aria-label="Filter by status"/)
@@ -133,7 +131,7 @@ test('the tracker keeps every visible string, aria-label, title, placeholder and
   assert.equal((html.match(/role="tab" aria-selected="false"/g) || []).length, 3)
   assert.match(html, /<th aria-label="Move"><\/th>/)
   assert.match(html, /<th aria-label="Actions"><\/th>/)
-  assert.match(html, /<td colSpan="9">No variations\.<\/td>/)
+  assert.match(html, /<td colSpan="9">Loading variations…<\/td>/)
   // The editor is closed: no dialog, and the overlay is not inert.
   assert.doesNotMatch(html, /role="dialog"/)
   assert.doesNotMatch(html, /inert/)
@@ -191,7 +189,7 @@ test('the row markup keeps its handlers, attributes, wording and the 44 × 44 ha
     // Rulebook 1.107.0: the rulebook's Remove question (was "Its number is retired and never reused; …").
     'if (!window.confirm(variationRemoveConfirmText(row.voNumber))) return',
     'Remove',
-    '{visible.length === 0 ? (',
+    "{visible.length === 0 && reads.rows !== 'failed' ? (",
     'colSpan={showCost ? 9 : 8}',
     "if (!window.confirm('Every existing variation will be pulled in, in its current order. Nothing will be renumbered.')) return",
     'await disableTracker(organization.id, project.id, parentType).catch(',

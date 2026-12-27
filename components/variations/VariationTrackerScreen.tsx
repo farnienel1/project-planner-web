@@ -43,12 +43,11 @@ import {
   setTrackerOrderLock,
   setVariationStatus,
   softDeleteVariation,
-  subscribeParentVariations,
-  subscribeVariationTracker,
   updateVariation,
   variationCopyWarning,
   variationRecipientIds,
 } from '@/lib/variations/variationStorage'
+import { TRACKER_READS_START, VARIATIONS_LOADING, VARIATIONS_NOT_LOADED, VARIATION_TRACKER_NOT_LOADED, watchVariationTracker } from '@/lib/variations/trackerReads'
 import {
   VARIATION_NUMBER_CHANGE_BUTTON_LABEL,
   VARIATION_NUMBER_REUSE_CONFIRM_BUTTON_LABEL,
@@ -137,6 +136,7 @@ export function VariationTrackerScreen({
   const currency = useOrganizationCurrency()
   const [rows, setRows] = useState<Variation[]>([])
   const [tracker, setTracker] = useState<VariationTracker | null>(null)
+  const [reads, setReads] = useState(TRACKER_READS_START)
   const [order, setOrder] = useState<string[] | null>(null)
   const [dragId, setDragId] = useState<string | null>(null)
   const [filter, setFilter] = useState<VariationListFilter>('all')
@@ -178,12 +178,13 @@ export function VariationTrackerScreen({
 
   useEffect(() => {
     if (!allowed || !organization?.id) return
-    const unsubRows = subscribeParentVariations(organization.id, project.id, setRows)
-    const unsubTracker = subscribeVariationTracker(organization.id, project.id, setTracker)
-    return () => {
-      unsubRows()
-      unsubTracker()
-    }
+    return watchVariationTracker({
+      organizationId: organization.id,
+      parentId: project.id,
+      onRows: setRows,
+      onTracker: setTracker,
+      onReads: (change) => setReads((now) => ({ ...now, ...change })),
+    })
   }, [allowed, organization?.id, project.id])
 
   const live = useMemo(() => rows.filter((row) => !row.isDeleted), [rows])
@@ -540,7 +541,8 @@ export function VariationTrackerScreen({
                   <input
                     type="checkbox"
                     checked={Boolean(tracker?.enabled)}
-                    disabled={busy}
+                    // Until the tracker was read, "off" is not known, and turning it on would work out the order again.
+                    disabled={busy || reads.tracker !== 'read'}
                     onChange={async (event) => {
                       if (!organization?.id || !user) return
                       if (event.target.checked) {
@@ -592,7 +594,16 @@ export function VariationTrackerScreen({
             </div>
           </section>
 
-          {!tracker?.enabled ? (
+          {[reads.rows === 'failed' ? VARIATIONS_NOT_LOADED : null, reads.tracker === 'failed' ? VARIATION_TRACKER_NOT_LOADED : null].map((text) =>
+            text ? (
+              <div key={text} className="vt-banner vt-banner-red" role="alert">
+                <Icon name="alert" />
+                <div className="vt-banner-text">{text}</div>
+              </div>
+            ) : null
+          )}
+
+          {!tracker?.enabled && reads.tracker === 'read' ? (
             <div className="vt-empty">
               <span className="vt-empty-icon">
                 <Icon name="list" />
@@ -915,9 +926,9 @@ export function VariationTrackerScreen({
                     </tr>
                   )
                 })}
-                {visible.length === 0 ? (
+                {visible.length === 0 && reads.rows !== 'failed' ? (
                   <tr className="vt-empty-row">
-                    <td colSpan={showCost ? 9 : 8}>No variations.</td>
+                    <td colSpan={showCost ? 9 : 8}>{reads.rows === 'loading' ? VARIATIONS_LOADING : 'No variations.'}</td>
                   </tr>
                 ) : null}
               </tbody>
