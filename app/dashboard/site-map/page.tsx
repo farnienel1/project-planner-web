@@ -104,7 +104,7 @@ export default function SiteMapPage() {
   // A past day reaches before the launch booking download.
   useBookingHistoryFrom(organization?.id, day)
 
-  const { jobs, markers, unplaced, locating, retryLookups } = useSiteMapJobs({
+  const { jobs, markers, unplaced, locating, jobsAnswered, retryLookups } = useSiteMapJobs({
     organizationId: organization?.id,
     dayKey: selectedDate,
     timeZone,
@@ -184,7 +184,7 @@ export default function SiteMapPage() {
         />
       </div>
       <SiteMapJobButtons markers={markers} selectedId={selectedPinId} onSelect={handleSelectMarker} />
-      {!locating && jobs.length === 0 ? (
+      {!locating && jobsAnswered && jobs.length === 0 ? (
         <p className="muted small">
           {includeCompleted ? 'No jobs on this day.' : 'No active or upcoming jobs on this day.'}
         </p>

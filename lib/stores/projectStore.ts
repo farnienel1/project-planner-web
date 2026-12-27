@@ -19,6 +19,7 @@ import {
   projectCollectionName,
   type ProjectSaveInput,
 } from '@/lib/firebase/projectPayload'
+import { rowsAnswered } from '@/lib/firebase/orgCollectionMerge'
 import { subscribeOrgCollectionLoaded, forgetOrgCollectionDoc, peekOrgCollectionCache, unsubscribeOrgCollection, type OrgCollectionDoc, type OrgCollectionSnapshotMeta } from '@/lib/firebase/subscribeOrgCollection'
 import { forgetOrgPlanDoc, orgPlanParitySource, subscribeOrgPlan, unsubscribeOrgPlan } from '@/lib/firebase/subscribeOrgPlan'
 import { jobPlanParts, webJobAccessViewer } from '@/lib/access/readPlan'
@@ -50,6 +51,7 @@ interface ProjectState {
   /** Set when a load for that company has finished, including a genuine empty list. */
   projectsLoadedOrgId: string | null
   smallWorksLoadedOrgId: string | null
+  clientsLoadedOrgId: string | null
   loading: boolean
   error: string | null
   /**
@@ -138,6 +140,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   clients: [],
   projectsLoadedOrgId: null,
   smallWorksLoadedOrgId: null,
+  clientsLoadedOrgId: null,
   loading: false,
   error: null,
 
@@ -147,11 +150,12 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   loadProjects: async (organizationId, _options?: { force?: boolean }) => {
     void _options
     if (!organizationId) return
+    // Before the wait below: until the first answer an empty list is "loading", never "none".
+    if (get().projects.length === 0 || projectsOrgId !== organizationId) set({ loading: true, error: null })
+    else set({ error: null })
     // Rulebook 1.26.0: plan for the `enforcedReads` switch as the rules read it now (first read of platformConfig/app).
     await securitySwitchesReady()
     void import('@/lib/access/readPlanSync').then((sync) => sync.followSecuritySwitches()).catch(() => undefined)
-    if (get().projects.length === 0 || projectsOrgId !== organizationId) set({ loading: true, error: null })
-    else set({ error: null })
     try {
       const planMode = jobPlanParts(webJobAccessViewer(useAuthStore.getState().user), 'projects', jobPlanDocumentIds) !== null
       await subscribeJobs('projectStore:projects', organizationId, 'projects', (docs, meta) => {
@@ -160,7 +164,8 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         // A plan's parts are exact queries: a job that left them (manager removed) leaves the list now.
         const projects = jobsFromListenerDocs({ organizationId, kind: 'projects', docs, meta, previous, planMode })
         projectsOrgId = organizationId
-        set({ projects, loading: false, projectsLoadedOrgId: organizationId })
+        const answered = rowsAnswered(projects, meta)
+        set({ projects, loading: !answered, projectsLoadedOrgId: answered ? organizationId : null })
       })
       set({ loading: false })
     } catch (error: unknown) {
@@ -172,11 +177,12 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   loadSmallWorks: async (organizationId, _options?: { force?: boolean }) => {
     void _options
     if (!organizationId) return
+    // Before the wait below: until the first answer an empty list is "loading", never "none".
+    if (get().smallWorks.length === 0 || smallWorksOrgId !== organizationId) set({ loading: true, error: null })
+    else set({ error: null })
     // Rulebook 1.26.0: plan for the `enforcedReads` switch as the rules read it now (first read of platformConfig/app).
     await securitySwitchesReady()
     void import('@/lib/access/readPlanSync').then((sync) => sync.followSecuritySwitches()).catch(() => undefined)
-    if (get().smallWorks.length === 0 || smallWorksOrgId !== organizationId) set({ loading: true, error: null })
-    else set({ error: null })
     try {
       const planMode = jobPlanParts(webJobAccessViewer(useAuthStore.getState().user), 'smallWorks', jobPlanDocumentIds) !== null
       await subscribeJobs('projectStore:smallWorks', organizationId, 'smallWorks', (docs, meta) => {
@@ -184,7 +190,8 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         const previous = smallWorksOrgId === organizationId ? get().smallWorks : []
         const smallWorks = jobsFromListenerDocs({ organizationId, kind: 'smallWorks', docs, meta, previous, planMode })
         smallWorksOrgId = organizationId
-        set({ smallWorks, loading: false, smallWorksLoadedOrgId: organizationId })
+        const answered = rowsAnswered(smallWorks, meta)
+        set({ smallWorks, loading: !answered, smallWorksLoadedOrgId: answered ? organizationId : null })
       })
       set({ loading: false })
     } catch (error: unknown) {
@@ -209,7 +216,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         const previous = clientsOrgId === organizationId ? get().clients : []
         const kept = withoutLegacyPlaceholderDocuments(retainScopedRows(`clients:${organizationId}`, previous, clients, meta))
         clientsOrgId = organizationId
-        set({ clients: kept })
+        set({ clients: kept, clientsLoadedOrgId: organizationId })
       })
     } catch (error: unknown) {
       set({ error: error instanceof Error ? error.message : 'Failed to load clients' })

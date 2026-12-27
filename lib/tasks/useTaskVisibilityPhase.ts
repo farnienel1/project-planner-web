@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
   TASK_VISIBILITY_TIMEOUT_MS,
+  phaseOnceReady,
   taskVisibilityPhase,
   type TaskVisibilityPhase,
   type TaskVisibilityReadyInput,
@@ -26,7 +27,9 @@ export function useTaskVisibilityPhase(
     const timer = setTimeout(() => setTimedOutKey(key), TASK_VISIBILITY_TIMEOUT_MS)
     return () => clearTimeout(timer)
   }, [base, key])
-  const phase = taskVisibilityPhase({ ...input, timedOut: timedOutKey === key })
+  const [readyOrgId, setReadyOrgId] = useState<string | null>(null)
+  if (base === 'ready' && input.orgId && readyOrgId !== input.orgId) setReadyOrgId(input.orgId)
+  const phase = phaseOnceReady(taskVisibilityPhase({ ...input, timedOut: timedOutKey === key }), input.orgId, readyOrgId)
   const retry = useCallback(() => {
     setAttempt((n) => n + 1)
     reload()

@@ -65,7 +65,8 @@ const firstSnapshotWaiters = new Map<string, Array<{ resolve: () => void; reject
  * How a published list was read. `authoritative` is true for a server snapshot or a server re-read: rows missing
  * from it are gone. A cache snapshot (or the remembered list replayed on re-attach) is not.
  */
-export type OrgCollectionSnapshotMeta = { authoritative: boolean }
+/** `answered: false` (a plan of several queries): not every query has answered yet, so no rows is not "none". */
+export type OrgCollectionSnapshotMeta = { authoritative: boolean; answered?: boolean }
 export type OrgCollectionDocsHandler = (docs: OrgCollectionDoc[], meta?: OrgCollectionSnapshotMeta) => void
 
 const listeners = new Map<

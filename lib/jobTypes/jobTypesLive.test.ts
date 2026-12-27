@@ -58,8 +58,24 @@ test('a name only on the older list of the company document stays after a live c
   stop()
 })
 
+test('a change that arrives while the page still loads is not covered by the older list read first', async () => {
+  signInAs('ann')
+  const LOADING = 'org-types-loading'
+  resetFirestore({
+    [`organizations/${LOADING}`]: { creatorUserId: 'ann' },
+    [`organizations/${LOADING}/settings/jobTypes`]: { organizationId: LOADING, jobTypes: ['Fit out', 'Old one'] },
+  })
+  const stop = types.watchJobTypes(LOADING, () => undefined)
+  // The read has the older list in hand; another device's change is heard before the jobs are read too.
+  const loading = types.recoverJobTypesFromWork(LOADING)
+  hears(['Fit out', 'New one'], LOADING)
+  assert.deepEqual(has(await loading, 'Fit out', 'New one', 'Old one'), [true, true, false])
+  assert.deepEqual(has(await types.recoverJobTypesFromWork(LOADING), 'New one', 'Old one'), [true, false], 'opened again')
+  stop()
+})
+
 test('both screens show what the storage gives', () => {
   const read = (path: string) => readFileSync(new URL(`../../components/${path}`, import.meta.url), 'utf8')
   assert.match(read('projects/ProjectForm.tsx'), /followJobTypes\(jobTypesOrganizationId, \(names\) => showJobTypes\(names\)\)/)
-  assert.match(read('job-types/JobTypesScreen.tsx'), /watchJobTypes\(orgId, \(names\) => \{[\s\S]{0,140}showList\(names\)/)
+  assert.match(read('job-types/JobTypesScreen.tsx'), /watchJobTypes\(orgId, \(names\) => \{[\s\S]{0,260}showList\(names\)/)
 })

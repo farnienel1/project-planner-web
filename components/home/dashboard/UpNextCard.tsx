@@ -7,7 +7,16 @@ import Link from 'next/link'
 import { WrenchIcon } from '@heroicons/react/24/outline'
 import type { HomeUpNextDaySection } from '@/lib/home/upNext'
 
-export function UpNextCard({ sections, showMaintenance }: { sections: HomeUpNextDaySection[]; showMaintenance: boolean }) {
+export function UpNextCard({
+  sections,
+  showMaintenance,
+  loading,
+}: {
+  sections: HomeUpNextDaySection[]
+  showMaintenance: boolean
+  /** The bookings or jobs have not answered yet: an empty card is not "none". */
+  loading?: boolean
+}) {
   const rows = sections.flatMap((day) => day.rows.map((row) => ({ day, row })))
   return (
     <section className="dash-card" aria-labelledby="up-next-title">
@@ -19,7 +28,7 @@ export function UpNextCard({ sections, showMaintenance }: { sections: HomeUpNext
       </div>
       <div className="dash-list">
         {rows.length === 0 ? (
-          <p className="dash-empty dash-li">No upcoming bookings on your schedule.</p>
+          <p className="dash-empty dash-li">{loading ? 'Loading…' : 'No upcoming bookings on your schedule.'}</p>
         ) : (
           rows.map(({ day, row }) => (
             <Link key={row.id} href="/dashboard/my-schedule" className="dash-li">

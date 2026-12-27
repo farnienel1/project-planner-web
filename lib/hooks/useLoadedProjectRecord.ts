@@ -9,9 +9,15 @@ import { useAuthStore } from '@/lib/stores/authStore'
 import { useProjectStore } from '@/lib/stores/projectStore'
 import type { Project } from '@/types'
 
+/**
+ * The job as the live list holds it now: a change made on another device shows on the open page. `followRemoval`: a job
+ * that leaves the list (deleted, or no longer this person's) is read again, so the page can say it is not there when it may not be read any more; a page
+ * with a form on it does not ask for that, so nothing typed is lost.
+ */
 export function useLoadedProjectRecord(
   recordId: string | string[] | undefined,
-  collection: 'projects' | 'smallWorks' = 'projects'
+  collection: 'projects' | 'smallWorks' = 'projects',
+  options: { followRemoval?: boolean } = {}
 ) {
   const { organization, loading: authLoading } = useAuthStore()
   const { getProject, projects, smallWorks } = useProjectStore()
@@ -27,9 +33,9 @@ export function useLoadedProjectRecord(
 
   // Adjusted while rendering, not in effects (same order as the two effects this replaced): first the stored copy,
   // then the state for the record being asked for.
-  const [syncedStored, setSyncedStored] = useState<{ id?: string; updatedAt?: unknown } | null>(null)
-  if (!syncedStored || syncedStored.id !== stored?.id || syncedStored.updatedAt !== stored?.updatedAt) {
-    setSyncedStored({ id: stored?.id, updatedAt: stored?.updatedAt })
+  const [syncedStored, setSyncedStored] = useState<Project | null>(null)
+  if (syncedStored !== stored) {
+    setSyncedStored(stored)
     if (stored) {
       setRecord(stored)
       setLoading(false)
@@ -51,6 +57,8 @@ export function useLoadedProjectRecord(
       setError(null)
     }
   }
+
+  const listed = Boolean(options.followRemoval && stored)
 
   // The read below judges "not found" against the stored copy as it was when the read started.
   const storedRef = useRef(stored)
@@ -88,7 +96,7 @@ export function useLoadedProjectRecord(
     return () => {
       cancelled = true
     }
-  }, [authLoading, organization?.id, id, collection, getProject])
+  }, [authLoading, organization?.id, id, collection, getProject, listed])
 
   return { record, loading, error, organization }
 }

@@ -263,9 +263,12 @@ export function ProjectScheduleWeekOverview({
   scheduleBasePath: string
   variant?: 'full' | 'hub'
 }) {
-  const { bookings, loadBookings, createBooking, updateBooking, deleteBooking } = useBookingStore()
+  const { bookings, loading: bookingsLoading, error: bookingsError, coverage: bookingCoverage, loadBookings, createBooking, updateBooking, deleteBooking } = useBookingStore()
   const {
     managerSiteBookings,
+    loading: managerBookingsLoading,
+    error: managerBookingsError,
+    coverage: managerCoverage,
     loadManagerSiteBookings,
     saveManagerSiteBooking,
     updateManagerSiteBooking,
@@ -309,6 +312,12 @@ export function ProjectScheduleWeekOverview({
   }
   // An earlier week reaches before the launch booking download.
   useBookingHistoryFrom(organizationId, weekStart)
+  // Until both lists have answered an empty week is still loading; an earlier week is fetched when it is opened.
+  const earlierWeek = weekStart.getTime() < organizationCurrentWeekStart().getTime()
+  const bookingsWaiting =
+    bookingsLoading ||
+    managerBookingsLoading ||
+    (earlierWeek && ((bookingCoverage === null && !bookingsError) || (managerCoverage === null && !managerBookingsError)))
   const [subBookings, setSubBookings] = useState<SubBooking[]>([])
   const [expanded, setExpanded] = useState(variant !== 'hub')
   const [editingRow, setEditingRow] = useState<DayRow | null>(null)
@@ -773,7 +782,7 @@ export function ProjectScheduleWeekOverview({
             Week of {format(weekStart, 'd MMM yyyy')}
           </p>
           <p className="text-xs text-slate-500">
-            {format(weekStart, 'd MMM')} – {format(weekEnd, 'd MMM')} · {weekCounts.staff} booked · {weekCounts.subs} sub{weekCounts.subs !== 1 ? 's' : ''}
+            {format(weekStart, 'd MMM')} – {format(weekEnd, 'd MMM')} · {bookingsWaiting ? 'Loading…' : `${weekCounts.staff} booked · ${weekCounts.subs} sub${weekCounts.subs !== 1 ? 's' : ''}`}
           </p>
         </div>
         <button
@@ -839,7 +848,7 @@ export function ProjectScheduleWeekOverview({
 
         {people.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-200 bg-white px-4 py-10 text-center">
-            <p className="text-sm text-slate-400">No bookings this week</p>
+            <p className="text-sm text-slate-400">{bookingsWaiting ? 'Loading bookings…' : 'No bookings this week'}</p>
             <Link
               href={`${scheduleBasePath}/operatives`}
               className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:underline"

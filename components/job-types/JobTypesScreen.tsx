@@ -13,7 +13,6 @@ import { jobTypeDeleteRefusal, jobTypeNameRefusal, OFFLINE_ONLINE_ONLY_MESSAGE }
 import { loadedJobDocuments, useProjectStore } from '@/lib/stores/projectStore'
 import { useCreateQuery } from '@/lib/navigation/useCreateQuery'
 import { EmptyState, IosFormModal, PageHeader } from '@/components/ios/primitives'
-import { runOrgLoad } from '@/lib/stores/orgLoadCache'
 import {
   jobTypesOnJobsForDelete,
   loadJobTypes,
@@ -66,8 +65,10 @@ export function JobTypesScreen() {
     let cancelled = false
     const orgId = organization.id
 
+    let listed = false
     const showList = (names: string[]) => {
       const sorted = [...names].sort((a, b) => a.localeCompare(b))
+      listed = true
       setJobTypes(sorted)
       setLoading(false)
     }
@@ -76,8 +77,8 @@ export function JobTypesScreen() {
       .then((stored) => {
         if (cancelled) return
         showList(mergeJobTypeCatalogues(stored, []))
-        return runOrgLoad('jobTypes:recover', orgId, async () => {
-          const recovered = await recoverJobTypesFromWork(orgId)
+        // Asked on every visit: the stored list alone leaves out the names that are only on jobs. The jobs themselves are read once.
+        return recoverJobTypesFromWork(orgId).then((recovered) => {
           if (!cancelled) showList(recovered)
         })
       })
@@ -92,11 +93,10 @@ export function JobTypesScreen() {
     let first = true
     const stop = watchJobTypes(orgId, (names) => {
       if (cancelled) return
-      if (first) {
-        first = false
-        return
-      }
-      showList(names)
+      // The first answer waits for the list above.
+      const early = first && !listed
+      first = false
+      if (!early) showList(names)
     })
 
     return () => {

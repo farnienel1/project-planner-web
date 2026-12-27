@@ -20,6 +20,7 @@ import type { Client } from '@/types'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { useProjectStore } from '@/lib/stores/projectStore'
+import { useJobListsAnswered } from '@/lib/stores/listsAnswered'
 import { useBookingStore } from '@/lib/stores/bookingStore'
 import { useManagerScheduleStore } from '@/lib/stores/managerScheduleStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
@@ -136,8 +137,9 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
   const router = useRouter()
   const { navigate: navigateTo, prefetch, pendingHref } = usePendingNavigation()
   const { user, organization } = useAuthStore()
-  const { clients, projects, smallWorks, loading, loadClients, loadProjects, loadSmallWorks, createClient, updateClient, deleteClient } =
+  const { clients, projects, smallWorks, loadClients, loadProjects, loadSmallWorks, createClient, updateClient, deleteClient } =
     useProjectStore()
+  const clientsAnswered = useJobListsAnswered(organization?.id, 'clients')
   const { bookings, loadBookings } = useBookingStore()
   const { managerSiteBookings, loadManagerSiteBookings } = useManagerScheduleStore()
   const { operatives, loadOperatives, managers, loadManagers } = useOperativeStore()
@@ -292,7 +294,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
 
   if (!user || !canViewClients(user)) return null
 
-  if (loading && clients.length === 0) {
+  if (!clientsAnswered && clients.length === 0) {
     return (
       <div className="flex h-64 items-center justify-center">
         <div className="h-12 w-12 animate-spin rounded-full border-b-2 border-(--blue)" />
@@ -393,7 +395,7 @@ export function ClientsScreen({ selectedId }: { selectedId?: string }) {
       <div className="grid gmain">
         <div className={selectedId ? 'hidden xl:block' : ''}>{list}</div>
         <div className={!selectedId ? 'hidden xl:block' : ''}>
-          {selectedId && !selected && !loading ? <p className="muted">Client not found.</p> : detail}
+          {selectedId && !selected ? <p className="muted">Client not found.</p> : detail}
         </div>
       </div>
 

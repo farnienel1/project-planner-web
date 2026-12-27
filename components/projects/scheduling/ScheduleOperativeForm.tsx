@@ -643,7 +643,11 @@ export function ScheduleOperativeForm({
           <p className="mx-auto mt-2 max-w-3xl text-center text-xs text-(--ink3)">
             {draftPeople.length} person{draftPeople.length !== 1 ? 's' : ''} · {slotsList.length} date
             {slotsList.length !== 1 ? 's' : ''}
-            {!allDraftPeopleResolved(draftPeople) && draftPeople.length > 0 && ' · Resolve clashes with ✓ or ✕'}
+            {allDraftPeopleResolved(draftPeople) || draftPeople.length === 0
+              ? null
+              : step === 'review'
+                ? ` · Resolve clashes with ✓ or ✕ under “${STEP_LABELS['pick-person']}”`
+                : ' · Resolve clashes with ✓ or ✕'}
           </p>
         ) : null}
       </div>

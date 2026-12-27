@@ -243,13 +243,15 @@ export function PersonalLeave({
   const figuresError = leaveEmployment.error ?? adjustmentsRead.error
   // Somebody visiting: until this company's leave settings for them are read there is no balance to go by.
   const settingsRead = leaveSettingsRead(user)
+  // The days left are neither shown nor warned about while they are still being counted (as on the iPhone).
+  const balanceKnown = settingsRead && !figuresLoading
   const carriedForward = balance.carriedForward
   const remaining = balance.remaining ?? 0
   const hasAllowance = balance.hasAllowance
   // Rulebook 1.125.0 §9 (`leavePicksSummary`): the days picked, what is left after them, and whether that is over.
   const picksSummary = leavePicksSummary({
     picks: picks.map((pick) => ({ dayKey: '', timeSlot: pick.slot })),
-    remaining: hasAllowance && settingsRead ? remaining : null,
+    remaining: hasAllowance && balanceKnown ? remaining : null,
   })
   const selectedUnits = picksSummary.total
   // Rulebook 1.123.0 §9 (owner decision 14 Dec): the same check and words as every app — a picked day already on
@@ -426,7 +428,7 @@ export function PersonalLeave({
           <div className={`rounded-2xl border p-3 ${picksSummary.over ? 'border-red-200 bg-red-50' : 'border-slate-200 bg-slate-50'}`}>
             <div className="mb-2 flex items-center justify-between text-sm">
               <span className="font-semibold text-slate-800">{picksSummary.totalText} {picksSummary.unit} selected</span>
-              {!settingsRead ? null : hasAllowance ? (
+              {!balanceKnown ? null : hasAllowance ? (
                 <span className={picksSummary.over ? 'font-semibold text-(--red)' : 'text-slate-600'}>
                   Remaining after {picksSummary.remainingAfterText}
                 </span>
@@ -434,7 +436,7 @@ export function PersonalLeave({
                 <span className="text-slate-600">Taken after {formatLeaveCount(taken + pending + selectedUnits)}</span>
               )}
             </div>
-            {requestCheck.warning && settingsRead ? <p className="mb-2 text-xs text-(--red)">{requestCheck.warning}</p> : null}
+            {requestCheck.warning && balanceKnown ? <p className="mb-2 text-xs text-(--red)">{requestCheck.warning}</p> : null}
             <div className="space-y-2">
               {picks.map((pick) => (
                 <div key={pick.day.toISOString()} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white px-2 py-2">

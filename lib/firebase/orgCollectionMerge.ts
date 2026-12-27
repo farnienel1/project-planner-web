@@ -50,6 +50,11 @@ export function orgPlanAuthoritative(
   return parts.every((part) => part.settled && part.failed !== true && part.serverSnapshot === true)
 }
 
+/** A list has its answer: it has rows, or every query behind it has answered (`answered: false`: not every one yet). */
+export function rowsAnswered(rows: readonly unknown[], meta: { answered?: boolean } | null | undefined): boolean {
+  return rows.length > 0 || meta?.answered !== false
+}
+
 /**
  * An `optional` part of a plan (1.183.0: the person's own manager bookings, until the security rules that take them are
  * published) that the security rules refused: its answer is "no rows", so the person's other bookings and signing a timesheet do

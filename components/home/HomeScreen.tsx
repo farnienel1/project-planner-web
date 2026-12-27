@@ -30,6 +30,7 @@ import { GettingStartedCard } from '@/components/home/dashboard/GettingStartedCa
 import { homeQuickActionHintStorageKey } from '@/lib/canonical/homeQuickActions'
 import { onboardingCardVisible, onboardingChecklist, onboardingTeamCount } from '@/lib/canonical/onboardingChecklist'
 import { UpNextCard } from '@/components/home/dashboard/UpNextCard'
+import { useJobAccessAnswered, useJobListsAnswered } from '@/lib/stores/listsAnswered'
 import { canViewSiteMap } from '@/lib/navigation/menuPermissions'
 
 // Owner 24 Nov: a small site map card for admins, loaded on its own so Leaflet never slows Home's first paint.
@@ -408,7 +409,11 @@ export function HomeScreen() {
   )
 
   const orgId = organization?.id || ''
+  const jobsAnswered = useJobListsAnswered(orgId, 'projects', 'smallWorks')
   const projectsReady = Boolean(orgId) && projectsLoadedOrgId === orgId && smallWorksLoadedOrgId === orgId
+  // Which jobs count is decided by the lists and the bookings too: before them an operative's figure would be 0.
+  const jobAccessAnswered = useJobAccessAnswered(orgId)
+  const projectCountReady = projectsReady && jobAccessAnswered
   // Review of #458: a manager's task figures wait until the visible list can be trusted (jobs, rows, server roster).
   const tasksReady = Boolean(orgId) && tasksLoadedOrgId === orgId && visibleTasksReady
   const warningLanes = warningScanLanes({
@@ -519,7 +524,7 @@ export function HomeScreen() {
     [tasksReady, projectsReady, displayUser, merged, tasks]
   )
   const warningCount = shownHomeCount(liveWarningCount, remembered('warnings'))
-  const projectCount = shownHomeCount(projectsReady ? liveCount : null, remembered('projects'))
+  const projectCount = shownHomeCount(projectCountReady ? liveCount : null, remembered('projects'))
   const tasksToday = shownHomeCount(tasksReady ? metrics.tasksDueToday : null, remembered('tasksToday'))
   const tasksWeek = shownHomeCount(tasksReady ? metrics.tasksDueThisWeek : null, remembered('tasksWeek'))
   const tasksPending = shownHomeCount(pendingReady ? pendingTasks : null, remembered('tasksPending'))
@@ -530,9 +535,9 @@ export function HomeScreen() {
   }, [orgId, liveWarningCount, countStorage])
 
   useEffect(() => {
-    if (!orgId || !projectsReady) return
+    if (!orgId || !projectCountReady) return
     writeRememberedHomeCount(countStorage, 'projects', orgId, liveCount)
-  }, [orgId, projectsReady, liveCount, countStorage])
+  }, [orgId, projectCountReady, liveCount, countStorage])
 
   useEffect(() => {
     if (!orgId || !tasksReady) return
@@ -592,6 +597,7 @@ export function HomeScreen() {
   const operativesReady = Boolean(orgId) && operativesLoadedOrgId === orgId
   const bookingsSettled = bookingsReady && !bookingsLoading
   const managerSettled = managerBookingsSettled && !managerBookingsLoading
+  const upNextAnswered = (Boolean(bookingsError) || (bookingsReady && !bookingsLoading)) && managerSettled && jobsAnswered
   // Like Daily Overview's first paint: nothing is shown until every source it reads has loaded for this organisation,
   // so the ring and table never flash a half-loaded day (subcontractors included for admins).
   const teamReady =
@@ -1004,7 +1010,7 @@ export function HomeScreen() {
           onRemove={(id) => persistActions(actionIds.filter((x) => x !== id))}
           onAdd={() => setAddOpen(true)}
         />
-        <UpNextCard sections={upNext} showMaintenance={!operative} />
+        <UpNextCard sections={upNext} showMaintenance={!operative} loading={!upNextAnswered} />
       </div>
 
       {metricsOpen ? (

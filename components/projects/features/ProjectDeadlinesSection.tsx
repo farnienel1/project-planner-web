@@ -55,7 +55,7 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
   const { operatives, managers, loadOperatives, loadManagers } = useOperativeStore()
   const { tasks, loadTasks } = useTaskStore()
   const { audits, loadAudits } = useSiteAuditStore()
-  const { items, loading, loaded, error, load, save } = useDeadlineStore()
+  const { items, loaded, error, load, save } = useDeadlineStore()
   const [now] = useState(() => new Date())
   const [mode, setMode] = useState<Mode>('list')
   const [filter, setFilter] = useState<DeadlineTabKey>('all')
@@ -297,7 +297,7 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
         </div>
       </header>
 
-      {loading && !loaded ? <p className="text-sm text-(--ink3)">Loading deadlines…</p> : null}
+      {!loaded && !error ? <p className="text-sm text-(--ink3)">Loading deadlines…</p> : null}
       {banner || error ? <p className="text-sm font-semibold text-(--red)">{banner || error}</p> : null}
       {error && !loaded && organization?.id ? (
         <button type="button" className="tk-btn sm" onClick={() => void load(organization.id, project.id, isSmallWorks)}>
@@ -388,7 +388,7 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
         </label>
       </div>
 
-      {mode === 'timeline' ? (
+      {!loaded && items.length === 0 ? null : mode === 'timeline' ? (
         <Timeline timeline={list.timeline} onOpen={setOpenId} />
       ) : list.empty ? (
         <div className="tk-empty">

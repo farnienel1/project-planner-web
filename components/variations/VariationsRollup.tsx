@@ -7,6 +7,7 @@ import { db } from '@/lib/firebase/config'
 import { normalizeDocumentId } from '@/lib/canonical'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useProjectStore } from '@/lib/stores/projectStore'
+import { useJobListsAnswered } from '@/lib/stores/listsAnswered'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
 import { hasAdminAccess } from '@/lib/permissions'
@@ -28,6 +29,9 @@ export function VariationsRollup() {
   const { managers, loadManagers } = useOperativeStore()
   const { loadUsers } = useOrgUserStore()
   const [rows, setRows] = useState<Variation[]>([])
+  /** The jobs whose variations have answered (an admin's one list: 'all'); until then nothing is counted as none. */
+  const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set())
+  const jobsAnswered = useJobListsAnswered(organization?.id, 'projects', 'smallWorks')
   const [error, setError] = useState<string | null>(null)
   const [filter, setFilter] = useState<VariationListFilter>('all')
 
@@ -55,6 +59,7 @@ export function VariationsRollup() {
         organization.id,
         (next) => {
           setRows(next)
+          setAnswered(new Set(['all']))
           setError(null)
         },
         () => setError('Variations did not load.')
@@ -66,11 +71,12 @@ export function VariationsRollup() {
       return subscribeParentVariations(
         organization.id,
         jobId,
-        (next) => {
+        (next, complete) => {
           setRows((current) => {
             const others = current.filter((row) => !ownParents.has(normalizeDocumentId(row.parentId)))
             return [...others, ...next]
           })
+          if (complete) setAnswered((current) => (current.has(jobId) ? current : new Set([...current, jobId])))
         },
         () => setError('Variations did not load.')
       )
@@ -105,6 +111,8 @@ export function VariationsRollup() {
     )
   }
 
+  const rowsAnswered = Boolean(error) || answered.has('all') || (jobsAnswered && visibleJobs.every((job) => answered.has(job.id)))
+  const loading = !jobsAnswered || !rowsAnswered
   const live = rows.filter(
     (row) =>
       !row.isDeleted &&
@@ -141,7 +149,7 @@ export function VariationsRollup() {
             className={filter === item.id ? 'on' : ''}
             onClick={() => setFilter(item.id)}
           >
-            {item.label} {counts[item.id]}
+            {item.label} {loading ? '…' : counts[item.id]}
           </button>
         ))}
       </div>
@@ -150,7 +158,9 @@ export function VariationsRollup() {
           <p>{VARIATION_STATUS_COPY[filter]}</p>
         </div>
       ) : null}
-      {Array.from(groups.values()).filter((group) => filter === 'all' || group.rows.length > 0).length === 0 ? (
+      {loading && Array.from(groups.values()).filter((group) => filter === 'all' || group.rows.length > 0).length === 0 ? (
+        <p className="muted">Loading…</p>
+      ) : Array.from(groups.values()).filter((group) => filter === 'all' || group.rows.length > 0).length === 0 ? (
         <div className="empty card pad">
           <h3>{filter === 'all' ? 'No jobs' : `No ${filter} variations`}</h3>
           <p>{filter === 'all' ? 'Variations appear here for jobs you can open.' : VARIATION_STATUS_COPY[filter]}</p>
@@ -172,7 +182,7 @@ export function VariationsRollup() {
                 </div>
               </div>
               <div className="card-b">
-                <p className="muted small">{open} open · {group.rows.length} total</p>
+                <p className="muted small">{loading ? 'Loading…' : `${open} open · ${group.rows.length} total`}</p>
               </div>
             </section>
           )
