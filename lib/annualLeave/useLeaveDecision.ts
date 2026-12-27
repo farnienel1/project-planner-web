@@ -18,8 +18,9 @@ export function useLeaveDecision(): {
   const decide = useCallback((decision: Promise<void>) => {
     setDecisionError(null)
     return decision.catch((error) => {
-      setDecisionError(leaveDecisionErrorText(error) ?? LEAVE_NOT_SAVED_MESSAGE)
-      reportCaught(error)
+      const known = leaveDecisionErrorText(error)
+      setDecisionError(known ?? LEAVE_NOT_SAVED_MESSAGE)
+      if (known === null) reportCaught(error)
     })
   }, [])
   const clearDecisionError = useCallback(() => setDecisionError(null), [])

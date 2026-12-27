@@ -45,14 +45,15 @@ export function useFocusTrap(open: boolean, onEscape: () => void) {
     const previous = document.activeElement as HTMLElement | null
     const node = ref.current
     const first = node?.querySelector<HTMLElement>('[data-autofocus]') ?? node?.querySelector<HTMLElement>(FOCUSABLE)
-    first?.focus()
+    // Never scrolls: a sheet that takes the keys back after a question over it stays where it was read.
+    first?.focus({ preventScroll: true })
     const onKey = (event: KeyboardEvent) => {
       if (node) formWindowKey(event, node, () => escapeRef.current())
     }
     node?.addEventListener('keydown', onKey)
     return () => {
       node?.removeEventListener('keydown', onKey)
-      if (previous && document.contains(previous)) previous.focus()
+      if (previous && document.contains(previous)) previous.focus({ preventScroll: true })
     }
   }, [open])
   return ref

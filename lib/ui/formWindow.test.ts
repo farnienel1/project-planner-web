@@ -49,6 +49,13 @@ test('My Schedule: the sheet lets go of the keyboard while "Check these days" is
   assert.match(screen, /open: bookSheetDay !== null && leaveGate\.dialog === null,\s+saving: busy \|\| leaveGate\.dialog !== null,/)
 })
 
+test('taking or giving back the keyboard never moves what is on the screen', () => {
+  const source = readFileSync('lib/ui/formWindow.ts', 'utf8')
+  const hook = source.slice(source.indexOf('export function useFocusTrap'))
+  assert.equal(hook.match(/\.focus\(/g)?.length, 2)
+  assert.equal(hook.match(/\.focus\(\{ preventScroll: true \}\)/g)?.length, 2)
+})
+
 test('nothing outside closes a window that is saving', () => {
   const window = windowOf(true)
   window.press('grey', 'grey')
