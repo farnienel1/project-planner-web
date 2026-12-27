@@ -1,44 +1,15 @@
 import type { User } from '@/types'
 import { canManageOperativesOnly, canManageUsers } from '@/lib/navigation/menuPermissions'
-import { canViewOperatives, isVisitingOperativesManager } from '@/lib/permissions'
+import { canViewOperatives } from '@/lib/permissions'
 import { ownCompanyIsAnother } from '@/lib/canonical/orgLineManagers'
 import { isSuperAdminHere } from '@/lib/canonical/orgRoster'
 import { editUserAccess } from '@/lib/canonical/userForms'
+import { manageableOperative, visitingOperativesManagerAccess } from '@/lib/canonical/visitingOperativesManager'
 import { activeOrganizationIdentity } from '@/lib/staff/activeOrganizationIdentity'
-import { webWriterManagesOperative } from '@/lib/staff/memberNameOverlay'
 
-/** The organisation id a stored `organizationId` names: an id, or a path ending `organizations/{id}` (rules `orgIdsMatch`). */
-function organizationIdOf(value: string | undefined): string {
-  const text = String(value ?? '').trim()
-  const match = /(?:^|\/)organizations\/([^/]+)$/.exec(text)
-  return (match ? match[1] : text).toLowerCase()
-}
-
-/**
- * The target side of firestore.rules `managerMayManageOperative` / `manageableOperative` (firestore.rules ~415–433):
- *   - the target's users document names the open organisation (`orgIdsMatch(home.organizationId,
- *     targetData.organizationId)`; the caller's home organisation is the open one, `operativesManagerWritesAllowed`);
- *   - an operative: `operativeMode` true / 1 at the top level or in `permissions`, or the stored role exactly
- *     `operative`;
- *   - no stored role exactly `admin` or `manager`, and no `isSuperAdmin`, `adminAccess` or `manager` true / 1 in either
- *     place (`User.storedPrivilegeFlags`, read from the raw document — never the parsed `permissions`, which always read
- *     `manager` off for an operative).
- * A user built without the stored fields (not read through `parseAppUserDocument`, e.g. a test fixture) falls back to
- * the parsed values.
- */
+/** Whether the security rules let an Operatives manager of the open company write this person's account: rulebook §11 `manageableOperative`. */
 export function isManageableOperative(target: User, openOrganizationId: string | undefined): boolean {
-  const targetOrganization = target.homeOrganizationId || target.organizationId
-  if (!openOrganizationId || organizationIdOf(targetOrganization) !== organizationIdOf(openOrganizationId)) return false
-  const flags = target.storedPrivilegeFlags ?? {
-    isSuperAdmin: target.isSuperAdmin === true,
-    adminAccess: target.permissions?.adminAccess === true,
-    manager: target.permissions?.manager === true,
-    operativeMode: target.permissions?.operativeMode === true,
-  }
-  const role = target.storedRole ?? String(target.role ?? '')
-  if (role === 'admin' || role === 'manager') return false
-  if (flags.isSuperAdmin || target.isSuperAdmin === true || flags.adminAccess || flags.manager) return false
-  return flags.operativeMode || role === 'operative'
+  return manageableOperative(target, openOrganizationId)
 }
 
 /**
@@ -76,19 +47,14 @@ export function canEditTargetUser(current: User | null, target: User): boolean {
 
 /**
  * May an Operatives manager whose own company is another one (`isVisitingOperativesManager`) change this person's name
- * here and their qualifications (`EditOperativeHere`)? Any operative of the open company, whatever their own one (owner
- * 24 Nov; rulebook §11 `memberNameWriterManagesOperative`). Never the Super Admin, nor an account of this company that is
- * stored with a manager or admin flag: the security rules refuse those (`manageableOperative`).
+ * here and their qualifications (`EditOperativeHere`)? Rulebook §11 `visitingOperativesManagerAccess`.
  */
 export function canEditNameAndQualifications(current: User | null, target: User): boolean {
-  if (!current || !isVisitingOperativesManager(current) || !webWriterManagesOperative(current, target)) return false
-  const open = activeOrganizationIdentity()
-  if (editUserAccess({ ...current }, { ...target }, { creatorUserId: open?.creatorUserId, organizationId: current.organizationId }).targetIsSuperAdmin) return false
-  const homeOrganizationId = target.homeOrganizationId || target.organizationId
-  return (
-    ownCompanyIsAnother({ organizationId: current.organizationId, homeOrganizationId }) ||
-    isManageableOperative(target, current.organizationId)
-  )
+  const { editsName, editsQualifications } = visitingOperativesManagerAccess(current, target, {
+    organizationId: current?.organizationId,
+    creatorUserId: activeOrganizationIdentity()?.creatorUserId,
+  })
+  return editsName && editsQualifications
 }
 
 /**

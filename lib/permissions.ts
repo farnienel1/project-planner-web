@@ -24,8 +24,8 @@ import {
   canOpenSiteAudit,
   canOpenTimesheets,
   operativesManagerWritesAccepted,
-  ownCompanyIsAnother,
   navigationPages,
+  visitingOperativesManagerAccess,
   type NavigationPageKey,
 } from '@/lib/canonical'
 import { parseAppUserDocument } from '@/lib/ios-parity/converters'
@@ -358,18 +358,11 @@ export function isActingManagerOperativeManagementOnly(user: PermissionUser): bo
 }
 
 /**
- * A manager with Operatives here whose own company is another one (rulebook `ownCompanyIsAnother`). The security rules
- * refuse them adding, switching off and deleting people, pay, the line manager, the allowance and the contact details
- * (`operativesManagerWritesAllowed`), and accept this company's name for an operative and what is on the operative's
- * `operatives` row (owner 24 Nov). What they may open is `canEditNameAndQualifications`. Nobody else is ever one: not an
- * admin, the creator, nor a manager in their own company.
+ * A manager with Operatives here whose own company is another one: rulebook §11 `visitingOperativesManagerAccess`. What
+ * they may open is `canEditNameAndQualifications`.
  */
 export function isVisitingOperativesManager(user: PermissionUser): boolean {
-  if (!user || permissionLevelOf(user) !== 'manager' || !canonicalCanManageOperatives(user)) return false
-  return (
-    ownCompanyIsAnother({ organizationId: user.organizationId, homeOrganizationId: user.homeOrganizationId }) &&
-    !operativesManagerWritesAllowed(user)
-  )
+  return visitingOperativesManagerAccess(user, null, { organizationId: user?.organizationId }).visiting
 }
 
 export function canViewReports(user: PermissionUser): boolean {
