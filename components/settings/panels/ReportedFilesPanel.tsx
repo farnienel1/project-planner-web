@@ -11,6 +11,7 @@ import { getDownloadURL, ref } from 'firebase/storage'
 import { storage } from '@/lib/firebase/config'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
+import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import { personDisplayName } from '@/lib/settings/orgHubUtils'
 import { fileReportReasonCopy, fileReportStatusCopy, organizationContextStillCurrent, captureOrganizationContext } from '@/lib/canonical'
 import { closeFileReport, listFileReports, type FileReportRow } from '@/lib/fileReports/fileReportService'
@@ -29,6 +30,8 @@ const SURFACE_COPY: Record<string, string> = {
 export function ReportedFilesPanel({ onBack }: { onBack: () => void }) {
   const { user, organization } = useAuthStore()
   const { users, loadUsers } = useOrgUserStore()
+  // Draws the page again when the company's time zone arrives after its rows.
+  useOrganizationTimeZone()
   const organizationId = organization?.id || ''
   const [rows, setRows] = useState<FileReportRow[] | null>(null)
   const [error, setError] = useState<string | null>(null)

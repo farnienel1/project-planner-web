@@ -21,7 +21,7 @@ test('profile load keeps a Firestore-shaped error that is not an Error instance'
   )
   assert.equal(
     authProfileLoadErrorMessage('not-an-error'),
-    'Could not load your user profile from Firestore.'
+    'Could not load your user profile.'
   )
 })
 

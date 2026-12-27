@@ -12,4 +12,4 @@ export function filterRealManagers(managers: Manager[]): Manager[] {
 }
 
 export const PLACEHOLDER_MANAGER_EXPLANATION =
-  'Early versions of Project Planner created dummy "Initial manager placeholder system" rows in Firestore during organisation setup so the app could save projects before real managers existed. iOS has always hidden these; the web app now filters them too. You can safely remove the leftover Firestore documents — they are not linked to real user accounts.'
+  'Early versions of Project Planner created dummy "Initial manager placeholder system" entries while a company was set up, so that projects could be saved before there were managers. They are hidden everywhere and belong to nobody. You can safely remove them.'

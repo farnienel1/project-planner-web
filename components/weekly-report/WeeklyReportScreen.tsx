@@ -679,7 +679,7 @@ export function WeeklyReportScreen({
 
       <div className="space-y-5">
           {loading ? (
-            <p className="text-[12px] text-(--ink3)">Refreshing bookings from Firebase… the picker is ready.</p>
+            <p className="text-[12px] text-(--ink3)">Refreshing bookings… the picker is ready.</p>
           ) : null}
 
           <section className="card overflow-hidden">

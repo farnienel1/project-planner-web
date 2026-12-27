@@ -25,7 +25,7 @@ export function authProfileLoadErrorMessage(error: unknown): string {
     const message = String((error as { message: unknown }).message || '').trim()
     if (message) return message
   }
-  return 'Could not load your user profile from Firestore.'
+  return 'Could not load your user profile.'
 }
 
 /**

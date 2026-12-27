@@ -176,6 +176,8 @@ export function formatCertificateSaveError(err: unknown): string {
   const raw = err instanceof Error ? err.message : String(err || '')
   const code =
     typeof err === 'object' && err && 'code' in err ? String((err as { code?: string }).code) : ''
+  // The assignment itself, saved without a signal.
+  if (code === 'unavailable') return 'Could not save qualifications. Check your connection and try again.'
   const text = `${code} ${raw}`.toLowerCase()
   if (
     text.includes('unauthorized') ||

@@ -57,6 +57,8 @@ function startListening(organizationId: string) {
     doc(getFirebaseDb(), 'organizations', organizationId),
     (snap) => {
       if (listeningTo !== organizationId) return
+      // Asked again without a signal: this browser may answer "nothing here" for a company that is on screen.
+      if (!snap.exists() && snap.metadata.fromCache && useOrganizationDocumentStore.getState().data) return
       heard()
       const data = snap.exists() ? snap.data() : null
       setActiveOrganizationTimeZone(organizationTimeZone(data && typeof data.countryCode === 'string' ? data.countryCode : null))

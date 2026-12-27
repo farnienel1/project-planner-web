@@ -460,7 +460,7 @@ async function loadProfileWithRetries(firebaseUser: FirebaseUser): Promise<void>
       if (useAuthStore.getState().user?.id === firebaseUser.uid) return
       const settled = useAuthStore.getState().error
       if (settled && !isRetryableAuthLoadError(new Error(settled))) return
-      lastError = new Error(settled || 'Could not load your user profile from Firestore.')
+      lastError = new Error(settled || 'Could not load your user profile.')
     } catch (error) {
       lastError = error
       if (useAuthStore.getState().user?.id === firebaseUser.uid) return

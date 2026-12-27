@@ -505,7 +505,7 @@ export function ManageUsersScreen({ scope = 'all' }: { scope?: ManageUsersScope 
         <Note tone="amber">
           <b>
             {placeholderManagerCount} legacy placeholder manager record
-            {placeholderManagerCount === 1 ? '' : 's'} in Firestore
+            {placeholderManagerCount === 1 ? '' : 's'}
           </b>
           <span style={{ display: 'block', fontSize: 12.5, marginTop: 2 }}>{PLACEHOLDER_MANAGER_EXPLANATION}</span>
           <span style={{ display: 'block', marginTop: 8 }}>
@@ -517,7 +517,7 @@ export function ManageUsersScreen({ scope = 'all' }: { scope?: ManageUsersScope 
                 if (!organization?.id) return
                 if (
                   !window.confirm(
-                    `Remove ${placeholderManagerCount} placeholder manager record${placeholderManagerCount === 1 ? '' : 's'} from Firestore? This cannot be undone.`
+                    `Remove ${placeholderManagerCount} placeholder manager record${placeholderManagerCount === 1 ? '' : 's'}? This cannot be undone.`
                   )
                 ) {
                   return
@@ -531,7 +531,7 @@ export function ManageUsersScreen({ scope = 'all' }: { scope?: ManageUsersScope 
                 }
               }}
             >
-              {cleaning ? 'Removing…' : 'Remove placeholder managers from Firestore'}
+              {cleaning ? 'Removing…' : 'Remove placeholder managers'}
             </button>
           </span>
           {cleanupMessage ? (

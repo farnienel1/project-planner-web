@@ -10,6 +10,7 @@ import { organizationTimeText, weekCommencingLabel } from '@/lib/orgTime/organiz
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useHealthSafetyStore } from '@/lib/stores/healthSafetyStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
+import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import { isOperativeMode } from '@/lib/navigation/menuPermissions'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { uploadFile as uploadHsFile, healthSafetyFilePath } from '@/lib/firebase/storageUtils'
@@ -153,6 +154,8 @@ export function ProjectHealthSafetySection({
   const { data, loading, error, notNotified, load, save, issueToolboxTalk, takeBackToolboxTalk, signToolboxTalk, addToolboxTalk, remindPending, addRecipients, sendRamsForSignatures } =
     useHealthSafetyStore()
   const { users, loadUsers } = useOrgUserStore()
+  // Draws the page again when the company's time zone arrives after its rows.
+  useOrganizationTimeZone()
 
   const isManager = !isOperativeMode(user)
   const [tab, setTab] = useState<ManagerTab>('hub')
