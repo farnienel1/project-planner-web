@@ -36,7 +36,6 @@ import {
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
 import {
   documentBool,
-  EDIT_OF_MISSING_DOCUMENT_MESSAGE,
   editOfMissingDocumentIsRefused,
   parseVariationLogDocument,
   parseVariationTrackerDocument,
@@ -77,7 +76,7 @@ import {
   writeMetadataFields,
 } from '@/lib/canonical'
 import type { DocumentWriteFields } from '@/lib/canonical/peopleDocuments'
-import { documentAfterWrite, firestoreUpdateFields } from '@/lib/firebase/partialWrite'
+import { documentAfterWrite, firestoreUpdateFields, MissingDocumentError } from '@/lib/firebase/partialWrite'
 import { rulebookRoster } from '@/lib/staff/rulebookPeople'
 import type { User } from '@/types'
 import {
@@ -388,9 +387,9 @@ export type VariationSaveOutcome = {
  * A variation somebody else removed meanwhile counts as gone (rulebook §1 `editOfMissingDocumentIsRefused`): a change to
  * it is refused, never written into the removed record and called saved. Asked inside the transaction that writes.
  */
-function refuseIfRemoved(stored: Record<string, unknown> | null | undefined): void {
+function refuseIfRemoved(stored: Record<string, unknown> | null | undefined, variationId: string): void {
   if (documentBool(stored?.isDeleted) === true && editOfMissingDocumentIsRefused({ isCreate: false, exists: false })) {
-    throw new Error(EDIT_OF_MISSING_DOCUMENT_MESSAGE)
+    throw new MissingDocumentError(`variations/${variationId}`)
   }
 }
 
@@ -419,7 +418,7 @@ async function persistVariationDocument(
         const item = await transaction.get(itemRef)
         const log = logRead(await transaction.get(logRef))
         const stored = saved.exists() ? (saved.data() as Record<string, unknown>) : null
-        if (!variation.isDeleted) refuseIfRemoved(stored)
+        if (!variation.isDeleted) refuseIfRemoved(stored, variation.id)
         // With no stored copy the whole variation is written.
         const write = !stored
           ? { set: variationToFirestore(variation), remove: [] }
@@ -733,6 +732,8 @@ export async function createVariation(input: {
     if ((await transaction.get(itemRef)).exists()) {
       const saved = await transaction.get(variationRef(input.organizationId, id))
       if (saved.exists()) {
+        // Saved by an earlier press and removed since: this press is an edit of a removed variation.
+        refuseIfRemoved(saved.data() as Record<string, unknown>, id)
         const row = variationFromFirestore(id, saved.data() as Record<string, unknown>)
         // This press's own save (its instant), or an earlier press's: that one is not what was typed now.
         if (row.createdAt.getTime() !== nowMs) written = null
@@ -843,7 +844,7 @@ export async function addVariationEvidence(input: {
     withVariationDocument(input.organizationId, input.variation, () => runTransaction(db!, async (transaction) => {
       const snap = await transaction.get(collectionRef)
       if (!snap.exists()) throw new Error('This variation was removed on another device.')
-      refuseIfRemoved(snap.data() as Record<string, unknown>)
+      refuseIfRemoved(snap.data() as Record<string, unknown>, input.variation.id)
       const write = variationEvidenceAddWriteFields(snap.data() as Record<string, unknown>, entries)
       if (write.set) transaction.update(collectionRef, { ...write.set, ...stamp })
       return { write, stored: snap.data() as Record<string, unknown> }
@@ -922,7 +923,7 @@ export async function removeVariationEvidence(input: {
   const primary = await withVariationDocument(input.organizationId, input.variation, () => runTransaction(db!, async (transaction) => {
     const snap = await transaction.get(collectionRef)
     const stored = snap.exists() ? (snap.data() as Record<string, unknown>) : variationToFirestore(input.variation)
-    refuseIfRemoved(stored)
+    refuseIfRemoved(stored, input.variation.id)
     const write = variationEvidenceRemovalWriteFields(stored, {
       evidenceId: input.evidenceId,
       removedBy: input.actorUid,
@@ -1056,18 +1057,23 @@ export async function enableTracker(input: {
   const ordered = orderForTrackerEnable(rows)
   const now = new Date()
   for (const [index, row] of ordered.entries()) {
-    await persistVariationDocument(
-      input.organizationId,
-      {
-        ...row,
-        sequence: index + 1,
-        // 1.63.0: the lock follows the status (`variationStatusWriteFields`), so a stale lock on an Open row is cleared.
-        voNumberLocked: variationStatusWriteFields(row.status).voNumberLocked,
-        updatedAt: now,
-        updatedByUid: input.actorUid,
-      },
-      row
-    )
+    try {
+      await persistVariationDocument(
+        input.organizationId,
+        {
+          ...row,
+          sequence: index + 1,
+          // 1.63.0: the lock follows the status (`variationStatusWriteFields`), so a stale lock on an Open row is cleared.
+          voNumberLocked: variationStatusWriteFields(row.status).voNumberLocked,
+          updatedAt: now,
+          updatedByUid: input.actorUid,
+        },
+        row
+      )
+    } catch (error) {
+      // One removed meanwhile needs no place; it never stops the tracker being turned on.
+      if (!(error instanceof MissingDocumentError)) throw error
+    }
   }
   // Rulebook 1.9.0 `variationTrackerWriteFields` (enable): an existing tracker keeps its mode, prefix, padding and
   // version; a new one is created with the defaults.

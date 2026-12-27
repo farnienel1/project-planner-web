@@ -410,3 +410,28 @@ test('A variation somebody removed while its Edit page was open: every change is
   await storage.softDeleteVariation('org', opened, actor.uid)
   assert.equal(store.get(`${VO}${opened.id}`)?.isDeleted, true)
 })
+
+test('A new variation saved by a press whose answer was lost, then removed: the next press is refused, a new id saves it', async () => {
+  start(job())
+  const first = await add({ id: 'new-1', existingRows: saved() })
+  await storage.softDeleteVariation('org', first, 'U-OTHER')
+  const before = writes.length
+  await assert.rejects(add({ id: 'new-1', heading: 'Typed since' }), { name: 'MissingDocumentError', message: 'This was deleted on another device.' })
+  assert.equal(writes.length, before)
+  assert.equal(store.get(`${VO}new-1`)?.heading, 'New wall')
+  const again = await add({ id: 'new-2', voNumber: undefined, heading: 'Typed since' })
+  assert.equal(store.get(`${VO}new-2`)?.heading, 'Typed since')
+  assert.notEqual(again.voNumber, first.voNumber)
+})
+
+test('Turning the tracker on is not stopped by a variation that is removed meanwhile', async () => {
+  const docs = job()
+  delete docs[TRACKER]
+  // Removed on its own document; its settings copy is newer and does not know.
+  docs[`${VO}v2`] = { ...docs[`${VO}v2`], isDeleted: true }
+  docs[`${SETTINGS}variationItem_v2`] = { ...docs[`${SETTINGS}variationItem_v2`], updatedAt: new Date('2026-12-20T09:00:00Z') }
+  start(docs)
+  await storage.enableTracker({ organizationId: 'org', parentId: 'JOB-1', parentType: 'project', actorUid: actor.uid })
+  assert.equal(store.get(TRACKER)?.enabled, true)
+  assert.equal(store.get(`${VO}v2`)?.isDeleted, true)
+})
