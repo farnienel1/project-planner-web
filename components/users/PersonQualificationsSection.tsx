@@ -45,7 +45,7 @@ export function useQualificationTemplates(organizationId: string | undefined, op
  * The Qualifications section of a person's edit page (`EditUserProfile`, `EditOperativeHere`). It saves by itself; the
  * page's own Save asks `unsavedSave` first, since it closes the page.
  */
-export function PersonQualificationsSection({ person, templates, unsavedSave }: { person: User; templates: Qualification[]; unsavedSave?: UnsavedQualificationsSave }) {
+export function PersonQualificationsSection({ person, templates, unsavedSave, onDiscard }: { person: User; templates: Qualification[]; unsavedSave?: UnsavedQualificationsSave; onDiscard?: () => void }) {
   const { user: currentUser, organization } = useAuthStore()
   const { operatives, patchOperativeQualifications } = useOperativeStore()
   const rosterDocs = useRosterDocuments(organization?.id)
@@ -64,7 +64,10 @@ export function PersonQualificationsSection({ person, templates, unsavedSave }: 
           notLinkedMessage={linked ? null : qualificationRowPlanForUser(person, operatives, rosterDocs, null, emailClaimsHere(organization?.id)).message}
           templates={templates}
           saving={saving}
-          onDiscard={() => setError(null)}
+          onDiscard={() => {
+            setError(null)
+            onDiscard?.()
+          }}
           organizationId={organization?.id || ''}
           canManageOrg={canManageOrganisationQualifications(currentUser)}
           showReportLink={fileReportAllowed({

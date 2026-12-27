@@ -1,4 +1,4 @@
-# iOS follow-on — rulebook 1.203.0
+# iOS follow-on — rulebook 1.203.1
 
 Generated 2026-12-27 by `npm run rulebook:handoff` in project-planner-web. Paste this whole file into the iOS agent.
 The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; never edit the iOS mirror by hand.
@@ -8,9 +8,9 @@ The web repo copy of `docs/RULEBOOK.md` is canonical. iOS mirrors it exactly; ne
 ║ FOLLOW-ON — paste into the iOS agent                             ║
 ╚══════════════════════════════════════════════════════════════════╝
 Started on: web
-Rulebook version: 1.202.0 → 1.203.0
-Packed hash: 04d23665105d4d3fb53d749c869d49143d7a9ccdc6c1258ed9fc37c89a7e8309
-Rulebook sha256: 3caafaae6b7502d5ed68216fdf534cc817ddd4a8e8ac392e0be0c2a1432bb32c
+Rulebook version: 1.203.0 → 1.203.1
+Packed hash: ef27eed5c114103be6aff5a01c4fa1e6b1501bdd46b8999712626751f49363c0
+Rulebook sha256: b7d18697e2974fa79c679ca3b58d9ead68c9e4a597d2314e117799a0ebe76da3
 Copy (do not edit by hand) — run scripts/sync-rulebook-from-web.sh in the iOS repo, which copies:
   web lib/canonical/dist/canonical-business.js      → iOS Project Planner/Canonical/canonical-business.js
   web lib/canonical/dist/canonical-business.sha256  → iOS Project Planner/Canonical/canonical-business.js.sha256
@@ -24,24 +24,23 @@ Data-parity fixture sha256: c2db4a64c22f36ddda48453c0d26da28fc802df9c8c93c0d876e
 Call: CanonicalBusinessEngine — no second calculator in Swift.
 Exports added: none
 Exports removed: none
-Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/weeklyReportData.ts, lib/canonical/weeklyReportPay.ts
+Web files that changed the rules: docs/RULEBOOK.md, lib/canonical/canonical.test.ts, lib/canonical/weeklyReportData.ts, lib/canonical/weeklyReportPay.ts
 Done when:
-- [ ] Packed hash in iOS equals 04d23665105d4d3fb53d749c869d49143d7a9ccdc6c1258ed9fc37c89a7e8309
-- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 3caafaae6b7502d5ed68216fdf534cc817ddd4a8e8ac392e0be0c2a1432bb32c)
-- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.203.0)
+- [ ] Packed hash in iOS equals ef27eed5c114103be6aff5a01c4fa1e6b1501bdd46b8999712626751f49363c0
+- [ ] iOS docs/RULEBOOK.md is byte-identical (sha256 b7d18697e2974fa79c679ca3b58d9ead68c9e4a597d2314e117799a0ebe76da3)
+- [ ] RulebookParityTests pass (CanonicalBusinessEngine.rulebookVersion() == 1.203.1)
 - [ ] Every Swift caller of a changed rule calls CanonicalBusinessEngine
 - [ ] Same Firebase fields read and written as web
 - [ ] Any disagreement traced to its first divergence — no copied screen number
 ```
 
-## What changed in 1.203.0
+## What changed in 1.203.1
 
-- **One Project Breakdown for each project** (§7, owner decision of 20 Dec; `weeklyReportFigures`). Overtime on a signed timesheet made a second table of the same job, "Leaky Tap (Overtime)", beside the job's own. Its hours and days now stand in the job's own table. Pay, hours and the Pay Summary are the same; the total of paid days can differ by a few hundredths, as fewer rounded figures are added.
-- **The ready-made materials list of a new company arrives whole** (§28): one that was cut short is finished when an admin opens the dashboard. Companies made before are not touched. Website only; the iPhone and Android read neither field.
+- **`paidDays` names the job of a signed overtime line for the Project Breakdown** (§7, `breakdownName`; owner decision of 20 Dec: one Project Breakdown for each project). `weeklyReportFigures` gives the same tables as 1.203.0. The iPhone builds its table from `paidDays` and takes this name. No figure changes on the website or Android.
 
 ## New rulebook sections
 
-- 1.203.0 — 2026-12-27
+- 1.203.1 — 2026-12-27
 
 ## Workflow for the iOS agent
 
