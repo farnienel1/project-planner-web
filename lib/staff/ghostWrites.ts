@@ -20,7 +20,7 @@ import {
   type GhostWrite,
 } from '@/lib/canonical'
 import { rulebookRoster } from '@/lib/staff/rulebookPeople'
-import { loadInviteClaimState } from '@/lib/orgSetup/inviteUserCore'
+import { INVITE_PAY_NOT_SAVED_NOTE, loadInviteClaimState } from '@/lib/orgSetup/inviteUserCore'
 import { resolveInviteEmailClaim } from '@/lib/canonical/inviteEmailClaim'
 import { confirmedWrite, type WaitingWrite } from '@/lib/works/watchWrite'
 import type { User } from '@/types'
@@ -31,7 +31,10 @@ function withServerTimes(write: GhostWrite): Record<string, unknown> {
   return out
 }
 
-/** Creates a ghost operative and returns its users id. Throws the rulebook's message when refused. */
+/**
+ * Creates a ghost operative and returns its users id. Throws the rulebook's message when refused. `notSaved` says that
+ * the ghost was added but their pay was not ('' when everything was saved).
+ */
 export async function createGhostOperative(input: {
   organizationId: string
   actor: User
@@ -39,7 +42,7 @@ export async function createGhostOperative(input: {
   roster: ReadonlyArray<User>
   /** Hears when the server has not answered the save yet, so the screen can say so. */
   onWaiting?: (state: WaitingWrite) => void
-}): Promise<string> {
+}): Promise<{ id: string; notSaved: string }> {
   if (!canCreateGhost(input.actor)) throw new Error(GHOST_CREATE_REFUSED_MESSAGE)
   const roster = rulebookRoster(input.roster)
   const refusal = ghostCreateError(input.draft, { roster: roster as never })
@@ -57,10 +60,16 @@ export async function createGhostOperative(input: {
   })
   if (!plan) throw new Error('This ghost could not be saved.')
   const db = getFirebaseDb()
+  let notSaved = ''
   const save = async () => {
     await setDoc(doc(db, plan.user.path), withServerTimes(plan.user))
     // The pay profile's rule checks the users document, so it follows it (as Add User's pay profile does).
-    if (plan.payProfile) await setDoc(doc(db, plan.payProfile.path), withServerTimes(plan.payProfile), { merge: true })
+    if (plan.payProfile) {
+      await setDoc(doc(db, plan.payProfile.path), withServerTimes(plan.payProfile), { merge: true }).catch((error) => {
+        console.warn('[ghostWrites] the pay was not saved', error)
+        notSaved = INVITE_PAY_NOT_SAVED_NOTE
+      })
+    }
   }
   await confirmedWrite(save(), input.onWaiting)
   void (async () => {
@@ -72,7 +81,7 @@ export async function createGhostOperative(input: {
       users: input.roster,
     })
   })().catch((error) => console.warn('[ghostWrites] operative_created notice skipped', error))
-  return ghostId
+  return { id: ghostId, notSaved }
 }
 
 /**

@@ -18,7 +18,7 @@ import {
 } from '@/lib/canonical/inviteEmailClaim'
 import { userCreateRequiresAgeConfirmation } from '@/lib/canonical/userProfile'
 import type { UserPermissions } from '@/types'
-import { saveTaxIds } from '@/lib/sensitiveProfile/taxIdsService'
+import { saveTaxIds, taxIdsValidationError } from '@/lib/sensitiveProfile/taxIdsService'
 
 const INVITE_LOOKUP_TIMEOUT_MS = 8000
 
@@ -60,7 +60,13 @@ export type InviteUserCoreResult = {
   invitationId: string
   userId: string
   inviteType: 'new_user' | 'existing_user_org_add'
+  /** What the person saving hears when they were added but a later step was refused; '' when everything was saved. */
+  notSaved: string
 }
+
+/** Said after "was added": the person is there, so the save is neither undone nor tried again. */
+export const INVITE_PAY_NOT_SAVED_NOTE = 'Their pay rate was not saved. Open their profile and set it.'
+export const INVITE_TAX_IDS_NOT_SAVED_NOTE = 'Their VAT and UTR numbers were not saved. Open their profile and add them.'
 
 function inviteClaimUserFromDoc(
   userId: string,
@@ -167,6 +173,9 @@ export async function inviteUserCore(input: InviteUserCoreInput): Promise<Invite
   // an invitation without one (`userMissingLevel`).
   const levelError = inviteLevelError(input)
   if (levelError) throw new Error(levelError)
+  const taxIds = input.utrNumber?.trim() || input.vatNumber?.trim() ? { utrNumber: input.utrNumber, vatNumber: input.vatNumber } : null
+  const taxError = taxIds ? taxIdsValidationError(taxIds, input.invitedBy) : null
+  if (taxError) throw new Error(taxError)
   const db = getFirebaseDb()
   const emailLower = input.email.toLowerCase().trim()
   const claim = await loadInviteClaimState(input.organizationId, emailLower)
@@ -243,26 +252,32 @@ export async function inviteUserCore(input: InviteUserCoreInput): Promise<Invite
   batch.set(doc(db, 'invitations', invitationId), invitationData)
   batch.set(doc(db, 'users', userId), sharedDocumentPayWrite(placeholder, { privatePay }))
   batch.set(doc(db, 'organizations', input.organizationId, 'userEmails', emailLower), { userId })
+  const notSaved: string[] = []
+  // The person is stored once the batch is: a later step that fails is told, never thrown, so the invitation email still goes out.
+  const later = (note: string, write: Promise<unknown>) =>
+    write.catch((error) => {
+      console.warn('[inviteUserCore]', note, error)
+      notSaved.push(note)
+    })
   const save = async () => {
     await batch.commit()
     const payFields = privatePay ? payProfileWriteFieldsFromProfileWrite(userId, placeholder) : null
     if (payFields) {
-      await setDoc(
-        doc(db, 'organizations', input.organizationId, PAY_PROFILES_COLLECTION, userId),
-        { ...payFields, ...(writeMetadataFields(input.invitedBy, 'web') || {}), updatedAt: serverTimestamp() },
-        { merge: true }
+      await later(
+        INVITE_PAY_NOT_SAVED_NOTE,
+        setDoc(
+          doc(db, 'organizations', input.organizationId, PAY_PROFILES_COLLECTION, userId),
+          { ...payFields, ...(writeMetadataFields(input.invitedBy, 'web') || {}), updatedAt: serverTimestamp() },
+          { merge: true }
+        )
       )
     }
-    if (input.utrNumber?.trim() || input.vatNumber?.trim()) {
-      await saveTaxIds(userId, { utrNumber: input.utrNumber, vatNumber: input.vatNumber }, input.invitedBy, {
-        stripLegacy: false,
-      })
-    }
+    if (taxIds) await later(INVITE_TAX_IDS_NOT_SAVED_NOTE, saveTaxIds(userId, taxIds, input.invitedBy, { stripLegacy: false }))
   }
   await confirmedWrite(save(), input.onWaiting)
   if (inviteWritesOperativeProfile()) {
     throw new Error('inviteWritesOperativeProfile must stay false; rates belong on users/{uid}')
   }
 
-  return { invitationId, userId, inviteType: 'new_user' }
+  return { invitationId, userId, inviteType: 'new_user', notSaved: notSaved.join(' ') }
 }

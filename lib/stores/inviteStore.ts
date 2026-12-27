@@ -3,7 +3,7 @@
 import { create } from 'zustand'
 import { auth } from '@/lib/firebase/config'
 import type { UserPermissions } from '@/types'
-import { inviteUserCore, type InviteUserCoreInput } from '@/lib/orgSetup/inviteUserCore'
+import { inviteUserCore, type InviteUserCoreInput, type InviteUserCoreResult } from '@/lib/orgSetup/inviteUserCore'
 
 export type InviteUserInput = {
   email: string
@@ -41,7 +41,7 @@ export type InviteUserInput = {
 interface InviteState {
   saving: boolean
   error: string | null
-  inviteUser: (input: InviteUserInput) => Promise<{ invitationId: string; userId: string; inviteType: 'new_user' | 'existing_user_org_add' }>
+  inviteUser: (input: InviteUserInput) => Promise<InviteUserCoreResult>
 }
 
 export const useInviteStore = create<InviteState>(() => ({

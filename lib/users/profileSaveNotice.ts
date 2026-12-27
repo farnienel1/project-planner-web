@@ -103,15 +103,14 @@ export function addUserSaveNotice(of: { saveId: number; organizationId: string; 
   const target: ProfileSaveTarget = { ...of, personId: '' }
   const notices = () => useProfileSaveNotice.getState()
   const clear = () => notices().settled(target, { status: 'saved' })
-  const elsewhere = (message: string) => {
-    if (pageOpen()) clear()
-    else notices().failed(target, message)
-  }
+  const tell = (message: string) => notices().failed(target, message)
   return {
     saveId: of.saveId,
     onWaiting: (state: WaitingWrite) => (state === 'waiting' ? notices().pending(target) : notices().settled(target, { status: 'unconfirmed' })),
     saved: clear,
-    notSaved: (reason: string) => elsewhere(`${of.name} was not added: ${reason}`),
-    emailNotSent: (note: string) => elsewhere(`${of.name}: ${note}`),
+    /** Refused: this page shows the reason itself while it is open. */
+    refused: (reason: string) => (pageOpen() ? clear() : tell(`${of.name} was not added. ${reason}`.trim())),
+    /** Added, but something with them did not work: the people list, where the person goes next, keeps saying so. */
+    addedBut: (note: string) => (note ? tell(`${of.name} was added. ${note}`) : undefined),
   }
 }
