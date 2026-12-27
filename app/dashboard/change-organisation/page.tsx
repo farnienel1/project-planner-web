@@ -4,6 +4,7 @@
  */
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { pruneSiteAuditOutbox } from '@/lib/siteAudit/siteAuditSender'
 import { useNotificationStore } from '@/lib/stores/notificationStore'
 import { useEffect, useState } from 'react'
@@ -34,8 +35,8 @@ function membershipFromCurrentOrg(organization: Organization, user: User): OrgMe
     organizationName: displayOrganizationName(organization.name),
     role: user.role || 'admin',
     status: 'active',
+    // No created date: until the company has been read the open one stands with today's.
     invitedAt: organization.createdAt,
-    createdAt: organization.createdAt,
   }
 }
 
@@ -107,7 +108,7 @@ export default function ChangeOrganisationPage() {
         }
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Could not load organisations')
+          setError(plainErrorMessage(err, 'Could not load organisations'))
         }
       } finally {
         if (!cancelled) setRefreshing(false)
@@ -148,7 +149,7 @@ export default function ChangeOrganisationPage() {
       await acceptOrgMembership(firebaseUser.uid, membership.organizationId)
       await reload()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not accept invitation')
+      setError(plainErrorMessage(err, 'Could not accept invitation'))
     } finally {
       setAcceptingId(null)
     }
@@ -167,7 +168,7 @@ export default function ChangeOrganisationPage() {
         `/dashboard?switchOrg=${encodeURIComponent(membership.organizationId)}`
       )
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not switch organisation')
+      setError(plainErrorMessage(err, 'Could not switch organisation'))
       setSwitchingId(null)
     }
   }
@@ -247,7 +248,7 @@ export default function ChangeOrganisationPage() {
                       {' · Setup incomplete'}
                     </span>
                     <span className="s">
-                      {createdLabel ? `Created ${createdLabel}` : 'Created date unknown'} · ID {shortId}
+                      {createdLabel ? `Created ${createdLabel} · ` : ''}ID {shortId}
                     </span>
                   </span>
                   <Link href={`/setup?resumeOrgId=${encodeURIComponent(membership.organizationId)}`} className="btn sm primary">
@@ -285,7 +286,7 @@ export default function ChangeOrganisationPage() {
                     {isPending ? ' · Invitation pending' : ''}
                   </span>
                   <span className="s">
-                    {createdLabel ? `Created ${createdLabel}` : 'Created date unknown'} · ID {shortId}
+                    {createdLabel ? `Created ${createdLabel} · ` : ''}ID {shortId}
                   </span>
                 </span>
                 {switching || acceptingId === membership.organizationId ? (

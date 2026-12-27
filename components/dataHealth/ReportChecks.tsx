@@ -9,6 +9,7 @@
  * mismatch. Admin only. Never writes; the reports themselves are never changed.
  */
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useEffect, useMemo, useState } from 'react'
 import { collection, getDocs, limit, query, where } from 'firebase/firestore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
@@ -46,7 +47,7 @@ export function ReportChecks({ organizationId }: { organizationId: string }) {
         setRows(snap.docs.map((entry) => parseReportCheckDocument(entry.id, entry.data() as Record<string, unknown>)))
       })
       .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Could not read the report checks.')
+        if (!cancelled) setError(plainErrorMessage(err, 'Could not read the report checks.'))
       })
     return () => {
       cancelled = true

@@ -7,6 +7,7 @@
  * browser tab appears without a reload. Panels keep their own unsaved draft and only replace it from
  * this store while the draft is clean.
  */
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useEffect } from 'react'
 import { create } from 'zustand'
 import { doc, onSnapshot, type DocumentData, type Unsubscribe } from 'firebase/firestore'
@@ -89,7 +90,7 @@ function startListening(organizationId: string) {
     },
     (error) => {
       if (listeningTo !== organizationId) return
-      useOrganizationDocumentStore.setState({ loaded: true, error: error.message })
+      useOrganizationDocumentStore.setState({ loaded: true, error: plainErrorMessage(error, 'Could not load the organisation') })
       failed()
     }
   ))

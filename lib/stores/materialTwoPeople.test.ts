@@ -90,5 +90,5 @@ test('M2: a deleted item is refused and not made again; a new one is still added
   assert.equal(store.get(`organizations/${ORG}/materialCatalogue/C2`)?.name, 'Clips')
   const screen = readFileSync(new URL('../../components/materials/MaterialCatalogueScreen.tsx', import.meta.url), 'utf8')
   assert.match(screen, /existingId \? editor : null\)/)
-  assert.match(screen, /refusedWriteMessage\(error, 'Could not save material'\)/)
+  assert.match(screen, /plainErrorMessage\(error, 'Could not save material'\)/)
 })

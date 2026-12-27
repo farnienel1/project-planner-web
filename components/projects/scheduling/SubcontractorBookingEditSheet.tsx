@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useMemo, useState } from 'react'
 import { deleteBookingWithTombstone } from '@/lib/bookings/bookingTombstoneWrite'
 import { auth, db } from '@/lib/firebase/config'
@@ -113,7 +114,7 @@ export function SubcontractorBookingEditSheet({
       onSaved(next)
       feedback('bookingEdited')
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Could not update this booking')
+      setError(plainErrorMessage(err, 'Could not update this booking'))
       feedback('actionRefused')
     } finally {
       setSaving(false)
@@ -134,7 +135,7 @@ export function SubcontractorBookingEditSheet({
       onSaved('deleted')
       feedback('bookingDeleted')
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Could not delete this booking')
+      setError(plainErrorMessage(err, 'Could not delete this booking'))
       feedback('actionRefused')
     } finally {
       setSaving(false)

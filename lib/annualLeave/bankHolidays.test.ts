@@ -4,6 +4,7 @@ import {
   BANK_HOLIDAY_FETCH_TIMEOUT_MS,
   BankHolidayYearsError,
   NO_BANK_HOLIDAYS,
+  bankHolidaySentence,
   countHolidaysInRange,
   holidayMatchesRegion,
   holidayNameOn,
@@ -87,4 +88,13 @@ test('one year that does not load leaves the other years, and says that it faile
   } finally {
     globalThis.fetch = original
   }
+})
+
+test('the sentence names what it counted: the leave year, or the year on the calendar', () => {
+  const holidays = ['2026-01-01', '2026-04-06', '2026-12-25', '2027-01-01', '2027-03-26'].map((date) => ({ ...easter, date }))
+  const leaveYear = countHolidaysInRange(holidays, new Date(2026, 3, 1), new Date(2027, 2, 31))
+  assert.match(bankHolidaySentence('england-and-wales', leaveYear), /4 dates loaded for this leave year\./)
+  const calendarYear = countHolidaysInRange(holidays, new Date(2026, 0, 1), new Date(2026, 11, 31))
+  assert.match(bankHolidaySentence('england-and-wales', calendarYear, '2026'), /3 dates loaded for 2026\./)
+  assert.match(bankHolidaySentence('england-and-wales', 0, '2026'), /Dates for 2026 are not loaded yet/)
 })

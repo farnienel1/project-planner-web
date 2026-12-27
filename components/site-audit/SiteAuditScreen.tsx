@@ -1,5 +1,6 @@
 'use client'
 
+import { pluralize } from '@/lib/utils/pluralize'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { formatDistanceToNow } from 'date-fns'
 import Link from 'next/link'
@@ -160,7 +161,7 @@ function AuditDetail({ audit: openedAudit, onClose }: { audit: SiteAudit; onClos
               <div className="mt-1 flex items-center gap-3">
                 <span className="flex items-center gap-1 text-xs text-slate-400">{audit.authorName}</span>
                 <span className="flex items-center gap-1 text-xs text-slate-400">
-                  {audit.items.length} items
+                  {pluralize(audit.items.length, 'item')}
                 </span>
               </div>
             </div>

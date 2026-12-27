@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -29,7 +30,7 @@ export default function VerifyEmailClient() {
       await requestEmailVerification(user)
       setResent(true)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not resend verification email')
+      setError(plainErrorMessage(err, 'Could not resend verification email.'))
     } finally {
       setResending(false)
     }
@@ -52,7 +53,7 @@ export default function VerifyEmailClient() {
       }
       router.push('/dashboard')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not check verification status')
+      setError(plainErrorMessage(err, 'Could not check verification status.'))
     } finally {
       setChecking(false)
     }

@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { create } from 'zustand'
 import { deleteDoc, doc, Timestamp } from 'firebase/firestore'
 import { jobTaskLimitError, normalizeProjectTaskStatus, parseTaskDocument, taskEditFields, taskFields, taskWriteFields } from '@/lib/canonical'
@@ -127,7 +128,7 @@ export const useTaskStore = create<TaskState>((set, get) => ({
       })
       set({ loading: false })
     } catch (error: unknown) {
-      set({ error: error instanceof Error ? error.message : 'Failed to load tasks', loading: false })
+      set({ error: plainErrorMessage(error, 'Failed to load tasks'), loading: false })
       throw error
     }
   },

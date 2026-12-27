@@ -7,6 +7,7 @@
  * path settles: it returns an error message instead of throwing, so no button is left spinning.
  */
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { taskActionStatus, taskStatusChangeFields, taskToggleChecklistItem, TASK_COPY, type TaskActionKey, personSignatureName } from '@/lib/canonical'
 import { useTaskStore } from '@/lib/stores/taskStore'
 import type { ProjectTask, ProjectTaskStatus } from '@/types'
@@ -19,8 +20,7 @@ export function personDisplay(user: { firstName?: string; surname?: string; emai
 export function errorText(error: unknown): string {
   const code = typeof error === 'object' && error && 'code' in error ? String((error as { code?: unknown }).code) : ''
   if (code === 'permission-denied') return TASK_COPY.errors.noAccess
-  if (error instanceof Error && error.message) return error.message
-  return TASK_COPY.errors.saveFailed
+  return plainErrorMessage(error, TASK_COPY.errors.saveFailed)
 }
 
 /** Start or Reopen (one tap). Complete opens the complete step instead. */

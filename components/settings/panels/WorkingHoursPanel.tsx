@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { hasAdminAccess } from '@/lib/permissions'
@@ -366,7 +367,7 @@ export function WorkingHoursPanel({ onBack }: { onBack: () => void }) {
       markLoaded(savedPolicy)
       flashSaved('Working hours saved — in effect from today')
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Could not save working hours.')
+      setError(plainErrorMessage(saveError, 'Could not save working hours.'))
     } finally {
       setSaving(false)
     }
@@ -390,7 +391,7 @@ export function WorkingHoursPanel({ onBack }: { onBack: () => void }) {
       markLoaded(today)
       flashSaved(`Change scheduled for ${formatPaymentRunDay(scheduleDate)}`)
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Could not schedule the change.')
+      setError(plainErrorMessage(saveError, 'Could not schedule the change.'))
     } finally {
       setSaving(false)
     }
@@ -404,7 +405,7 @@ export function WorkingHoursPanel({ onBack }: { onBack: () => void }) {
       await cancelScheduledPayrollPolicyChange(organization.id, user?.id, live.data)
       flashSaved('Scheduled change cancelled')
     } catch (cancelError) {
-      setError(cancelError instanceof Error ? cancelError.message : 'Could not cancel the scheduled change.')
+      setError(plainErrorMessage(cancelError, 'Could not cancel the scheduled change.'))
     } finally {
       setSaving(false)
     }

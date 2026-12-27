@@ -11,6 +11,7 @@
 
 'use client';
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   moneyFieldValue,
@@ -538,7 +539,7 @@ export function NewVariationSheet({
         evidence,
       });
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Could not save the variation.');
+      setError(plainErrorMessage(err, 'Could not save the variation.'));
       setSaving(false);
     }
   };

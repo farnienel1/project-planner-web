@@ -89,12 +89,13 @@ export function countHolidaysInRange(holidays: BankHoliday[], start: Date, end: 
   return holidays.filter((holiday) => holiday.date >= from && holiday.date <= to).length
 }
 
-export function bankHolidaySentence(regionCode: string, count: number): string {
+/** `period`: what the count covers, as the sentence names it ("this leave year", or "2026" on the team's calendar). */
+export function bankHolidaySentence(regionCode: string, count: number, period = 'this leave year'): string {
   const label = bankHolidayRegionLabel(regionCode)
   if (count <= 0) {
-    return `Bank holidays: ${label}. Dates for this leave year are not loaded yet. The calendar still works, and bank holidays never come out of your allowance.`
+    return `Bank holidays: ${label}. Dates for ${period} are not loaded yet. The calendar still works, and bank holidays never come out of your allowance.`
   }
-  return `Bank holidays: ${label}. ${count} ${count === 1 ? 'date' : 'dates'} loaded for this leave year. They never come out of your allowance and cannot be booked.`
+  return `Bank holidays: ${label}. ${count} ${count === 1 ? 'date' : 'dates'} loaded for ${period}. They never come out of your allowance and cannot be booked.`
 }
 
 /** A year's bank holidays did not load; `holidays` are those of the years that did. */

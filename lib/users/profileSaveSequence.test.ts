@@ -40,7 +40,7 @@ test('a refused type batch never queues the profile batch (no half-applied type)
     assert.ok(error instanceof ProfileSaveStageError)
     assert.equal(error.stage, 'type')
     assert.equal(error.partial, false)
-    assert.equal(error.message, 'Missing or insufficient permissions.')
+    assert.equal(error.message, 'The server refused it.')
     return true
   })
   await assert.rejects(seq.profile)

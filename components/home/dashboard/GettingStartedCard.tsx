@@ -6,6 +6,7 @@
 
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import Link from 'next/link'
 import { useState } from 'react'
 import { doc, serverTimestamp, updateDoc } from 'firebase/firestore'
@@ -87,7 +88,7 @@ export function GettingStartedCard({ checklist, organizationId, userId }: { chec
       ...(writeMetadataFields(userId, 'web') ?? {}),
     }).catch((e: unknown) => {
       setHidden(false)
-      setError(e instanceof Error ? e.message : 'Could not hide the card. Try again.')
+      setError(plainErrorMessage(e, 'Could not hide the card. Try again.'))
     })
   }
 

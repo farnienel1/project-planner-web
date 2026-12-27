@@ -3,6 +3,8 @@
  */
 'use client'
 
+import { pluralize } from '@/lib/utils/pluralize'
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { MATERIAL_ORDER_TYPED_RECIPIENTS_MAX, MATERIAL_ORDER_TYPED_RECIPIENTS_MESSAGE } from '@/lib/canonical/materialOrderAccess'
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
@@ -308,7 +310,7 @@ export function MaterialsSendListSheet({
       await saveWholesaler(organization.id, { ...wholesaler, contacts, updatedAt: new Date() }, wholesaler)
       toast('Mobile number saved to this contact.')
     } catch (err: unknown) {
-      setWhatsAppCopyHint(err instanceof Error ? err.message : 'Could not save the mobile number.')
+      setWhatsAppCopyHint(plainErrorMessage(err, 'Could not save the mobile number.'))
     } finally {
       setSavingContactPhone(false)
     }
@@ -430,7 +432,9 @@ export function MaterialsSendListSheet({
       }
       setConfirmation({ requestType: type, itemCount: items.length, recipientCount: payload.sent ?? recipients.length })
     } catch (err: unknown) {
-      setError(materialSendFailureMessage(err instanceof Error ? err.message : 'Failed to send material list'))
+      const raw = err instanceof Error ? err.message : ''
+      const said = materialSendFailureMessage(raw)
+      setError(said !== raw ? said : plainErrorMessage(err, 'Failed to send material list'))
     } finally {
       setIsSending(false)
     }
@@ -445,7 +449,7 @@ export function MaterialsSendListSheet({
             {confirmation.requestType === 'quote' ? 'Quote sent' : 'Order placed'}
           </p>
           <p className="mt-2 text-sm text-slate-500">
-            Sent to {confirmation.recipientCount} recipients · {confirmation.itemCount} items
+            Sent to {pluralize(confirmation.recipientCount, 'recipient')} · {pluralize(confirmation.itemCount, 'item')}
           </p>
           <button
             type="button"
@@ -563,7 +567,7 @@ export function MaterialsSendListSheet({
               <p className="text-xs font-medium text-(--blue)">{project.jobNumber}</p>
               <p className="text-xs font-medium text-slate-900">{project.siteName}</p>
               <span className="ml-auto rounded-full bg-[#E1F5EE] px-2 py-0.5 text-[10px] font-medium text-[#0F6E56]">
-                {selectedMaterialIds.size} items
+                {pluralize(selectedMaterialIds.size, 'item')}
               </span>
             </div>
             {siteAddress && <p className="mt-1 text-[10px] text-slate-500">{siteAddress}</p>}
@@ -811,7 +815,7 @@ export function MaterialsSendListSheet({
           </label>
           <div className="mt-2 flex items-center justify-between text-[11px]">
             <span className="text-slate-500">
-              {selectedMaterialIds.size} items · {recipientCount} recipients
+              {pluralize(selectedMaterialIds.size, 'item')} · {pluralize(recipientCount, 'recipient')}
             </span>
             <span className="font-medium text-(--blue)">Cut-off {cutOffLabel}</span>
           </div>

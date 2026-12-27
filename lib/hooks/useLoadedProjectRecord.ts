@@ -4,6 +4,7 @@
  */
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useEffect, useRef, useState } from 'react'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useProjectStore } from '@/lib/stores/projectStore'
@@ -86,7 +87,7 @@ export function useLoadedProjectRecord(
       })
       .catch((err: unknown) => {
         if (cancelled) return
-        setError(err instanceof Error ? err.message : 'Failed to load record.')
+        setError(plainErrorMessage(err, 'Failed to load record.'))
         setRecord(null)
       })
       .finally(() => {

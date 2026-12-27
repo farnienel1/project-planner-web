@@ -316,7 +316,8 @@ export function HsTrackingIssueCard({
   title: string
   reference?: string
   issuedAt: Date
-  weekCommencing: Date
+  /** Null for RAMS, which are sent on a day and have no week. */
+  weekCommencing: Date | null
   signatures: HSToolboxSignature[]
   recipientCount: number
   onOpen: () => void
@@ -330,7 +331,7 @@ export function HsTrackingIssueCard({
             <p className="text-sm font-semibold text-slate-900">{title}</p>
             <p className="text-xs text-slate-500">
               {reference ? `${reference} · ` : ''}
-              Issued {organizationTimeText(issuedAt, 'd MMM yyyy')} · W/C {weekCommencingLabel(weekCommencing, 'd MMM')}
+              Issued {organizationTimeText(issuedAt, 'd MMM yyyy')}{weekCommencing ? ` · W/C ${weekCommencingLabel(weekCommencing, 'd MMM')}` : ''}
             </p>
           </div>
           <span className="shrink-0 text-sm font-extrabold text-[#0fae9e]">{percent}%</span>
@@ -390,7 +391,7 @@ export function HsIssueDetail({
       <h1 className="text-lg font-extrabold text-slate-900">{talk?.title || 'Toolbox talk'}</h1>
       <p className="text-xs text-slate-500">
         {talk?.referenceCode ? `${talk.referenceCode} · ` : ''}
-        Issued {organizationTimeText(issue.issuedAt, 'd MMM yyyy')} · W/C {weekCommencingLabel(issue.weekCommencing, 'd MMM yyyy')}
+        Issued {organizationTimeText(issue.issuedAt, 'd MMM yyyy')}{issue.ramsDocumentId ? '' : ` · W/C ${weekCommencingLabel(issue.weekCommencing, 'd MMM yyyy')}`}
       </p>
       <HsSignedProgress signatures={signatures} recipientCount={issue.recipientUserIds.length} />
       <FeatureSectionLabel>Actions</FeatureSectionLabel>

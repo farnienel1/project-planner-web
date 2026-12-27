@@ -4,6 +4,7 @@
  */
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { FlagIcon } from '@heroicons/react/24/solid'
 import { MagnifyingGlassIcon } from '@heroicons/react/24/outline'
@@ -251,7 +252,7 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
     try {
       await persist({ id: opened.id, opened, change: (from) => change(from ?? opened) })
     } catch (err: unknown) {
-      setBanner(err instanceof Error ? err.message : 'Could not save the deadline.')
+      setBanner(deadlineErrorText(err, 'Could not save the deadline.'))
     }
   }
 
@@ -482,12 +483,11 @@ export function ProjectDeadlinesSection({ project, isSmallWorks }: { project: Pr
   )
 }
 
-/** The real reason a save failed (Firebase code included), never a generic line alone. */
+/** Why a save failed, in the app's words; an unknown Firebase failure keeps its code, so support can find it. */
 function deadlineErrorText(err: unknown, fallback: string): string {
-  const message = err instanceof Error ? err.message.trim() : ''
+  const message = plainErrorMessage(err, fallback)
   const code = typeof err === 'object' && err !== null && 'code' in err ? String((err as { code?: unknown }).code || '') : ''
-  if (!message) return code ? `${fallback} (${code})` : fallback
-  return code && !message.includes(code) ? `${message} (${code})` : message
+  return message === fallback && code ? `${fallback} (${code})` : message
 }
 
 function DeadlineRow({

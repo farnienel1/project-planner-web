@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage, plainErrorReason } from '@/lib/errors/plainError'
 import { useEffect, useState } from 'react'
 import { useAuthStore } from '@/lib/stores/authStore'
 import {
@@ -74,7 +75,7 @@ export function MyNotificationsPanel({ onBack }: { onBack: () => void }) {
     } catch (error) {
       setFeedback({
         kind: 'error',
-        msg: error instanceof Error ? error.message : 'Could not save preferences',
+        msg: plainErrorMessage(error, 'Could not save preferences'),
       })
     } finally {
       setSaving(false)
@@ -91,7 +92,7 @@ export function MyNotificationsPanel({ onBack }: { onBack: () => void }) {
     } catch (error) {
       setTestState({
         kind: 'error',
-        msg: error instanceof Error && error.message ? `Not sent: ${error.message}` : 'Not sent — try again.',
+        msg: plainErrorReason(error) ? `Not sent: ${plainErrorReason(error)}` : 'Not sent — try again.',
       })
     }
   }

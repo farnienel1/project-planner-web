@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useCallback, useState } from 'react'
 import { useAuthStore } from '@/lib/stores/authStore'
 import {
@@ -86,7 +87,7 @@ export function MaterialCutOffPanel({ onBack }: { onBack: () => void }) {
     } catch (error) {
       setFeedback({
         kind: 'error',
-        msg: error instanceof Error ? error.message : 'Could not save settings',
+        msg: plainErrorMessage(error, 'Could not save settings'),
       })
     } finally {
       setSaving(false)

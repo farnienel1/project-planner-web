@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { bookingCoverageAfterPublish, bookingCoverageOnSubscribe, rowsAnswered, type BookingCoverage } from '@/lib/firebase/orgCollectionMerge'
 import { create } from 'zustand'
 import { doc, getDoc, setDoc, writeBatch } from 'firebase/firestore'
@@ -173,7 +174,7 @@ export const useBookingStore = create<BookingState>((set, get) => ({
       const answered = rowsAnswered(bookings, meta)
       set({ bookings, loading: !answered, ready: answered, coverage: bookingCoverageAfterPublish(coverage, meta, docs.some((entry) => recordDatesOffCalendar('bookings', entry.data))) })
     }, (error) => {
-      set({ error: error.message, loading: false })
+      set({ error: plainErrorMessage(error, 'Failed to load bookings'), loading: false })
     }, { queryId, constraints: bookingDownloadConstraints(bookingDownload) })
   },
 
@@ -358,7 +359,7 @@ export const useBookingStore = create<BookingState>((set, get) => ({
         announceSignedTimesheetDelete({ organizationId, personId: removed.operativeId, date: removed.date })
       }
     } catch (error: unknown) {
-      set({ error: error instanceof Error ? error.message : 'Failed to delete booking' })
+      set({ error: plainErrorMessage(error, 'Failed to delete booking') })
       throw error
     }
   },

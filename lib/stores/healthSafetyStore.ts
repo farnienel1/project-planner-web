@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { create } from 'zustand'
 import {
   arrayUnion,
@@ -324,7 +325,7 @@ export const useHealthSafetyStore = create<HealthSafetyState>((set, get) => ({
                   // Without the phones' copy nothing can be said about the job: what was shown stays, never an empty
                   // page, and the error is shown. It listens no more, so opening the job again reads it again.
                   get().stopListening()
-                  set({ error: error.message, loading: false })
+                  set({ error: plainErrorMessage(error, 'Could not load health & safety'), loading: false })
                 }
               }
               finish()

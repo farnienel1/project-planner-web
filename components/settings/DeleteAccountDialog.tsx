@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { SUPER_ADMIN_SUCCESSOR_EMPTY, personSignatureName, superAdminChangeQuestion, superAdminPromotable, superAdminSuccessors } from '@/lib/canonical'
 import { useEffect, useRef, useState } from 'react'
 import { EmailAuthProvider, reauthenticateWithCredential } from 'firebase/auth'
@@ -133,7 +134,7 @@ function DeleteAccountConfirmDialog({
       router.replace('/')
       window.location.assign('/')
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : 'Could not delete your account.'
+      const message = plainErrorMessage(err, 'Could not delete your account.')
       setError(message.includes('auth/') || message.toLowerCase().includes('password') ? 'Password is incorrect.' : message)
     } finally {
       setSaving(false)
@@ -239,7 +240,7 @@ function HandoverSuperAdminDialog({ org, onClose }: { org: AccountDeleteOrg | nu
       await transferSuperAdmin(organization.id, user.id, target.id, roster)
       setDone(true)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not hand over super admin.')
+      setError(plainErrorMessage(err, 'Could not hand over super admin.'))
     } finally {
       setBusy(false)
       setPicked(null)

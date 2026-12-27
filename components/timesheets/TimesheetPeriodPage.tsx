@@ -4,6 +4,7 @@
  */
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { mineChangedKey, useMineChangedStore } from '@/lib/timesheets/mineChangedStore'
 import { periodStartKey } from '@/lib/timesheets/paymentRunCopy'
 import { feedback } from '@/lib/feedbackSounds/feedback'
@@ -1032,7 +1033,7 @@ export function TimesheetPeriodPage({
       persist(next).catch((err: unknown) => {
         // What they typed is still only here: a change from another device never replaces it. A save waiting its turn has it too.
         if (!saves.waiting()) localEdits.current = true
-        saveError.current = err instanceof Error ? err.message : 'Could not save the timesheet'
+        saveError.current = plainErrorMessage(err, 'Could not save the timesheet')
         setError(saveError.current)
         // 1.171.0: decided on figures that are no longer the sheet's. Loaded again, so the next press is for the new ones.
         if (err instanceof Error && err.message === TIMESHEET_REVIEW_CHANGED_MESSAGE) readSheetAgain()
@@ -1180,7 +1181,7 @@ export function TimesheetPeriodPage({
     setExtraMode(kind)
   }
 
-  const showSaveError = (err: unknown) => setError(err instanceof Error ? err.message : 'Could not save the timesheet')
+  const showSaveError = (err: unknown) => setError(plainErrorMessage(err, 'Could not save the timesheet'))
 
   /**
    * Rulebook §8: save the owner's change to their entries (add, edit or delete). On a signed sheet it takes the signature
@@ -1251,7 +1252,7 @@ export function TimesheetPeriodPage({
     try {
       await persist(next)
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Could not save the timesheet')
+      setError(plainErrorMessage(err, 'Could not save the timesheet'))
       return false
     }
     if (organization?.id && viewer?.id) {
@@ -1667,7 +1668,7 @@ export function TimesheetPeriodPage({
       setDraft(draft)
       // Nor was a change made before it, when its own save failed: it is still only here.
       if (saveError.current) localEdits.current = true
-      setError(err instanceof Error ? err.message : 'Failed to sign timesheet')
+      setError(plainErrorMessage(err, 'Failed to sign timesheet'))
       // 1.167.0 (P601): they would have signed figures this page had not shown. Back to the sheet, loaded again, so the
       // next Sign is for the new ones.
       if (err instanceof Error && err.message === TIMESHEET_SIGN_CHANGED_MESSAGE) {
@@ -1743,7 +1744,7 @@ export function TimesheetPeriodPage({
       // Not saved (the person's signature changed meanwhile, say), so the sign-off does not stay on the screen.
       setDraft(draft)
       if (saveError.current) localEdits.current = true
-      setError(err instanceof Error ? err.message : 'Failed to counter-sign')
+      setError(plainErrorMessage(err, 'Failed to counter-sign'))
       // 1.171.0: they would have signed off figures this page had not shown. Back to the sheet, as for the person's own Sign.
       if (err instanceof Error && err.message === TIMESHEET_SIGN_CHANGED_MESSAGE) {
         setManagerSignOpen(false)
@@ -1778,7 +1779,7 @@ export function TimesheetPeriodPage({
       if (result.status === 'not-exported' || result.status === 'missing') setError(revisionCheck.message || 'This timesheet could not be revised.')
       setLoadAttempt((attempt) => attempt + 1)
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to create the revision')
+      setError(plainErrorMessage(err, 'Failed to create the revision'))
     } finally {
       setBusy(false)
     }
@@ -1806,7 +1807,7 @@ export function TimesheetPeriodPage({
       setReviewNotice(sent ? TIMESHEET_REVISION_DRAFT_SENT_MESSAGE : null)
       setLoadAttempt((attempt) => attempt + 1)
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'The revision could not be sent.')
+      setError(plainErrorMessage(err, 'The revision could not be sent.'))
     } finally {
       setBusy(false)
     }
@@ -1829,7 +1830,7 @@ export function TimesheetPeriodPage({
       setReviewNotice(undoResultText(result, TIMESHEET_REVIEWER_CANCEL_CHANGES_DONE_MESSAGE))
       setLoadAttempt((attempt) => attempt + 1)
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'The changes could not be cancelled.')
+      setError(plainErrorMessage(err, 'The changes could not be cancelled.'))
     } finally {
       setBusy(false)
     }
@@ -1858,7 +1859,7 @@ export function TimesheetPeriodPage({
       }
       setLoadAttempt((attempt) => attempt + 1)
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'The revision could not be cancelled.')
+      setError(plainErrorMessage(err, 'The revision could not be cancelled.'))
     } finally {
       setBusy(false)
     }
@@ -3796,7 +3797,7 @@ function SignSheet({
 function reviewBookingErrorMessage(err: unknown): string {
   const code = (err as { code?: unknown } | null)?.code
   if (code === 'permission-denied') return TIMESHEET_REVIEW_BOOKING_REFUSED_MESSAGE
-  return err instanceof Error ? err.message : 'Could not change the booking'
+  return plainErrorMessage(err, 'Could not change the booking')
 }
 
 /** The overtime rate typed on an overtime line's Edit hours (1–3), else null (the booking's own rate). */
@@ -4048,7 +4049,7 @@ function ExtraForm({
       const { priceWork: priceWorkEntry, expense } = entryWith(list)
       saved = await onSave(priceWork ? { priceWork: priceWorkEntry } : { expense })
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'The evidence could not be uploaded.')
+      setError(plainErrorMessage(err, 'The evidence could not be uploaded.'))
     } finally {
       if (!saved) {
         // 1.30.0 review / §24: a refused or failed save leaves no new copy behind.

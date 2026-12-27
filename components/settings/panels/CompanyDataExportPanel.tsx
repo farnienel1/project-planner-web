@@ -5,6 +5,7 @@
  * (`canExportCompanyData`, rulebook 1.71.0); the reading, the CSV / JSON / README files and the zip are lib/companyExport.
  */
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useEffect, useRef, useState } from 'react'
 import { db } from '@/lib/firebase/config'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -86,7 +87,7 @@ export function CompanyDataExportPanel({ onBack }: { onBack: () => void }) {
     } catch (error) {
       setStatus({
         kind: 'error',
-        message: error instanceof Error && error.message ? error.message : 'The export could not be completed.',
+        message: plainErrorMessage(error, 'The export could not be completed.'),
       })
     } finally {
       if (controller.current === abort) controller.current = null

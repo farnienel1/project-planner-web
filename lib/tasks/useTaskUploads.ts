@@ -12,6 +12,7 @@
  * checks `isCurrent(run)` again right before it writes (review of #452).
  */
 
+import { isSdkError, plainErrorMessage, plainErrorReason } from '@/lib/errors/plainError'
 import { useCallback, useRef, useState } from 'react'
 import { TASK_ATTACHMENT_RULES, taskAttachmentCheck, taskCopyText, TASK_COPY } from '@/lib/canonical'
 import {
@@ -184,11 +185,12 @@ export function useTaskUploads({ proof = false }: { proof?: boolean } = {}) {
       } catch (error) {
         running.current.delete(item.key)
         if (error instanceof UploadCancelledError || run !== generation.current) return
+        const failed = taskCopyText(TASK_COPY.attachments.failed, { name: item.name })
         const message = isTimeoutError(error)
           ? taskCopyText(TASK_COPY.errors.uploadStalled, { name: item.name })
-          : error instanceof Error && error.message
-            ? error.message
-            : taskCopyText(TASK_COPY.attachments.failed, { name: item.name })
+          : isSdkError(error) // not `plainErrorMessage`: a file's name may start with a small letter
+            ? `${failed}. ${plainErrorReason(error)}`.trim()
+            : plainErrorMessage(error, failed)
         patch(item.key, { state: 'failed', error: message })
       }
     },

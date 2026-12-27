@@ -35,9 +35,15 @@ const answerSwitches = () => {
 test("an operative's bookings and jobs are none only after their own answer", async () => {
   signIn('operative')
   void useBookingStore.getState().loadBookings(ORG)
+  const said: Array<string | null> = []
+  const stop = useProjectStore.subscribe((state) => said.push(state.projectsLoadedOrgId))
   void useProjectStore.getState().loadProjects(ORG)
   answerSwitches()
   await settle()
+  stop()
+  // The start of the load, then the first plan's publish: made before anybody looked up their jobs, it is no answer.
+  assert.deepEqual(said.slice(0, 2), [null, null])
+  assert.ok(said.includes(ORG), 'the plan that follows answers')
   const asked = open(`organizations/${ORG}/bookings`)
   assert.ok(asked.length > 0)
   assert.equal(useBookingStore.getState().ready, false)

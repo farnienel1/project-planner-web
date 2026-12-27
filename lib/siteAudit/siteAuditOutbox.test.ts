@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { plainErrorReason } from '@/lib/errors/plainError'
 import assert from 'node:assert/strict'
 import { classifyUploadError, runPhotoUploads, uploadSummary, type PhotoUpload } from './auditPhotoUploads'
 import {
@@ -190,7 +191,7 @@ test('outbox: a failed save keeps the record with every photo uploaded, so Retry
     },
   })
   assert.equal(result.saved, false)
-  assert.match(result.error ?? '', /not saved: Missing or insufficient permissions/)
+  assert.match(result.error ?? '', /not saved: The server refused it\. Retry to save it\./)
   assert.deepEqual(store.records.get('audit-1')!.items.map((item) => item.upload.status), ['done', 'done'])
 })
 
@@ -348,7 +349,7 @@ test('a personal audit whose check cannot reach the server is not saved: the rec
     assert.equal(result.saved, false, failure.message)
     assert.equal(store.records.size, 1)
     assert.equal(store.records.get('audit-1')?.items[0].upload.status, 'done', 'the uploaded photo is kept done for Retry')
-    assert.equal(store.records.get('audit-1')?.lastError, `Photos uploaded, but the audit was not saved: ${failure.message} Retry to save it.`)
+    assert.equal(store.records.get('audit-1')?.lastError, `Photos uploaded, but the audit was not saved: ${plainErrorReason(failure)} Retry to save it.`)
   }
 })
 
@@ -396,7 +397,7 @@ test('a personal audit whose check is refused and whose save then fails (offline
   assert.equal(result.saved, false)
   assert.equal(store.records.size, 1)
   assert.equal(store.records.get('audit-1')?.items[0].upload.status, 'done', 'the uploaded photo is kept done for Retry')
-  assert.match(store.records.get('audit-1')?.lastError ?? '', /not saved: Failed to get document/)
+  assert.match(store.records.get('audit-1')?.lastError ?? '', /not saved: Check your connection and try again\. Retry to save it\./)
 })
 
 test('Retry by someone other than the maker: the friendly message, no check and no save', async () => {

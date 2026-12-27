@@ -10,6 +10,7 @@
  * starts, one query, as the Timesheets hub checks its last six runs), and each link opens the sheet itself.
  */
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { collection, getDocs, query, Timestamp, where } from 'firebase/firestore'
@@ -68,7 +69,7 @@ export function TimesheetsHalfSigned({ organizationId }: { organizationId: strin
         if (cancelled) return
         setSheets(snap.docs.map((entry) => ({ id: entry.id, data: entry.data() as Record<string, unknown> })))
       } catch (err: unknown) {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Could not read the timesheets.')
+        if (!cancelled) setError(plainErrorMessage(err, 'Could not read the timesheets.'))
       }
     })()
     return () => {

@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useOrganizationTimeZone } from '@/lib/stores/organizationDocumentStore'
 import { dayKeyInOrganizationZone, editUserTradeError, PAY_RATE_HISTORY_COLLECTION } from '@/lib/canonical'
 import { FormEvent, useEffect, useRef, useState } from 'react'
@@ -221,7 +222,7 @@ export function OperativeForm({
       }
       onSaved(id)
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to save operative')
+      setError(plainErrorMessage(err, 'Failed to save operative'))
     } finally {
       setSaving(false)
     }

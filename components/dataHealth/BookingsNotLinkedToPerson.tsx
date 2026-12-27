@@ -9,6 +9,7 @@
  * booking under the id then shows as that person everywhere, on both apps. Admin only. Reads whole collections.
  */
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { collection, getDocs } from 'firebase/firestore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
@@ -145,7 +146,7 @@ export function BookingsNotLinkedToPerson({ organizationId }: { organizationId: 
       })
       .catch((err: unknown) => {
         if (!latestCheck.isCurrent(token)) return
-        setError(err instanceof Error ? err.message : 'Could not read the bookings')
+        setError(plainErrorMessage(err, 'Could not read the bookings'))
       })
       .finally(() => {
         if (latestCheck.isCurrent(token)) setRunning(false)

@@ -12,6 +12,7 @@
  *   confirm. Admins may delete bookings (`bookingWriteAllowed`, firestore.rules).
  */
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useState } from 'react'
 import {
   collection,
@@ -120,7 +121,7 @@ export function BookingHealthScan({ organizationId }: { organizationId: string }
       await deleteBookingWithTombstone(getFirebaseDb(), { organizationId, collection: 'bookings', bookingId })
       setNotice('Placeholder removed.')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not remove the placeholder')
+      setError(plainErrorMessage(err, 'Could not remove the placeholder'))
     } finally {
       setFixing(false)
     }
@@ -174,7 +175,7 @@ export function BookingHealthScan({ organizationId }: { organizationId: string }
         })
       )
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Booking scan failed')
+      setError(plainErrorMessage(err, 'Booking scan failed'))
     } finally {
       setRunning(false)
     }

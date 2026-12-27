@@ -2,7 +2,7 @@
 
 import { formatPostcodeForDisplay, formatPostcodeForSave, postcodeInputValue } from '@/lib/maps/ukPostcode'
 import { FormEvent, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import { refusedWriteMessage } from '@/lib/firebase/partialWrite'
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useProjectStore } from '@/lib/stores/projectStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
@@ -374,7 +374,7 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
       }
       onSaved(id)
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to save project')
+      setError(plainErrorMessage(err, 'Failed to save project'))
     } finally {
       setSaving(false)
     }
@@ -387,7 +387,7 @@ export function ProjectForm({ initial, collection = 'projects', backHref, onSave
     try {
       client = await createClient({ name: newClientName.trim(), organizationId: organization.id })
     } catch (err) {
-      setNewClientError(refusedWriteMessage(err, 'Could not add this client. Try again.'))
+      setNewClientError(plainErrorMessage(err, 'Could not add this client. Try again.'))
       return
     }
     // Point 82: the other admins are told, as for a client added on the Clients page (`clientCreatedNotices`).

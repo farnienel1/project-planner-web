@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { FormEvent, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
@@ -41,7 +42,7 @@ export default function SetupPasswordClient() {
       })
       .catch((err) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Invitation not found')
+          setError(plainErrorMessage(err, 'Your invitation could not be opened.'))
         }
       })
       .finally(() => {
@@ -90,7 +91,7 @@ export default function SetupPasswordClient() {
       await completeInvitationPasswordSetup({ invitationId, password })
       router.push('/dashboard')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not set up your password')
+      setError(plainErrorMessage(err, 'Could not set up your password.'))
       setSubmitting(false)
     }
   }

@@ -10,6 +10,7 @@
  * and what a save whose answer was lost is told (`annualLeaveAdjustmentSaveMessage`, through `leaveAdjustmentAnswer`).
  */
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useEffect, useRef, useState } from 'react'
 import { leaveAdjustmentAnswer, type AnnualLeaveAdjustmentSave, type LeaveAdjustmentFormState } from '@/lib/annualLeave/leaveAdjustments'
 import { organizationTimeText } from '@/lib/orgTime/organizationWeek'
@@ -156,7 +157,7 @@ export function LeaveAdjustmentForm({
       const sent = { days: signed, reason }
       show(await onSave(signed, reason, (late) => show(late, sent, true)), sent)
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : ANNUAL_LEAVE_ADJUSTMENT_COPY.failed)
+      setError(plainErrorMessage(err, ANNUAL_LEAVE_ADJUSTMENT_COPY.failed))
     } finally {
       setSaving(false)
     }

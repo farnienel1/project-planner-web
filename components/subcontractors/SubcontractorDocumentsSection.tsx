@@ -7,6 +7,7 @@
  * shows them.
  */
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useEffect, useRef, useState } from 'react'
 import { getDownloadURL, ref } from 'firebase/storage'
 import { storage } from '@/lib/firebase/config'
@@ -169,7 +170,7 @@ function DocumentKindBlock({
         })
         saved += 1
       } catch (err) {
-        failed.push(`${file.name}: ${err instanceof Error ? err.message : 'the upload did not finish'}`)
+        failed.push(`${file.name}: ${plainErrorMessage(err, 'the upload did not finish')}`)
       }
     }
     if (saved > 0) {
@@ -198,7 +199,7 @@ function DocumentKindBlock({
       if (!url) throw new Error('This file cannot be opened.')
       window.open(url, '_blank', 'noopener,noreferrer')
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'This file cannot be opened.')
+      toast(plainErrorMessage(err, 'This file cannot be opened.'))
     }
   }
 
@@ -217,7 +218,7 @@ function DocumentKindBlock({
       await removeSubcontractorDocument({ organizationId, subcontractorId, kind, entryId: entry.id, actorUid: user.id, deleteFile: deletion.allowed })
       if (!deletion.allowed) toast(FILE_KEPT_ON_REMOVE_COPY)
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'The document could not be removed.')
+      toast(plainErrorMessage(err, 'The document could not be removed.'))
     }
   }
 
@@ -225,7 +226,7 @@ function DocumentKindBlock({
     try {
       await setSubcontractorDocumentExpiry({ organizationId, subcontractorId, kind, entryId: entry.id, expiresOn: value || null, actorUid: user.id })
     } catch (err) {
-      toast(err instanceof Error ? err.message : 'The expiry date could not be saved.')
+      toast(plainErrorMessage(err, 'The expiry date could not be saved.'))
     }
   }
 

@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useEffect, useRef, useState } from 'react'
 import { loadLeaflet, type LeafletMap, type LeafletMarker } from '@/lib/maps/leafletLoader'
 import { mapDotIconOptions } from '@/lib/maps/mapPinIcon'
@@ -72,7 +73,7 @@ export function SiteMapBoard({
         setMapReady(true)
       })
       .catch((error: Error) => {
-        if (!cancelled) setMapError(error.message)
+        if (!cancelled) setMapError(plainErrorMessage(error, 'The map did not load.'))
       })
 
     return () => {

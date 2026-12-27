@@ -4,6 +4,7 @@
  */
 'use client'
 
+import { pluralize } from '@/lib/utils/pluralize'
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { CubeIcon } from '@heroicons/react/24/solid'
@@ -15,7 +16,7 @@ import { OrderUnitFields, orderUnitDraftFrom, orderUnitDraftValues, type OrderUn
 import { canManageMaterialCatalogue } from '@/lib/permissions'
 import { useCreateQuery } from '@/lib/navigation/useCreateQuery'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
-import { refusedWriteMessage } from '@/lib/firebase/partialWrite'
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { filterCatalogueItems } from '@/lib/materials/materialCatalogSearch'
 import {
@@ -139,7 +140,7 @@ export function MaterialCatalogueScreen() {
         <div className="flex items-start justify-between">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.4px] text-white/80">Catalogue</p>
-            <p className="mt-1 text-[28px] font-bold">{items.length} items</p>
+            <p className="mt-1 text-[28px] font-bold">{pluralize(items.length, 'item')}</p>
           </div>
           <div className="flex h-9 w-9 items-center justify-center rounded-full bg-white/20">
             <CubeIcon className="h-5 w-5" />
@@ -310,7 +311,7 @@ export function MaterialCatalogueScreen() {
               }, existingId ? editor : null)
               setEditor(null)
             } catch (error) {
-              throw new Error(refusedWriteMessage(error, 'Could not save material'))
+              throw new Error(plainErrorMessage(error, 'Could not save material'))
             }
           }}
           onDelete={
@@ -421,7 +422,7 @@ function MaterialEditor({
         contentMeasure: values.contentMeasure ?? undefined,
       })
     } catch (error) {
-      setFormError(refusedWriteMessage(error, 'Could not save material'))
+      setFormError(plainErrorMessage(error, 'Could not save material'))
     } finally {
       setSaving(false)
     }
@@ -467,7 +468,7 @@ function MaterialEditor({
         {onDelete ? (
           <button type="button" onClick={() => {
               setFormError(null)
-              void onDelete().catch((error: unknown) => setFormError(refusedWriteMessage(error, 'Could not delete material')))
+              void onDelete().catch((error: unknown) => setFormError(plainErrorMessage(error, 'Could not delete material')))
             }} className="text-sm font-semibold text-red-600">
             Remove
           </button>
@@ -500,7 +501,7 @@ function CsvSheet({
     try {
       await onUpdate(file)
     } catch (error) {
-      window.alert(error instanceof Error ? error.message : 'The catalogue could not be saved. Try again.')
+      window.alert(plainErrorMessage(error, 'The catalogue could not be saved. Try again.'))
     } finally {
       setBusy(false)
       if (input) input.value = ''

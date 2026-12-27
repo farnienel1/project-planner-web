@@ -6,6 +6,7 @@
  * was lost, finds its own bookings and makes no second ones (§1, "A save whose answer was lost"). Kept in memory: after the
  * page is loaded again the same days are exact repeats of what was saved.
  */
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { collection, doc, getDocFromServer, getDocsFromServer, query, Timestamp, where, type Firestore } from 'firebase/firestore'
 import {
   newRecordSaveOutcome,
@@ -141,7 +142,7 @@ export async function saveSubcontractorBookings(input: {
     const dayLabel = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone })
     const saved = answers.filter(({ outcome }) => outcome !== 'notSaved').map(({ row }) => dayLabel.format(new Date(row.day.dateMs)))
     const [{ error }] = notSaved
-    throw new Error(partialSaveMessage(error instanceof Error ? error.message : 'Failed to create bookings', saved))
+    throw new Error(partialSaveMessage(plainErrorMessage(error, 'Failed to create bookings'), saved))
   }
   forget(press)
 }

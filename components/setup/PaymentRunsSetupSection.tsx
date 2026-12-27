@@ -62,8 +62,8 @@ export function PaymentRunsSetupSection({
   return (
     <div className="space-y-4">
       <SetupNote tone="blue">
-        Configure how payment runs and timesheets work for your organisation. These settings are saved to Firestore and
-        sync to the iOS app — you will not need to set them up again after sign-in.
+        Configure how payment runs and timesheets work for your organisation. These settings are
+        saved for the website and the phone app — you will not need to set them up again after sign-in.
       </SetupNote>
 
       <div className="rounded-2xl border border-blue-100 bg-blue-50 px-4 py-3">

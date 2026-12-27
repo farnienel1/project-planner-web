@@ -1,3 +1,4 @@
+import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { PAYMENT_GRACE_MS, hasAccess as organizationHasAccess } from '@/lib/canonical'
 
 export { PAYMENT_GRACE_MS }
@@ -147,12 +148,12 @@ export function billingStatusLabel(billing: OrgBilling | null | undefined): stri
   if (!billing) return 'None'
   switch (billing.status) {
     case 'trialing':
-      return billing.trialEnd ? `Trialing · ends ${billing.trialEnd.toLocaleDateString('en-GB')}` : 'Trialing'
+      return billing.trialEnd ? `Trialing · ends ${billing.trialEnd.toLocaleDateString('en-GB', { timeZone: organizationZoneOr() })}` : 'Trialing'
     case 'active':
       return billing.cancelAtPeriodEnd && billing.currentPeriodEnd
-        ? `Cancels on ${billing.currentPeriodEnd.toLocaleDateString('en-GB')}`
+        ? `Cancels on ${billing.currentPeriodEnd.toLocaleDateString('en-GB', { timeZone: organizationZoneOr() })}`
         : billing.currentPeriodEnd
-          ? `Active · renews ${billing.currentPeriodEnd.toLocaleDateString('en-GB')}`
+          ? `Active · renews ${billing.currentPeriodEnd.toLocaleDateString('en-GB', { timeZone: organizationZoneOr() })}`
           : 'Active'
     case 'past_due':
       return 'Past due'
@@ -174,7 +175,7 @@ export function trialChargeDate(from = new Date(), days = 30): Date {
 }
 
 export function formatTrialChargeCopy(from = new Date()): string {
-  return `Your 30-day free trial starts today. You won't be charged until ${trialChargeDate(from).toLocaleDateString('en-GB')}. Cancel any time before then.`
+  return `Your 30-day free trial starts today. You won't be charged until ${trialChargeDate(from).toLocaleDateString('en-GB', { timeZone: organizationZoneOr() })}. Cancel any time before then.`
 }
 
 /** Legal subscribe/pay disclosure. Amounts stay £149 / £1,490 — do not read live Stripe prices here. */

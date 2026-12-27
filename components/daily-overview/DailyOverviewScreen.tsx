@@ -282,7 +282,7 @@ export function DailyOverviewScreen() {
 
       {bookingsError ? (
         <Note tone="red" role="alert">
-          Could not load bookings from Firebase: {bookingsError}
+          {bookingsError}
         </Note>
       ) : null}
 

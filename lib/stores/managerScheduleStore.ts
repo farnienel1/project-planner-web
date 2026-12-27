@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { bookingCoverageAfterPublish, bookingCoverageOnSubscribe, rowsAnswered, type BookingCoverage } from '@/lib/firebase/orgCollectionMerge'
 import { create } from 'zustand'
 import { doc, getDoc, setDoc, writeBatch } from 'firebase/firestore'
@@ -184,7 +185,7 @@ export const useManagerScheduleStore = create<ManagerScheduleState>((set, get) =
         // 1.43.0: `coverage` only from a server answer of this query (see `useBookingStore`).
         set({ managerSiteBookings: rows, loading: !rowsAnswered(rows, meta), coverage: bookingCoverageAfterPublish(coverage, meta, docs.some((entry) => recordDatesOffCalendar('managerSiteBookings', entry.data))) })
       },
-      (error) => set({ error: error.message, loading: false }),
+      (error) => set({ error: plainErrorMessage(error, 'Failed to load bookings'), loading: false }),
       { queryId, constraints: bookingDownloadConstraints(managerDownload) }
     )
   },

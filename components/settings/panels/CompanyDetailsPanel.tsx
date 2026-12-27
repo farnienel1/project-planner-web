@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { postcodeInputValue } from '@/lib/maps/ukPostcode'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -308,7 +309,7 @@ export function CompanyDetailsPanel({ onBack }: { onBack: () => void }) {
       setSaved(true)
       window.setTimeout(() => setSaved(false), 3000)
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : COMPANY_LOGO_COPY.saveFailed)
+      setError(plainErrorMessage(saveError, COMPANY_LOGO_COPY.saveFailed))
     } finally {
       setSaving(false)
     }

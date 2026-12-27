@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage, plainErrorReason } from '@/lib/errors/plainError'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { VariationStatusButtons } from './VariationStatusButtons'
@@ -243,7 +244,7 @@ export function VariationsWorkspace({
       })
     } catch (err) {
       console.error('[variations] Excel export failed', err)
-      toast(err instanceof Error ? `The Excel file could not be made: ${err.message}` : 'The Excel file could not be made.')
+      toast(plainErrorReason(err) ? `The Excel file could not be made: ${plainErrorReason(err)}` : 'The Excel file could not be made.')
     } finally {
       setExporting(false)
     }
@@ -585,7 +586,7 @@ function VariationDrawer({
     try {
       await onStatus(draftStatus)
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'The status was not saved. Try again.')
+      setSaveError(plainErrorMessage(err, 'The status was not saved. Try again.'))
     } finally {
       setSaving(false)
     }

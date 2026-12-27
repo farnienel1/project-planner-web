@@ -5,6 +5,7 @@
 
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { create } from 'zustand'
 import { doc, FieldPath, onSnapshot, runTransaction, serverTimestamp, setDoc, Timestamp, updateDoc, type Unsubscribe } from 'firebase/firestore'
 import { deadlineAssignedProjectIds, type DeadlineAssignmentWriteFields } from '@/lib/canonical/workDocumentReaders'
@@ -21,6 +22,8 @@ let deadlineListeningKey = ''
 
 /** The one listener on `settings/deadlineAssignments`: whose, and the first answer callers wait for. */
 let assignments: { key: string; stop: () => void; first: Promise<void>; settle: () => void } | null = null
+/** Whose jobs `assignedProjectIds` holds: the company, then every id of the person. */
+let assignedFor: string[] = []
 
 const saver = createDeadlineSaver()
 /** Saves still running or waiting per job, and that job's newest list that arrived meanwhile: shown only if they do not succeed. */
@@ -63,6 +66,8 @@ interface DeadlineState {
   error: string | null
   projectKey: string | null
   assignedProjectIds: string[]
+  /** The company whose deadline jobs have answered for this person (a refused read counts: there are none). */
+  assignedLoadedOrgId: string | null
   load: (organizationId: string, projectId: string, isSmallWorks: boolean) => Promise<void>
   /**
    * Saves one change to one deadline over the list as stored now, in a transaction (rulebook §23
@@ -85,6 +90,7 @@ export const useDeadlineStore = create<DeadlineState>((set, get) => ({
   error: null,
   projectKey: null,
   assignedProjectIds: [],
+  assignedLoadedOrgId: null,
 
   // Rulebook 1.9.0 §1 (`LIVE_COLLECTIONS`): the open job's deadline programme is live while its screen is open. The
   // load resolves on the first snapshot; later snapshots replace the list unless this screen is saving.
@@ -129,7 +135,7 @@ export const useDeadlineStore = create<DeadlineState>((set, get) => ({
             // This listener is over: "Try again" starts a new one.
             deadlineUnsub = null
             deadlineListeningKey = ''
-            set({ loading: false, loaded: false, error: error.message || 'Could not load deadlines.' })
+            set({ loading: false, loaded: false, error: plainErrorMessage(error, 'Could not load deadlines.') })
           }
           if (first) {
             first = false
@@ -169,7 +175,7 @@ export const useDeadlineStore = create<DeadlineState>((set, get) => ({
       if (!result.saved) throw new Error('The deadline did not stay on the list. Try saving it again.')
       return result.saved
     } catch (error: unknown) {
-      const message = error instanceof Error ? error.message : 'Could not save deadlines.'
+      const message = plainErrorMessage(error, 'Could not save deadlines.')
       // The person may have opened another job meanwhile: its screen never shows this job's error.
       if (get().projectKey === projectKey) set({ error: message })
       throw error instanceof Error ? error : new Error(message)
@@ -197,9 +203,15 @@ export const useDeadlineStore = create<DeadlineState>((set, get) => ({
     assignments?.stop()
     assignments?.settle()
     assignments = null
+    // Somebody else, or another company: nothing of the one before is shown while the answer is on its way. The same
+    // person with one more id keeps their jobs meanwhile.
+    const sameId = assignedFor.slice(1).some((id) => trimmed.some((next) => next.toLowerCase() === id.toLowerCase()))
+    if (assignedFor[0] !== organizationId || !sameId) set({ assignedProjectIds: [], assignedLoadedOrgId: null })
+    assignedFor = [organizationId, ...trimmed]
     // Written only when it changed: the read plan starts its job listeners again on every new list.
     const show = (ids: string[]) => {
       if (ids.join('|') !== get().assignedProjectIds.join('|')) set({ assignedProjectIds: ids })
+      if (get().assignedLoadedOrgId !== organizationId) set({ assignedLoadedOrgId: organizationId })
     }
     if (!key) {
       show([])

@@ -5,6 +5,7 @@
  * `linkBookingPersonWriteFields`, an admin identity-link write, §16). No rule of its own: every decision is the rulebook's.
  */
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { arrayUnion, collection, doc, documentId, getDocs, query, runTransaction, serverTimestamp, where } from 'firebase/firestore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import { auth } from '@/lib/firebase/config'
@@ -143,5 +144,5 @@ export async function linkPersonIdToPerson(input: {
 /** A refused or failed link: `permissionMessage` for a permission refusal, else the error's message, else `fallback`. */
 export function linkPersonIdErrorMessage(err: unknown, fallback: string, permissionMessage: string): string {
   if (err instanceof Error && /permission/i.test(err.message)) return permissionMessage
-  return err instanceof Error ? err.message : fallback
+  return plainErrorMessage(err, fallback)
 }

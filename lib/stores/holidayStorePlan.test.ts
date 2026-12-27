@@ -146,8 +146,8 @@ test('1.56.0 holiday store: a later listener error on the current company reache
   try {
     void useHolidayStore.getState().loadBookings('ORG-C')
     await settle(5)
-    pending[0].onError?.({ message: 'Missing or insufficient permissions.' })
-    assert.equal(useHolidayStore.getState().error, 'Missing or insufficient permissions.')
+    pending[0].onError?.(Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' }))
+    assert.equal(useHolidayStore.getState().error, 'Failed to load annual leave. The server refused it.')
   } finally {
     restore()
   }
@@ -394,7 +394,7 @@ test('1.56.0 holiday store: an older load\'s listener error never shows once a n
     pending[0].onError?.({ message: 'refused (old load)' })
     await settle(5)
     assert.equal(useHolidayStore.getState().error, null)
-    pending[1].onError?.({ message: 'refused (new load)' })
+    pending[1].onError?.(new Error('refused (new load)'))
     assert.equal(useHolidayStore.getState().error, 'refused (new load)')
   } finally {
     restore()

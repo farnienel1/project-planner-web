@@ -16,6 +16,7 @@
  *
  * Display only: the PDF itself is the rulebook's (`siteAuditReportInput` / `siteAuditReportLayout`, §29).
  */
+import { plainErrorReason } from '@/lib/errors/plainError'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { openPdfTab, sharePdf, showPdfInTab } from '@/lib/pdf/downloadPdf'
 import {
@@ -33,7 +34,8 @@ import type { SiteAudit } from '@/types'
 type Busy = 'share' | 'preview' | null
 
 function failureText(error: unknown): string {
-  return error instanceof Error && error.message ? `The PDF could not be made: ${error.message}` : 'The PDF could not be made.'
+  const reason = plainErrorReason(error)
+  return reason ? `The PDF could not be made: ${reason}` : 'The PDF could not be made.'
 }
 
 function Spinner() {

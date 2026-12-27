@@ -8,7 +8,7 @@ import { FormEvent, Suspense, useEffect, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { PlusIcon, UserGroupIcon } from '@heroicons/react/24/solid'
 import type { Subcontractor, SubcontractorContact } from '@/types'
-import { refusedWriteMessage } from '@/lib/firebase/partialWrite'
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useSubcontractorStore } from '@/lib/stores/subcontractorStore'
 import { canManageSubcontractors } from '@/lib/permissions'
@@ -384,7 +384,7 @@ function FirmEditor({
               updatedAt: new Date(),
             })
           } catch (error) {
-            setRefused(refusedWriteMessage(error, 'Could not save this sub contractor. Try again.'))
+            setRefused(plainErrorMessage(error, 'Could not save this sub contractor. Try again.'))
           } finally {
             setSaving(false)
           }
@@ -429,7 +429,7 @@ function FirmEditor({
         {onDelete ? (
           <button type="button" onClick={() => {
               setRefused(null)
-              void onDelete().catch((error: unknown) => setRefused(refusedWriteMessage(error, 'Could not delete this sub contractor. Try again.')))
+              void onDelete().catch((error: unknown) => setRefused(plainErrorMessage(error, 'Could not delete this sub contractor. Try again.')))
             }} className="text-sm font-semibold text-red-600">
             Delete
           </button>
@@ -499,7 +499,7 @@ function OperativeEditor({
           try {
             await onSave({ ...rest, tradeType: rest.tradeType ?? '', createdAt: new Date(createdAtMs) })
           } catch (error) {
-            setRefused(refusedWriteMessage(error, 'Could not save this operative. Try again.'))
+            setRefused(plainErrorMessage(error, 'Could not save this operative. Try again.'))
           } finally {
             setSaving(false)
           }

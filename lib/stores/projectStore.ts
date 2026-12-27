@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { create } from 'zustand'
 import {
   collection,
@@ -83,14 +84,22 @@ interface ProjectState {
 let projectsOrgId = ''
 let smallWorksOrgId = ''
 let clientsOrgId = ''
-/** Operatives: the jobs of their own bookings, tasks and deadlines (`jobQueryPlan` documentIds), set by readPlanSync. */
-let jobPlanDocumentIds: string[] = []
+/**
+ * Operatives: the jobs of their own bookings, tasks and deadlines (`jobQueryPlan` documentIds), set by readPlanSync.
+ * Null until it has looked for the first time: a plan made before that asks for no job at all, and answers nothing.
+ */
+let jobPlanDocumentIds: string[] | null = null
 
 export function setJobPlanDocumentIds(ids: ReadonlyArray<string>): boolean {
   const next = [...new Set(ids.filter(Boolean))].sort()
-  if (next.join('|') === jobPlanDocumentIds.join('|')) return false
+  if (jobPlanDocumentIds && next.join('|') === jobPlanDocumentIds.join('|')) return false
   jobPlanDocumentIds = next
   return true
+}
+
+/** Whether this load can say "no jobs": an operative's only once their jobs have been looked up (the next plan follows at once). */
+function jobPlanKnown(planMode: boolean): boolean {
+  return !planMode || jobPlanDocumentIds !== null || !webJobAccessViewer(useAuthStore.getState().user)
 }
 
 /**
@@ -104,10 +113,16 @@ function subscribeJobs(
   kind: 'projects' | 'smallWorks',
   onDocs: (docs: OrgCollectionDoc[], meta?: OrgCollectionSnapshotMeta) => void
 ): Promise<void> {
-  const parts = jobPlanParts(webJobAccessViewer(useAuthStore.getState().user), kind, jobPlanDocumentIds)
+  const parts = jobPlanParts(webJobAccessViewer(useAuthStore.getState().user), kind, jobPlanDocumentIds ?? [])
   const handle = (docs: OrgCollectionDoc[], meta?: OrgCollectionSnapshotMeta) => {
     onDocs(docs, meta)
-    void import('@/lib/access/readPlanSync').then((sync) => sync.jobsChanged()).catch(() => undefined)
+    void import('@/lib/access/readPlanSync')
+      .then((sync) => sync.jobsChanged())
+      .catch(() => {
+        // Nobody can look up this operative's jobs now: say so rather than "Loading…" for ever.
+        if (jobPlanDocumentIds === null && parts !== null)
+          useProjectStore.setState({ loading: false, error: 'Your jobs could not be looked up. Check your connection and reload this page.' })
+      })
   }
   if (parts === null) {
     unsubscribeOrgPlan(key)
@@ -157,19 +172,20 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     await securitySwitchesReady()
     void import('@/lib/access/readPlanSync').then((sync) => sync.followSecuritySwitches()).catch(() => undefined)
     try {
-      const planMode = jobPlanParts(webJobAccessViewer(useAuthStore.getState().user), 'projects', jobPlanDocumentIds) !== null
+      const planMode = jobPlanParts(webJobAccessViewer(useAuthStore.getState().user), 'projects', jobPlanDocumentIds ?? []) !== null
+      const planKnown = jobPlanKnown(planMode)
       await subscribeJobs('projectStore:projects', organizationId, 'projects', (docs, meta) => {
         if (!liveResultStillCurrent(organizationId)) return
         const previous = projectsOrgId === organizationId ? get().projects : []
         // A plan's parts are exact queries: a job that left them (manager removed) leaves the list now.
         const projects = jobsFromListenerDocs({ organizationId, kind: 'projects', docs, meta, previous, planMode })
         projectsOrgId = organizationId
-        const answered = rowsAnswered(projects, meta)
+        const answered = planKnown && rowsAnswered(projects, meta)
         set({ projects, loading: !answered, projectsLoadedOrgId: answered ? organizationId : null })
       })
       set({ loading: false })
     } catch (error: unknown) {
-      set({ error: error instanceof Error ? error.message : 'Failed to load projects', loading: false })
+      set({ error: plainErrorMessage(error, 'Failed to load projects'), loading: false })
       throw error
     }
   },
@@ -184,18 +200,19 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     await securitySwitchesReady()
     void import('@/lib/access/readPlanSync').then((sync) => sync.followSecuritySwitches()).catch(() => undefined)
     try {
-      const planMode = jobPlanParts(webJobAccessViewer(useAuthStore.getState().user), 'smallWorks', jobPlanDocumentIds) !== null
+      const planMode = jobPlanParts(webJobAccessViewer(useAuthStore.getState().user), 'smallWorks', jobPlanDocumentIds ?? []) !== null
+      const planKnown = jobPlanKnown(planMode)
       await subscribeJobs('projectStore:smallWorks', organizationId, 'smallWorks', (docs, meta) => {
         if (!liveResultStillCurrent(organizationId)) return
         const previous = smallWorksOrgId === organizationId ? get().smallWorks : []
         const smallWorks = jobsFromListenerDocs({ organizationId, kind: 'smallWorks', docs, meta, previous, planMode })
         smallWorksOrgId = organizationId
-        const answered = rowsAnswered(smallWorks, meta)
+        const answered = planKnown && rowsAnswered(smallWorks, meta)
         set({ smallWorks, loading: !answered, smallWorksLoadedOrgId: answered ? organizationId : null })
       })
       set({ loading: false })
     } catch (error: unknown) {
-      set({ error: error instanceof Error ? error.message : 'Failed to load small works', loading: false })
+      set({ error: plainErrorMessage(error, 'Failed to load small works'), loading: false })
       throw error
     }
   },
@@ -219,7 +236,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
         set({ clients: kept, clientsLoadedOrgId: organizationId })
       })
     } catch (error: unknown) {
-      set({ error: error instanceof Error ? error.message : 'Failed to load clients' })
+      set({ error: plainErrorMessage(error, 'Failed to load clients') })
       throw error
     }
   },

@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useMemo, useState } from 'react'
 import { format, isSameDay } from 'date-fns'
 import { organizationTodayCalendarDate } from '@/lib/orgTime/organizationWeek'
@@ -375,7 +376,7 @@ export function PersonalLeave({
       )
       setPicks([])
     } catch (err: unknown) {
-      setNotice(err instanceof Error ? err.message : LEAVE_NOT_SAVED_MESSAGE)
+      setNotice(plainErrorMessage(err, LEAVE_NOT_SAVED_MESSAGE))
     } finally {
       setSaving(false)
     }
@@ -421,7 +422,7 @@ export function PersonalLeave({
           <div className="mt-3">
             <AnnualLeaveLegend />
           </div>
-          <p className="mt-3 text-xs leading-relaxed text-slate-500">{bank.sentence}</p>
+          <p className="mt-3 text-xs leading-relaxed text-slate-500">{bank.sentenceFor(leaveYear.start, leaveYear.end)}</p>
         </div>
 
         {picks.length > 0 ? (

@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import type { OrganizationDetails, OrgInvoicingSettings } from '@/lib/settings/organizationSettings'
@@ -482,7 +483,7 @@ export function WeeklyReportScreen({
       if (decisions) setWarningDecisions(decisions)
       else if (stillOpen()) stopReport(reportReadsCheck({ clashApprovalsFailed: true }).message ?? '')
     } catch (error) {
-      setUnapproveError(error instanceof Error ? error.message : 'Could not remove this approval.')
+      setUnapproveError(plainErrorMessage(error, 'Could not remove this approval.'))
     } finally {
       setUnapprovingKey(null)
     }

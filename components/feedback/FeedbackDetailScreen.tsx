@@ -1,5 +1,6 @@
 'use client'
 
+import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { personSignatureName } from '@/lib/canonical'
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
@@ -187,10 +188,10 @@ export function FeedbackDetailScreen({ ideaId }: { ideaId: string }) {
         <p className="mt-1 font-semibold">{CUSTOMER_STATUS_COPY[current]}</p>
         {statusHistory.length > 0 ? (
           <ol className="mt-3 space-y-1 text-xs text-(--ink3)">
-            <li>Submitted {suggestion.createdAt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</li>
+            <li>Submitted {suggestion.createdAt.toLocaleDateString('en-GB', { timeZone: organizationZoneOr(), day: 'numeric', month: 'short' })}</li>
             {statusHistory.map((entry) => (
               <li key={entry.id}>
-                {entry.toValue.replace(/_/g, ' ')} · {entry.createdAt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                {entry.toValue.replace(/_/g, ' ')} · {entry.createdAt.toLocaleDateString('en-GB', { timeZone: organizationZoneOr(), day: 'numeric', month: 'short' })}
               </li>
             ))}
           </ol>

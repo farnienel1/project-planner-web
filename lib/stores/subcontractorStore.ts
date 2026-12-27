@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { create } from 'zustand'
 import {
   deleteDoc,
@@ -119,7 +120,7 @@ export const useSubcontractorStore = create<SubcontractorState>((set, get) => ({
       })
       set({ loading: false })
     } catch (error: unknown) {
-      set({ error: error instanceof Error ? error.message : 'Failed to load subcontractors', loading: false })
+      set({ error: plainErrorMessage(error, 'Failed to load subcontractors'), loading: false })
       throw error
     }
   },

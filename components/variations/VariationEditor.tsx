@@ -7,6 +7,7 @@
  * `setVariationStatus` for a status picked on the summary), the same evidence uploads with their progress banner, and
  * the same custom-trade save. A screen only holds which variation is open and shows the messages (`notify`).
  */
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { variationUploadErrorText } from '@/lib/variations/variationUploadStall'
 import { uploadVariationEvidenceFile, variationEvidencePath } from '@/lib/firebase/storageUtils'
@@ -184,7 +185,7 @@ export function useVariationEditorSave({
         missing === 0
           ? `${linked.linked.length} evidence file${linked.linked.length === 1 ? '' : 's'} added.`
           : linked.error
-            ? `${linked.linked.length} of ${files.length} files added to ${variation.voNumber}: ${linked.error instanceof Error ? linked.error.message.replace(/\.$/, '') : 'the variation could not be updated'}.${kept > 0 ? ' Files whose link could not be checked are kept for an admin to restore.' : linked.error instanceof MissingDocumentError ? '' : ' Add the others again.'}`
+            ? `${linked.linked.length} of ${files.length} files added to ${variation.voNumber}: ${plainErrorMessage(linked.error, 'the variation could not be updated').replace(/\.$/, '')}.${kept > 0 ? ' Files whose link could not be checked are kept for an admin to restore.' : linked.error instanceof MissingDocumentError ? '' : ' Add the others again.'}`
             : `${linked.linked.length} of ${files.length} files added.${linked.notLinked.length ? ' A variation holds 10 files.' : ''}`,
     }))
     if (linked.copiesFailed.length) notify(variationCopyWarning({ copiesFailed: linked.copiesFailed }) || '', 'warn')
@@ -328,13 +329,12 @@ export function UploadBanner({ job, onDismiss }: { job: UploadJob; onDismiss: ()
 
 export function readableVariationError(error: unknown): string {
   const code = typeof error === 'object' && error && 'code' in error ? String((error as { code?: string }).code) : ''
-  const message = error instanceof Error ? error.message : 'Could not save the variation.'
-  if (code === 'permission-denied' || /insufficient permissions/i.test(message)) {
-    return 'Missing or insufficient permissions. An organisation admin or manager needs to save variations.'
+  if (code === 'permission-denied' || /insufficient permissions/i.test(error instanceof Error ? error.message : '')) {
+    return 'The server refused it. An organisation admin or manager needs to save variations.'
   }
   // Variations are saved online only (`offlineActionAllowed`): no answer from the server is said in its words.
   if (code === 'unavailable') return OFFLINE_ONLINE_ONLY_MESSAGE
-  return message
+  return plainErrorMessage(error, 'Could not save the variation.')
 }
 
 function readableUploadError(error: unknown): string {

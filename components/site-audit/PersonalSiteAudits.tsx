@@ -5,6 +5,7 @@
  * number and job name are free text, not linked to any job, and print on the audit. Rules and shapes are
  * `personalSiteAudits.ts`; this file only shows them.
  */
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import {
@@ -53,7 +54,7 @@ export function usePersonalSiteAudits(): { audits: PersonalSiteAudit[]; loaded: 
         setAudits(personalSiteAuditsFor(rows, uid))
         setLoaded(true)
       },
-      (e) => setError(e.message)
+      (e) => setError(plainErrorMessage(e, 'Could not load your site audits.'))
     )
   }, [orgId, uid, timeZone])
   return { audits, loaded, error }
@@ -96,7 +97,7 @@ function PersonalAuditDetail({ audit, onClose }: { audit: PersonalSiteAudit; onC
             setError(null)
             buildPersonalSiteAuditPdf(audit, { timeZone, readFile: personalAuditPdfPhotoBytes })
               .then((bytes) => downloadPdf(bytes, `personal-site-audit-${audit.date || 'audit'}.pdf`))
-              .catch((e: unknown) => setError(e instanceof Error ? e.message : 'The PDF could not be made.'))
+              .catch((e: unknown) => setError(plainErrorMessage(e, 'The PDF could not be made.')))
               .finally(() => setBusy(false))
           }}
         >

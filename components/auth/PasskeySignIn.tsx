@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 
@@ -54,7 +55,7 @@ export function PasskeySignIn({
         return
       }
       finishing.current = false
-      onError(error instanceof Error ? error.message : 'Passkey sign-in failed.')
+      onError(plainErrorMessage(error, 'Passkey sign-in failed.'))
     }
   }
 
@@ -67,7 +68,7 @@ export function PasskeySignIn({
         const result = await passkeySignIn({ next, ownerOnly, autofill: true })
         if (!cancelled) await finish(result)
       } catch (error) {
-        if (!cancelled && !isPasskeyCancelled(error)) onError(error instanceof Error ? error.message : 'Passkey sign-in failed.')
+        if (!cancelled && !isPasskeyCancelled(error)) onError(plainErrorMessage(error, 'Passkey sign-in failed.'))
       }
     })()
     return () => {
@@ -91,7 +92,7 @@ export function PasskeySignIn({
       const result = await passkeySignIn({ next, ownerOnly })
       await finish(result)
     } catch (error) {
-      if (!isPasskeyCancelled(error)) onError(error instanceof Error ? error.message : 'Passkey sign-in failed.')
+      if (!isPasskeyCancelled(error)) onError(plainErrorMessage(error, 'Passkey sign-in failed.'))
     } finally {
       setBusy(false)
     }

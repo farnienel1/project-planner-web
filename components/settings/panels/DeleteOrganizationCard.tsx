@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useState } from 'react'
 import { getAuth } from 'firebase/auth'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -58,7 +59,7 @@ export function DeleteOrganizationCard() {
       // The organisation listener shows the deleted screen; reload in case it is slow.
       window.location.assign('/dashboard')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not delete the organisation.')
+      setError(plainErrorMessage(err, 'Could not delete the organisation.'))
     } finally {
       setBusy(false)
     }

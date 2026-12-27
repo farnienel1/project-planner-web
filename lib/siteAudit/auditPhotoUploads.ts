@@ -9,6 +9,7 @@
  * - a photo already uploaded (`done`, with its URL) is never sent again, so Retry only sends what failed.
  * Nothing here is a business rule; the audit is still written with the rulebook's `siteAuditWriteFields`.
  */
+import { isSdkError } from '@/lib/errors/plainError'
 
 export type PhotoUploadStatus = 'pending' | 'uploading' | 'done' | 'failed'
 
@@ -45,15 +46,18 @@ const FINAL_CODES = new Set([
 export function classifyUploadError(error: unknown): { final: boolean; message: string } {
   const code = typeof error === 'object' && error && 'code' in error ? String((error as { code?: unknown }).code) : ''
   const name = error instanceof Error ? error.name : ''
-  const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+  const written = error instanceof Error ? error.message : typeof error === 'string' ? error : ''
+  // Firebase's own words are for developers: the sentences below say it instead.
+  const raw = isSdkError(error) ? '' : written
   if (name === 'UploadRefusedError') return { final: true, message: raw || 'This photo cannot be uploaded.' }
-  if (code === 'storage/unauthorized' || code === 'permission-denied' || /does not have permission/i.test(raw)) {
+  if (code === 'storage/unauthorized' || code === 'permission-denied' || /does not have permission/i.test(written)) {
     return { final: true, message: 'The upload was refused (no permission to add photos to this audit). Ask an admin to check your access.' }
   }
   if (code === 'storage/unauthenticated' || code === 'unauthenticated') {
     return { final: true, message: 'You are signed out. Sign in again, then retry.' }
   }
   if (code === 'storage/quota-exceeded') return { final: true, message: 'File storage is full. Ask an admin.' }
+  if (code === 'storage/canceled' && !raw) return { final: true, message: 'The upload was cancelled.' }
   if (FINAL_CODES.has(code)) return { final: true, message: raw || 'The upload was refused.' }
   return { final: false, message: raw || 'The photo did not upload. Check the connection and retry.' }
 }

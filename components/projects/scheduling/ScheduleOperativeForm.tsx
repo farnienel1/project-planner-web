@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useState } from 'react'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -435,7 +436,7 @@ export function ScheduleOperativeForm({
       if (savedDays.length > 0) feedback('bookingSaved')
     } catch (e: unknown) {
       const who = draftPeople.length > 1 && booking ? `${booking.name}: ` : ''
-      setError(partialSaveMessage(`${who}${e instanceof Error ? e.message : 'Failed to create bookings'}`, savedDays))
+      setError(partialSaveMessage(`${who}${plainErrorMessage(e, 'Failed to create bookings')}`, savedDays))
       // Owner decision 3: partly saved plays the error sound.
       feedback('actionRefused')
     } finally {

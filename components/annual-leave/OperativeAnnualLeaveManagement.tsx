@@ -389,7 +389,7 @@ export function OperativeAnnualLeaveManagement({
             <div className="mt-3">
               <AnnualLeaveLegend showTwoOrMoreAway />
             </div>
-            <p className="mt-3 text-xs leading-relaxed text-slate-500">{bank.sentence}</p>
+            <p className="mt-3 text-xs leading-relaxed text-slate-500">{bank.sentenceFor(new Date(bankYear, 0, 1), new Date(bankYear, 11, 31), String(bankYear))}</p>
             {holidayNote ? <p className="mt-2 rounded-xl bg-violet-50 px-3 py-2 text-sm text-violet-900">{holidayNote}</p> : null}
           </div>
 

@@ -1,3 +1,4 @@
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import {
   WARNING_DISMISS_COPY,
   uniqueResolutionKeys,
@@ -102,7 +103,7 @@ export async function runWarningDismiss(input: {
       notify: input.notify,
     })
   } catch (caught) {
-    return { ok: false, error: caught instanceof Error && caught.message ? caught.message : WARNING_DISMISS_COPY.failed }
+    return { ok: false, error: plainErrorMessage(caught, WARNING_DISMISS_COPY.failed) }
   }
   return { ok: true }
 }

@@ -132,7 +132,7 @@ export default function NotificationsPage() {
                   <p className="mt-2 text-[12px] font-semibold text-(--blue)">Open</p>
                 </Link>
                 <p className="mt-2 text-[12px] text-(--ink3)">
-                  {row.createdAt.toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}
+                  {row.createdAt.toLocaleString('en-GB', { timeZone, dateStyle: 'medium', timeStyle: 'short' })}
                 </p>
               </article>
             )

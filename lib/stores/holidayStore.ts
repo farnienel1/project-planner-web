@@ -2,6 +2,7 @@
 
 import { holidayCancellationRequested } from '@/lib/canonical'
 import { create } from 'zustand'
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import {
   deleteDoc,
   doc,
@@ -589,7 +590,7 @@ async function runHolidayLoad(organizationId: string): Promise<void> {
           // too, not only the first load's.
           if (holidayResultCurrent(organizationId, captured)) {
             holidayPlannedKey = null
-            useHolidayStore.setState({ error: error.message || 'Failed to load annual leave', loading: false })
+            useHolidayStore.setState({ error: plainErrorMessage(error, 'Failed to load annual leave'), loading: false })
           }
         })
         if (failure) throw failure
@@ -602,7 +603,7 @@ async function runHolidayLoad(organizationId: string): Promise<void> {
       failed = true
       if (!superseded() && holidayResultCurrent(organizationId, captured)) {
         useHolidayStore.setState({
-          error: error instanceof Error ? error.message : (error as { message?: string })?.message || 'Failed to load annual leave',
+          error: plainErrorMessage(error, 'Failed to load annual leave'),
           loading: false,
           loadedOrgId: organizationId,
         })

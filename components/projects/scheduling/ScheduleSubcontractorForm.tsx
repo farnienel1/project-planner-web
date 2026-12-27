@@ -1,4 +1,5 @@
 'use client'
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { bookingBookedByText } from '@/lib/canonical'
 
 import { useRouter } from 'next/navigation'
@@ -214,7 +215,7 @@ export function ScheduleSubcontractorForm({
       router.push(scheduleReturnHref(scheduleBasePath, slotsList.map((slot) => calendarDayKey(slot.date)), organizationZoneOr()))
       feedback('bookingSaved')
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Failed to create bookings')
+      setError(plainErrorMessage(e, 'Failed to create bookings'))
       feedback('actionRefused')
     } finally {
       setSaving(false)

@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { PROFILE_PHOTO_SPEC } from '@/lib/canonical/profilePhoto'
@@ -151,7 +152,7 @@ export function ProfilePhotoCropModal({
           <button
             type="button"
             className="flex-1 rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white"
-            onClick={() => void confirm().catch((err) => setError(err instanceof Error ? err.message : 'Could not crop that photo.'))}
+            onClick={() => void confirm().catch((err) => setError(plainErrorMessage(err, 'Could not crop that photo.')))}
           >
             Use this crop
           </button>

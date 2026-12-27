@@ -5,6 +5,7 @@
  * reports, for the page of one range and for "Saved overtime reports" under Past PAYE payruns. Whether a saved report
  * still matches the bookings is `overtimeReportCheck`, asked here only, so both lists and the PDF give one answer.
  */
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useEffect, useMemo, useState } from 'react'
 import {
   overtimePersonIds,
@@ -67,7 +68,7 @@ export function usePersonOvertime(input: PersonOvertimeInput) {
   const [reviewRead, setReviewRead] = useState<{ key: string; state: OvertimeReadState } | null>(null)
   const [waitedFor, setWaitedFor] = useState('')
 
-  const onError = (e: Error) => setLoadError(e.message)
+  const onError = (e: Error) => setLoadError(plainErrorMessage(e, 'unknown error'))
   const idsKey = operativeIds.join('|')
   const subjectIsOperative = subjectPerson.operativeMode === true && subjectPerson.isAdmin !== true
   const personKey = `${organizationId}/${subject.id}`

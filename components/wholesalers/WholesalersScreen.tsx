@@ -19,7 +19,7 @@ import { FormEvent, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { BuildingOffice2Icon, PlusIcon } from '@heroicons/react/24/solid'
 import type { MaterialSendRecord, Wholesaler, WholesalerContact } from '@/types'
-import { refusedWriteMessage } from '@/lib/firebase/partialWrite'
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { newWholesalerId, useWholesalerStore } from '@/lib/stores/wholesalerStore'
 import { useMaterialProjectStore } from '@/lib/stores/materialProjectStore'
@@ -328,7 +328,7 @@ function WholesalerEditor({
     try {
       await onSave({ ...draft, updatedAt: new Date() })
     } catch (error) {
-      setRefused(refusedWriteMessage(error, 'Could not save this wholesaler. Try again.'))
+      setRefused(plainErrorMessage(error, 'Could not save this wholesaler. Try again.'))
     } finally {
       setSaving(false)
     }
@@ -432,7 +432,7 @@ function WholesalerEditor({
         {onDelete ? (
           <button type="button" onClick={() => {
               setRefused(null)
-              void onDelete().catch((error: unknown) => setRefused(refusedWriteMessage(error, 'Could not delete this wholesaler. Try again.')))
+              void onDelete().catch((error: unknown) => setRefused(plainErrorMessage(error, 'Could not delete this wholesaler. Try again.')))
             }} className="block text-sm font-semibold text-red-600">
             Delete Wholesaler
           </button>

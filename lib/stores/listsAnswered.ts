@@ -2,10 +2,13 @@
  * When a list may say "none". An empty list before its first answer for the open company is still loading, so a screen
  * shows "Loading…" until then. A read that failed counts as answered: the store's error says so instead.
  */
+import { isOperativeMode } from '@/lib/permissions'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useBookingStore } from '@/lib/stores/bookingStore'
+import { useDeadlineStore } from '@/lib/stores/deadlineStore'
 import { useOperativeStore } from '@/lib/stores/operativeStore'
 import { useProjectStore } from '@/lib/stores/projectStore'
+import { useTaskStore } from '@/lib/stores/taskStore'
 
 export function listAnswered(
   loadedOrgId: string | null | undefined,
@@ -37,7 +40,15 @@ export function useJobListsAnswered(organizationId: string | null | undefined, .
   return noCompany || answered
 }
 
-/** Who a person is on the lists and what they are booked on: what decides which jobs a manager or operative sees. */
+/** An operative's jobs come from four lists; everyone else's from who they are and what they are booked on. */
+export function jobAccessKnown(answered: { operative: boolean; roster: boolean; bookings: boolean; tasks: boolean; deadlines: boolean }): boolean {
+  return answered.roster && answered.bookings && (!answered.operative || (answered.tasks && answered.deadlines))
+}
+
+/**
+ * Who a person is on the lists and what they are booked on: what decides which jobs a manager or operative sees. An
+ * operative also has the jobs of their own tasks and deadlines (rulebook §17 `jobReadIds`), so those have answered too.
+ */
 export function useJobAccessAnswered(organizationId: string | null | undefined): boolean {
   const noCompany = useNoCompany(organizationId)
   const roster = useOperativeStore(
@@ -46,5 +57,8 @@ export function useJobAccessAnswered(organizationId: string | null | undefined):
       listAnswered(state.managersLoadedOrgId, organizationId, state.error)
   )
   const bookings = useBookingStore((state) => state.ready || Boolean(state.error))
-  return noCompany || (roster && bookings)
+  const operative = useAuthStore((state) => isOperativeMode(state.user))
+  const tasks = useTaskStore((state) => listAnswered(state.tasksLoadedOrgId, organizationId, state.error))
+  const deadlines = useDeadlineStore((state) => listAnswered(state.assignedLoadedOrgId, organizationId))
+  return noCompany || jobAccessKnown({ operative, roster, bookings, tasks, deadlines })
 }

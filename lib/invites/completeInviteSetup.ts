@@ -163,7 +163,17 @@ async function authWithPassword(email: string, password: string): Promise<UserCr
         ? String((error as { code?: string }).code)
         : ''
     if (code === 'auth/email-already-in-use') {
-      return signInWithEmailAndPassword(auth, email, password)
+      try {
+        return await signInWithEmailAndPassword(auth, email, password)
+      } catch (signInError) {
+        const signInCode = signInError && typeof signInError === 'object' && 'code' in signInError ? String((signInError as { code?: string }).code) : ''
+        if (signInCode === 'auth/wrong-password' || signInCode === 'auth/invalid-credential') {
+          throw new Error(
+            'This email already has a Project Planner login. Enter the password of that login here. If you have forgotten it, press Forgot password? on the sign-in page first, then open this link again.'
+          )
+        }
+        throw signInError
+      }
     }
     throw error
   }

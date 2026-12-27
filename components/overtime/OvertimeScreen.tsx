@@ -7,6 +7,7 @@
  * Routes (one path, query params): `scope` mine | users; `user` (Users'); `section` overtime | expenses | priceWork;
  * `range` current | past | custom; `start` / `end` day keys.
  */
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { retryOwnPayRead, useOwnPayUser } from '@/lib/pay/useOwnPayUser'
 import type { PayProfilesStatus } from '@/lib/pay/payProfileOverlay'
 import { retryPayProfiles, usePayStatusOf } from '@/lib/pay/usePayProfilesStatus'
@@ -101,7 +102,6 @@ import { webJobAccessViewer } from '@/lib/access/readPlan'
 import { rulebookPerson, rulebookRoster } from '@/lib/staff/rulebookPeople'
 import { timesheetsTeamHref, TIMESHEETS_HUB_PATH } from '@/lib/timesheets/timesheetRoutes'
 import {
-  OvertimeApprovalRefused,
   applyDirectOvertime,
   returnOvertimeRequest,
   listenOvertimeRequests,
@@ -759,7 +759,7 @@ function OvertimeLines(props: PersonOvertimeInput & {
     try {
       await work()
     } catch (e) {
-      setMessage(e instanceof OvertimeApprovalRefused || e instanceof Error ? e.message : 'Something went wrong.')
+      setMessage(plainErrorMessage(e, 'Something went wrong.'))
       feedback('actionRefused')
     } finally {
       setBusy(false)

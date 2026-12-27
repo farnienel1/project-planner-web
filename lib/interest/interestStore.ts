@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useEffect, useState } from 'react'
 import { arrayUnion, collection, deleteDoc, doc, onSnapshot, query, serverTimestamp, updateDoc, where } from 'firebase/firestore'
 import { db } from '@/lib/firebase/config'
@@ -85,7 +86,7 @@ export function useInterestRegistrations(): {
         } catch (err) {
           if (stop) return
           setLoading(false)
-          setError(err instanceof Error ? err.message : 'Could not load registrations.')
+          setError(plainErrorMessage(err, 'Could not load registrations.'))
           return
         }
       }

@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useState } from 'react'
 import { warningCard, type WarningsSortDirection } from '@/lib/canonical'
 import { dayKey } from '@/lib/ios-parity/londonTime'
@@ -41,7 +42,7 @@ export function ApprovedClashes({
     try {
       await onUnapprove(clash)
     } catch (caught) {
-      setError(caught instanceof Error && caught.message ? caught.message : 'Could not remove this approval.')
+      setError(plainErrorMessage(caught, 'Could not remove this approval.'))
     } finally {
       setBusyKey(null)
     }

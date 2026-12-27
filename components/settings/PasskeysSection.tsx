@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 
 import {
@@ -38,7 +39,7 @@ export function PasskeysSection() {
     (request: Promise<PasskeyRow[]>) =>
       request.then(setRows, (loadError: unknown) => {
         setRows([])
-        setError(loadError instanceof Error ? loadError.message : 'Could not load your passkeys.')
+        setError(plainErrorMessage(loadError, 'Could not load your passkeys.'))
       }),
     []
   )
@@ -67,7 +68,7 @@ export function PasskeysSection() {
       setNotice(`Passkey added${row?.label ? ` (${row.label})` : ''}. Next time, choose "Sign in with a passkey".`)
       await load()
     } catch (addError) {
-      if (!isPasskeyCancelled(addError)) setError(addError instanceof Error ? addError.message : 'The passkey could not be saved.')
+      if (!isPasskeyCancelled(addError)) setError(plainErrorMessage(addError, 'The passkey could not be saved.'))
     } finally {
       setBusy(false)
     }
@@ -83,7 +84,7 @@ export function PasskeysSection() {
       setNotice('Passkey removed. You may also want to delete it from your device or password manager.')
       await load()
     } catch (removeError) {
-      setError(removeError instanceof Error ? removeError.message : 'Could not remove the passkey.')
+      setError(plainErrorMessage(removeError, 'Could not remove the passkey.'))
     } finally {
       setBusy(false)
     }

@@ -1,4 +1,5 @@
 'use client'
+import { pluralize } from '@/lib/utils/pluralize'
 import { bookingBookedByText, bookingOccupiesDay } from '@/lib/canonical'
 
 import Link from 'next/link'
@@ -1269,7 +1270,7 @@ function DayBookingChooser({
     <div className="fixed inset-0 z-150 flex items-center justify-center bg-black/30 p-4" role="dialog" aria-modal="true" aria-label={title}>
       <div className="w-full max-w-sm rounded-2xl bg-white p-4 shadow-xl">
         <p className="text-[15px] font-semibold text-slate-900">{title}</p>
-        <p className="mt-0.5 text-xs text-slate-500">{rows.length} bookings — pick one to edit.</p>
+        <p className="mt-0.5 text-xs text-slate-500">{pluralize(rows.length, 'booking')} — pick one to edit.</p>
         <div className="mt-3 space-y-2">
           {rows.map((row) => (
             <button

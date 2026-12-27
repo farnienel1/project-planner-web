@@ -1,3 +1,4 @@
+import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 /**
  * iOS parity source: Core/FirebaseBackend+OrganizationMembership.swift
  * Spec: docs/ios-parity/sections/26-switch-organisation.md
@@ -89,6 +90,7 @@ export function shortOrganizationId(organizationId: string): string {
 export function formatMembershipCreatedLabel(createdAt?: Date | null): string | null {
   if (!createdAt || Number.isNaN(createdAt.getTime())) return null
   return createdAt.toLocaleDateString('en-GB', {
+    timeZone: organizationZoneOr(),
     day: 'numeric',
     month: 'short',
     year: 'numeric',

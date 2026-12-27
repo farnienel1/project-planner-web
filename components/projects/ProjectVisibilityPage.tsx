@@ -9,6 +9,7 @@
  */
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useEffect, useMemo, useState } from 'react'
 import { CheckCircleIcon } from '@heroicons/react/24/solid'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -123,7 +124,7 @@ export function ProjectVisibilityPage({
       await saveProject(input, collection, { base: project })
       setSaved(true)
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Failed to save visibility')
+      setError(plainErrorMessage(err, 'Failed to save visibility'))
     } finally {
       setSaving(false)
     }

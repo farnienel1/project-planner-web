@@ -1,5 +1,6 @@
 'use client'
 
+import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -286,7 +287,7 @@ export function WarningsPanel({ onBack }: { onBack: () => void }) {
       draftRef.current = saved
       applySaveFlow({ type: 'saveSucceeded' })
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Could not save warning settings.')
+      setError(plainErrorMessage(saveError, 'Could not save warning settings.'))
       applySaveFlow({ type: 'saveFailed' })
     }
   }
