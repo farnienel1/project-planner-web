@@ -201,6 +201,9 @@ test('a company this set-up made and that was paid for is gone on with, never ma
   const create = source.slice(source.indexOf('export async function createPendingOrganization'))
   const asked = create.indexOf('madeCompanyIsRunning(await companyMadeBefore(input.madeOrganizationId), userId)')
   for (const later of ['setDoc(', 'updateDoc(', 'snapshotCurrentMembership(', 'crypto.randomUUID()']) assert.ok(asked > 0 && asked < create.indexOf(later), later)
+  // "Continue setup" of a company that is not theirs to finish stops, before anything is made.
+  const stopped = create.indexOf('if (input.resumeOrganizationId && !reusedPendingOrganization) {')
+  assert.ok(stopped > create.indexOf('pickPendingOrganizationToReuse(') && stopped < create.indexOf('setDoc('))
   // An unanswered read stops the set-up; it is no reason for another company.
   assert.match(create, /catch \(error\) \{[^}]*if \(existingUser\?\.accountConfirmed === false\) throw error/)
   assert.match(source, /=== 'permission-denied'\) return null\s+throw error/)

@@ -229,7 +229,7 @@ export function nextChargeLines(billing: OrgBilling | null | undefined): string[
     case 'paused':
       return ['The subscription is paused, so nothing is charged. Use Manage billing to add a card and go on.']
     case 'pending':
-      return ['Nothing is charged. The payment step of the set-up has not been finished: open Switch organisation and press Continue setup.']
+      return ['Nothing is charged. The payment step of the set-up has not been finished: open Switch organisation and press Continue setup.', 'If you have just paid, this changes by itself within a few minutes.']
     default:
       return ['There is no subscription for this organisation, so nothing is charged.']
   }

@@ -87,6 +87,8 @@ test('the wizard keeps and brings back every answer, only what was touched, and 
   assert.match(wizard, /guidedData === emptyGuidedData \? \{\} : \{ guided: guidedData \}/)
   assert.match(wizard, /if \(!reusedPendingOrganization \|\| guidedData !== emptyGuidedData\)/)
   assert.match(wizard, /if \(event\.persisted\) window\.location\.reload\(\)\s+\}\s+window\.addEventListener\('pageshow', cameBack\)/)
+  // Signed out while on the payment page: the first step, never a last step with every row empty.
+  assert.match(wizard, /setPaymentCancelled\(true\)[^}]*if \(!openedFor\.personId\) return\s+setStep\('review'\)/)
   // The company an earlier try made goes with the next one.
   assert.match(wizard, /companyId \? \{ madeOrganizationId: companyId \} : \{\}/)
   assert.match(wizard, /setCompanyId\(record\.organizationId\)/)

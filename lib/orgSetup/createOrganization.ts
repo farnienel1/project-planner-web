@@ -95,6 +95,10 @@ function founderPermissionFields() {
   }
 }
 
+/** "Continue setup" of a company this person can't finish: nothing is made and nothing is charged. */
+export const SETUP_NOT_YOURS_MESSAGE =
+  'This set-up can only be finished by the person who started it. Ask them to press Continue setup. If its subscription has ended, start it again under Settings → Billing.'
+
 /** The company an earlier try of this set-up made; null when it is gone, or no longer theirs. No answer is not a no. */
 async function companyMadeBefore(organizationId: string): Promise<Record<string, unknown> | null> {
   try {
@@ -199,6 +203,7 @@ export async function createPendingOrganization(
   }
 
   let reusedPendingOrganization = false
+  let lookedUp = true
   let organizationId = crypto.randomUUID()
   try {
     const creatorSnap = await getDocs(
@@ -226,6 +231,11 @@ export async function createPendingOrganization(
     }
   } catch {
     // Index / permission: mint a new pending org rather than blocking Activate.
+    lookedUp = false
+  }
+  // "Continue setup" is for that one company. Pressed by somebody else than its founder it made, and charged for, another.
+  if (input.resumeOrganizationId && !reusedPendingOrganization) {
+    throw new Error(lookedUp ? SETUP_NOT_YOURS_MESSAGE : 'Could not reach the server. Press Start trial again — your details are still on this page.')
   }
 
   const confirmationToken = needsEmailConfirmation ? newUuid() : ''

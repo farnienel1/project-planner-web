@@ -207,11 +207,13 @@ export function OrgSetupWizard() {
     }
     if (searchParams.get('cancelled') === '1') {
       setPaymentCancelled(true)
+      // Signed out meanwhile (too long on the payment page): the answers are gone with the login, so start at the first step.
+      if (!openedFor.personId) return
       setStep('review')
       setFarthestIndex(STEPS.length - 1)
       setRenewConsent(false)
     }
-  }, [draftReady, searchParams])
+  }, [draftReady, searchParams, openedFor])
 
   // The browser's own Back button can bring this page back as it was left: waiting for the payment page. Read again, it
   // takes the answers from the draft.

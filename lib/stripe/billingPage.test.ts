@@ -86,7 +86,7 @@ test('Billing names a next charge only where there is one', () => {
   const says: [Record<string, unknown>, RegExp][] = [
     [{ status: 'incomplete' }, /The first payment has not gone through yet\. Use Manage billing/],
     [{ status: 'paused' }, /The subscription is paused, so nothing is charged\. Use Manage billing/],
-    [{ status: 'pending' }, /Nothing is charged\. The payment step of the set-up has not been finished: open Switch organisation and press Continue setup\./],
+    [{ status: 'pending' }, /Nothing is charged\. The payment step of the set-up has not been finished: open Switch organisation and press Continue setup\. If you have just paid, this changes by itself within a few minutes\./],
     [{ status: 'none' }, /There is no subscription for this organisation, so nothing is charged\./],
     // Without the day of the failure the seven days have no start.
     [{ status: 'past_due' }, /If it stays unpaid, the app closes for everyone until it is paid\./],
