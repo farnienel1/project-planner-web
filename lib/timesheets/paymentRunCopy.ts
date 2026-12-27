@@ -6,6 +6,7 @@
  * Calendar math uses the organisation origin-country time zone, not the device locale.
  */
 import type { OrgInvoicingSettings } from '@/lib/settings/organizationSettings'
+import { paymentRunStepBackDays } from '@/lib/canonical/timesheetPeriod'
 import { capitalizeDay, WEEKDAY_OPTIONS } from '@/lib/settings/organizationSettings'
 import {
   addLondonDays,
@@ -90,7 +91,7 @@ export function listPreviousPayPeriods(
   const periods: Array<{ start: Date; end: Date }> = []
   let cursor = computeInvoicingPeriod(referenceDate, invoicing, timeZone).start
   for (let index = 0; index < Math.max(1, count); index += 1) {
-    const previous = computeInvoicingPeriod(addLondonDays(cursor, -1, timeZone), invoicing, timeZone)
+    const previous = computeInvoicingPeriod(addLondonDays(cursor, -paymentRunStepBackDays(invoicing.paymentRunMode), timeZone), invoicing, timeZone)
     if (dayKey(previous.start, timeZone) === dayKey(cursor, timeZone)) break
     periods.push(previous)
     cursor = previous.start

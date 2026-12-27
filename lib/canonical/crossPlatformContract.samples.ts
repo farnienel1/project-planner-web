@@ -80,6 +80,8 @@ import { lostAnswerCases } from './lostAnswer.samples'
 import { subcontractorBookingRepeatCases } from './subcontractorBookingRepeat.samples'
 import { noticesAndAccessCases } from './noticesAndAccess.samples'
 import { keepingWorkCases } from './keepingWork.samples'
+import { serverErrorReasonCases } from './serverErrorReason.samples'
+import { shortWeeklyRunCases } from './shortWeeklyRun.samples'
 import { uploadsAndWordsCases } from './uploadsAndWords.samples'
 import { jobSpellingAndOwnSheetCases } from './jobSpellingsAndOwnSheet.samples'
 import { formerPersonLinkCases } from './formerPersonLink.samples'
@@ -1039,6 +1041,8 @@ export function ruleCallCases(): RuleCallCase[] {
     ['all confirmed', { results: [{ status: 'saved' }, { status: 'saved' }] }],
     ['one queued', { results: [{ status: 'saved' }, { status: 'queued' }] }],
     ['one refused', { results: [{ status: 'saved' }, { status: 'refused', message: 'Not allowed.' }] }],
+    ['1.200.0 one refused, with names', { results: [{ status: 'saved', label: 'Ann Admin' }, { status: 'refused', message: 'Not allowed', label: 'Ben Bell' }, { status: 'queued', label: 'Cat Cole' }] }],
+    ['1.200.0 one refused in an edit', { results: [{ status: 'saved' }, { status: 'refused', message: 'Not allowed.' }], edit: true }],
     ['all refused', { results: [{ status: 'refused' }] }],
     ['nothing new', { results: [] }],
     ['every clashing day dropped', { results: [], everyClashingDayDropped: true }],
@@ -1344,6 +1348,9 @@ export function ruleCallCases(): RuleCallCase[] {
   call1125('addUserDefaultLineManagers', 'admin adding an operative', [{ id: 'A', role: 'admin', adminAccess: true }, { level: 'operative' }], rule1124.addUserDefaultLineManagers)
   call1125('accountTypeSyncState', 'no members map flags nobody', [{ person: { id: 'U', organizationId: 'org1', role: 'admin', adminAccess: true }, organizationId: 'org1' }], rule1124.accountTypeSyncState)
   call1125('accountTypeSyncState', 'same-email entry, out of sync', [{ person: { id: 'U', organizationId: 'org1', role: 'manager', manager: true, sameEmailUserIds: ['U2'] }, organizationId: 'org1', members: { U2: 'admin' } }], rule1124.accountTypeSyncState)
+  // 1.200.0: joined their own company by an invitation, so there is no entry.
+  call1125('accountTypeSyncState', 'an admin without an entry is not flagged', [{ person: { id: 'U', organizationId: 'org1', role: 'admin', adminAccess: true }, organizationId: 'org1', members: { A: 'admin' }, membership: { role: 'admin' } }], rule1124.accountTypeSyncState)
+  call1125('accountTypeSyncState', 'no entry, the membership says another type', [{ person: { id: 'U', organizationId: 'org1', role: 'admin', adminAccess: true }, organizationId: 'org1', members: {}, membership: { role: 'operative' } }], rule1124.accountTypeSyncState)
   call1125('organizationIsTrial', 'status trimmed, any case', [{ subscriptionStatus: ' Trial ' }], rule1124.organizationIsTrial)
   // 1.133.0, alignment group 2.
   call1125('menuItemLabel', 'small works in the iPhone words', ['dashboard_small_works', 'Small Works'], rule1124.menuItemLabel)
@@ -2865,6 +2872,8 @@ export function ruleCallCases(): RuleCallCase[] {
   // The same sub contractor booking twice.
   for (const sample of subcontractorBookingRepeatCases()) out.push(sample as RuleCallCase)
   for (const sample of keepingWorkCases()) out.push(sample as RuleCallCase)
+  for (const sample of serverErrorReasonCases()) out.push(sample as RuleCallCase)
+  for (const sample of shortWeeklyRunCases()) out.push(sample as RuleCallCase)
   // Android P796.
   for (const sample of ownCompanyCases()) out.push(sample as RuleCallCase)
   for (const sample of memberDetailsCases()) out.push(sample as RuleCallCase)

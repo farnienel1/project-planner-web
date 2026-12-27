@@ -6,12 +6,13 @@ import { loadWithFakeFirestore, resetFirestore, signInAs, store, weakSignal, wri
 
 const { deliverDueTimesheetSubmissionReminders } = loadWithFakeFirestore<typeof import('./deliverTimesheetSubmissionReminders.ts')>('../timesheets/deliverTimesheetSubmissionReminders.ts')
 
-const today = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'Europe/London' }).format(new Date()).toLowerCase()
+// Reminded yesterday at 08:00, to be submitted by tomorrow: due at any time of today.
+const payday = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'Europe/London' }).format(new Date(Date.now() + 2 * 86_400_000)).toLowerCase()
 const person = (id: string) =>
   ({ id, email: `${id}@site.test`, firstName: id, surname: 'Lee', role: 'operative', employmentType: 'self_employed', isActive: true, permissions: { operativeMode: true } }) as unknown as User
 
 test('a refused reminder is remembered by the open tab', async () => {
-  resetFirestore({ 'organizations/org': { name: 'Acme', countryCode: 'GB', invoicing: { paymentRunMode: 'recurring_timeframe', recurringPaymentDay: today } } })
+  resetFirestore({ 'organizations/org': { name: 'Acme', countryCode: 'GB', invoicing: { paymentRunMode: 'recurring_timeframe', recurringPaymentDay: payday } } })
   signInAs('sam')
   const row = () => [...store.keys()].find((path) => path.includes('/notifications/'))
   weakSignal.lostAnswers = 1 // refused

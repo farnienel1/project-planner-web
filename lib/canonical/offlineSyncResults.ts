@@ -139,7 +139,7 @@ function sameId(a: unknown, b: unknown): boolean {
 }
 
 /**
- * 1.198.0: why the server refused a new booking made without a signal. The app reads both before it asks: `member`
+ * 1.198.0: why the server refused a new booking made without a signal, or (1.200.0) a change of one. The app reads both before it asks: `member`
  * (false: the company's own document is refused to this person, or gone: `offlineReplaceOrganizationReadDecision`
  * `refusePermission`) and `tombstoned` (`deletedBookings/{bookingId}` is there: the booking was made and then removed
  * elsewhere). What could not be read is null and is never taken for a reason.

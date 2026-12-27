@@ -496,8 +496,11 @@ test('somebody added while the first pay read is under way has their pay once it
 
 test("a pay read that never answers: a new admin's own reminder still goes, and nobody else's", async () => {
   const { admin } = visitingManager()
-  const today = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'Europe/London' }).format(new Date()).toLowerCase()
-  store.set(`organizations/${ORG}`, { ...store.get(`organizations/${ORG}`), invoicing: { paymentRunMode: 'recurring_timeframe', recurringPaymentDay: today } })
+  // Payday in two days: the reminder's day was yesterday and the deadline is tomorrow, at whatever hour this runs.
+  const payday = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'Europe/London' })
+    .format(new Date(Date.now() + 2 * 24 * 60 * 60 * 1000))
+    .toLowerCase()
+  store.set(`organizations/${ORG}`, { ...store.get(`organizations/${ORG}`), invoicing: { paymentRunMode: 'recurring_timeframe', recurringPaymentDay: payday } })
   store.set(`organizations/${ORG}/payProfiles/dee`, { userId: 'dee', employmentType: 'self_employed', payBasis: 'day', dayRate: 220 })
   await useOrgUserStore.getState().loadUsers(ORG)
   assert.equal(await whenPayProfilesSettled(ORG, 3000), 'ready')

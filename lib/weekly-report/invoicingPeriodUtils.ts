@@ -1,5 +1,6 @@
 import { isAfter } from 'date-fns'
 import type { OrgInvoicingSettings } from '@/lib/settings/organizationSettings'
+import { paymentRunStepBackDays } from '@/lib/canonical/timesheetPeriod'
 import { capitalizeDay } from '@/lib/settings/organizationSettings'
 import { computeInvoicingPeriod } from '@/lib/warnings/warningLookahead'
 import {
@@ -56,7 +57,7 @@ function previousInvoicingPeriod(
   invoicing: OrgInvoicingSettings,
   timeZone: string = organizationZoneOr()
 ): ReportPeriod {
-  const anchor = addLondonDays(londonMidnight(period.start, timeZone), -1, timeZone)
+  const anchor = addLondonDays(londonMidnight(period.start, timeZone), -paymentRunStepBackDays(invoicing.paymentRunMode), timeZone)
   return invoicingPeriodContainingDate(anchor, invoicing, timeZone)
 }
 
