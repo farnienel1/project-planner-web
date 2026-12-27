@@ -56,10 +56,12 @@ test('§1: the library is live: entries added, renamed or deleted elsewhere reac
   const seen: Array<{ names: string[]; removed: number }> = []
   storage.watchOrganisationQualificationLibrary(ORG, ({ rows, removed }) => seen.push({ names: rows.map((row) => row.name), removed: removed.length }))
   const path = `organizations/${ORG}/qualifications`
-  const arrive = () =>
-    listeners.get(path)!({
-      docs: [...store].filter(([key]) => key.startsWith(`${path}/`)).map(([key, row]) => ({ id: key.slice(path.length + 1), data: () => row })),
-    })
+  const arrive = (fromCache = false) => {
+    const docs = fromCache ? [] : [...store].filter(([key]) => key.startsWith(`${path}/`)).map(([key, row]) => ({ id: key.slice(path.length + 1), data: () => row }))
+    listeners.get(path)!({ docs, docChanges: () => docs, metadata: { fromCache, hasPendingWrites: false } })
+  }
+  arrive(true)
+  assert.deepEqual(seen, [], "without a signal the browser's own empty copy is not an empty library")
   arrive()
   await storage.saveOrganisationQualification(ORG, { id: 'own', name: 'Site rules' })
   await storage.saveOrganisationQualification(ORG, { id: 'new', name: 'Abseiling' })

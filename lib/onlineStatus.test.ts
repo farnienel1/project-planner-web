@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { OFFLINE_GRACE_MS, probeReachability, shouldShowOfflineBanner } from './onlineStatus.ts'
+import { connectionUndoubted, noteDatabaseSilent, OFFLINE_GRACE_MS, onDatabaseWord, probeReachability, shouldShowOfflineBanner } from './onlineStatus.ts'
 
 const since = 1_000_000
 
@@ -174,4 +174,22 @@ test('probeReachability asks a path the proxy skips', async () => {
   }) as unknown as typeof fetch
   await probeReachability(capture)
   assert.ok(asked.startsWith(`${REACHABILITY_PATH}?`))
+})
+
+test('a list the database could not read starts the same suspicion as the browser, and one answer ends it', () => {
+  let heard = 0
+  const stop = onDatabaseWord(() => (heard += 1))
+  assert.equal(connectionUndoubted(true), true)
+  noteDatabaseSilent(true)
+  noteDatabaseSilent(true)
+  assert.deepEqual([connectionUndoubted(true), heard], [false, 1])
+  // Only a request that fails as well shows the banner: the same reducer, from the same input.
+  const first = onlineStatusStep(INITIAL_ONLINE_STATUS, { type: 'recheck', navigatorOnline: connectionUndoubted(true), nowMs: t0 })
+  assert.deepEqual([first.state.showBanner, first.effects.schedule], [false, OFFLINE_GRACE_MS])
+  noteDatabaseSilent(false)
+  assert.deepEqual([connectionUndoubted(true), connectionUndoubted(false), heard], [true, false, 2])
+  stop()
+  noteDatabaseSilent(true)
+  assert.equal(heard, 2)
+  noteDatabaseSilent(false)
 })

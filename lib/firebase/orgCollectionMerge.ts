@@ -50,6 +50,14 @@ export function orgPlanAuthoritative(
   return parts.every((part) => part.settled && part.failed !== true && part.serverSnapshot === true)
 }
 
+/**
+ * With no connection the browser answers a list from its own copy, empty and without an error. While nothing of the list
+ * was read before, that is "not read yet", never "none": the list keeps loading until the server answers.
+ */
+export function nothingReadYet(input: { rows: number; held: number; fromCache: boolean; deliveredBefore: boolean }): boolean {
+  return input.fromCache && input.rows === 0 && input.held === 0 && !input.deliveredBefore
+}
+
 /** A list has its answer: it has rows, or every query behind it has answered (`answered: false`: not every one yet). */
 export function rowsAnswered(rows: readonly unknown[], meta: { answered?: boolean } | null | undefined): boolean {
   return rows.length > 0 || meta?.answered !== false

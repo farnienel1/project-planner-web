@@ -7,7 +7,9 @@
 
 import { useEffect, useState } from 'react'
 import {
+  connectionUndoubted,
   INITIAL_ONLINE_STATUS,
+  onDatabaseWord,
   onlineStatusStep,
   probeReachability,
   registerOnlineStatusOwner,
@@ -16,7 +18,7 @@ import {
 } from '@/lib/onlineStatus'
 
 function navigatorOnline(): boolean {
-  return typeof navigator === 'undefined' ? true : navigator.onLine !== false
+  return connectionUndoubted(typeof navigator === 'undefined' ? true : navigator.onLine !== false)
 }
 
 export function useOnlineStatus(): boolean {
@@ -66,6 +68,7 @@ export function useOnlineStatus(): boolean {
     }
 
     recheck()
+    const stopDatabaseWord = onDatabaseWord(recheck)
     window.addEventListener('online', recheck)
     window.addEventListener('offline', recheck)
     window.addEventListener('focus', recheck)
@@ -73,6 +76,7 @@ export function useOnlineStatus(): boolean {
     return () => {
       disposed = true
       clearTimer()
+      stopDatabaseWord()
       registerOnlineStatusOwner(false)
       window.removeEventListener('online', recheck)
       window.removeEventListener('offline', recheck)

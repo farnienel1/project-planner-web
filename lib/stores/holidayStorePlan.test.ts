@@ -443,3 +443,39 @@ test('a change to leave that is gone is refused, never written back', async () =
   await assert.rejects(useHolidayStore.getState().requestCancellation('ORG-GONE', booking as never, 'UID-M'), { message: LEAVE_NOT_SAVED_MESSAGE })
   assert.deepEqual(useHolidayStore.getState().bookings, [])
 })
+
+// An operative's own leave is asked for in several queries. Before they answer (a slow start, no signal) the plan already
+// hands on what it has: nothing. That is not "no leave".
+test('an operative without a signal: leave is loading, never "no leave"', async () => {
+  adoptCurrentOrganization('ORG-SIGNAL', 'UID-OP')
+  useAuthStore.setState({ user: operative as never })
+  useOperativeStore.setState({ operatives: [] as never })
+  useHolidayStore.setState({ bookings: [], loadedOrgId: null, loading: false, error: null })
+  type Send = (docs: Array<{ id: string; data: Record<string, unknown> }>, meta: { authoritative: boolean; answered?: boolean }) => void
+  let send: Send | null = null
+  const { restore } = harness({ ownLeave: true })
+  const listeners = setHolidayListenersForTests({
+    subscribePlan: ((_key: string, _organizationId: string, _name: string, _parts: unknown, onDocs: Send) => {
+      send = onDocs
+      onDocs([], { authoritative: false, answered: false })
+      return new Promise<void>(() => undefined)
+    }) as never,
+  })
+  const shown = () => {
+    const { bookings, loading, loadedOrgId } = useHolidayStore.getState()
+    return [bookings.map((row) => row.id), loading, loadedOrgId]
+  }
+  try {
+    void useHolidayStore.getState().loadBookings('ORG-SIGNAL')
+    await settle()
+    assert.deepEqual(shown(), [[], true, null])
+    const at = Timestamp.fromDate(new Date('2026-12-29T12:00:00Z'))
+    send!([{ id: 'h1', data: { userId: 'UID-OP', status: 'approved', timeSlot: 'FULL DAY', startDate: at, endDate: at } }], { authoritative: false, answered: false })
+    assert.deepEqual(shown(), [['h1'], false, 'ORG-SIGNAL'], 'rows are shown as they come')
+    send!([], { authoritative: true, answered: true })
+    assert.deepEqual(shown(), [[], false, 'ORG-SIGNAL'], 'the server says there is none')
+  } finally {
+    listeners()
+    restore()
+  }
+})

@@ -26,6 +26,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase/config'
+import { waitsForServer } from '@/lib/firebase/firstAnswer'
 import { isRetryableAuthLoadError, authLoadRetryDelayMs } from '@/lib/auth/authBoot'
 import { waitForAuthToken } from '@/lib/firebase/waitForAuthToken'
 import { unsubscribeOrgPlansOutside } from '@/lib/firebase/subscribeOrgPlan'
@@ -235,6 +236,7 @@ export function subscribeOrgCollection(
         failedKeys.delete(key)
         const thisQuery = `${organizationId}|${queryId}`
         const held = lastDocs.get(cacheKey(key, organizationId)) ?? []
+        if (waitsForServer({ rows: snap.docs.length, held: held.length, fromCache: snap.metadata.fromCache, deliveredBefore: delivered.get(key) === thisQuery })) return
         // A server confirmation while rows kept from a cache snapshot or an older bound are still held is published
         // (it is the collection, and drops them); otherwise a metadata-only snapshot only updates the flags.
         const heldIds = new Set(held.map((row) => row.id))

@@ -7,6 +7,9 @@
  * browser has said offline for `OFFLINE_GRACE_MS` AND a real request to this app's own origin has failed;
  * any request that gets an answer hides it straight away.
  *
+ * The other way round, the browser can call itself online while nothing gets through (a weak signal). A list the
+ * database could not read (`noteDatabaseSilent`) starts the same suspicion, and the same request decides.
+ *
  * The transitions are the pure reducer `onlineStatusStep`; `lib/hooks/useOnlineStatus.ts` only wires it to
  * browser events, timers and `probeReachability`.
  */
@@ -159,6 +162,29 @@ export async function probeReachability(
     return 'failed'
   } finally {
     if (timer) clearTimeout(timer)
+  }
+}
+
+let databaseSilent = false
+const suspicionListeners = new Set<() => void>()
+
+/** The database gave a list no answer from the server (true), or a list was answered by the server (false). */
+export function noteDatabaseSilent(silent: boolean): void {
+  if (databaseSilent === silent) return
+  databaseSilent = silent
+  for (const listener of [...suspicionListeners]) listener()
+}
+
+/** What `useOnlineStatus` gives the reducer as `navigatorOnline`: neither the browser nor the database doubts the connection. */
+export function connectionUndoubted(navigatorOnline: boolean): boolean {
+  return navigatorOnline && !databaseSilent
+}
+
+/** Called when the database's word changes; returns the way to stop listening. */
+export function onDatabaseWord(listener: () => void): () => void {
+  suspicionListeners.add(listener)
+  return () => {
+    suspicionListeners.delete(listener)
   }
 }
 

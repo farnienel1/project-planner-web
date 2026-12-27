@@ -18,6 +18,8 @@ import {
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase/config'
 import { liveResultStillCurrent } from '@/lib/firebase/liveResult'
+import { waitsForServer } from '@/lib/firebase/firstAnswer'
+import { isMetadataOnlySnapshot } from '@/lib/firebase/orgCollectionMerge'
 import type { OrgCollectionDoc } from '@/lib/firebase/subscribeOrgCollection'
 
 const noop: Unsubscribe = () => {}
@@ -32,10 +34,16 @@ export function watchOrgCollection(
   if (!db || !organizationId || !collectionName) return noop
   const col = collection(db, 'organizations', organizationId, collectionName)
   const source = options?.constraints?.length ? query(col, ...options.constraints) : col
+  let answered = false
   return onSnapshot(
     source,
+    // Metadata changes only tell that the server has answered after an empty copy of the browser; none is handed on.
+    { includeMetadataChanges: true },
     (snap) => {
       if (!liveResultStillCurrent(organizationId)) return
+      if (waitsForServer({ rows: snap.docs.length, held: 0, fromCache: snap.metadata.fromCache, deliveredBefore: answered })) return
+      if (isMetadataOnlySnapshot({ documentChangeCount: snap.docChanges().length, deliveredBefore: answered })) return
+      answered = true
       onDocs(snap.docs.map((entry) => ({ id: entry.id, data: entry.data() as Record<string, unknown> })))
     },
     (error) => options?.onError?.(error)

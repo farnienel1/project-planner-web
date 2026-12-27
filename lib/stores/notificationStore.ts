@@ -16,6 +16,8 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase/config'
+import { waitsForServer } from '@/lib/firebase/firstAnswer'
+import { isMetadataOnlySnapshot } from '@/lib/firebase/orgCollectionMerge'
 import { retainParsedRows } from '@/lib/staff/rosterRetain'
 import {
   compareInboxNotificationsByCreatedAt,
@@ -152,10 +154,16 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
     const unordered = own
     const current = () => inboxOrgId === organizationId && inboxUserId === userId
     const listen = (inbox: Query, fallback: Query | null) => {
+      let heard = false
       inboxUnsub = onSnapshot(
         inbox,
+        // Metadata changes only tell that the server has answered after an empty copy of the browser (`waitsForServer`).
+        { includeMetadataChanges: true },
         (snap) => {
           if (!current()) return
+          if (waitsForServer({ rows: snap.docs.length, held: inboxOwnedRows.length, fromCache: snap.metadata.fromCache, deliveredBefore: inboxAnswered })) return
+          if (isMetadataOnlySnapshot({ documentChangeCount: snap.docChanges().length, deliveredBefore: heard })) return
+          heard = true
           inboxRetryAttempt = 0
           const notifications: AppInboxNotification[] = []
           let failed = 0
