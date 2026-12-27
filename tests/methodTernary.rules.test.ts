@@ -32,6 +32,8 @@ import {
   writeBatch,
 } from 'firebase/firestore'
 import { notificationCreateFields } from '../lib/canonical/recordsDocuments.ts'
+import { invitationCreateFields } from '../lib/canonical/createDocuments.ts'
+import { invitePlaceholderUserCreateFields } from '../lib/canonical/userForms.ts'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const rules = readFileSync(path.join(root, 'firestore.rules'), 'utf8')
@@ -363,6 +365,105 @@ test('1.33.1: a create and an update carrying server timestamps answer on every 
     if (result === 'hang' || result.startsWith('error:')) answers.push(`${label}: ${result}`)
   }
   assert.deepEqual(answers, [])
+})
+
+/**
+ * Add user, as the website writes it: the invitation, the placeholder users document and the email claim,
+ * both documents built by the rulebook (`invitationCreateFields`, `invitePlaceholderUserCreateFields`) and its
+ * `serverTimeFields` on the server's clock. The website once wrote them on the computer's clock: the engine then crashed on
+ * the placeholder (it carries `isSuperAdmin`) for everybody whose own document has `manager` and `operatives` on, and Save
+ * never got an answer (27 Dec).
+ */
+type Role = 'admin' | 'manager' | 'operative'
+const ROLE_PERMISSIONS: Record<Role, Record<string, boolean>> = {
+  admin: { adminAccess: true, manager: true, operatives: true, projects: true, smallWorks: true, operativeMode: false },
+  manager: { manager: true, projects: true, smallWorks: true, operativeMode: false },
+  operative: { operativeMode: true, materials: true, siteAudits: true },
+}
+function addUser(uid: string, id: string, role: Role, extra: Record<string, unknown> = {}) {
+  const email = `${id}@test.com`
+  const invitation = invitationCreateFields({
+    email, organizationId: ORG, invitedBy: uid, firstName: 'New', surname: 'Person', employmentType: 'self_employed',
+    permissions: ROLE_PERMISSIONS[role], role, createdAt: Timestamp.now(), assignedManagerUserIds: [uid], hasNoLineManager: false,
+    payBasis: 'day', dayRate: 180, tradeTypePreset: 'Electrician', timesheetsEnabled: true, annualLeaveEnabled: true,
+    annualLeaveDaysPerYear: 25,
+  } as never)
+  assert.ok(invitation)
+  const created = invitePlaceholderUserCreateFields(invitation as never, { userId: id })
+  assert.ok(created.ok)
+  const user: Record<string, unknown> = { ...created.set, ...extra }
+  for (const key of created.serverTimeFields) user[key] = serverTimestamp()
+  assert.equal(created.set.isSuperAdmin, false)
+  return (db: Db) => {
+    const batch = writeBatch(db)
+    batch.set(doc(db, 'invitations', `invite-${id}`), invitation)
+    batch.set(doc(db, 'users', id), user)
+    batch.set(orgDoc(db, 'userEmails', email), { userId: id })
+    return batch.commit()
+  }
+}
+
+// The founder of a company, an admin with every switch on, and a manager with Operatives: `manager` and `operatives` are both
+// true on their users document (`createOrganizationRecord` writes a founder so), which is what the crash needed.
+const FOUNDER = 'mt-founder'
+const FULL_ADMIN = 'mt-full-admin'
+const OPS = 'mt-ops-manager'
+
+test('Add user is answered for a founder, an admin and a manager with Operatives', async () => {
+  EMAILS[FOUNDER] = 'mt-founder@test.com'
+  EMAILS[FULL_ADMIN] = 'mt-full-admin@test.com'
+  EMAILS[OPS] = 'mt-ops@test.com'
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore()
+    await setDoc(doc(db, 'users', OPS), {
+      isActive: true, passwordSet: true, organizationId: ORG, email: EMAILS[OPS], role: 'manager', manager: true, operatives: true,
+      permissions: { manager: true, operatives: true }, assignedManagerUserIds: [ADMIN],
+    })
+    const full = { isActive: true, passwordSet: true, organizationId: ORG, role: 'admin', adminAccess: true, manager: true, operatives: true }
+    await setDoc(doc(db, 'users', FOUNDER), { ...full, email: EMAILS[FOUNDER], isSuperAdmin: true })
+    await setDoc(doc(db, 'users', FULL_ADMIN), { ...full, email: EMAILS[FULL_ADMIN], assignedManagerUserIds: [SA] })
+    await updateDoc(doc(db, 'organizations', ORG), {
+      [`members.${OPS}`]: 'manager', [`members.${FOUNDER}`]: 'admin', [`members.${FULL_ADMIN}`]: 'admin',
+    })
+  })
+  for (const uid of [SA, ADMIN, FOUNDER, FULL_ADMIN]) {
+    for (const role of ['admin', 'manager', 'operative'] as const) await allowed(uid, addUser(uid, `mt-add-${uid}-${role}`, role), `${uid} adds ${role}`)
+  }
+  await allowed(OPS, addUser(OPS, 'mt-add-ops-operative', 'operative'), 'a manager with Operatives adds an operative')
+  // A leftover placeholder whose email claim is gone is used again: the same whole write lands on a document that exists.
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore()
+    for (const uid of [ADMIN, FOUNDER, OPS]) {
+      await setDoc(doc(db, 'users', `mt-again-${uid}`), {
+        organizationId: ORG, email: `mt-again-${uid}@test.com`, firstName: 'Old', surname: 'Person', role: 'operative', operativeMode: true,
+        permissions: { operativeMode: true }, isActive: true, passwordSet: false, isSuperAdmin: false,
+        createdAt: Timestamp.now(), updatedAt: Timestamp.now(),
+      })
+    }
+  })
+  for (const uid of [ADMIN, FOUNDER]) await allowed(uid, addUser(uid, `mt-again-${uid}`, 'operative'), `${uid} uses a leftover placeholder again`)
+  // Which of a colleague's details a manager with Operatives may change is another rule; here only that it is answered.
+  await refused(OPS, addUser(OPS, `mt-again-${OPS}`, 'operative'), 'a manager with Operatives, a leftover of somebody else')
+  // The answers to everybody else, and to more than the person may give, stay refusals.
+  await refused(OPS, addUser(OPS, 'mt-add-ops-admin', 'admin'), 'a manager with Operatives adds an admin')
+  await refused(MGR, addUser(MGR, 'mt-add-mgr', 'operative'), 'a manager without Operatives')
+  await refused(OP, addUser(OP, 'mt-add-op', 'operative'), 'an operative')
+  await refused(OUT, addUser(OUT, 'mt-add-out', 'operative'), 'an admin of another company')
+  await refused(ADMIN, addUser(ADMIN, 'mt-add-super', 'admin', { isSuperAdmin: true }), 'only a Super Admin makes a Super Admin')
+})
+
+test('a founder\'s own new account, written on the computer\'s clock as `createOrganizationRecord` does, is answered', async () => {
+  EMAILS['mt-signup'] = 'mt-signup@test.com'
+  const now = new Date()
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'organizations', 'MT-ORG-NEW'), {
+    name: 'New company', creatorUserId: 'mt-signup', members: { 'mt-signup': 'admin' },
+  }))
+  await allowed('mt-signup', (db) => setDoc(doc(db, 'users', 'mt-signup'), {
+    email: 'mt-signup@test.com', firstName: 'New', surname: 'Founder', organizationId: 'MT-ORG-NEW', role: 'admin', isActive: true, passwordSet: true,
+    accountConfirmed: false, isSuperAdmin: true, adminAccess: true, manager: true, operatives: true, operativeMode: false,
+    policyAccepted: false, policyAcceptedAt: null, ageConfirmed: true, ageConfirmedAt: Timestamp.fromDate(now), ageConfirmedYears: 18,
+    createdAt: now, updatedAt: now,
+  }))
 })
 
 test('1.33.1: the emulator log has no IllegalStateException (set FIRESTORE_EMULATOR_LOG)', { skip: !process.env.FIRESTORE_EMULATOR_LOG }, () => {

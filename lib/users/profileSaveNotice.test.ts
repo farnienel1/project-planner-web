@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { profileSaveStepFailedText } from '../canonical/index.ts'
 import {
+  addUserSaveNotice,
   profileSaveNoticeFor,
   profileSavePendingMessage,
   profileSaveRefusedMessage,
@@ -115,4 +116,32 @@ test('pending takes an optional message (a delete waiting for the server)', () =
   store.pending(target(12), 'Sam Smith: delete sent.')
   assert.equal(useProfileSaveNotice.getState().notice?.message, 'Sam Smith: delete sent.')
   store.dismiss()
+})
+
+test('Add user: the page that is open says how the save ended, the people list says it once the person has left', () => {
+  let open = true
+  const notice = () => useProfileSaveNotice.getState().notice
+  const save = addUserSaveNotice({ saveId: 101, organizationId: 'org-a', name: 'Sue Here' }, () => open)
+  save.onWaiting('waiting')
+  assert.equal(notice()?.message, profileSavePendingMessage('Sue Here'))
+  save.onWaiting('unconfirmed')
+  assert.equal(notice()?.message, profileSaveUnconfirmedMessage('Sue Here'))
+  save.saved()
+  assert.equal(notice(), null)
+  // Refused while the page is open: the page shows the reason, nothing is left behind.
+  save.onWaiting('waiting')
+  save.refused('The server refused it.')
+  assert.equal(notice(), null)
+  open = false
+  save.onWaiting('waiting')
+  save.refused('The server refused it.')
+  assert.deepEqual([notice()?.status, notice()?.message], ['failed', 'Sue Here was not added. The server refused it.'])
+  useProfileSaveNotice.getState().dismiss()
+  save.onWaiting('waiting')
+  save.saved()
+  save.addedBut('')
+  assert.equal(notice(), null)
+  save.addedBut('The invitation email could not be sent (no answer).')
+  assert.equal(notice()?.message, 'Sue Here was added. The invitation email could not be sent (no answer).')
+  useProfileSaveNotice.getState().dismiss()
 })

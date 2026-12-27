@@ -1,6 +1,6 @@
 'use client'
 
-import { plainErrorMessage } from '@/lib/errors/plainError'
+import { plainErrorMessage, plainErrorReason } from '@/lib/errors/plainError'
 import type { PersonRosterRow } from '@/lib/canonical/personIds'
 import { FormEvent, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { addUserDefaultLineManagers } from '@/lib/canonical/userForms'
@@ -56,6 +56,7 @@ import {
   inviteNeedsTrade,
   inviteTradeFields,
   addUserLeaveDaysCheck,
+  personSignatureName,
 } from '@/lib/canonical'
 import { Modal } from '@/components/ui/overlays'
 import { addUserNameCheck } from '@/lib/users/addUserNameCheck'
@@ -92,6 +93,10 @@ import {
   SuccessBanner,
   ErrorBanner,
 } from '@/components/settings/primitives'
+import { ProfileBanner } from '@/components/users/profile-ui'
+import { useWarnBeforeUnload } from '@/lib/client/useWarnBeforeUnload'
+import { addUserSaveNotice, profileSaveNoticeFor, useProfileSaveNotice } from '@/lib/users/profileSaveNotice'
+import { confirmedWrite } from '@/lib/works/watchWrite'
 import { feedback } from '@/lib/feedbackSounds/feedback'
 import { isTimeoutError, withAbortTimeout } from '@/lib/client/withTimeout'
 import { INVITE_EMAIL_TIMEOUT_MESSAGE, INVITE_EMAIL_TIMEOUT_MS, inviteEmailTimeoutNote } from '@/lib/invites/inviteEmailTimeout'
@@ -267,6 +272,24 @@ export function AddUserScreen() {
   const [annualLeaveDefaults, setAnnualLeaveDefaults] = useState(DEFAULT_ANNUAL_LEAVE)
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
+  // Owner bug 17 Nov: a save never sticks on "Saving…". Said after 15 s without an answer, and again after 90 s, here
+  // and on the people list when the person leaves this page meanwhile (as Edit user).
+  const [saveId, setSaveId] = useState<number | null>(null)
+  const anySaveNotice = useProfileSaveNotice((state) => state.notice)
+  const waitingNotice = saving && anySaveNotice?.saveId === saveId ? profileSaveNoticeFor(anySaveNotice, organization?.id) : null
+  useWarnBeforeUnload(waitingNotice !== null)
+  const pageOpen = useRef(true)
+  useEffect(() => {
+    pageOpen.current = true
+    return () => {
+      pageOpen.current = false
+    }
+  }, [])
+  const beginSave = (organizationId: string, name: string) => {
+    const save = addUserSaveNotice({ saveId: Date.now(), organizationId, name }, () => pageOpen.current)
+    setSaveId(save.saveId)
+    return save
+  }
   const [error, setError] = useState<string | null>(null)
   const [rateError, setRateError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
@@ -478,19 +501,26 @@ export function AddUserScreen() {
       if (stopBeforeSave(firstName, surname, nameConfirmed, ghostDraft)) return
       setSaving(true)
       setError(null)
+      const save = beginSave(organization.id, personSignatureName({ firstName, surname, email: '' }))
       try {
-        await createGhost({
+        const added = await createGhost({
           organizationId: organization.id,
           actor: user,
           roster: users,
           draft: ghostDraft,
+          onWaiting: save.onWaiting,
         })
-        setSuccess(`${firstName} ${surname} was added. They have no app login and can be booked straight away.`)
+        save.saved()
+        save.addedBut(added.notSaved)
+        setSuccess(`${firstName} ${surname} was added. They have no app login and can be booked straight away. ${added.notSaved}`.trim())
         setSaved(true)
-        window.setTimeout(() => router.push(backHref), 1800)
+        window.setTimeout(() => {
+          if (pageOpen.current) router.push(backHref)
+        }, 1800)
         // Owner decision 10: a ghost create plays userInvited.
         feedback('userInvited')
       } catch (err: unknown) {
+        save.refused(plainErrorReason(err))
         setError(plainErrorMessage(err, 'Failed to add this person'))
         feedback('actionRefused')
       } finally {
@@ -577,6 +607,7 @@ export function AddUserScreen() {
     setError(null)
     setSuccess(null)
     setSaved(false)
+    const save = beginSave(organization.id, personSignatureName({ firstName, surname, email }))
 
     try {
       const result = await inviteUser({
@@ -603,9 +634,12 @@ export function AddUserScreen() {
         annualLeaveYearEndMonth: form.annualLeaveEnabled ? annualLeaveDefaults.endMonth : undefined,
         annualLeaveCarriesOver: form.annualLeaveEnabled ? annualLeaveDefaults.carriesOver : undefined,
         hasNoLineManager: mayHaveNoLineManager && form.hasNoLineManager,
+        onWaiting: save.onWaiting,
       })
+      save.saved()
 
-      let formerLinkNote = ''
+      let notSavedNote = result.notSaved ? ` ${result.notSaved}` : ''
+      let emailNote = ''
       if (linkFormer) {
         // Rulebook 1.59.0, 1.196.1 `formerPersonLinkSaves` (at most five ids a save): arrayUnion of the former people's ids onto the new person's
         // formerUserIds (accepting the invitation copies them onto the account). Best effort: the person is added
@@ -622,19 +656,25 @@ export function AddUserScreen() {
           actorUserId: user.id,
           platform: 'web',
         })
-        if (rosterUnread) formerLinkNote = ` ${FORMER_PERSON_LINK_FAILED_NOTE}`
+        let linked = !rosterUnread
         try {
           // One after the other; a refused one stops the rest, and Data health links what is left.
           for (const write of saves) {
-            await updateDoc(doc(getFirebaseDb(), 'users', result.userId), {
-              formerUserIds: arrayUnion(...write.arrayUnion.formerUserIds),
-              ...write.set,
-              updatedAt: serverTimestamp(),
-            })
+            await confirmedWrite(
+              updateDoc(doc(getFirebaseDb(), 'users', result.userId), {
+                formerUserIds: arrayUnion(...write.arrayUnion.formerUserIds),
+                ...write.set,
+                updatedAt: serverTimestamp(),
+              }),
+              save.onWaiting
+            )
           }
         } catch {
-          formerLinkNote = ` ${FORMER_PERSON_LINK_FAILED_NOTE}`
+          linked = false
+        } finally {
+          save.saved()
         }
+        if (!linked) notSavedNote += ` ${FORMER_PERSON_LINK_FAILED_NOTE}`
       }
       if (result.inviteType === 'existing_user_org_add') {
         try {
@@ -658,14 +698,13 @@ export function AddUserScreen() {
             INVITE_EMAIL_TIMEOUT_MESSAGE
           )
           setSuccess(
-            `${email} already has a Project Planner account. They will receive an email and can accept from Change organisation.${formerLinkNote}`
+            `${email} already has a Project Planner account. They will receive an email and can accept from Change organisation.${notSavedNote}`
           )
         } catch (emailError) {
-          setSuccess(
-            isTimeoutError(emailError)
-              ? `User linked to ${organization.name}. ${inviteEmailTimeoutNote(email)}${formerLinkNote}`
-              : `User linked to ${organization.name}, but notification email could not be sent (${plainErrorMessage(emailError, 'unknown error')}).${formerLinkNote}`
-          )
+          emailNote = isTimeoutError(emailError)
+            ? inviteEmailTimeoutNote(email)
+            : `The notification email could not be sent (${plainErrorMessage(emailError, 'unknown error')}).`
+          setSuccess(`User linked to ${organization.name}. ${emailNote}${notSavedNote}`)
         }
       } else {
         try {
@@ -691,21 +730,25 @@ export function AddUserScreen() {
             INVITE_EMAIL_TIMEOUT_MS,
             INVITE_EMAIL_TIMEOUT_MESSAGE
           )
-          setSuccess(`Invitation sent to ${email}. They will receive an email to set their password.${formerLinkNote}`)
+          setSuccess(`Invitation sent to ${email}. They will receive an email to set their password.${notSavedNote}`)
         } catch (emailError) {
-          setSuccess(
-            isTimeoutError(emailError)
-              ? `User invited. ${inviteEmailTimeoutNote(email)}${formerLinkNote}`
-              : `User invited but email could not be sent (${plainErrorMessage(emailError, 'unknown error')}).${formerLinkNote}`
-          )
+          emailNote = isTimeoutError(emailError)
+            ? inviteEmailTimeoutNote(email)
+            : `The invitation email could not be sent (${plainErrorMessage(emailError, 'unknown error')}).`
+          setSuccess(`User invited. ${emailNote}${notSavedNote}`)
         }
       }
 
+      save.addedBut(`${emailNote}${notSavedNote}`.trim())
       setSaved(true)
-      window.setTimeout(() => router.push(backHref), 2200)
+      // Not when the person went to another page while the server had not answered.
+      window.setTimeout(() => {
+        if (pageOpen.current) router.push(backHref)
+      }, 2200)
       // Owner decision 10: saved with the email failed still plays userInvited (the message says so).
       feedback('userInvited')
     } catch (err: unknown) {
+      save.refused(plainErrorReason(err))
       setError(plainErrorMessage(err, 'Failed to invite user'))
       feedback('actionRefused')
     } finally {
@@ -1158,6 +1201,9 @@ export function AddUserScreen() {
       <div className="space-y-3 pt-2">
         {/* Repeat the refusal next to the button, so the reason is visible where the person pressed Save. */}
         {error && <ErrorBanner message={error} />}
+        {waitingNotice && (
+          <ProfileBanner tone={waitingNotice.status === 'pending' ? 'amber' : 'red'}>{waitingNotice.message}</ProfileBanner>
+        )}
         <SaveButton saving={saving} saved={saved} onClick={() => handleSubmit()} />
         <p className="mt-3 text-center text-xs text-slate-400">
           {ghostOn

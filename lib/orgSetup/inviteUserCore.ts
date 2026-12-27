@@ -1,4 +1,4 @@
-import { collection, doc, getDoc, getDocs, query, setDoc, Timestamp, where, writeBatch } from 'firebase/firestore'
+import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, Timestamp, where, writeBatch } from 'firebase/firestore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import { normalizeLineManagerIds, permissionsToFirestoreMap } from '@/lib/firebase/userPayload'
 import { EMAIL_ALREADY_USED_MESSAGE, invitePlaceholderUserCreateFields, payProfileWriteFieldsFromProfileWrite, PAY_PROFILES_COLLECTION, sharedDocumentPayWrite, userMissingLevel, writeMetadataFields } from '@/lib/canonical'
@@ -7,6 +7,7 @@ import { invitationCreateFields } from '@/lib/canonical/createDocuments'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { createWritePayload } from '@/lib/firebase/partialWrite'
 import { withTimeout } from '@/lib/client/withTimeout'
+import { confirmedWrite, type WaitingWrite } from '@/lib/works/watchWrite'
 import {
   invitationReadErrorIsSkippable,
   inviteEmailOrgLookupConstraints,
@@ -17,7 +18,7 @@ import {
 } from '@/lib/canonical/inviteEmailClaim'
 import { userCreateRequiresAgeConfirmation } from '@/lib/canonical/userProfile'
 import type { UserPermissions } from '@/types'
-import { saveTaxIds } from '@/lib/sensitiveProfile/taxIdsService'
+import { saveTaxIds, taxIdsValidationError } from '@/lib/sensitiveProfile/taxIdsService'
 
 const INVITE_LOOKUP_TIMEOUT_MS = 8000
 
@@ -51,13 +52,21 @@ export type InviteUserCoreInput = {
   annualLeaveYearAllowanceKey?: string
   hasNoLineManager?: boolean
   invitedBy: string
+  /** Hears when the server has not answered the save yet (`confirmedWrite`), so the screen can say so. */
+  onWaiting?: (state: WaitingWrite) => void
 }
 
 export type InviteUserCoreResult = {
   invitationId: string
   userId: string
   inviteType: 'new_user' | 'existing_user_org_add'
+  /** What the person saving hears when they were added but a later step was refused; '' when everything was saved. */
+  notSaved: string
 }
+
+/** Said after "was added": the person is there, so the save is neither undone nor tried again. Without a pay profile a PAYE person reads as self-employed. */
+export const INVITE_PAY_NOT_SAVED_NOTE = 'Their pay details (PAYE or self-employed, and the rate) were not saved. Open their profile and set them.'
+export const INVITE_TAX_IDS_NOT_SAVED_NOTE = 'Their VAT and UTR numbers were not saved. Open their profile and add them.'
 
 function inviteClaimUserFromDoc(
   userId: string,
@@ -164,6 +173,9 @@ export async function inviteUserCore(input: InviteUserCoreInput): Promise<Invite
   // an invitation without one (`userMissingLevel`).
   const levelError = inviteLevelError(input)
   if (levelError) throw new Error(levelError)
+  const taxIds = input.utrNumber?.trim() || input.vatNumber?.trim() ? { utrNumber: input.utrNumber, vatNumber: input.vatNumber } : null
+  const taxError = taxIds ? taxIdsValidationError(taxIds, input.invitedBy) : null
+  if (taxError) throw new Error(taxError)
   const db = getFirebaseDb()
   const emailLower = input.email.toLowerCase().trim()
   const claim = await loadInviteClaimState(input.organizationId, emailLower)
@@ -223,9 +235,11 @@ export async function inviteUserCore(input: InviteUserCoreInput): Promise<Invite
   // Rulebook 1.128.0 `invitePlaceholderUserCreateFields`: the whole placeholder, from the invitation as stored.
   const created = invitePlaceholderUserCreateFields(invitationData, { userId })
   if (!created.ok) throw new Error('This person could not be invited. Check their details and try again.')
-  const now = Timestamp.now()
   const placeholder: Record<string, unknown> = { ...created.set }
-  for (const key of created.serverTimeFields) placeholder[key] = now
+  // The server's clock, as the rulebook says (`serverTimeFields`). With this computer's clock in both fields the security
+  // rules never answered the save of a founder, an admin with every switch on or a manager with Operatives
+  // (tests/methodTernary.rules.test.ts).
+  for (const key of created.serverTimeFields) placeholder[key] = serverTimestamp()
   // Rulebook 1.26.0 (`sharedDocumentPayWrite`): with `privatePay` on, the placeholder users document carries no pay;
   // the invited pay goes to the placeholder's pay profile (written after the placeholder exists, so the rules can
   // check who may change its pay). The invitation itself still stores the pay it will apply.
@@ -238,23 +252,32 @@ export async function inviteUserCore(input: InviteUserCoreInput): Promise<Invite
   batch.set(doc(db, 'invitations', invitationId), invitationData)
   batch.set(doc(db, 'users', userId), sharedDocumentPayWrite(placeholder, { privatePay }))
   batch.set(doc(db, 'organizations', input.organizationId, 'userEmails', emailLower), { userId })
-  await batch.commit()
-  const payFields = privatePay ? payProfileWriteFieldsFromProfileWrite(userId, placeholder) : null
-  if (payFields) {
-    await setDoc(
-      doc(db, 'organizations', input.organizationId, PAY_PROFILES_COLLECTION, userId),
-      { ...payFields, ...(writeMetadataFields(input.invitedBy, 'web') || {}), updatedAt: Timestamp.now() },
-      { merge: true }
-    )
-  }
-  if (input.utrNumber?.trim() || input.vatNumber?.trim()) {
-    await saveTaxIds(userId, { utrNumber: input.utrNumber, vatNumber: input.vatNumber }, input.invitedBy, {
-      stripLegacy: false,
+  const notSaved: string[] = []
+  // The person is stored once the batch is: a later step that fails is told, never thrown, so the invitation email still goes out.
+  const later = (note: string, write: Promise<unknown>) =>
+    write.catch((error) => {
+      console.warn('[inviteUserCore]', note, error)
+      notSaved.push(note)
     })
+  const save = async () => {
+    await batch.commit()
+    const payFields = privatePay ? payProfileWriteFieldsFromProfileWrite(userId, placeholder) : null
+    if (payFields) {
+      await later(
+        INVITE_PAY_NOT_SAVED_NOTE,
+        setDoc(
+          doc(db, 'organizations', input.organizationId, PAY_PROFILES_COLLECTION, userId),
+          { ...payFields, ...(writeMetadataFields(input.invitedBy, 'web') || {}), updatedAt: serverTimestamp() },
+          { merge: true }
+        )
+      )
+    }
+    if (taxIds) await later(INVITE_TAX_IDS_NOT_SAVED_NOTE, saveTaxIds(userId, taxIds, input.invitedBy, { stripLegacy: false }))
   }
+  await confirmedWrite(save(), input.onWaiting)
   if (inviteWritesOperativeProfile()) {
     throw new Error('inviteWritesOperativeProfile must stay false; rates belong on users/{uid}')
   }
 
-  return { invitationId, userId, inviteType: 'new_user' }
+  return { invitationId, userId, inviteType: 'new_user', notSaved: notSaved.join(' ') }
 }

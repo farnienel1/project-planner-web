@@ -125,3 +125,25 @@ export async function confirmWriteWithin(
     )
   })
 }
+
+/** What a screen says while `confirmedWrite` waits: no answer yet, or none after `WRITE_UNCONFIRMED_AFTER_MS`. */
+export type WaitingWrite = 'waiting' | 'unconfirmed'
+
+/**
+ * Waits for `write` to its end, for a save whose next step needs the server's answer (Add user: the invitation email).
+ * `onWaiting` hears `waiting` after `timeoutMs` and `unconfirmed` after `giveUpMs`, so the screen never stands on
+ * "Saving…" without a word. The write stays one write: it is neither sent again nor given up here.
+ */
+export async function confirmedWrite<T>(
+  write: Promise<T>,
+  onWaiting?: (state: WaitingWrite) => void,
+  timeoutMs: number = WRITE_CONFIRM_TIMEOUT_MS,
+  giveUpMs: number = WRITE_UNCONFIRMED_AFTER_MS
+): Promise<T> {
+  const timers = [setTimeout(() => onWaiting?.('waiting'), timeoutMs), setTimeout(() => onWaiting?.('unconfirmed'), giveUpMs)]
+  try {
+    return await write
+  } finally {
+    timers.forEach(clearTimeout)
+  }
+}

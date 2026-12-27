@@ -171,7 +171,7 @@ function InvoicingSchedulePanel({
 
 export function WarningsPanel({ onBack }: { onBack: () => void }) {
   const { organization, user } = useAuthStore()
-  const { users, claimedEmails, loadUsers } = useOrgUserStore()
+  const { users, claimedEmails, loadUsers, rosterHiddenIds: hiddenIds } = useOrgUserStore()
   const rosterDocuments = useRosterDocuments(organization?.id)
   const requestLeave = useSettingsLeave()
   // The live organisation document is the only source. A draft is kept only while it has unsaved edits.
@@ -255,8 +255,8 @@ export function WarningsPanel({ onBack }: { onBack: () => void }) {
   // Current people only (rulebook roster: no pending invites, inactive or deleted profiles); a saved exclusion that
   // names nobody current gets its own row so it can be unticked. Nothing is written until Save.
   const pickerRows = useMemo(
-    () => excludedUsersPickerRows({ users, rosterDocuments, claimedEmails, excludedIds: excluded }),
-    [users, rosterDocuments, claimedEmails, excluded]
+    () => excludedUsersPickerRows({ users, rosterDocuments, claimedEmails, excludedIds: excluded, hiddenIds }),
+    [users, rosterDocuments, claimedEmails, excluded, hiddenIds]
   )
   const excludedCount = excludedCurrentPeopleCount(pickerRows)
   const filtered = filterExcludedUsersPickerRows(pickerRows, search)
