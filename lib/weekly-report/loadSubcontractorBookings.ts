@@ -9,6 +9,7 @@ import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import type { SubcontractorBookingRow } from '@/lib/weekly-report/weeklyReportData'
 import { watchOrgCollection } from '@/lib/firebase/watchOrgQuery'
 import { liveResultStillCurrent } from '@/lib/firebase/liveResult'
+import { rowsAnswered } from '@/lib/firebase/orgCollectionMerge'
 import { subscribeOrgCollection, unsubscribeOrgCollection, type OrgCollectionDoc } from '@/lib/firebase/subscribeOrgCollection'
 
 /**
@@ -112,7 +113,8 @@ export function watchSubcontractorBookings(
   const parts = subcontractorPlanParts()
   if (parts !== null) {
     const key = `subcontractorBookings:watch:${(watchSequence += 1)}`
-    void subscribeOrgPlan(key, organizationId, 'subcontractorBookings', parts, (docs) => {
+    void subscribeOrgPlan(key, organizationId, 'subcontractorBookings', parts, (docs, meta) => {
+      if (!rowsAnswered(docs, meta)) return
       const rows: SubcontractorBookingRow[] = []
       for (const entry of docs) {
         const row = subcontractorBookingRowFromDocument(entry.id, entry.data)

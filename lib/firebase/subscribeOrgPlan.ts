@@ -24,6 +24,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore'
 import { db } from '@/lib/firebase/config'
+import { waitsForServer } from '@/lib/firebase/firstAnswer'
 import { waitForAuthToken } from '@/lib/firebase/waitForAuthToken'
 import type { OrgCollectionDoc, OrgCollectionSnapshotMeta } from '@/lib/firebase/subscribeOrgCollection'
 import {
@@ -157,6 +158,7 @@ function startPart(key: string, state: PlanState, part: OrgPlanPart, seed?: read
         (snap) => {
           if (!live()) return
           const docs = snap.exists() ? [{ id: snap.id, data: (snap.data() ?? {}) as Record<string, unknown> }] : []
+          if (waitsForServer({ rows: docs.length, held: partState.docs.length, fromCache: snap.metadata.fromCache, deliveredBefore: partState.delivered === true })) return
           const nowFromServer = !snap.metadata.fromCache && !snap.metadata.hasPendingWrites
           const publish = documentSnapshotPublishes({
             delivered: partState.delivered === true,
@@ -191,6 +193,7 @@ function startPart(key: string, state: PlanState, part: OrgPlanPart, seed?: read
       { includeMetadataChanges: true },
       (snap) => {
         if (!live()) return
+        if (waitsForServer({ rows: snap.docs.length, held: partState.docs.length, fromCache: snap.metadata.fromCache, deliveredBefore: partState.delivered === true })) return
         if (
           !partState.seeded &&
           isMetadataOnlySnapshot({ documentChangeCount: snap.docChanges().length, deliveredBefore: partState.delivered === true })

@@ -30,7 +30,9 @@ import {
   subscribeOrgCollectionLoaded,
   unsubscribeOrgCollection,
   type OrgCollectionDoc,
+  type OrgCollectionSnapshotMeta,
 } from '@/lib/firebase/subscribeOrgCollection'
+import { rowsAnswered } from '@/lib/firebase/orgCollectionMerge'
 import { forgetOrgPlanDoc, subscribeOrgPlan, unsubscribeOrgPlan } from '@/lib/firebase/subscribeOrgPlan'
 import { leavePlanKey, leavePlanParts, leaveReplanTarget, ownReadIdsFor, webJobAccessViewer } from '@/lib/access/readPlan'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -545,8 +547,10 @@ async function runHolidayLoad(organizationId: string): Promise<void> {
       useHolidayStore.setState({ loading: false })
       return
     }
-    const onDocs = (docs: OrgCollectionDoc[], meta?: { authoritative: boolean }) => {
+    const onDocs = (docs: OrgCollectionDoc[], meta?: OrgCollectionSnapshotMeta) => {
       if (!liveResultStillCurrent(organizationId)) return
+      // An operative's own leave is asked for in several queries: until they have answered, no rows is not "no leave".
+      if (!rowsAnswered(docs, meta)) return
       const bookings = docs
         .map((entry) => mapHolidayBooking(entry.id, entry.data, organizationId))
         .filter((item): item is HolidayBooking => item !== null)

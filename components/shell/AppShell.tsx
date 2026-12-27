@@ -479,6 +479,8 @@ function AppShellInner({ children }: { children: ReactNode }) {
 
   const refresh = async () => {
     if (refreshing) return
+    // Without a connection there is nothing to read, and a list that was never read would keep the button turning.
+    if (!online) return toast('Refresh did not finish. Showing the last loaded data.')
     setRefreshing(true)
     try {
       // Every organisation store re-reads from Firestore; warnings, schedules, and
