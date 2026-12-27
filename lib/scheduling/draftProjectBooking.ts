@@ -5,7 +5,7 @@ import { clockText } from '@/lib/warnings/clashIntervals'
 import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtils'
 import { slotKey, slotToFirestore, type ScheduleDateSlot } from '@/lib/scheduling/scheduleUtils'
 import type { SchedulablePerson, SchedulablePersonKind } from '@/lib/scheduling/scheduleRosterUtils'
-import { ORPHAN_BOOKING_LABEL, bookingRequestClashIds, isSameBookingRequest, normalizeDocumentId, type BookingLeaveConflict, type BookingReplaceRef, type PayrollTimePolicyState } from '@/lib/canonical'
+import { ORPHAN_BOOKING_LABEL, bookingConflictAnswerHolds, bookingRequestClashIds, isSameBookingRequest, normalizeDocumentId, type BookingLeaveConflict, type BookingReplaceRef, type PayrollTimePolicyState } from '@/lib/canonical'
 import { dayKey as orgDayKey } from '@/lib/ios-parity/londonTime'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { calendarDayKey, organizationMidnightOfCalendarDate } from '@/lib/orgTime/organizationWeek'
@@ -349,9 +349,8 @@ export function carryDayDecisions(previous: DraftBookingPerson, rebuilt: DraftBo
     // 1.41.0: a Replace is kept only while the day still clashes with exactly the bookings it would remove.
     const refs = previous.replaceByDay?.[key]
     if (state === 'clash_pending' && before === 'clash_replace' && refs?.length) {
-      const now = new Set((rebuilt.clashByDay[key] || []).map((c) => c.existingBookingId.toLowerCase()))
-      const same = now.size === refs.length && refs.every((ref) => now.has(ref.bookingId.toLowerCase()))
-      if (same) {
+      const clashBookingIds = clashIds(rebuilt, key)
+      if (bookingConflictAnswerHolds({ value: 'replace', answeredFor: refs.map((ref) => ref.bookingId), clashBookingIds })) {
         dayStates[key] = 'clash_replace'
         replaceByDay[key] = refs
       }
@@ -379,7 +378,8 @@ export function carryDayDecisionsOverNewBookings(previous: DraftBookingPerson, r
     if (!accepted) continue
     acceptedByDay[key] = accepted
     if (dayStates[key] !== 'clash_accepted' && dayStates[key] !== 'clash_pending') continue
-    dayStates[key] = clashIds(rebuilt, key).every((id) => accepted.includes(id)) ? 'clash_accepted' : 'clash_pending'
+    const holds = bookingConflictAnswerHolds({ value: 'confirm', answeredFor: accepted, clashBookingIds: clashIds(rebuilt, key) })
+    dayStates[key] = holds ? 'clash_accepted' : 'clash_pending'
   }
   return { ...carried, dayStates, ...(Object.keys(acceptedByDay).length ? { acceptedByDay } : {}) }
 }
