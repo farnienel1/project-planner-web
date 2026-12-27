@@ -8,7 +8,10 @@ import {
   shouldSwitchUserToNewOrganization,
   shortOrganizationId,
   subscriptionStatusFromOrgData,
+  unfinishedOrganizationUpdateFields,
 } from './pendingOrganizationReuse.ts'
+import { createDefaultOrgSetupSettings, orgSetupSettingsToFirestoreFields } from './orgSetupSettings.ts'
+import { organizationCreateFields } from '../canonical/createDocuments.ts'
 
 test('isSetupIncomplete reads nested subscription.status pending', () => {
   assert.equal(isSetupIncomplete({ subscription: { status: 'pending' } }), true)
@@ -131,4 +134,45 @@ test('shortOrganizationId and created label distinguish same-name rows', () => {
   const formatted = formatMembershipCreatedLabel(new Date('2026-09-20T12:00:00Z'))
   assert.ok(formatted && /20 Sep/.test(formatted))
   assert.equal(shortOrganizationId('a1b2c3d4-e5f6-7890-abcd-ef1234567890'), 'A1B2C3D4')
+})
+
+test('a second try updates the name and the answers given, never what is written when the company is made', () => {
+  const settings = createDefaultOrgSetupSettings()
+  settings.identity.officeAddress = { addressLine1: '99 Low Road', addressLine2: '', town: 'York', county: '', postcode: 'YO1 1AA' }
+  const { settings: nested, ...setupFields } = orgSetupSettingsToFirestoreFields(settings, 'ann')
+  const now = new Date('2026-12-27T10:00:00Z')
+  const created = organizationCreateFields({
+    name: 'New company',
+    creatorUserId: 'ann',
+    planKey: 'year',
+    createdAt: now,
+    updatedAt: now,
+    settings: nested as Record<string, unknown>,
+    setupFields,
+  })!
+  const both = unfinishedOrganizationUpdateFields(created, { companyDetails: true, features: true })
+  for (const field of ['members', 'creatorUserId', 'subscription', 'billing', 'teamOnboarding', 'createdAt', 'settings']) {
+    assert.ok(field in created, field)
+    assert.equal(field in both.set, false, field)
+  }
+  // Every other field of the company is there, the settings one by one.
+  const others = Object.keys(created).filter((field) => !['members', 'creatorUserId', 'subscription', 'billing', 'teamOnboarding', 'createdAt', 'settings'].includes(field))
+  assert.deepEqual(
+    Object.keys(both.set).sort(),
+    [...others, ...Object.keys(nested as Record<string, unknown>).map((name) => `settings.${name}`)].sort()
+  )
+  // An address typed again never keeps a line of the one before.
+  assert.deepEqual(both.remove, ['officeAddressLine2', 'officeCounty'])
+
+  // Back from the payment page with empty forms: only the name goes.
+  assert.deepEqual(unfinishedOrganizationUpdateFields(created, { companyDetails: false, features: false }), {
+    set: { name: 'New company', updatedAt: now },
+    remove: [],
+  })
+  const details = unfinishedOrganizationUpdateFields(created, { companyDetails: true, features: false }).set
+  const features = unfinishedOrganizationUpdateFields(created, { companyDetails: false, features: true }).set
+  assert.deepEqual(Object.keys(features).sort(), [
+    'annualLeaveDefaults', 'invoicing', 'name', 'payrollTimePolicy', 'settings.materialCutOff', 'settings.myScheduleOptions', 'updatedAt', 'warningDetection',
+  ])
+  assert.deepEqual({ ...details, ...features }, both.set)
 })

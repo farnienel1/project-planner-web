@@ -146,11 +146,13 @@ export function OrgSetupWizard() {
   const [renewConsent, setRenewConsent] = useState(false)
   const [ageConfirmed, setAgeConfirmed] = useState(false)
 
-  const [orgSetupSettings, setOrgSetupSettings] = useState<OrgSetupSettings>(createDefaultOrgSetupSettings())
+  const [emptyOrgSetup] = useState<OrgSetupSettings>(createDefaultOrgSetupSettings)
+  const [orgSetupSettings, setOrgSetupSettings] = useState<OrgSetupSettings>(emptyOrgSetup)
   const [featuresStepIndex, setFeaturesStepIndex] = useState(0)
 
   // Guided team & data setup — team entities written after activation (see handoff note).
-  const [guidedData, setGuidedData] = useState<GuidedSetupData>(createEmptyGuidedSetupData())
+  const [emptyGuidedData] = useState<GuidedSetupData>(createEmptyGuidedSetupData)
+  const [guidedData, setGuidedData] = useState<GuidedSetupData>(emptyGuidedData)
   const [guidedStepIndex, setGuidedStepIndex] = useState(0)
   const [draftReady, setDraftReady] = useState(false)
   const companyMade = useRef(false)
@@ -495,6 +497,11 @@ export function OrgSetupWizard() {
       organizationName: organizationName.trim(),
       planKey,
       orgSetupSettings,
+      // Back from the payment page these forms are empty again; a second try must not save that over the answers.
+      setupAnswersGiven: {
+        companyDetails: orgSetupSettings.identity !== emptyOrgSetup.identity,
+        features: orgSetupSettings.features !== emptyOrgSetup.features,
+      },
       skipOptionalAssets: options?.skipOptionalAssets === true,
       allowAdditionalOrganization: creatingAdditionalOrg,
       ...(resumeOrgId ? { resumeOrganizationId: resumeOrgId } : {}),
@@ -631,11 +638,14 @@ export function OrgSetupWizard() {
     try {
       await withTimeout(
         (async () => {
-          const { userId, organizationId } = await createOrganizationRecord()
+          const { userId, organizationId, reusedPendingOrganization } = await createOrganizationRecord()
 
           setSubmittingStatus('Saving setup draft…')
           try {
-            await withTimeout(saveGuidedSetupDraft(organizationId, guidedData), 8000, 'draft')
+            // The first try's team and data stay when a second try, back from the payment page, holds none.
+            if (!reusedPendingOrganization || guidedData !== emptyGuidedData) {
+              await withTimeout(saveGuidedSetupDraft(organizationId, guidedData), 8000, 'draft')
+            }
           } catch {
             // Checkout can still proceed without the draft.
           }
