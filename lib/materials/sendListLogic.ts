@@ -133,3 +133,18 @@ export function supplierGreeting(contactName: string, sendAsPlainText: boolean):
 
 /** Rulebook 1.135.0 P400 words. */
 export const MULTIPLE_WHOLESALER_ORDER_MESSAGE = MATERIAL_ORDER_ONE_WHOLESALER_MESSAGE
+
+/**
+ * The ticks of an open send sheet when its list of lines comes in anew. What the person ticked and unticked stays, and a
+ * line that arrived meanwhile is not ticked for them (as on the iPhone, which sets the ticks once). Lines that were still
+ * loading when it opened get the opening ticks.
+ */
+export function sendListTicks(input: {
+  before: ReadonlyArray<{ id: string }>
+  now: ReadonlyArray<{ id: string }>
+  chosen: ReadonlySet<string>
+  opening: Set<string>
+}): Set<string> {
+  if (input.before.length === 0) return input.opening
+  return new Set(input.now.map((line) => line.id).filter((id) => input.chosen.has(id)))
+}

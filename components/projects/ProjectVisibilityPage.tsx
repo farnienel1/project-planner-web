@@ -68,7 +68,8 @@ export function ProjectVisibilityPage({
 
   // A different job, or the stored list changing (another device), resets the toggles.
   const [hiddenFor, setHiddenFor] = useState({ id: project.id, ids: project.hiddenOperativeUserIds })
-  if (hiddenFor.id !== project.id || hiddenFor.ids !== project.hiddenOperativeUserIds) {
+  // By what the list says: every change to any job brings a new list object for this one too.
+  if (hiddenFor.id !== project.id || !sameIds(new Set(hiddenFor.ids ?? []), project.hiddenOperativeUserIds)) {
     setHiddenFor({ id: project.id, ids: project.hiddenOperativeUserIds })
     setHiddenOperatives(new Set(project.hiddenOperativeUserIds ?? []))
   }

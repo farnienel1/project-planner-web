@@ -64,6 +64,7 @@ import {
   resendHeadline,
   resendSubheadline,
   type MaterialSendRequestType,
+  sendListTicks,
   type OneOffRecipient,
 } from '@/lib/materials/sendListLogic'
 import type { Project, ProjectMaterialLine, Wholesaler } from '@/types'
@@ -131,11 +132,11 @@ export function MaterialsSendListSheet({
   const [pickedDeliveryAt, setDeliveryAt] = useState<Date | null>(null)
   const deliveryAt = pickedDeliveryAt ?? defaultDeliveryAt
 
-  // A new material list ticks what it opened with again.
+  // The list can change while the sheet is open (a colleague adds or edits a line): the person's own ticks stay.
   const [selectedFor, setSelectedFor] = useState(materials)
   if (selectedFor !== materials) {
     setSelectedFor(materials)
-    setSelectedMaterialIds(ticked())
+    setSelectedMaterialIds(sendListTicks({ before: selectedFor, now: materials, chosen: selectedMaterialIds, opening: ticked() }))
   }
 
   useEffect(() => {
