@@ -1029,6 +1029,7 @@ export function EditUserProfile({
   const runSave = async () => {
     if (!target || !organization?.id || !canEdit) return
     setError(null)
+    setReportsBlock(null)
 
     // `lineManagerRequiredError(user, roster)`: every operative and manager needs an active line manager, whatever
     // the self-book permission; 1.28.0: an admin may have none only with both self-manage toggles on.

@@ -747,7 +747,7 @@ export function WorkingHoursPanel({ onBack }: { onBack: () => void }) {
               <button
                 type="button"
                 className="rounded-xl px-4 py-2 text-[14px] font-semibold text-(--ink2) hover:bg-(--soft)"
-                onClick={() => setSaveChoice(saveChoice === 'schedule' ? 'choose' : 'closed')}
+                onClick={() => { setError(''); setSaveChoice(saveChoice === 'schedule' ? 'choose' : 'closed') }}
                 disabled={saving}
               >
                 {saveChoice === 'schedule' ? 'Back' : 'Cancel'}
@@ -757,7 +757,7 @@ export function WorkingHoursPanel({ onBack }: { onBack: () => void }) {
                   <button
                     type="button"
                     className="rounded-xl border border-(--line2) px-4 py-2 text-[14px] font-semibold text-(--ink) hover:bg-(--soft)"
-                    onClick={() => setSaveChoice('schedule')}
+                    onClick={() => { setError(''); setSaveChoice('schedule') }}
                     disabled={saving}
                   >
                     Schedule from a date

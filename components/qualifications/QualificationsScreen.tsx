@@ -298,7 +298,7 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
                   {[editing.section, editing.awardingBody, editing.code].filter(Boolean).join(' · ')}
                 </p>
               ) : null}
-              {error ? <p role="alert" className="stay-in-view mt-4 text-sm font-medium text-red-600">{error}</p> : null}
+              {error ? <p role="alert" className="mt-4 text-sm font-medium text-red-600">{error}</p> : null}
               <div className="mt-6 flex flex-wrap gap-3">
                 <Button variant="primary" disabled={saving || !qualificationNameCheck({ name, library: templates, renamingId: editing.id }).canSave} type="submit">
                   Save
@@ -347,7 +347,7 @@ export function QualificationsScreen({ initialTab }: { initialTab?: Tab } = {}) 
       )}
 
       {addOpen ? (
-        <IosFormModal title="Add Qualification" error={error} onCancel={() => setAddOpen(false)} footer={
+        <IosFormModal title="Add Qualification" error={error} onCancel={() => { setError(null); setAddOpen(false) }} footer={
           <button type="submit" form="add-qual" disabled={saving || !qualificationNameCheck({ name: newName, library: templates }).canSave} className="w-full rounded-xl bg-(--blue) py-3 text-[16px] font-semibold text-white disabled:opacity-50">
             Save
           </button>

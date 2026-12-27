@@ -567,7 +567,7 @@ export function TimesheetsHub() {
 
   return (
     <PageShell>
-      {showDisabled && !showMine && !showTeam ? (
+      {!showMine && !showTeam && (showDisabled || !canAccessTimesheetsSurface(ownPay.user ?? user, usersLoading, users)) ? (
         // iOS `hubNavyHeader`: the payment run is for self-employed hours, so somebody without either list sees the title alone.
         <PageBand title="Timesheets" />
       ) : (
