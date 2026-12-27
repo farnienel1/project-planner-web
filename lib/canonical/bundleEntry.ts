@@ -3094,3 +3094,4 @@ export * from './subcontractorBookingRepeat'
 export { taskEditFields } from './taskEdit'
 // 1.201.1 (P968): a manager with Operatives whose own company is another one, and what they may change of a person.
 export { manageableOperative, visitingOperativesManagerAccess } from './visitingOperativesManager'
+export { staffEntriesNeeded, staffEntryCreateDocument } from './staffEntries'

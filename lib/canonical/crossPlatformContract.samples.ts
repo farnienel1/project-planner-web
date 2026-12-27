@@ -99,6 +99,7 @@ import { employmentChangeBackCases } from './employmentChangeBack.samples'
 import { typedNotAddedCases } from './typedNotAdded.samples'
 import { paymentRunTimesCases } from './paymentRunTimes.samples'
 import { visitingOperativesManagerCases } from './visitingOperativesManager.samples'
+import { staffEntriesCases } from './staffEntries.samples'
 
 export const CONTRACT_TIME_ZONE = 'Europe/London'
 
@@ -2914,6 +2915,7 @@ export function ruleCallCases(): RuleCallCase[] {
   for (const sample of paymentRunTimesCases()) out.push(sample as RuleCallCase)
   // 1.201.1 §11 (P968): a manager with Operatives whose own company is another one.
   for (const sample of visitingOperativesManagerCases()) out.push(sample as RuleCallCase)
+  for (const sample of staffEntriesCases()) out.push(sample as RuleCallCase)
 
   // P573 §25: the reopen notice's row id, one per change and person.
   call1123('overtimeReopenedNotifications', 'with a change id: each row carries its id', { ...reopen146, changeId: 'QUEUE-1' }, rule1124.overtimeReopenedNotifications as never)

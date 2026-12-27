@@ -420,8 +420,9 @@ async function anonymiseRosterDocs(
         if (personRosterRowBelongs({ id: idFromName(row.path), data: row.plain }, owner)) candidates.push(row)
       }
     }
-    for (const row of await adminQueryEqual(session, `organizations/${orgId}`, collectionId, 'userId', uid)) {
-      candidates.push(row)
+    // An entry linked to the account is theirs whatever email it still has.
+    for (const link of ['userId', 'linkedUserId']) {
+      candidates.push(...(await adminQueryEqual(session, `organizations/${orgId}`, collectionId, link, uid)))
     }
     for (const row of candidates) {
       if (seen.has(row.path)) continue

@@ -143,3 +143,22 @@ test('two presses at once run one plan', async () => {
   await settle()
   assert.equal(notices(), 1)
 })
+
+test('1.202.0: a manager with Operatives deletes somebody whose entry has the account\'s own id: no record is missing', async () => {
+  const manager = { ...admin, id: 'u-max', email: 'max@site.example', role: 'manager', isSuperAdmin: false, permissions: { manager: true, operatives: true } } as unknown as User
+  signInAs('u-max')
+  useAuthStore.setState({ user: manager })
+  store.set('users/u-max', { ...manager, organizationId: ORG, passwordSet: true } as unknown as Data)
+  const entry = store.get(at('operatives/R-1')) as Data
+  const skipped = (await press()).formerRecordSkipped
+  assert.equal(skipped, true, 'an entry with an id of its own: an admin has to link it')
+  resetFirestore({
+    [`organizations/${ORG}`]: { name: 'Site Ltd', members: { 'u-max': 'manager', 'u-sam': 'operative' } } as Data,
+    'users/u-max': { ...manager, organizationId: ORG, passwordSet: true } as unknown as Data,
+    'users/u-sam': { firstName: 'Sam', surname: 'Lee', email: EMAIL, organizationId: ORG, role: 'operative', isActive: true, passwordSet: true, operativeMode: true, permissions: { operativeMode: true } },
+    [at('bookings/B-1')]: booking,
+    [at('operatives/u-sam')]: entry,
+  })
+  const result = await press()
+  assert.deepEqual([result.gone, result.formerRecordSkipped, store.has(at('deletedPeople/u-sam')), store.has(at('operatives/u-sam'))], [true, false, true, false])
+})

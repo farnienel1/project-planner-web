@@ -255,8 +255,12 @@ export async function writeOrgBilling(organizationId: string, rawBilling: OrgBil
   return true
 }
 
-export async function adminFirestoreGet(path: string): Promise<{ fields?: Record<string, unknown>; updateTime?: string } | null> {
-  const { token, projectId } = await adminGoogleAccessToken(['https://www.googleapis.com/auth/datastore'])
+/** One access token for a request that asks the database many times; without it each call gets its own. */
+export type AdminFirestoreAccess = { token: string; projectId: string }
+export const adminFirestoreAccess = (): Promise<AdminFirestoreAccess> => adminGoogleAccessToken(['https://www.googleapis.com/auth/datastore'])
+
+export async function adminFirestoreGet(path: string, access?: AdminFirestoreAccess): Promise<{ fields?: Record<string, unknown>; updateTime?: string } | null> {
+  const { token, projectId } = access ?? (await adminFirestoreAccess())
   const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents/${path}`
   const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } })
   if (response.status === 404) return null
@@ -264,12 +268,32 @@ export async function adminFirestoreGet(path: string): Promise<{ fields?: Record
   return (await response.json()) as { fields?: Record<string, unknown>; updateTime?: string }
 }
 
+/** Every document of a collection, with its id: all of them or an error, never a part. */
+export async function adminFirestoreList(collectionPath: string, access?: AdminFirestoreAccess): Promise<Array<{ id: string; fields?: Record<string, unknown> }>> {
+  const { token, projectId } = access ?? (await adminFirestoreAccess())
+  const out: Array<{ id: string; fields?: Record<string, unknown> }> = []
+  let pageToken = ''
+  do {
+    const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents/${collectionPath}?pageSize=300${pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''}`
+    const response = await fetch(url, { headers: { Authorization: `Bearer ${token}` } })
+    if (!response.ok) throw new Error(`Could not read ${collectionPath}`)
+    const body = (await response.json()) as { documents?: Array<{ name?: string; fields?: Record<string, unknown> }>; nextPageToken?: string }
+    for (const row of body.documents ?? []) {
+      const id = decodeURIComponent((row.name ?? '').split('/').pop() ?? '')
+      if (id) out.push({ id, fields: row.fields })
+    }
+    pageToken = body.nextPageToken ?? ''
+  } while (pageToken)
+  return out
+}
+
 export async function adminFirestoreCreateNamed(
   collectionPath: string,
   documentId: string,
-  fields: Record<string, unknown>
+  fields: Record<string, unknown>,
+  access?: AdminFirestoreAccess
 ): Promise<'created' | 'exists'> {
-  const { token, projectId } = await adminGoogleAccessToken(['https://www.googleapis.com/auth/datastore'])
+  const { token, projectId } = access ?? (await adminFirestoreAccess())
   const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/databases/(default)/documents/${collectionPath}?documentId=${encodeURIComponent(documentId)}`
   const response = await fetch(url, {
     method: 'POST',

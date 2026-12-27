@@ -279,3 +279,21 @@ test('nothing is deleted while the company\'s people, or the person\'s companies
     globalThis.fetch = usual
   }
 })
+
+test('1.202.0: an entry linked to the account goes also when it is on another email or in other letters', async () => {
+  store.clear()
+  const mine = (over: Data = {}): Data => ({ email: 'Sam.Old@site.example', firstName: 'Sam', lastName: 'Lee', mobileNumber: '07700 900001', linkedUserId: 'u-sam', ...over })
+  const docs: Record<string, Data> = {
+    'organizations/org-1': { name: 'Site Ltd', creatorUserId: 'u-ann', members: { 'u-ann': 'admin', 'u-sam': 'manager' } },
+    'users/u-ann': account('Ann', { email: 'ann@site.example', role: 'admin' }),
+    'users/u-sam': account('Sam', { role: 'manager' }),
+    'organizations/org-1/managers/M-1': mine(),
+    'organizations/org-1/managers/M-2': mine({ linkedUserId: 'u-ann', firstName: 'Ann' }),
+  }
+  for (const [path, data] of Object.entries(docs)) store.set(path, data)
+  const { snapshots } = await evaluateAccountOrgs('u-sam')
+  await executeAccountDelete({ uid: 'u-sam', email: EMAIL, snapshots: snapshots! })
+  const kept = (id: string) => JSON.stringify(store.get(`organizations/org-1/managers/${id}`))
+  assert.doesNotMatch(kept('M-1'), /Sam|07700|site\.example/)
+  assert.match(kept('M-2'), /Ann.*07700/)
+})
