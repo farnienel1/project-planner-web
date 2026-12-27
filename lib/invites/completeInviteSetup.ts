@@ -264,11 +264,20 @@ async function acceptIntoAnotherCompany(authUid: string, record: InvitationRecor
       'This email already has a Project Planner account, but the invitation could not be accepted. Ask an admin of the inviting company to send a new invitation.'
     )
   }
-  const { grantMfaSkip } = await import('@/lib/auth/mfa/mfaClient')
-  await grantMfaSkip({ invitationId })
+  await skipCodeAfterSetup(invitationId)
 }
 
-/** `joinedCompanyId`: the company somebody who has an account already just joined, to be opened now. */
+/** The invitation is used by now: a lost connection here must not end the setup, the sign-in then asks for the emailed code. */
+async function skipCodeAfterSetup(invitationId: string) {
+  try {
+    const { grantMfaSkip } = await import('@/lib/auth/mfa/mfaClient')
+    await grantMfaSkip({ invitationId })
+  } catch (error) {
+    console.warn('The emailed code could not be skipped after an invitation', error instanceof Error ? error.message : 'unknown')
+  }
+}
+
+/** `joinedCompanyId`: the company whose invitation somebody with an account already just accepted, to be opened now. */
 export async function completeInvitationPasswordSetup(params: {
   invitationId: string
   password: string
@@ -310,14 +319,14 @@ export async function completeInvitationPasswordSetup(params: {
 
   if (plan.mode === 'existingAccount' && plan.joinsAnotherCompany) {
     await acceptIntoAnotherCompany(authUid, record, params.invitationId)
+    // Pressing Continue chose this company (`chooseSessionOrganization`): it opens, not the one this browser had open. Held
+    // here too, because the step with the emailed code keeps nothing of the address.
+    writeWebActiveOrg(authUid, record.organizationId)
     // Rulebook 1.32.4 §16: the new company reaches the rules through the auth claims; wait (bounded) for them.
     await waitForOrganizationClaims(authResult.user, record.organizationId)
     // 1.82.0: the name the inviting company typed (its placeholder, else the invitation), never the other company's.
     await ensureJoinMemberName(authUid, record.organizationId, [claimedUser, record, ownUser])
     await askForStaffEntries(record.organizationId)
-    // Pressing Continue chose this company (`chooseSessionOrganization`): it opens, not the one this browser had open. Held
-    // here too, because the step with the emailed code keeps nothing of the address.
-    writeWebActiveOrg(authUid, record.organizationId)
     return { joinedCompanyId: record.organizationId }
   }
 
@@ -445,10 +454,14 @@ export async function completeInvitationPasswordSetup(params: {
   // documents written above. Wait (bounded) until the token carries them.
   await waitForOrganizationClaims(authResult.user, record.organizationId)
   await ensureJoinMemberName(authUid, record.organizationId, [claimedUser, record, nextUser, ownUser])
-  const { grantMfaSkip } = await import('@/lib/auth/mfa/mfaClient')
-  await grantMfaSkip({ invitationId: params.invitationId })
+  await skipCodeAfterSetup(params.invitationId)
   // Rulebook 1.202.0 §11: their entry on Operatives or Managers, without which nobody can pick them for a task. A failure
   // never stops the setup: a manager's or an admin's next visit makes it (`staffEntriesLive`).
   await askForStaffEntries(record.organizationId)
+  // Invited again by their own company: a third one may be open in this browser.
+  if (plan.mode === 'existingAccount') {
+    writeWebActiveOrg(authUid, record.organizationId)
+    return { joinedCompanyId: record.organizationId }
+  }
   return { joinedCompanyId: null }
 }
