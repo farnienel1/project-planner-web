@@ -14,6 +14,7 @@ export function ScheduleSelectedDates({
   onRemove,
   accent = 'blue',
   otMultiplierOverride = null,
+  showBreak = true,
 }: {
   slots: ScheduleDateSlot[]
   onSlotChange: (date: Date, patch: Partial<ScheduleDateSlot>) => void
@@ -21,6 +22,8 @@ export function ScheduleSelectedDates({
   accent?: 'blue' | 'purple'
   /** Rulebook 1.43.0: the overtime rate chosen for the booking (null = the organisation's), priced in the preview. */
   otMultiplierOverride?: number | null
+  /** Off for a sub contractor: their booking has a start and a finish only (rulebook §4.3). */
+  showBreak?: boolean
 }) {
   const activeClass = accent === 'purple' ? 'bg-purple-600 text-white' : 'bg-blue-600 text-white'
   const policy = useOrganizationPayrollPolicy()
@@ -99,7 +102,7 @@ export function ScheduleSelectedDates({
                   policy={policy}
                   date={companyDay}
                   // Rulebook 1.53.0 (B4): the "No unpaid break" toggle where the day's break is unpaid, as Book labour.
-                  showBreak
+                  showBreak={showBreak}
                   otMultiplierOverride={otMultiplierOverride}
                   onStart={(value) => onSlotChange(entry.date, { workStartTime: value })}
                   onEnd={(value) => onSlotChange(entry.date, { workEndTime: value })}
