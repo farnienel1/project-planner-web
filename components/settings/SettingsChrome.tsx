@@ -97,7 +97,8 @@ function SettingsChromeInner({
   return (
     <div className="page" style={{ maxWidth: 1100 }}>
       <div className="settings-split">
-        <nav className="card self-start p-2 lg:sticky lg:top-[84px]" aria-label="Settings">
+        {/* One column, as on a phone: the page's own Back leads to the same list. Above it, a tap on an item seemed to do nothing. */}
+        <nav className="card self-start p-2 max-[760px]:hidden lg:sticky lg:top-[84px]" aria-label="Settings">
           <Link
             href="/dashboard/settings"
             onClick={(event) => {
