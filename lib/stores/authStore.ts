@@ -15,6 +15,7 @@ import { deleteDoc, doc, getDoc, onSnapshot, setDoc, updateDoc, Timestamp } from
 import { seedOrgDefaultDashboard } from '@/lib/dashboard/dashboardLayoutStorage'
 import { withTimeout, withTimeoutFallback, isTimeoutError } from '@/lib/client/withTimeout'
 import { getFirebaseAuth, getFirebaseDb } from '@/lib/firebase/ensureFirebase'
+import { keepListening } from '@/lib/firebase/keepListening'
 import { isFirebaseConfigured } from '@/lib/firebase/env'
 import { loadUserDocumentWithRetry } from '@/lib/firebase/loadUserDocument'
 import { readOrganizationDocument } from '@/lib/firebase/orgDocumentCache'
@@ -256,15 +257,16 @@ function stopCurrentUserWatch() {
   endVisit()
 }
 
-/** iOS observeCurrentUserDocument — permission edits apply without a full reload. */
+/** iOS observeCurrentUserDocument — permission edits apply without a full reload. Asked again after a failed read. */
 function watchCurrentUserDocument(uid: string) {
   currentUserWatch?.()
   currentUserWatch = null
   if (typeof window === 'undefined' || !uid) return
   const db = getFirebaseDb()
-  currentUserWatch = onSnapshot(
+  currentUserWatch = keepListening((heard, failed) => onSnapshot(
     doc(db, 'users', uid),
     (snap) => {
+      heard()
       if (signingOut || !snap.exists()) return
       let authUser: FirebaseUser | null = null
       try {
@@ -283,9 +285,10 @@ function watchCurrentUserDocument(uid: string) {
       if (user) useAuthStore.setState({ user })
     },
     (error) => {
-      console.warn('Current user listener skipped:', error)
+      console.warn('Current user listener failed:', error)
+      failed()
     }
-  )
+  ))
 }
 let mfaStatusFailures = 0
 let mfaStatusUnavailableRetries = 0

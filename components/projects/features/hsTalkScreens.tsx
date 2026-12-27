@@ -3,8 +3,7 @@
 import { NOTICE_PERSON_UNKNOWN_NAME, TOOLBOX_TAKE_BACK_COPY, personSignatureName, toolboxRowsStillToSign } from '@/lib/canonical'
 import { rulebookRoster } from '@/lib/staff/rulebookPeople'
 import { useEffect, useState } from 'react'
-import { format } from 'date-fns'
-import { weekCommencingLabel } from '@/lib/orgTime/organizationWeek'
+import { organizationTimeText, weekCommencingLabel } from '@/lib/orgTime/organizationWeek'
 import {
   ArrowDownTrayIcon,
   BellAlertIcon,
@@ -295,7 +294,7 @@ export function HsSignatureList({
             <span className="truncate">{name}</span>
             <span className={signature.status === 'signed' ? 'font-semibold text-green-600' : 'text-amber-600'}>
               {signature.status === 'signed' && signature.signedAt
-                ? `Signed ${format(signature.signedAt, 'd MMM HH:mm')}`
+                ? `Signed ${organizationTimeText(signature.signedAt, 'd MMM HH:mm')}`
                 : signature.status}
             </span>
           </li>
@@ -331,7 +330,7 @@ export function HsTrackingIssueCard({
             <p className="text-sm font-semibold text-slate-900">{title}</p>
             <p className="text-xs text-slate-500">
               {reference ? `${reference} · ` : ''}
-              Issued {format(issuedAt, 'd MMM yyyy')} · W/C {weekCommencingLabel(weekCommencing, 'd MMM')}
+              Issued {organizationTimeText(issuedAt, 'd MMM yyyy')} · W/C {weekCommencingLabel(weekCommencing, 'd MMM')}
             </p>
           </div>
           <span className="shrink-0 text-sm font-extrabold text-[#0fae9e]">{percent}%</span>
@@ -391,7 +390,7 @@ export function HsIssueDetail({
       <h1 className="text-lg font-extrabold text-slate-900">{talk?.title || 'Toolbox talk'}</h1>
       <p className="text-xs text-slate-500">
         {talk?.referenceCode ? `${talk.referenceCode} · ` : ''}
-        Issued {format(issue.issuedAt, 'd MMM yyyy')} · W/C {weekCommencingLabel(issue.weekCommencing, 'd MMM yyyy')}
+        Issued {organizationTimeText(issue.issuedAt, 'd MMM yyyy')} · W/C {weekCommencingLabel(issue.weekCommencing, 'd MMM yyyy')}
       </p>
       <HsSignedProgress signatures={signatures} recipientCount={issue.recipientUserIds.length} />
       <FeatureSectionLabel>Actions</FeatureSectionLabel>

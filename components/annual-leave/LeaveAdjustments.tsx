@@ -12,7 +12,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { leaveAdjustmentAnswer, type AnnualLeaveAdjustmentSave, type LeaveAdjustmentFormState } from '@/lib/annualLeave/leaveAdjustments'
-import { format } from 'date-fns'
+import { organizationTimeText } from '@/lib/orgTime/organizationWeek'
 import {
   ANNUAL_LEAVE_ADJUSTMENT_COPY,
   ANNUAL_LEAVE_ADJUSTMENT_MAX_DAYS,
@@ -30,7 +30,7 @@ import {
 } from '@/lib/canonical'
 
 function when(ms: number | null): string {
-  return ms ? format(new Date(ms), 'd MMM yyyy') : 'Saving…'
+  return ms ? organizationTimeText(new Date(ms), 'd MMM yyyy') : 'Saving…'
 }
 
 export function LeaveAdjustmentsList({

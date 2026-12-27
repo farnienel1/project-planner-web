@@ -5,9 +5,8 @@
 'use client'
 
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { format } from 'date-fns'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
-import { weekCommencingLabel } from '@/lib/orgTime/organizationWeek'
+import { organizationTimeText, weekCommencingLabel } from '@/lib/orgTime/organizationWeek'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useHealthSafetyStore } from '@/lib/stores/healthSafetyStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
@@ -1195,7 +1194,7 @@ export function ProjectHealthSafetySection({
                 <DocListRow
                   key={doc.id}
                   title={doc.title}
-                  meta={`${doc.trade} · v${doc.version} · ${format(doc.uploadedAt, 'd MMM yyyy')}`}
+                  meta={`${doc.trade} · v${doc.version} · ${organizationTimeText(doc.uploadedAt, 'd MMM yyyy')}`}
                   status={ramsDocumentStatus(doc.status).text}
                   statusTone={ramsDocumentStatus(doc.status).active ? 'green' : 'amber'}
                   fileURL={doc.fileURL}
@@ -1244,7 +1243,7 @@ export function ProjectHealthSafetySection({
                 <DocListRow
                   key={doc.id}
                   title={doc.title}
-                  meta={`${healthSafetyCategoryText(doc.category)}${doc.trade ? ` · ${doc.trade}` : ''} · ${format(doc.uploadedAt, 'd MMM yyyy')}`}
+                  meta={`${healthSafetyCategoryText(doc.category)}${doc.trade ? ` · ${doc.trade}` : ''} · ${organizationTimeText(doc.uploadedAt, 'd MMM yyyy')}`}
                   status={doc.issuableToClient ? HEALTH_SAFETY_ISSUABLE_TEXT : undefined}
                   statusTone={doc.issuableToClient ? 'blue' : undefined}
                   fileURL={doc.fileURL}

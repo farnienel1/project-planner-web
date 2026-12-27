@@ -40,5 +40,7 @@ test('every page behind the sign-in listens, the locked screens too, and only th
   const gate = layout.slice(layout.indexOf('function CompanyGate'))
   assert.ok(gate.indexOf('useOrganizationDocument()') < gate.indexOf('<OrganizationDeletedScreen />'))
   assert.match(gate, /<SubscriptionLapsedScreen admin/)
-  assert.match(readFileSync(new URL('./organizationDocumentStore.ts', import.meta.url), 'utf8'), /data && !snap\.metadata\.fromCache/)
+  const source = readFileSync(new URL('./organizationDocumentStore.ts', import.meta.url), 'utf8')
+  assert.match(source, /data && !snap\.metadata\.fromCache/)
+  assert.match(source, /unsubscribe = keepListening\(\(heard, failed\) => onSnapshot\([\s\S]*heard\(\)[\s\S]*error: error\.message \}\)\s*failed\(\)/, 'a failed read is asked again')
 })

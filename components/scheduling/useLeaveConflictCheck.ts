@@ -7,7 +7,7 @@
  * `bookingRequestClashIds`), so every single-booking sheet shows clashes in the same list.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { format } from 'date-fns'
+import { organizationTimeText } from '@/lib/orgTime/organizationWeek'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useHolidayStore } from '@/lib/stores/holidayStore'
 import { useOrgUserStore } from '@/lib/stores/siteAuditStore'
@@ -88,7 +88,7 @@ export function useLeaveConflictCheck(payrollOverride?: OrgPayrollTimePolicy | P
       return leaveConflictRows(
         conflicts,
         (id) => names.get(id) || 'This person',
-        (key) => format(dateFromDayKey(key, timeZone), 'EEE d MMM yyyy')
+        (key) => organizationTimeText(dateFromDayKey(key, timeZone), 'EEE d MMM yyyy', timeZone)
       )
     },
     [holidays, users, policy]
@@ -179,7 +179,7 @@ export function useLeaveConflictCheck(payrollOverride?: OrgPayrollTimePolicy | P
           dayKey: key,
           kind: 'double_booking',
           personName: person.name,
-          dayLabel: format(dateFromDayKey(key, timeZone), 'EEE d MMM yyyy'),
+          dayLabel: organizationTimeText(dateFromDayKey(key, timeZone), 'EEE d MMM yyyy', timeZone),
           detail: `Already booked · ${lines.join(', ')}`,
           ...offer,
         },

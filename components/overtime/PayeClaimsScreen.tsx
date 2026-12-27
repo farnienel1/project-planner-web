@@ -509,7 +509,21 @@ async function downloadClaimReport(
 function SavedClaimReports({ kind, organizationId, subjectId, logoUrl, timeZone }: { kind: PayeClaimKind; organizationId: string; subjectId: string; logoUrl: string | null; timeZone: string }) {
   const [reports, setReports] = useState<Array<PayeClaimReportSnapshot & { id: string; generatedAtMs: number | null }>>([])
   const [notice, setNotice] = useState<string | null>(null)
-  useEffect(() => listenPayeClaimReports(organizationId, subjectId, setReports, () => setReports([])), [organizationId, subjectId])
+  const [failed, setFailed] = useState(false)
+  useEffect(
+    () =>
+      listenPayeClaimReports(
+        organizationId,
+        subjectId,
+        (rows) => {
+          setFailed(false)
+          setReports(rows)
+        },
+        () => setFailed(true)
+      ),
+    [organizationId, subjectId]
+  )
+  if (failed) return <Note tone="red">{PAYE_PAGES_COPY.savedReportsFailed}</Note>
   const rows = payeClaimReportsOfKind(reports, kind)
   if (rows.length === 0) return null
   return (

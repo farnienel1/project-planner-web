@@ -13,6 +13,7 @@ import {
   organizationCalendarWeekStart,
   organizationCurrentWeekStart,
   organizationMidnightOfCalendarDate,
+  organizationTimeText,
   organizationTodayCalendarDate,
 } from '@/lib/orgTime/organizationWeek'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -72,7 +73,7 @@ function MaterialLineCard({
   onOpen: () => void
 }) {
   const sentMeta = line.lastSentAt
-    ? `${line.addedBy.split('@')[0]} · ${format(line.lastSentAt, 'd MMM')}`
+    ? `${line.addedBy.split('@')[0]} · ${organizationTimeText(line.lastSentAt, 'd MMM')}`
     : 'Not yet sent'
   const extras = [
     line.brand,
@@ -399,7 +400,7 @@ export function ProjectMaterialsSection({ project }: { project: Project }) {
                       <StatusPill label="Sent" tone="green" />
                     </div>
                     <p className="mt-1 text-xs text-slate-500">
-                      {format(record.sentAt, 'd MMM yyyy HH:mm')} · {record.sentBy.split('@')[0]}
+                      {organizationTimeText(record.sentAt, 'd MMM yyyy HH:mm', timeZone)} · {record.sentBy.split('@')[0]}
                     </p>
                     {record.requestType === 'order' && record.deliveryRequiredAt ? (
                       <p className="mt-0.5 text-xs text-slate-500">

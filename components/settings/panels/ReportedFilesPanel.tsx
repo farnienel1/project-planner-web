@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { format } from 'date-fns'
+import { organizationTimeText } from '@/lib/orgTime/organizationWeek'
 import { getDownloadURL, ref } from 'firebase/storage'
 import { storage } from '@/lib/firebase/config'
 import { useAuthStore } from '@/lib/stores/authStore'
@@ -115,7 +115,7 @@ export function ReportedFilesPanel({ onBack }: { onBack: () => void }) {
       {row.details ? <p className="whitespace-pre-wrap text-[13px] text-(--ink2)">“{row.details}”</p> : null}
       <p className="text-[12px] text-(--ink3)">
         Reported by {nameFor(row.reportedByUserId)}
-        {row.createdAtMs ? ` · ${format(new Date(row.createdAtMs), 'd MMM yyyy, HH:mm')}` : ''}
+        {row.createdAtMs ? ` · ${organizationTimeText(new Date(row.createdAtMs), 'd MMM yyyy, HH:mm')}` : ''}
         {row.reviewedByUserId ? ` · Closed by ${nameFor(row.reviewedByUserId)}` : ''}
       </p>
       <div className="flex flex-wrap gap-2">

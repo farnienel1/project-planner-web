@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
-import { format } from 'date-fns'
+import { organizationTimeText } from '@/lib/orgTime/organizationWeek'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useHolidayStore } from '@/lib/stores/holidayStore'
 import { useLeaveDecision } from '@/lib/annualLeave/useLeaveDecision'
@@ -29,11 +29,10 @@ import { feedback } from '@/lib/feedbackSounds/feedback'
 import { afterPrimaryWrite } from '@/lib/client/afterPrimaryWrite'
 
 function formatDateRange(start: Date, end: Date, timeSlot: string): string {
-  const sameDay = start.toDateString() === end.toDateString()
-  const startLabel = format(start, 'd MMM yyyy')
-  const endLabel = format(end, 'd MMM yyyy')
+  const startLabel = organizationTimeText(start, 'd MMM yyyy')
+  const endLabel = organizationTimeText(end, 'd MMM yyyy')
   const slot = timeSlot === 'FULL DAY' ? 'Full day' : timeSlot
-  return sameDay ? `${startLabel} · ${slot}` : `${startLabel} – ${endLabel} · ${slot}`
+  return startLabel === endLabel ? `${startLabel} · ${slot}` : `${startLabel} – ${endLabel} · ${slot}`
 }
 
 function HolidayApprovalCard({
