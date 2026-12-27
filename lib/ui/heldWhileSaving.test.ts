@@ -45,15 +45,20 @@ test('the completion notes and the status of a task are held too', () => {
 
 test('a deadline, and the expiry dates and certificates of a person, are held too', () => {
   assert.match(read('components/projects/features/deadlines/DeadlinePanels.tsx'), /<form id="deadline-editor" inert=\{saving\}/)
-  assert.match(read('components/projects/features/deadlines/DeadlinePanels.tsx'), /onClose=\{saving \? \(\) => undefined : onClose\}/)
+  const panels = read('components/projects/features/deadlines/DeadlinePanels.tsx')
+  assert.match(panels, /closeDisabled=\{saving\}/)
+  assert.match(panels, /disabled=\{closeDisabled\} onClick=\{onClose\}/)
+  assert.match(panels, /event\.target === event\.currentTarget && !closeDisabled\) onClose\(\)/)
   const editor = read('components/qualifications/OperativeQualificationsEditor.tsx')
   assert.match(editor, /<div inert=\{saving \|\| uploading\} className=\{pv \? 'up-qgrid'/)
   assert.match(editor, /disabled=\{saving \|\| uploading\} onClick=\{openPicker\}/)
 })
 
-test('the three Health & Safety upload forms are held while their file goes up', () => {
+test('the three Health & Safety upload forms are held while their own file goes up', () => {
   const source = read('components/projects/features/ProjectHealthSafetySection.tsx')
   const forms = source.match(/<form id="hs-upload-[^>]*>/g) ?? []
   assert.equal(forms.length, 3)
-  for (const form of forms) assert.match(form, /inert=\{uploading\}/)
+  // Each by its own upload: one that goes on behind a closed form holds no other.
+  assert.deepEqual(forms.map((form) => form.match(/inert=\{uploading === '(\w+)'\}/)?.[1]), ['talk', 'rams', 'other'])
+  assert.deepEqual([...source.matchAll(/setUploading\('(\w+)'\)/g)].map((match) => match[1]), ['talk', 'rams', 'other'])
 })
