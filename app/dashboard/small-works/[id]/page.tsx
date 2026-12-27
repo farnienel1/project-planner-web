@@ -15,7 +15,7 @@ export default function SmallWorkDetailPage() {
   const params = useParams()
   const { organization } = useAuthStore()
   const { loadTasks } = useTaskStore()
-  const { record: work, loading } = useLoadedProjectRecord(params.id, 'smallWorks', { followRemoval: true })
+  const { record: work, loading, error } = useLoadedProjectRecord(params.id, 'smallWorks', { followRemoval: true })
 
   useEffect(() => {
     if (!organization?.id) return
@@ -41,7 +41,7 @@ export default function SmallWorkDetailPage() {
           </svg>
           Back to small works
         </Link>
-        <p className="pj-notfound-text">Small work not found.</p>
+        <p className="pj-notfound-text">{error || 'Small work not found.'}</p>
       </div>
     )
   }

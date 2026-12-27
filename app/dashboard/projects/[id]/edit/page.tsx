@@ -8,7 +8,7 @@ import { ProjectForm } from '@/components/projects/ProjectForm'
 import { WorkFormGate } from '@/components/projects/WorkFormGate'
 import { FormBackLink } from '@/components/forms/FormShell'
 import { LoadingSpinner, PageHeader } from '@/components/dashboard/PageShell'
-import { plainErrorMessage } from '@/lib/errors/plainError'
+import { notShownMessage } from '@/lib/errors/plainError'
 import type { Project } from '@/types'
 
 export default function EditProjectPage() {
@@ -26,7 +26,7 @@ export default function EditProjectPage() {
         setProject(found)
         setMissing(found ? null : 'Project not found.')
       })
-      .catch((error: unknown) => setMissing(plainErrorMessage(error, 'Could not load this project.')))
+      .catch((error: unknown) => setMissing(notShownMessage(error, 'Project not found.', 'Could not load this project.')))
   }, [organization, params.id, getProject])
 
   return (

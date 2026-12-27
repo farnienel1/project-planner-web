@@ -4,7 +4,7 @@
  */
 'use client'
 
-import { plainErrorMessage } from '@/lib/errors/plainError'
+import { notShownMessage } from '@/lib/errors/plainError'
 import { useEffect, useRef, useState } from 'react'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { useProjectStore } from '@/lib/stores/projectStore'
@@ -24,6 +24,8 @@ export function useLoadedProjectRecord(
   const { getProject, projects, smallWorks } = useProjectStore()
   const id = Array.isArray(recordId) ? recordId[0] : recordId
   const needle = String(id || '').trim().toLowerCase()
+  const kind = collection === 'smallWorks' ? 'small work' : 'project'
+  const notFound = collection === 'smallWorks' ? 'Small work not found.' : 'Project not found.'
   const stored =
     (collection === 'smallWorks' ? smallWorks : projects).find((row) => row.id.toLowerCase() === needle) ||
     [...projects, ...smallWorks].find((row) => row.id.toLowerCase() === needle) ||
@@ -51,7 +53,7 @@ export function useLoadedProjectRecord(
       if (!stored) setLoading(true)
     } else if (!id || !organization?.id) {
       setRecord(null)
-      setError('Record not found.')
+      setError(notFound)
       setLoading(false)
     } else if (!stored) {
       setLoading(true)
@@ -77,7 +79,7 @@ export function useLoadedProjectRecord(
         if (cancelled) return
         if (!result) {
           if (!storedAtStart) {
-            setError('Record not found.')
+            setError(notFound)
             setRecord(null)
           }
         } else {
@@ -87,7 +89,7 @@ export function useLoadedProjectRecord(
       })
       .catch((err: unknown) => {
         if (cancelled) return
-        setError(plainErrorMessage(err, 'Failed to load record.'))
+        setError(notShownMessage(err, notFound, `Could not load this ${kind}.`))
         setRecord(null)
       })
       .finally(() => {
@@ -97,7 +99,7 @@ export function useLoadedProjectRecord(
     return () => {
       cancelled = true
     }
-  }, [authLoading, organization?.id, id, collection, getProject, listed])
+  }, [authLoading, organization?.id, id, collection, getProject, listed, kind, notFound])
 
   return { record, loading, error, organization }
 }

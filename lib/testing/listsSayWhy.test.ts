@@ -66,10 +66,23 @@ test('an open timesheet follows a revision that is started, and one that is take
   assert.match(shown.slice(0, 700), /if \(!data\) \{[\s\S]*meta\.fromCache !== false[\s\S]*readAgain\.current = true/, 'only the server says that it is gone')
 })
 
-test('an edit page of a job or an operative that is not there says so instead of loading for ever', () => {
+test('a page of a job, an operative or a person says when it is not there, and never says that after a read that failed', () => {
   for (const [file, words] of [['projects', 'Project not found.'], ['small-works', 'Small work not found.'], ['operatives', 'Operative not found.']]) {
     const source = readFileSync(new URL(`../../app/dashboard/${file}/[id]/edit/page.tsx`, import.meta.url), 'utf8')
     assert.ok(source.includes(`setMissing(found ? null : '${words}')`), file)
-    assert.match(source, /\.catch\(\(error: unknown\) => setMissing\(plainErrorMessage\(error, 'Could not load this /, file)
+    assert.match(source, /\.catch\(\(error: unknown\) => setMissing\(notShownMessage\(error, '[^']*not found\.', 'Could not load this /, file)
+  }
+  const read = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8')
+  assert.match(read('lib/hooks/useLoadedProjectRecord.ts'), /setError\(notShownMessage\(err, notFound, /)
+  for (const kind of ['projects', 'small-works']) assert.match(read(`app/dashboard/${kind}/[id]/page.tsx`), /\{error \|\| '(Project|Small work) not found\.'\}/, kind)
+  assert.match(read('components/users/UserProfileSummary.tsx'), /setNotRead\(notShownMessage\(error, '', 'Could not load this person\.'\) \|\| null\)/)
+  assert.match(read('components/users/EditUserProfile.tsx'), /setNotRead\(notShownMessage\(err, 'User not found\.', 'Could not load this person\.'\)\)/)
+  assert.match(read('components/clients/ClientsScreen.tsx'), /clientsLoaded \? 'Client not found\.' : loadError \|\| 'Loading…'/)
+})
+
+test('a search without a match says that, never "Add your first …"', () => {
+  for (const [file, list] of [['wholesalers/WholesalersScreen', 'wholesalers'], ['subcontractors/SubcontractorsScreen', 'subcontractors']]) {
+    const source = readFileSync(new URL(`../../components/${file}.tsx`, import.meta.url), 'utf8')
+    assert.match(source, new RegExp(`filtered\\.length === 0 && ${list}\\.length > 0 \\? \\([\\s\\S]{0,120}match your search\\.`), file)
   }
 })

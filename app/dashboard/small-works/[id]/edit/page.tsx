@@ -8,7 +8,7 @@ import { ProjectForm } from '@/components/projects/ProjectForm'
 import { WorkFormGate } from '@/components/projects/WorkFormGate'
 import { FormBackLink } from '@/components/forms/FormShell'
 import { LoadingSpinner, PageHeader } from '@/components/dashboard/PageShell'
-import { plainErrorMessage } from '@/lib/errors/plainError'
+import { notShownMessage } from '@/lib/errors/plainError'
 import type { Project } from '@/types'
 
 export default function EditSmallWorkPage() {
@@ -26,7 +26,7 @@ export default function EditSmallWorkPage() {
         setWork(found)
         setMissing(found ? null : 'Small work not found.')
       })
-      .catch((error: unknown) => setMissing(plainErrorMessage(error, 'Could not load this small work.')))
+      .catch((error: unknown) => setMissing(notShownMessage(error, 'Small work not found.', 'Could not load this small work.')))
   }, [organization, params.id, getProject])
 
   return (
