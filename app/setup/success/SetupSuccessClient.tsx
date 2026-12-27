@@ -128,7 +128,7 @@ export default function SetupSuccessClient() {
             )
           } catch (saveError) {
             // The company is paid for: go on. The dashboard finishes what the company holds (`installUnfinishedGuidedSetup`).
-            console.warn('[setup] first details not saved', saveError instanceof Error ? saveError.message : 'unknown')
+            console.warn('[setup] first details not saved', saveError)
             detailsSaved = false
           }
           const missing = setupNotices(typedHere, detailsSaved)

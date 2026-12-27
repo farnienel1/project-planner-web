@@ -1363,8 +1363,9 @@ export function EditUserProfile({
           setUserActive(toSave.id, toSave.isActive, organization.id, rosterDocs)
         )
       }
+      const operativesNow = useOperativeStore.getState().operatives
       afterProfile('syncLinkedOperative', 'operativesRecord', () =>
-        syncLinkedOperative(organization.id, toSave, useOperativeStore.getState().operatives, { actor: 'staff', roster: rosterDocs, previousEmail: previous.email, previousMobile: storedBefore?.mobileNumber, activeHere: activeChanged ? toSave.isActive !== false : undefined, opened: storedBefore ?? previous })
+        syncLinkedOperative(organization.id, toSave, operativesNow, { actor: 'staff', roster: rosterDocs, previousEmail: previous.email, previousMobile: storedBefore?.mobileNumber, activeHere: activeChanged ? toSave.isActive !== false : undefined, opened: storedBefore ?? previous })
       )
       // Off their jobs once the save is through (it runs on if this screen stops waiting — never blocks Save).
       const jobsChange: PersonAccessChange | null =
