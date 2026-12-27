@@ -831,7 +831,7 @@ export function WeeklyReportScreen({
               </p>
             ) : null}
             <p className="muted small" style={{ marginTop: 8 }}>
-              Creates a weekly report in the same Excel layout as iOS, with warnings, each project, named sub
+              Creates a weekly report in Excel, with warnings, each project, named sub
               contractors, leave, manager schedule and pay. Preview it here, then download.
             </p>
             <button

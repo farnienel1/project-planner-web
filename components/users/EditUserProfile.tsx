@@ -186,7 +186,7 @@ const ACCOUNT_TYPE_OPTIONS: {
   {
     id: 'manager',
     title: 'Manager',
-    description: 'Can manage projects, operatives, and scheduling. Permissions below match the iOS manager invite flow.',
+    description: 'Can manage projects, operatives, and scheduling. Choose below what they may do.',
   },
   {
     id: 'admin',

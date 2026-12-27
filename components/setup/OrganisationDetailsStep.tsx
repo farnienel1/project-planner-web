@@ -91,7 +91,7 @@ export function OrganisationDetailsStep({
       <SetupStepHeader
         eyebrow="Step 1 of guided setup · Organisation details"
         title={`Set up ${displayName}`}
-        description="Your office location, region and currency appear on reports, timesheets and the iOS app header. Add your logo now so your team sees the right branding from day one."
+        description="Your office location, region and currency appear on reports, timesheets and at the top of the apps. Add your logo now so your team sees the right branding from day one."
       />
 
       <div className="space-y-6">

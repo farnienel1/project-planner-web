@@ -12,7 +12,7 @@ const ORGANISATION_DETAILS_PREVIEW: SettingsPreviewItem[] = [
   {
     icon: 'building',
     title: 'Organisation details',
-    description: 'Company office, region and currency — shown on reports and the iOS app header.',
+    description: 'Company office, region and currency — shown on reports and at the top of the apps.',
   },
   {
     icon: 'building',

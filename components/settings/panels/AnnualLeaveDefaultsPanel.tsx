@@ -285,7 +285,7 @@ export function AnnualLeaveDefaultsPanel({ onBack }: { onBack: () => void }) {
       />
       <SettingsCard>
         <div className="space-y-3 p-5">
-          <FormField label="Region" hint="Syncs with the iOS app and applies organisation-wide.">
+          <FormField label="Region" hint="Applies to the whole organisation, on the website and in the apps.">
             <Select value={bankHolidayRegion} onChange={(e) => setBankHolidayRegion(e.target.value)}>
               {/* Only the company country's regions (rulebook §4.4); the country is set in Company details. */}
               {!regionChoices.some((region) => region.id === bankHolidayRegion) && (

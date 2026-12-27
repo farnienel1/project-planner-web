@@ -45,7 +45,7 @@ const KIND_COPY: Record<BookingHealthKind, string> = {
   repaired: 'Legacy spelling — readable, re-save to fix',
   missing_operative: 'Person no longer exists',
   missing_job: 'Job deleted — shows as “Deleted job”',
-  ios_cannot_read: 'Id is not a UUID — iOS keeps it as a stored id',
+  ios_cannot_read: 'Id in an older form — kept as it is stored',
 }
 
 
@@ -58,7 +58,7 @@ const KIND_HELP: Record<BookingHealthKind, string> = {
   missing_operative:
     'The booked person was removed or is filed under an old ID. The booking still counts and shows on the job as "Unknown person"; link the ID to a person under Bookings not linked to a person (above).',
   missing_job: 'The job was deleted. The booking stays and shows as “Deleted job”.',
-  ios_cannot_read: 'An id that is not a UUID. iOS keeps it as stored; it is shown here so it can be checked.',
+  ios_cannot_read: 'An id in an older form. It is kept as stored and shown here so it can be checked.',
 }
 
 async function allIds(orgId: string, name: string): Promise<string[]> {

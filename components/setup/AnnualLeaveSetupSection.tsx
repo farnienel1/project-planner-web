@@ -142,7 +142,7 @@ export function AnnualLeaveSetupSection({
           <p className="text-xs text-slate-400">
             Currently set to{' '}
             <strong className="font-semibold text-slate-600">{bankHolidayRegionLabel(countryCode)}</strong>. This
-            syncs with your organisation region and is shared with the iOS app.
+            syncs with your organisation region and is the same in the apps.
           </p>
         </div>
       </SetupCard>

@@ -776,7 +776,7 @@ export function AddUserScreen() {
             ? 'Add someone who works for you but does not use the app. They get no email and no login.'
             : operativeInviteOnly
             ? 'Invite a new operative to your organisation. They will receive an email to set up their account.'
-            : "Invite someone to your organisation. They'll receive an email to set up their account — same flow as the iOS app."}
+            : "Invite someone to your organisation. They'll receive an email to set up their account."}
         </p>
 
         {error && <ErrorBanner message={error} />}
