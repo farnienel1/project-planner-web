@@ -27,11 +27,13 @@ import { canAccessWholesalers, canViewWholesalerOrderHistory } from '@/lib/permi
 import { useCreateQuery } from '@/lib/navigation/useCreateQuery'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { EmptyState, IosFormModal, PageHeader } from '@/components/ios/primitives'
+import { usePageOpen } from '@/lib/client/usePageOpen'
 import { settingsDraftIsDirty } from '@/lib/settings/settingsDirty'
 import { tidyUkPostcodesInText } from '@/lib/maps/ukPostcode'
 
 export function WholesalersScreen({ selectedId }: { selectedId?: string }) {
   const router = useRouter()
+  const pageOpen = usePageOpen()
   const { user, organization } = useAuthStore()
   const timeZone = useOrganizationTimeZone()
   const { wholesalers, loading, error, loadWholesalers, saveWholesaler, deleteWholesaler } = useWholesalerStore()
@@ -252,7 +254,7 @@ export function WholesalersScreen({ selectedId }: { selectedId?: string }) {
             if (!organization?.id) return
             await saveWholesaler(organization.id, next, editor)
             setEditor(null)
-            router.push(`/dashboard/wholesalers/${next.id}`)
+            if (pageOpen.current) router.push(`/dashboard/wholesalers/${next.id}`)
           }}
           onDelete={
             editor.id && wholesalers.some((row) => row.id === editor.id)
@@ -261,7 +263,7 @@ export function WholesalersScreen({ selectedId }: { selectedId?: string }) {
                   if (!window.confirm(`Are you sure you want to delete ${editor.name}? This cannot be undone.`)) return
                   await deleteWholesaler(organization.id, editor.id)
                   setEditor(null)
-                  router.push('/dashboard/wholesalers')
+                  if (pageOpen.current) router.push('/dashboard/wholesalers')
                 }
               : undefined
           }
@@ -341,6 +343,7 @@ function WholesalerEditor({
       title={value.name ? 'Edit Wholesaler' : 'Add Wholesaler'}
       error={refused}
       onCancel={onCancel}
+      saving={saving}
       width="md"
       footer={
         <button type="submit" form="wholesaler-editor" disabled={!canSave || !changed || saving} className="w-full rounded-xl bg-(--blue) py-3 font-semibold text-white disabled:opacity-50">
@@ -434,7 +437,10 @@ function WholesalerEditor({
         {onDelete ? (
           <button type="button" onClick={() => {
               setRefused(null)
-              void onDelete().catch((error: unknown) => setRefused(plainErrorMessage(error, 'Could not delete this wholesaler. Try again.')))
+              setSaving(true)
+              void onDelete()
+                .catch((error: unknown) => setRefused(plainErrorMessage(error, 'Could not delete this wholesaler. Try again.')))
+                .finally(() => setSaving(false))
             }} className="block text-sm font-semibold text-red-600">
             Delete Wholesaler
           </button>

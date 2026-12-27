@@ -851,12 +851,13 @@ export function TimesheetsScreen({
           stampedCount = rows.length
           // Review of #363: at most EXPORT_DELIVERY_CONCURRENCY PDFs built and backed up at once; every list below
           // follows the order of the people exported, never the order the uploads finished.
-          const built = await mapWithConcurrency(rows, EXPORT_DELIVERY_CONCURRENCY, async (row) => {
+          const built = await mapWithConcurrency(rows, EXPORT_DELIVERY_CONCURRENCY, async (row, index) => {
             try {
               const { pdf, fileName, taxIdsUnread } = await buildExportPdf(row.sheet.member, row.sheet.draft, row.sheet.period.start, row.sheet.period.end, [], row.sheet.documentId)
               let link: { fileName: string; url: string } | null = null
               try {
-                const url = await uploadFile(timesheetExportPath(organization.id, fileName), timesheetPdfBlob(pdf), 'application/pdf')
+                // The place in the list is part of the stored name: two people can have the same name.
+                const url = await uploadFile(timesheetExportPath(organization.id, `${index + 1}_${fileName}`), timesheetPdfBlob(pdf), 'application/pdf')
                 link = { fileName, url }
               } catch {
                 link = null

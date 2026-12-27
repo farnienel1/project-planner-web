@@ -21,8 +21,10 @@ export { organizationIdsMatch, type OrgAccessProbe }
 /** The company this browser last opened. iOS keeps its own choice in `cached_organizationId`. */
 export function readWebActiveOrg(userId: string): string | null {
   const key = webSessionOrganizationStorageKey(userId)
-  if (typeof localStorage === 'undefined' || !key) return null
+  if (!key) return null
+  // A browser that blocks site data throws as soon as its storage is asked for, so even that stands inside the try.
   try {
+    if (typeof localStorage === 'undefined') return null
     const value = localStorage.getItem(key)?.trim()
     return value || null
   } catch {
@@ -32,8 +34,9 @@ export function readWebActiveOrg(userId: string): string | null {
 
 export function writeWebActiveOrg(userId: string, organizationId: string): void {
   const key = webSessionOrganizationStorageKey(userId)
-  if (typeof localStorage === 'undefined' || !key || !organizationId) return
+  if (!key || !organizationId) return
   try {
+    if (typeof localStorage === 'undefined') return
     localStorage.setItem(key, organizationId)
   } catch {
     /* This page still uses the organisation it already loaded. */
@@ -43,8 +46,9 @@ export function writeWebActiveOrg(userId: string, organizationId: string): void 
 /** Account delete, and a remembered company they are not in (`openCompanyAgain`). Same-user sign-out must keep this key. */
 export function clearWebActiveOrg(userId: string): void {
   const key = webSessionOrganizationStorageKey(userId)
-  if (typeof localStorage === 'undefined' || !key) return
+  if (!key) return
   try {
+    if (typeof localStorage === 'undefined') return
     localStorage.removeItem(key)
   } catch {
     /* private mode */

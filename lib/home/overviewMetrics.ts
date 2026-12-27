@@ -149,5 +149,9 @@ export function loadSavedOverviewMetrics(uid: string): HomeOverviewMetricID[] {
 
 export function saveOverviewMetrics(uid: string, ids: HomeOverviewMetricID[]): void {
   if (typeof window === 'undefined') return
-  window.localStorage.setItem(homeOverviewMetricsStorageKey(uid), JSON.stringify(ids.slice(0, 3)))
+  try {
+    window.localStorage.setItem(homeOverviewMetricsStorageKey(uid), JSON.stringify(ids.slice(0, 3)))
+  } catch {
+    /* storage is full or blocked: the choice holds on this page */
+  }
 }

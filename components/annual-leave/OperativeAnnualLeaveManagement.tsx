@@ -513,7 +513,11 @@ export function OperativeAnnualLeaveManagement({
               <button
                 type="button"
                 className="rounded-xl border border-slate-200 py-2.5 text-sm font-semibold"
-                onClick={() => setDeclineTarget(null)}
+                onClick={() => {
+                  // The words were for this person: they never wait in the box for the next one.
+                  setDeclineTarget(null)
+                  setDeclineNote('')
+                }}
               >
                 Keep it
               </button>
