@@ -78,5 +78,9 @@ export function loadSavedQuickActionOrder(uid: string, user: User): string[] {
 
 export function saveQuickActionOrder(uid: string, ids: string[]): void {
   if (typeof window === 'undefined') return
-  window.localStorage.setItem(homeQuickActionOrderStorageKey(uid), JSON.stringify(ids))
+  try {
+    window.localStorage.setItem(homeQuickActionOrderStorageKey(uid), JSON.stringify(ids))
+  } catch {
+    /* storage is full or blocked: the order holds on this page */
+  }
 }

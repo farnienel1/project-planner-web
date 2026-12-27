@@ -14,6 +14,15 @@ export function homeCountStorageKey(kind: HomeCountKind, organizationId: string)
   return `pp.homeCount.v1:${kind}:${organizationId}`
 }
 
+/** This tab's storage, or none: a browser that blocks site data throws as soon as it is asked for. */
+export function homeCountStorage(): CountStorage | null {
+  try {
+    return typeof sessionStorage === 'undefined' ? null : sessionStorage
+  } catch {
+    return null
+  }
+}
+
 export function readRememberedHomeCount(
   storage: CountStorage | null | undefined,
   kind: HomeCountKind,

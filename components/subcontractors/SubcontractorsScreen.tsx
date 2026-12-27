@@ -15,6 +15,7 @@ import { canManageSubcontractors } from '@/lib/permissions'
 import { useCreateQuery } from '@/lib/navigation/useCreateQuery'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
 import { IosFormModal } from '@/components/ios/primitives'
+import { usePageOpen } from '@/lib/client/usePageOpen'
 import { SubcontractorDocumentsSection } from '@/components/subcontractors/SubcontractorDocumentsSection'
 import { tidyUkPostcodesInText } from '@/lib/maps/ukPostcode'
 import {
@@ -54,6 +55,7 @@ function firmHref(id: string | undefined, trade: string) {
 
 function SubcontractorsScreenInner({ selectedId }: { selectedId?: string }) {
   const router = useRouter()
+  const pageOpen = usePageOpen()
   const searchParams = useSearchParams()
   const { user, organization } = useAuthStore()
   const { subcontractors, loading, error, loadSubcontractors, saveSubcontractor, deleteSubcontractor } =
@@ -295,7 +297,7 @@ function SubcontractorsScreenInner({ selectedId }: { selectedId?: string }) {
             // A firm the current trade chip or search would hide is not selectable, so the page used to jump to
             // another firm and its documents panel (owner report 25 Nov). Show the saved firm.
             if (!subcontractorFirmMatches(next, search)) setSearch('')
-            router.push(firmHref(next.id, subcontractorFirmInTrade(next, trade) ? trade : SUBCONTRACTOR_ALL_TRADES))
+            if (pageOpen.current) router.push(firmHref(next.id, subcontractorFirmInTrade(next, trade) ? trade : SUBCONTRACTOR_ALL_TRADES))
           }}
           onDelete={
             subcontractors.some((row) => row.id === editor.id)
@@ -304,7 +306,7 @@ function SubcontractorsScreenInner({ selectedId }: { selectedId?: string }) {
                   if (!window.confirm(`Delete ${editor.name}?`)) return
                   await deleteSubcontractor(organization.id, editor.id)
                   setEditor(null)
-                  router.push(firmHref(undefined, trade))
+                  if (pageOpen.current) router.push(firmHref(undefined, trade))
                 }
               : undefined
           }
@@ -362,6 +364,7 @@ function FirmEditor({
       title={value.name ? 'Edit sub contractor' : 'New sub contractor'}
       error={refused}
       onCancel={onCancel}
+      saving={saving}
       footer={
         <button
           type="submit"
@@ -435,7 +438,10 @@ function FirmEditor({
         {onDelete ? (
           <button type="button" onClick={() => {
               setRefused(null)
-              void onDelete().catch((error: unknown) => setRefused(plainErrorMessage(error, 'Could not delete this sub contractor. Try again.')))
+              setSaving(true)
+              void onDelete()
+                .catch((error: unknown) => setRefused(plainErrorMessage(error, 'Could not delete this sub contractor. Try again.')))
+                .finally(() => setSaving(false))
             }} className="text-sm font-semibold text-red-600">
             Delete
           </button>
@@ -470,6 +476,7 @@ function OperativeEditor({
       title={value ? 'Edit operative' : 'Add operative'}
       error={refused}
       onCancel={onCancel}
+      saving={saving}
       footer={
         <button
           type="submit"

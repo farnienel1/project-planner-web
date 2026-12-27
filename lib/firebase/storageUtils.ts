@@ -6,7 +6,7 @@ import { healthSafetyFileStoragePath, taskFileStoragePath } from '@/lib/canonica
 import { profilePhotoStoragePath } from '@/lib/canonical/profilePhoto'
 import { storage, auth } from '@/lib/firebase/config'
 import { TimeoutError, isTimeoutError, withTimeout } from '@/lib/client/withTimeout'
-import { generatedStorageFileName } from '@/lib/security/uploadLimits'
+import { generatedStorageFileName, nextUploadMs } from '@/lib/security/uploadLimits'
 import { assertUploadAllowed } from '@/lib/security/uploadGuard'
 import { variationUploadStallReason } from '@/lib/variations/variationUploadStall'
 
@@ -310,8 +310,12 @@ export async function uploadVariationEvidenceFile(
   })
 }
 
+/** At most 80 characters, always with the ending: the upload check reads the kind of file from it. */
 export function sanitizeFileName(name: string): string {
-  return name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 80)
+  const safe = name.replace(/[^a-zA-Z0-9._-]/g, '_')
+  const ending = /\.[a-zA-Z0-9]{1,5}$/.exec(safe)?.[0] ?? ''
+  // Two dots in a row are refused, so a cut never ends on one.
+  return safe.length <= 80 ? safe : `${safe.slice(0, 80 - ending.length).replace(/\.+$/, '')}${ending}`
 }
 
 function generatedObjectName(originalName: string, uid: string): string {
@@ -335,12 +339,12 @@ export function healthSafetyFilePath(
   fileName: string
 ): string {
   // Rulebook §24.
-  return healthSafetyFileStoragePath({ organizationId, jobId: projectId, category, uid: auth.currentUser?.uid || 'web', fileName, nowMs: Date.now() })
+  return healthSafetyFileStoragePath({ organizationId, jobId: projectId, category, uid: auth.currentUser?.uid || 'web', fileName, nowMs: nextUploadMs() })
 }
 
 export function companyLogoPath(organizationId: string, fileName: string): string {
   // Rulebook 1.141.0 §24.
-  return companyLogoStoragePath({ organizationId, uid: auth.currentUser?.uid || 'web', fileName, nowMs: Date.now() })
+  return companyLogoStoragePath({ organizationId, uid: auth.currentUser?.uid || 'web', fileName, nowMs: nextUploadMs() })
 }
 
 /** iOS: organizations/{orgId}/userProfiles/{uid}/profile.jpg */
@@ -364,7 +368,7 @@ export function taskAttachmentPath(
   fileName: string
 ): string {
   // Rulebook §24.
-  return taskFileStoragePath({ organizationId, taskId, uid: auth.currentUser?.uid || 'web', fileName, nowMs: Date.now() })
+  return taskFileStoragePath({ organizationId, taskId, uid: auth.currentUser?.uid || 'web', fileName, nowMs: nextUploadMs() })
 }
 
 /** iOS: organizations/{orgId}/operatives/{operativeId}/qualifications/{qualificationId}/certificates/{uid}_{ts}.{ext} */

@@ -146,7 +146,7 @@ export function OperativeAnnualLeaveCalendar({
   const [changeSlot, setChangeSlot] = useState<HolidayTimeSlot>('FULL DAY')
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
-  const { decisionError, decide } = useLeaveDecision()
+  const { decisionError, decide, clearDecisionError } = useLeaveDecision()
 
   // Rulebook 1.40.0: this person's balance (PAYE days only), their adjustments, and who may adjust them.
   const timeZone = useOrganizationTimeZone()
@@ -253,6 +253,8 @@ export function OperativeAnnualLeaveCalendar({
       : null
 
   const handleDayClick = (day: Date) => {
+    // Words about the day before are not about this one.
+    clearDecisionError()
     const sod = startOfDay(day)
     if (selectedDay && isSameDay(selectedDay, sod)) {
       setSelectedDay(null)
@@ -389,6 +391,12 @@ export function OperativeAnnualLeaveCalendar({
     }
   }
 
+  /** The question stays open until the leave is removed, and says so itself when it was not. */
+  const askRemove = (booking: HolidayBooking) => {
+    clearDecisionError()
+    setPendingDelete(booking)
+  }
+
   const deleteAnnualLeave = async (booking: HolidayBooking) => {
     if (!organization?.id) return
     setSaving(true)
@@ -409,6 +417,7 @@ export function OperativeAnnualLeaveCalendar({
           operatives,
         }))
       }
+      setPendingDelete(null)
       setMessage('Annual leave removed.')
       if (approvedBooking?.id === booking.id) setSelectedDay(null)
       setTimeout(() => setMessage(null), 3000)
@@ -419,7 +428,6 @@ export function OperativeAnnualLeaveCalendar({
       throw error
     } finally {
       setSaving(false)
-      setPendingDelete(null)
     }
   }
 
@@ -587,7 +595,7 @@ export function OperativeAnnualLeaveCalendar({
           <button
             type="button"
             disabled={saving}
-            onClick={bookLeave}
+            onClick={() => decide(bookLeave())}
             className="mt-4 flex w-full items-center justify-center rounded-2xl bg-blue-600 py-3.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-60"
           >
             {saving ? 'Booking…' : 'Confirm annual leave booking'}
@@ -609,13 +617,13 @@ export function OperativeAnnualLeaveCalendar({
               <button
                 type="button"
                 disabled={saving || changeSlot === approvedBooking.timeSlot}
-                onClick={confirmChange}
+                onClick={() => decide(confirmChange())}
                 className="mt-4 flex w-full items-center justify-center rounded-2xl bg-blue-600 py-3.5 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-60"
               >
                 {saving ? 'Saving…' : 'Confirm annual leave booking change'}
               </button>
               <div className="mt-3">
-                <DeleteAnnualLeaveButton disabled={saving} onClick={() => setPendingDelete(approvedBooking)} />
+                <DeleteAnnualLeaveButton disabled={saving} onClick={() => askRemove(approvedBooking)} />
               </div>
             </>
           ) : (
@@ -667,6 +675,10 @@ export function OperativeAnnualLeaveCalendar({
         </div>
       )}
 
+      {decisionError && !pendingDelete ? (
+        <p role="alert" className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-950">{decisionError}</p>
+      ) : null}
+
       <div className="space-y-2">
         <p className="text-[11px] font-bold uppercase tracking-widest text-slate-400">
           Future annual leave · {futureBookings.length}
@@ -694,7 +706,7 @@ export function OperativeAnnualLeaveCalendar({
                 <button
                   type="button"
                   disabled={saving}
-                  onClick={() => setPendingDelete(booking)}
+                  onClick={() => askRemove(booking)}
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 disabled:opacity-60"
                   aria-label="Delete annual leave"
                   title="Delete annual leave"
@@ -707,17 +719,13 @@ export function OperativeAnnualLeaveCalendar({
               </div>
               {canDecide ? (
                 <div className="mt-3">
-                  <DeleteAnnualLeaveButton disabled={saving} onClick={() => setPendingDelete(booking)} />
+                  <DeleteAnnualLeaveButton disabled={saving} onClick={() => askRemove(booking)} />
                 </div>
               ) : null}
             </div>
           ))
         )}
       </div>
-
-      {decisionError ? (
-        <p role="alert" className="rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-950">{decisionError}</p>
-      ) : null}
 
       {message && (
         <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
@@ -732,14 +740,25 @@ export function OperativeAnnualLeaveCalendar({
             <p className="mt-1 text-sm text-slate-600">
               {person.displayName} · {formatLeaveRange(pendingDelete, bank.loaded ? bankDayKeys : null)}
             </p>
+            {decisionError ? (
+              <p role="alert" className="mt-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-950">{decisionError}</p>
+            ) : null}
             <div className="mt-4 grid grid-cols-2 gap-2">
-              <button type="button" className="rounded-xl border border-slate-200 py-2.5 text-sm font-semibold" onClick={() => setPendingDelete(null)}>
+              <button
+                type="button"
+                className="rounded-xl border border-slate-200 py-2.5 text-sm font-semibold"
+                onClick={() => {
+                  clearDecisionError()
+                  setPendingDelete(null)
+                }}
+              >
                 Keep it
               </button>
               <button
                 type="button"
-                className="rounded-xl bg-(--red) py-2.5 text-sm font-bold text-white"
-                onClick={() => void deleteAnnualLeave(pendingDelete)}
+                disabled={saving}
+                className="rounded-xl bg-(--red) py-2.5 text-sm font-bold text-white disabled:opacity-60"
+                onClick={() => decide(deleteAnnualLeave(pendingDelete))}
               >
                 Remove
               </button>
