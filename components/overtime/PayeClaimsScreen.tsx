@@ -89,6 +89,7 @@ import {
   storedFileBytes,
   updatePayeClaim,
 } from '@/lib/payeClaims/payeClaimsData'
+import { HeldWhileSaving } from '@/components/ui/HeldWhileSaving'
 import { ClaimEvidencePicker, EvidenceLinks, placeholderEvidence, resolveEvidenceSlots, slotsFromEvidence, type EvidenceSlot } from '@/components/claims/ClaimEvidencePicker'
 import { CustomRangeForm, ListTile, NavBar, Tile, isPaye, orgLogo, overtimeHref, personName, selfEmployedText } from '@/components/overtime/overtimeUi'
 import { Card, EmptyState, Note, PageShell } from '@/components/ui/page'
@@ -714,6 +715,7 @@ function ClaimSheet(props: {
           <b>{heading}</b>
           <span style={{ width: 60 }} />
         </div>
+        <HeldWhileSaving saving={saving}>
         <label className="small">
           {priceWork ? 'Price work name' : 'Expense name'}
           <input className="pu-inp" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
@@ -764,6 +766,7 @@ function ClaimSheet(props: {
           {priceWork ? PRICE_WORK_AMOUNT_LABEL : EXPENSE_AMOUNT_LABEL} ({currency})
           <input className="pu-inp" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={formatMoney(0, currency)} />
         </label>
+        </HeldWhileSaving>
         <ClaimEvidencePicker
           organizationId={organizationId}
           ownerId={subject.id}

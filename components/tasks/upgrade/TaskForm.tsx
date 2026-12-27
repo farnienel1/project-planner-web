@@ -35,6 +35,7 @@ import { useTaskUploads } from '@/lib/tasks/useTaskUploads'
 import { allAssignedManagerIds, allAssignedOperativeIds } from '@/lib/tasks/projectTaskFilters'
 import { completionFileLabel } from '@/lib/tasks/completionFiles'
 import type { ProjectTask, ProjectTaskPriority, ProjectTaskStatus } from '@/types'
+import { HeldWhileSaving } from '@/components/ui/HeldWhileSaving'
 import { AttachmentViewer, ConfirmDialog, TaskDialog, type ViewerFile } from './TaskDialog'
 import { TaskFilesField } from './TaskFilesField'
 import { TaskPeopleField } from './TaskPeopleField'
@@ -300,6 +301,7 @@ export function TaskForm({
         onClose={close}
         footer={footer}
       >
+        <HeldWhileSaving saving={saving}>
         <div className="tk-field">
           <label className="tk-label" htmlFor="tk-title">
             {TASK_COPY.form.titleLabel}
@@ -487,6 +489,7 @@ export function TaskForm({
           {editing && rows.length > 0 ? <span className="tk-help">{TASK_COPY.form.checklistEditHelper}</span> : null}
           {errors.checklist ? <span className="tk-error" role="alert">{errors.checklist}</span> : null}
         </div>
+        </HeldWhileSaving>
 
         <TaskFilesField
           label={TASK_COPY.form.attachmentsLabel}
@@ -558,7 +561,7 @@ export function TaskForm({
                   key={option}
                   type="button"
                   aria-pressed={status === option}
-                  disabled={task?.status === 'Completed'}
+                  disabled={saving || task?.status === 'Completed'}
                   onClick={() => setStatus(option as ProjectTaskStatus)}
                 >
                   {taskStatusLabel(option)}

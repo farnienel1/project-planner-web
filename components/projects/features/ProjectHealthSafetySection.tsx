@@ -1387,7 +1387,7 @@ export function ProjectHealthSafetySection({
           }
         >
           <HsHero title="Upload a custom talk" subtitle="It stays with this job’s library" tone="blue" />
-          <form id="hs-upload-talk-form" onSubmit={submitUploadTalk} className="space-y-4">
+          <form id="hs-upload-talk-form" inert={uploading} onSubmit={submitUploadTalk} className="space-y-4">
             <HsSectionLabel extra={<span className="text-[10px] font-medium text-[#A32D2D]">REQUIRED</span>}>
               Talk
             </HsSectionLabel>
@@ -1607,7 +1607,7 @@ export function ProjectHealthSafetySection({
           }
         >
           <HsHero title="Upload RAMS" subtitle="You can add more than one copy for this job" tone="blue" />
-          <form id="hs-upload-rams-form" onSubmit={addRams} className="space-y-4">
+          <form id="hs-upload-rams-form" inert={uploading} onSubmit={addRams} className="space-y-4">
             <HsSectionLabel extra={<span className="text-[10px] font-medium text-[#A32D2D]">REQUIRED</span>}>
               Title
             </HsSectionLabel>
@@ -1645,7 +1645,7 @@ export function ProjectHealthSafetySection({
           }
         >
           <HsHero title="Add Trade / Site Doc" subtitle="Policies, COSHH, permits and supporting files" tone="blue" />
-          <form id="hs-upload-other-form" onSubmit={addOther} className="space-y-4">
+          <form id="hs-upload-other-form" inert={uploading} onSubmit={addOther} className="space-y-4">
             <HsSectionLabel>Trade</HsSectionLabel>
             <HsChipRow chips={RAMS_TRADES} selected={otherTrade} onSelect={setOtherTrade} />
             <HsSectionLabel>Category</HsSectionLabel>

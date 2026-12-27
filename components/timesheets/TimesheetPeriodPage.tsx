@@ -243,6 +243,7 @@ import {
 } from '@/lib/canonical'
 import { useOrganizationCurrency } from '@/lib/stores/organizationDocumentStore'
 import { useHolidayStore } from '@/lib/stores/holidayStore'
+import { HeldWhileSaving } from '@/components/ui/HeldWhileSaving'
 import { ClaimEvidencePicker, EvidenceLinks, resolveEvidenceSlots, slotsFromEvidence, type EvidenceSlot } from '@/components/claims/ClaimEvidencePicker'
 import { deleteOwnClaimFiles, discardClaimEvidence, storedFileBytes } from '@/lib/payeClaims/payeClaimsData'
 import { PDF_LOAD_FAILED_MESSAGE, loadExportModule } from '@/lib/pdf/loadExportModule'
@@ -4137,6 +4138,7 @@ function ExtraForm({
           </PuButton>
         </div>
         <div className="pu-modal-b">
+          <HeldWhileSaving saving={saving}>
           <label className="pu-form-label">
             {mode === 'expense' ? 'Expense name' : 'Price work name'}
             <input value={title} onChange={(e) => setTitle(e.target.value)} className="pu-inp" />
@@ -4228,6 +4230,7 @@ function ExtraForm({
               ) : null}
             </div>
           ) : null}
+          </HeldWhileSaving>
           {startExpense?.receiptName && (startExpense.evidence?.length ?? 0) === 0 ? (
             <span className="pu-sub">
               {startExpense.receiptName} · {CLAIM_EVIDENCE_LEGACY_RECEIPT_NOTE}

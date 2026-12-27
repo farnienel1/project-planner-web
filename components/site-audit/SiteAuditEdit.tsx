@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from 'react'
 import { FormInput, FormLabel, FormTextarea } from '@/components/forms/FormShell'
 import { SiteAuditFieldCounter } from '@/components/site-audit/SiteAuditFieldCounter'
 import { SITE_AUDIT_TYPES } from '@/components/projects/features/featureUi'
+import { HeldWhileSaving } from '@/components/ui/HeldWhileSaving'
 import { Modal, PuButton } from '@/components/ui/page'
 import { useToast } from '@/components/ui/ToastProvider'
 import {
@@ -171,6 +172,7 @@ function SiteAuditEditForm({ audit, organizationId, user, onClose }: { audit: Si
         </PuButton>
       }
     >
+      <HeldWhileSaving saving={saving}>
       <label className="block">
         <FormLabel>Audit type</FormLabel>
         <select className="pu-inp" value={next.type} onChange={(e) => setNext({ ...next, type: e.target.value })}>
@@ -220,6 +222,7 @@ function SiteAuditEditForm({ audit, organizationId, user, onClose }: { audit: Si
         </div>
       ))}
       <PhotoButton label="Add photos" multiple disabled={saving || preparing} onPick={(files) => void pick(files)} />
+      </HeldWhileSaving>
       {preparing ? <p className="text-sm font-semibold text-(--ink2)">Preparing photos…</p> : null}
       {error ? (
         <p role="alert" className="text-sm font-semibold text-(--red)">
