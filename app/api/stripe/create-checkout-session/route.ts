@@ -20,7 +20,8 @@ import {
 import { clampString, isValidEmail, isValidUuid } from '@/lib/security/validation'
 import { bearerToken, firestoreGet, firestorePatch, readString, restFieldsToPlain } from '@/lib/owner/firestoreRest'
 import { requireOrgAccessForUser } from '@/lib/security/requireOrgAccess'
-import { CHECKOUT_SUBMIT_MESSAGE, checkoutPurchaseEmailKind, parseOrgBilling } from '@/lib/stripe/billing'
+import { CHECKOUT_SUBMIT_MESSAGE, checkoutPurchaseEmailKind } from '@/lib/stripe/billing'
+import { companyStripeBilling } from '@/lib/stripe/companyStripe'
 import { checkoutIntegrationIdentifier, stripeRequestKey } from '@/lib/stripe/requestKey'
 import { firestoreValue } from '@/lib/stripe/writeOrgBilling'
 
@@ -77,8 +78,8 @@ export async function POST(request: NextRequest) {
     if (!orgDoc) return jsonError('Organisation not found', 404)
     const orgData = restFieldsToPlain(orgDoc.fields)
 
-    const billing = parseOrgBilling(orgData)
     const stripe = getStripe()
+    const billing = await companyStripeBilling(stripe, orgData, organizationId)
     if (billing?.stripeCustomerId && billing.stripeSubscriptionId) {
       const existing = await stripe.subscriptions
         .retrieve(billing.stripeSubscriptionId)
