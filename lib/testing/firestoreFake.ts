@@ -166,7 +166,10 @@ const firestore = {
   }),
   queryEqual: (a: Query, b: Query) => JSON.stringify(a) === JSON.stringify(b),
   setDoc: (ref: Ref, data: Data, options?: { merge?: boolean }) => sent(() => write(options?.merge ? 'merge' : 'set', ref.path, data)),
-  updateDoc: async (ref: Ref, data: Data) => write('update', ref.path, data),
+  updateDoc: async (ref: Ref, data: Data) => {
+    if (weakSignal.held) await weakSignal.held
+    write('update', ref.path, data)
+  },
   deleteDoc: async (ref: Ref) => void store.delete(ref.path),
   // All or nothing: the writes are kept until the body ends, and none is made when one of them is refused.
   runTransaction: async (_db: unknown, body: (transaction: unknown) => Promise<unknown>) => {

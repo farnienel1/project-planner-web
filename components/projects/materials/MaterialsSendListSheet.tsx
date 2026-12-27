@@ -5,6 +5,7 @@
 
 import { pluralize } from '@/lib/utils/pluralize'
 import { plainErrorMessage } from '@/lib/errors/plainError'
+import { MATERIAL_SEND_NOT_RECORDED, materialSendNotRecorded } from '@/lib/materials/recordSend'
 import { MATERIAL_ORDER_TYPED_RECIPIENTS_MAX, MATERIAL_ORDER_TYPED_RECIPIENTS_MESSAGE } from '@/lib/canonical/materialOrderAccess'
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
@@ -78,6 +79,8 @@ type Props = {
   onSent: () => void
 }
 
+const sentTitle = (type: MaterialSendRequestType) => (type === 'quote' ? 'Quote sent' : 'Order placed')
+
 export function MaterialsSendListSheet({
   project,
   materials,
@@ -111,6 +114,7 @@ export function MaterialsSendListSheet({
     requestType: MaterialSendRequestType
     itemCount: number
     recipientCount: number
+    notRecorded: boolean
   } | null>(null)
   const [countryCode, setCountryCode] = useState('GB')
   const [cutOffLabel, setCutOffLabel] = useState(() => formatMaterialCutOffClock(resolveMaterialCutOffClock({})))
@@ -400,8 +404,9 @@ export function MaterialsSendListSheet({
       }
       if (payload.messageIds?.length) console.info('[materials/send] email ids', payload.messageIds)
 
-      try {
-        await saveSendRecord(organization.id, {
+      // The email has gone: the history and the lines' marks are saved side by side, and the page never waits on them for ever.
+      const recording = [
+        saveSendRecord(organization.id, {
           id: newUuid(),
           projectId: project.id,
           requestType: type,
@@ -421,16 +426,19 @@ export function MaterialsSendListSheet({
             brand: item.brand,
             productCode: item.productCode,
           })),
-        })
-        await updateMaterialWorkflowStatuses(
+        }),
+        updateMaterialWorkflowStatuses(
           organization.id,
           items.map((item) => item.id),
           type
-        )
-      } catch (persistErr: unknown) {
-        console.error('[materials/send] email sent; history write failed', persistErr)
-      }
-      setConfirmation({ requestType: type, itemCount: items.length, recipientCount: payload.sent ?? recipients.length })
+        ),
+      ]
+      for (const save of recording) save.catch((persistErr: unknown) => console.error('[materials/send] email sent; it was not recorded', persistErr))
+      const notRecorded = await materialSendNotRecorded(recording, () => {
+        setConfirmation((shown) => shown && { ...shown, notRecorded: true })
+        toast(`${sentTitle(type)}. ${MATERIAL_SEND_NOT_RECORDED}`)
+      })
+      setConfirmation({ requestType: type, itemCount: items.length, recipientCount: payload.sent ?? recipients.length, notRecorded })
     } catch (err: unknown) {
       const raw = err instanceof Error ? err.message : ''
       const said = materialSendFailureMessage(raw)
@@ -446,11 +454,16 @@ export function MaterialsSendListSheet({
         <div className="w-full max-w-lg rounded-2xl bg-white p-8 text-center shadow-xl">
           <CheckCircleIcon className="mx-auto h-14 w-14 text-[#0F6E56]" />
           <p className="mt-4 text-xl font-semibold text-slate-900">
-            {confirmation.requestType === 'quote' ? 'Quote sent' : 'Order placed'}
+            {sentTitle(confirmation.requestType)}
           </p>
           <p className="mt-2 text-sm text-slate-500">
             Sent to {pluralize(confirmation.recipientCount, 'recipient')} · {pluralize(confirmation.itemCount, 'item')}
           </p>
+          {confirmation.notRecorded ? (
+            <p className="mt-2 text-sm text-red-600" role="alert">
+              {MATERIAL_SEND_NOT_RECORDED}
+            </p>
+          ) : null}
           <button
             type="button"
             onClick={() => {
