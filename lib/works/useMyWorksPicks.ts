@@ -8,8 +8,9 @@
  */
 import { plainErrorMessage } from '@/lib/errors/plainError'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { doc, onSnapshot, serverTimestamp, setDoc } from 'firebase/firestore'
+import { doc, serverTimestamp, setDoc } from 'firebase/firestore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
+import { listenToDocument } from '@/lib/firebase/firstAnswer'
 import {
   MY_WORKS_PICKS_COLLECTION,
   hasMyWorksList,
@@ -48,7 +49,7 @@ export function useMyWorksPicks(organizationId: string | null | undefined, uid: 
   }
   useEffect(() => {
     if (!key || !organizationId || !uid) return
-    const unsubscribe = onSnapshot(
+    const unsubscribe = listenToDocument(
       doc(getFirebaseDb(), 'organizations', organizationId, MY_WORKS_PICKS_COLLECTION, uid),
       (snap) => setState({ picks: parseMyWorksPicks(snap.exists() ? snap.data() : null), loaded: true, error: null, key }),
       (error) => setState({ picks: NEVER_SAVED, loaded: true, error: plainErrorMessage(error, 'Could not load your list'), key })

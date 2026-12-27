@@ -19,6 +19,7 @@ import { documentAfterWrite, MissingDocumentError, savePartialDocument } from '@
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 import { dateFromDayKeyInZone, dayKeyInZone } from '@/lib/orgTime/zoneTime'
 import { db } from '@/lib/firebase/config'
+import { listenToList } from '@/lib/firebase/firstAnswer'
 import { withAuthReadRetry } from '@/lib/firebase/waitForAuthToken'
 import type { MaterialSendRecord, ProjectMaterialLine } from '@/types'
 import { newUuid } from '@/lib/firebase/firestoreUtils'
@@ -322,7 +323,7 @@ export const useMaterialProjectStore = create<MaterialProjectState>((set, get) =
     const current = () => organizationContextStillCurrent(organizationId, captured)
     if (splitByJob(get().materials, projectId).own.length === 0 || materialsOrgId !== organizationId) set({ loading: true, error: null })
 
-    const unsubscribeMaterials = onSnapshot(
+    const unsubscribeMaterials = listenToList(
       jobRowsQuery(organizationId, 'materials', projectId),
       (snapshot) => {
         if (!current()) return
@@ -349,7 +350,7 @@ export const useMaterialProjectStore = create<MaterialProjectState>((set, get) =
       return unsubscribeMaterials
     }
 
-    const unsubscribeSends = onSnapshot(
+    const unsubscribeSends = listenToList(
       jobRowsQuery(organizationId, 'materialSendRecords', projectId),
       (snapshot) => {
         if (!current()) return

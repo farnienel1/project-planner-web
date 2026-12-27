@@ -13,7 +13,6 @@ import {
   getDocs,
   getDocsFromServer,
   limit,
-  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -73,6 +72,7 @@ import {
   STORED_DATE_UNREAD_MESSAGE,
 } from '@/lib/canonical'
 import { auth, db, storage } from '@/lib/firebase/config'
+import { listenToList } from '@/lib/firebase/firstAnswer'
 import { saveOwnReport } from '@/lib/firebase/newRecordWrite'
 import { uploadFile } from '@/lib/firebase/storageUtils'
 import { fileExtension } from '@/lib/security/uploadLimits'
@@ -102,7 +102,7 @@ export function listenPayeClaims(
   onError?: (error: Error) => void
 ): Unsubscribe {
   const q = query(collection(db, 'organizations', organizationId, COLLECTION[kind]), where('userId', '==', userId))
-  return onSnapshot(
+  return listenToList(
     q,
     (snap) => {
       if (unreadDates(kind, snap.docs)) return onError?.(new Error(STORED_DATE_UNREAD_MESSAGE))
@@ -165,7 +165,7 @@ export function listenPersonPayeClaims(
     const key = `personUserId:${personUserId}`
     ids.push(key)
     stops.push(
-      onSnapshot(
+      listenToList(
         query(collection(db, 'organizations', organizationId, COLLECTION[kind]), where('personUserId', '==', personUserId)),
         (snap) => {
           if (unreadDates(kind, snap.docs)) return onError?.(new Error(STORED_DATE_UNREAD_MESSAGE))
@@ -208,7 +208,7 @@ export function listenPayeClaimReviews(
   if (ids[0]) queries.push({ key: `personUserId:${ids[0]}`, field: 'personUserId' })
   const keys = queries.map((row) => row.key)
   const stops = queries.map(({ key: id, field }) =>
-    onSnapshot(
+    listenToList(
       query(collection(db, 'organizations', organizationId, PAYE_CLAIM_REVIEWS_COLLECTION), where(field, '==', field === 'userId' ? id : ids[0])),
       (snap) => {
         byId.set(id, snap.docs.map((row) => parsePayeClaimReviewDocument(row.id, row.data())))
@@ -248,7 +248,7 @@ export function listenPayeClaimReports(
   onError?: (error: Error) => void
 ): Unsubscribe {
   const q = query(collection(db, 'organizations', organizationId, PAYE_CLAIM_REPORTS_COLLECTION), where('userId', '==', userId))
-  return onSnapshot(
+  return listenToList(
     q,
     (snap) => onChange(snap.docs.map((row) => parsePayeClaimReportDocument(row.id, row.data()))),
     (error) => onError?.(error)
@@ -447,7 +447,7 @@ export function listenPersonalSiteAudits(
   onError?: (error: Error) => void
 ): Unsubscribe {
   const q = query(collection(db, 'organizations', organizationId, PERSONAL_SITE_AUDITS_COLLECTION), where('ownerUserId', '==', ownerUserId))
-  return onSnapshot(
+  return listenToList(
     q,
     (snap) => onChange(snap.docs.map((row) => parsePersonalSiteAuditDocument(row.id, row.data(), { timeZone }))),
     (error) => onError?.(error)

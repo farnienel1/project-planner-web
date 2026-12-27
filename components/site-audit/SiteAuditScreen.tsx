@@ -635,7 +635,7 @@ export function SiteAuditScreen() {
     loadAudits(organization.id)
     loadProjects(organization.id)
     loadSmallWorks(organization.id)
-  }, [organization, loadAudits, loadProjects, loadSmallWorks])
+  }, [organization?.id, loadAudits, loadProjects, loadSmallWorks])
 
   if (loading) return <LoadingSpinner />
 
@@ -845,7 +845,7 @@ export function SiteAuditNewScreen() {
     if (!organization?.id) return
     loadProjects(organization.id)
     loadSmallWorks(organization.id)
-  }, [organization, loadProjects, loadSmallWorks])
+  }, [organization?.id, loadProjects, loadSmallWorks])
 
   // Rulebook 1.21.0 (`worksListMembership`): every document of the catalogue, live or not.
   const catalogue = source === 'projects' ? worksListMembership(projects, 'projects') : worksListMembership(smallWorks, 'smallWorks')

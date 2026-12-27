@@ -31,7 +31,7 @@ export function FirestoreCatalogPage({
     if (organization?.id) {
       loadCatalog(organization.id, collectionKey)
     }
-  }, [organization, collectionKey, loadCatalog])
+  }, [organization?.id, collectionKey, loadCatalog])
 
   const handleAdd = async (event: FormEvent) => {
     event.preventDefault()

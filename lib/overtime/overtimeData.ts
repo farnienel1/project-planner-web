@@ -64,6 +64,7 @@ import {
   STORED_DATE_UNREAD_MESSAGE,
 } from '@/lib/canonical'
 import { auth, db } from '@/lib/firebase/config'
+import { waitsForServer } from '@/lib/firebase/firstAnswer'
 import { saveOwnReport } from '@/lib/firebase/newRecordWrite'
 import { isMetadataOnlySnapshot } from '@/lib/firebase/orgCollectionMerge'
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
@@ -151,6 +152,8 @@ function listenRows(
     source,
     { includeMetadataChanges: true },
     (snap) => {
+      // An empty copy of this browser is not "none": nothing is given until the server has answered.
+      if (waitsForServer({ rows: snap.docs.length, held: 0, fromCache: snap.metadata.fromCache, deliveredBefore: delivered })) return
       const metadataOnly = isMetadataOnlySnapshot({ documentChangeCount: snap.docChanges().length, deliveredBefore: delivered })
       delivered = true
       if (!metadataOnly) onRows(snap.docs)

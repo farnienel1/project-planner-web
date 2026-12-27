@@ -19,7 +19,7 @@ export default function OperativeAnnualLeavePage() {
     loadBookings(organization.id)
     loadOperatives(organization.id)
     loadUsers(organization.id)
-  }, [organization, loadBookings, loadOperatives, loadUsers])
+  }, [organization?.id, loadBookings, loadOperatives, loadUsers])
 
   if (bookingsLoading || operativesLoading || usersLoading) return <LoadingSpinner />
 

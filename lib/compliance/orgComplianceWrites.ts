@@ -7,9 +7,10 @@
  * added on another device meanwhile is kept. Admins only (firestore.rules / storage.rules enforce it).
  */
 
-import { doc, getDocFromServer, onSnapshot, runTransaction, serverTimestamp } from 'firebase/firestore'
+import { doc, getDocFromServer, runTransaction, serverTimestamp } from 'firebase/firestore'
 import { deleteObject, getDownloadURL, ref } from 'firebase/storage'
 import { db, storage } from '@/lib/firebase/config'
+import { listenToDocument } from '@/lib/firebase/firstAnswer'
 import { uploadFile } from '@/lib/firebase/storageUtils'
 import { assertUploadAllowed } from '@/lib/security/uploadGuard'
 import { prepareClientUpload } from '@/lib/security/stripPhotoLocation'
@@ -45,7 +46,7 @@ export function subscribeOrgComplianceDocuments(
   onData: (documents: OrgComplianceDocuments) => void,
   onError: (error: Error) => void
 ): () => void {
-  return onSnapshot(
+  return listenToDocument(
     complianceRef(organizationId),
     (snap) => onData(parseOrgComplianceDocuments(snap.exists() ? (snap.data() as Record<string, unknown>) : null, { organizationId })),
     (error) => onError(error)

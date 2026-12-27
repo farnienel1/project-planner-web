@@ -69,6 +69,8 @@ type Filter = VariationListFilter
 const STATUS_HUE: Record<VariationStatus, string> = { open: 'warn', submitted: 'green', closed: 'lib' }
 const STATUS_LABEL: Record<VariationStatus, string> = { open: 'Open', submitted: 'Submitted', closed: 'Closed' }
 
+const TRACKER_NOT_LOADED = 'Variation numbering settings did not load. Check the connection and reload before adding variations.'
+
 function displayUser(user: { firstName?: string; surname?: string; email?: string } | null): string {
   if (!user) return 'Someone'
   return personSignatureName(user) || 'Someone'
@@ -99,6 +101,8 @@ export function VariationsWorkspace({
   const filters = VARIATION_LIST_FILTERS
   const [search, setSearch] = useState('')
   const [loading, setLoading] = useState(true)
+  /** Each place a variation of this job can be kept has answered: one that is not among the rows is not there. */
+  const [complete, setComplete] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState<Variation | null | 'new'>(null)
   const [openId, setOpenId] = useState<string | null>(null)
@@ -139,22 +143,28 @@ export function VariationsWorkspace({
       .then(setTrades)
       .catch((err) => console.warn('[variations] trades did not load', err))
     // The tracker decides numbering: a failed read is shown, never treated as "no tracker".
-    const trackerFailed = () =>
-      setError('Variation numbering settings did not load. Check the connection and reload before adding variations.')
-    loadVariationTracker(organization.id, project.id).then(setTracker).catch(trackerFailed)
+    const trackerFailed = () => setError(TRACKER_NOT_LOADED)
+    const trackerRead = (next: VariationTracker) => {
+      setTracker(next)
+      // Read after all (the signal is back).
+      setError((shown) => (shown === TRACKER_NOT_LOADED ? null : shown))
+    }
+    loadVariationTracker(organization.id, project.id).then(trackerRead).catch(trackerFailed)
     const unsubRows = subscribeParentVariations(
       organization.id,
       project.id,
-      (next) => {
+      (next, answered) => {
         setRows(next)
-        setLoading(false)
+        setComplete(answered)
+        if (answered || next.length > 0) setLoading(false)
       },
       () => {
         setError('Variations did not load. Check the connection and try again.')
+        setComplete(true)
         setLoading(false)
       }
     )
-    const unsubTracker = subscribeVariationTracker(organization.id, project.id, setTracker, trackerFailed)
+    const unsubTracker = subscribeVariationTracker(organization.id, project.id, trackerRead, trackerFailed)
     return () => {
       unsubRows()
       unsubTracker()
@@ -168,12 +178,13 @@ export function VariationsWorkspace({
     const wanted = params.get('open')?.trim().toLowerCase()
     if (!wanted) return
     const row = rows.find((item) => item.id.toLowerCase() === wanted && !item.isDeleted)
+    if (!row && !complete) return
     // eslint-disable-next-line react-hooks/set-state-in-effect -- acts on the ?open= query (outside React) once the rows have loaded, then strips it from the URL
     if (row) setOpenId(row.id)
     params.delete('open')
     const rest = params.toString()
     window.history.replaceState(null, '', `${window.location.pathname}${rest ? `?${rest}` : ''}`)
-  }, [loading, rows])
+  }, [loading, complete, rows])
 
   // A link with ?edit={id} opens that variation's editor once it has loaded (the tracker's "Edit items" used this
   // until 7 Dec; it now opens the same editor over the tracker. Kept for links already shared or bookmarked.)
@@ -183,12 +194,13 @@ export function VariationsWorkspace({
     const id = params.get('edit')
     if (!id) return
     const row = rows.find((item) => item.id === id && !item.isDeleted)
+    if (!row && !complete) return
     // eslint-disable-next-line react-hooks/set-state-in-effect -- acts on the ?edit= query (outside React) once the rows have loaded, then strips it from the URL
     if (row && canEditVariationContent(user, project, managers)) setEditing(row)
     params.delete('edit')
     const rest = params.toString()
     window.history.replaceState(null, '', `${window.location.pathname}${rest ? `?${rest}` : ''}`)
-  }, [loading, rows, user, project, managers])
+  }, [loading, complete, rows, user, project, managers])
 
   const live = useMemo(() => rows.filter((row) => !row.isDeleted), [rows])
   // Rulebook 1.52.0: every figure is `variationListTotals` / `variationTotals`.

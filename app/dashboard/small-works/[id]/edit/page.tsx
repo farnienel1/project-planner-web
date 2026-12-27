@@ -27,7 +27,7 @@ export default function EditSmallWorkPage() {
         setMissing(found ? null : 'Small work not found.')
       })
       .catch((error: unknown) => setMissing(notShownMessage(error, 'Small work not found.', 'Could not load this small work.')))
-  }, [organization, params.id, getProject])
+  }, [organization?.id, params.id, getProject])
 
   return (
     <WorkFormGate kind="smallWorks" mode="edit" href={`/dashboard/small-works/${String(params.id || '')}`}>

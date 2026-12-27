@@ -7,9 +7,10 @@
 
 import { plainErrorMessage } from '@/lib/errors/plainError'
 import { create } from 'zustand'
-import { doc, FieldPath, onSnapshot, runTransaction, serverTimestamp, setDoc, Timestamp, updateDoc, type Unsubscribe } from 'firebase/firestore'
+import { doc, FieldPath, runTransaction, serverTimestamp, setDoc, Timestamp, updateDoc, type Unsubscribe } from 'firebase/firestore'
 import { deadlineAssignedProjectIds, type DeadlineAssignmentWriteFields } from '@/lib/canonical/workDocumentReaders'
 import { db } from '@/lib/firebase/config'
+import { listenToDocument } from '@/lib/firebase/firstAnswer'
 import { liveResultStillCurrent } from '@/lib/firebase/liveResult'
 import { watchOrgDocument } from '@/lib/firebase/watchOrgQuery'
 import { parseFirestoreDate } from '@/lib/firebase/firestoreUtils'
@@ -106,7 +107,7 @@ export const useDeadlineStore = create<DeadlineState>((set, get) => ({
     set({ loading: true, error: null, projectKey })
     await new Promise<void>((resolve) => {
       let first = true
-      deadlineUnsub = onSnapshot(
+      deadlineUnsub = listenToDocument(
         deadlinesRef(organizationId, projectId, isSmallWorks),
         (snap) => {
           const done = () => {

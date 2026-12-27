@@ -10,7 +10,6 @@ import {
   getDocFromServer,
   getDocs,
   limit,
-  onSnapshot,
   query,
   runTransaction,
   serverTimestamp,
@@ -33,6 +32,7 @@ import {
   variationSaveRowOf,
   variationToFirestore,
 } from '@/lib/variations/variationCodec'
+import { listenToDocument, listenToList } from '@/lib/firebase/firstAnswer'
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
 import {
   documentBool,
@@ -78,6 +78,7 @@ import {
 import type { DocumentWriteFields } from '@/lib/canonical/peopleDocuments'
 import { documentAfterWrite, firestoreUpdateFields, MissingDocumentError } from '@/lib/firebase/partialWrite'
 import { rulebookRoster } from '@/lib/staff/rulebookPeople'
+import { isPermissionDenied } from '@/lib/people/formerPeople'
 import type { User } from '@/types'
 import {
   type Variation,
@@ -508,7 +509,7 @@ export function subscribeParentVariations(
     onRows(kept, answered.size === 3)
   }
   const unsubs = [
-    onSnapshot(
+    listenToList(
       jobVariationsQuery(organizationId, parentId),
       (snap) => {
         // A denied collection write stays in the local cache until the server answers.
@@ -523,7 +524,7 @@ export function subscribeParentVariations(
         publish('collection')
       }
     ),
-    onSnapshot(
+    listenToDocument(
       settingsLogRef(organizationId, parentId),
       (snap) => {
         sources.fallback = snap.exists()
@@ -533,7 +534,7 @@ export function subscribeParentVariations(
       },
       (error) => onError?.(error)
     ),
-    onSnapshot(
+    listenToList(
       query(collection(db!, 'organizations', organizationId, 'settings'), where('recordType', '==', 'variationItem')),
       (snap) => {
         sources.items = itemCopiesOfJob(snap.docs, parentId)
@@ -556,11 +557,12 @@ const lastOrgVariationRows = new Map<string, Variation[]>()
  */
 export function subscribeOrganisationVariations(
   organizationId: string,
-  onRows: (rows: Variation[]) => void,
+  /** `answered`: each of the three places a variation can be kept has answered, so no rows means "none". */
+  onRows: (rows: Variation[], answered: boolean) => void,
   onError?: (error: Error) => void
 ): Unsubscribe {
   if (!db) {
-    onRows(lastOrgVariationRows.get(organizationId) ?? [])
+    onRows(lastOrgVariationRows.get(organizationId) ?? [], true)
     return () => {}
   }
   const sources = {
@@ -568,36 +570,39 @@ export function subscribeOrganisationVariations(
     fallback: [] as Variation[],
     items: [] as Variation[],
   }
-  const publish = () => {
+  const answered = new Set<keyof typeof sources>()
+  const publish = (from: keyof typeof sources) => {
+    answered.add(from)
     const next = mergeVariationSources(sources.collection, sources.fallback, sources.items)
     const kept = retainLoadedRows(lastOrgVariationRows.get(organizationId) ?? [], next)
     lastOrgVariationRows.set(organizationId, kept)
-    onRows(kept)
+    onRows(kept, answered.size === 3)
   }
   const settings = collection(db, 'organizations', organizationId, 'settings')
   const unsubs = [
-    onSnapshot(
+    listenToList(
       variationsCollection(organizationId),
       (snap) => {
-        if (snap.metadata.hasPendingWrites) return
+        if (snap.metadata.hasPendingWrites) return publish('collection')
         sources.collection = snap.docs.map((entry) =>
           variationFromFirestore(entry.id, entry.data() as Record<string, unknown>)
         )
-        publish()
+        publish('collection')
       },
-      (error) => onError?.(error)
+      // The security rules give this list per job only; every save also writes the settings copies read below.
+      (error) => (isPermissionDenied(error) ? publish('collection') : onError?.(error))
     ),
-    onSnapshot(
+    listenToList(
       query(settings, where('recordType', '==', 'variationLog')),
       (snap) => {
         sources.fallback = snap.docs.flatMap((entry) =>
           variationsFromMaps(fallbackItemMaps(entry.data() as Record<string, unknown>))
         )
-        publish()
+        publish('fallback')
       },
       (error) => onError?.(error)
     ),
-    onSnapshot(
+    listenToList(
       query(settings, where('recordType', '==', 'variationItem')),
       (snap) => {
         sources.items = snap.docs.flatMap((entry) => {
@@ -605,7 +610,7 @@ export function subscribeOrganisationVariations(
           const rawId = (typeof data.id === 'string' && data.id) || entry.id.replace(/^variationItem_/, '')
           return [variationFromFirestore(rawId, data)]
         })
-        publish()
+        publish('items')
       },
       (error) => onError?.(error)
     ),
@@ -630,7 +635,7 @@ export function subscribeVariationTracker(
     onTracker(emptyTracker(parentId, 'project'))
     return () => {}
   }
-  return onSnapshot(
+  return listenToDocument(
     trackerRef(organizationId, parentId),
     (snap) => {
       onTracker(trackerFromFirestore(parentId, snap.exists() ? (snap.data() as Record<string, unknown>) : undefined))

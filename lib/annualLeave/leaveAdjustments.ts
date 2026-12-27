@@ -7,7 +7,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { collection, onSnapshot, query, serverTimestamp, where, type Unsubscribe } from 'firebase/firestore'
+import { collection, query, serverTimestamp, where, type Unsubscribe } from 'firebase/firestore'
 import {
   ANNUAL_LEAVE_ADJUSTMENTS_COLLECTION,
   annualLeaveAdjustedNotices,
@@ -20,6 +20,7 @@ import {
   personSignatureName,
 } from '@/lib/canonical'
 import { auth, db } from '@/lib/firebase/config'
+import { listenToList } from '@/lib/firebase/firstAnswer'
 import { saveNewRecord, type NewRecordResult } from '@/lib/firebase/newRecordWrite'
 import { saveInboxNotification } from '@/lib/firebase/notifyInbox'
 import { rulebookRoster } from '@/lib/staff/rulebookPeople'
@@ -33,7 +34,7 @@ export function listenAnnualLeaveAdjustments(
   onError?: (error: Error) => void
 ): Unsubscribe {
   const q = query(collection(db, 'organizations', organizationId, ANNUAL_LEAVE_ADJUSTMENTS_COLLECTION), where('userId', '==', userId))
-  return onSnapshot(
+  return listenToList(
     q,
     (snap) =>
       onChange(

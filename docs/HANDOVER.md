@@ -1,6 +1,41 @@
-# Handover — 26 Dec 2026, evening — READ THIS FIRST
+# Handover — 27 Dec 2026, morning — READ THIS FIRST
 
 > Everything below this section is history. Then read `docs/agent-rules/owner-working-style.md`, and search the 24–26 Dec rows of `docs/OWNER_DECISIONS.md` (how: `CLAUDE.md`; never load the whole file).
+
+**The goal:** Android on the Play Store on 27 Dec, launch on 1 Jan. The website chat builds the shared rules and keeps website, iPhone and Android the same.
+
+## 1. Where things stand [Certain]
+- **Website main:** rulebook **1.199.0**, live, with the repairs of 27 Dec on top, PRs 642 to 650 (no rule change in those).
+- **Security rules live:** 1.199.0.
+- **The owner's audit of 26 Dec** (website, iPhone, Android and rulebook compared record by record): every fault found is repaired on the website. After it the whole website was opened page by page on a local copy with the real security rules (an admin, an operative, a second company, abroad, phone size), and two people signed in side by side.
+- **Next version, 1.200.0:** somebody who works for several companies, and the timesheet reminder's day. Built, tested and reviewed, not merged: it waits for the owner's six answers.
+- **iPhone main:** the present launch version (rulebook 1.190.0). It stays as it is as the fallback.
+- **iPhone launch candidate:** PR 394 of the iPhone repository (`claude/ios-launch-candidate`), rulebook 1.199.0. **It is not joined without the owner's own yes**, and that question names every change people will see. After it he tests it on his phone, by 29 Dec.
+- **Android:** follows each version; its own chat builds it. All three apps are to launch on the same rulebook version.
+
+## 2. In work, in this order
+1. The owner's six answers, then 1.200.0: merge, publish its security rules through the "Firebase rules deploy" workflow, tell Android.
+2. The iPhone launch candidate: the owner's yes, his phone test.
+3. The same steps on the website, an iPhone and an Android phone side by side.
+4. Once the Android app is on Google Play: four easy pages of the owner console (`docs/owner-console/PLAN.md` PRs 3, 4, 10, 8).
+
+## 3. How a release is made
+As in the section of 24 Dec below: worktree, rule and tests, notes for the phones, one independent review and one re-check, green checks, merge in version order. Since 26 Dec 09:47 the owner's yes covers every website version of the list of 189 once it is checked and its tests pass. It does not cover the iPhone, a Storage rule, or security rules other than those he named.
+
+Rules changes: `tests/fullDocuments.rules.test.ts` (people with every field filled in, private pay on) has to pass; short made-up people do not show the limit of 1,000 steps a request.
+
+## 4. Waiting for the owner
+- Six short questions about people who work for several companies.
+- His yes to joining the iPhone launch candidate, then his phone test, by 29 Dec.
+- The Functions he deploys by hand, only while the company eraser is off on the Status page; once more after 1.200.0.
+- His legal adviser on the Privacy Policy.
+
+## 5. Not checked
+No live company data; no Safari, Firefox or printer for the PDFs of 1.193.0; nothing of the iPhone launch candidate on a real phone.
+
+---
+
+# Handover — 26 Dec 2026, evening (history)
 
 **The goal:** Android on the Play Store on 27 Dec, launch on 1 Jan. The website chat builds the shared rules and keeps website, iPhone and Android the same.
 

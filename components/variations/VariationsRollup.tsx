@@ -57,8 +57,10 @@ export function VariationsRollup() {
     if (admin) {
       return subscribeOrganisationVariations(
         organization.id,
-        (next) => {
+        (next, complete) => {
           setRows(next)
+          // One of the three places failed: the message stays until all three have answered.
+          if (!complete) return
           setAnswered(new Set(['all']))
           setError(null)
         },

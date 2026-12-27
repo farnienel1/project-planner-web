@@ -64,7 +64,7 @@ export function ProjectVisibilityPage({
 
   useEffect(() => {
     if (organization?.id) loadUsers(organization.id)
-  }, [organization, loadUsers])
+  }, [organization?.id, loadUsers])
 
   // A different job, or the stored list changing (another device), resets the toggles.
   const [hiddenFor, setHiddenFor] = useState({ id: project.id, ids: project.hiddenOperativeUserIds })

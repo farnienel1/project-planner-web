@@ -13,7 +13,7 @@ import { create } from 'zustand'
 import { doc, onSnapshot, type DocumentData, type Unsubscribe } from 'firebase/firestore'
 import { getFirebaseDb } from '@/lib/firebase/ensureFirebase'
 import { keepListening } from '@/lib/firebase/keepListening'
-import { organizationTimeZone, resolveOrganizationCurrency } from '@/lib/canonical'
+import { coalesceOrganizationName, organizationTimeZone, parseOrganizationName, resolveOrganizationCurrency } from '@/lib/canonical'
 import { organizationIdsMatch, withSuperAdminHere } from '@/lib/orgMembership/webActiveOrg'
 import { useAuthStore } from '@/lib/stores/authStore'
 import { organizationAccessFields } from '@/lib/stripe/billing'
@@ -35,11 +35,19 @@ export const useOrganizationDocumentStore = create<OrganizationDocumentState>(()
   error: null,
 }))
 
-/** The open company with the subscription and the deletion of its document; the same object when neither changed. */
-export function withAccessOf(organization: Organization, data: Record<string, unknown>): Organization {
-  const { billing, deletion } = organizationAccessFields(data)
-  const same = JSON.stringify([billing, deletion]) === JSON.stringify([organization.billing, organization.deletion ?? null])
-  return same ? organization : { ...organization, billing, deletion }
+/**
+ * The open company with the name, the logo, the subscription and the deletion of its document; the same object when none
+ * of them changed. A blank name never replaces the one on screen (`coalesceOrganizationName`).
+ */
+export function withLiveDetailsOf(organization: Organization, data: Record<string, unknown>): Organization {
+  const next = {
+    name: coalesceOrganizationName(parseOrganizationName(data), organization.name),
+    companyLogoURL: typeof data.companyLogoURL === 'string' && data.companyLogoURL ? data.companyLogoURL : undefined,
+    ...organizationAccessFields(data),
+  }
+  const { name, companyLogoURL, billing } = organization
+  const same = JSON.stringify(next) === JSON.stringify({ name, companyLogoURL, billing, deletion: organization.deletion ?? null })
+  return same ? organization : { ...organization, ...next }
 }
 
 let unsubscribe: Unsubscribe | null = null
@@ -72,12 +80,13 @@ function startListening(organizationId: string) {
         const user = withSuperAdminHere(state.user, creatorUserId)
         return user === state.user ? state : { user }
       })
-      // §19, §20: the lock of a lapsed or deleted company follows the live document. This browser's own copy may be from
+      // §19, §20: the lock of a lapsed or deleted company follows the live document, and so do the name and the logo in the
+      // menu and on what is made here. This browser's own copy may be from
       // before the last renewal, so only the server's answer counts.
       if (data && !snap.metadata.fromCache) {
         useAuthStore.setState((state) => {
           if (!state.organization || !organizationIdsMatch(state.organization.id, organizationId)) return state
-          const organization = withAccessOf(state.organization, data)
+          const organization = withLiveDetailsOf(state.organization, data)
           return organization === state.organization ? state : { organization }
         })
       }

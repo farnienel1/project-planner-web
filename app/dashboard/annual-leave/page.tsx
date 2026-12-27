@@ -12,7 +12,7 @@ export default function AnnualLeavePage() {
 
   useEffect(() => {
     if (organization?.id) loadBookings(organization.id)
-  }, [organization, loadBookings])
+  }, [organization?.id, loadBookings])
 
   if (loading) return <LoadingSpinner />
 

@@ -31,7 +31,7 @@ class FakeFieldPath {
     this.segments = segments
   }
 }
-const snapshot = (ref: Ref) => ({ exists: () => stored.has(ref.path), data: () => stored.get(ref.path) })
+const snapshot = (ref: Ref) => ({ exists: () => stored.has(ref.path), data: () => stored.get(ref.path), metadata: { fromCache: false, hasPendingWrites: false } })
 const GONE = { gone: true }
 const put = (doc: Doc, [key, ...rest]: string[], value: unknown): Doc => {
   if (value === GONE && rest.length === 0) return Object.fromEntries(Object.entries(doc).filter(([name]) => name !== key))
