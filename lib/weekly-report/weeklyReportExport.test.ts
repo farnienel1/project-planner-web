@@ -249,6 +249,21 @@ test('weekly report pdf downloads as a coloured PDF document', async () => {
   assert.ok(drawn.includes('Dvorák & Šimek'))
   assert.ok(drawn.join(' ').includes(person), drawn.join(' | '))
   assert.ok(!drawn.some((line) => line.includes('...')))
+  // Rulebook 1.203.2 §29.1: the company logo at the right of the band; a long name gets smaller beside it, and one line stays.
+  const logo = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (async () => new Response(logo, { headers: { 'content-type': 'image/png' } })) as never
+  try {
+    const pictures = async (report: WeeklyReportData) =>
+      (await PDFDocument.load(await buildWeeklyReportPdf(report))).context.enumerateIndirectObjects().filter(([, object]) => object instanceof PDFRawStream && String(object.dict).includes('/Subtype /Image')).length
+    const url = 'https://firebasestorage.googleapis.com/v0/b/x/o/logo.png'
+    assert.equal(await pictures(data), 0)
+    assert.ok((await pictures({ ...data, companyLogoURL: url })) >= 1)
+    const long = 'The Electrical And Mechanical Contracting Company Of Greater London And Of Kent And Of Essex Limited'
+    assert.ok((await words({ ...data, companyLogoURL: url, organizationName: long })).includes(long))
+  } finally {
+    globalThis.fetch = realFetch
+  }
   // Half an emoji (a text cut in the middle of one) prints nothing, and the app's own minus sign is a plain one.
   const cut = await words({ ...data, organizationName: 'Raccord \ud83d', priceWorkRows: [{ ...row, person: 'Sam \udc77 Lee', details: '6.5h × 2 − 0.5h break = 12.5h' }] })
   assert.ok(cut.join(' ').includes('Sam  Lee') && cut.join(' ').includes('6.5h × 2 - 0.5h break = 12.5h'), cut.join(' | '))

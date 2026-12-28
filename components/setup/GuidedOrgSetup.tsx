@@ -1,7 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { FormInput, FormLabel, FormSelect } from '@/components/forms/FormShell'
+import { guidedClientName, guidedSetupParts, guidedSetupSkipping, type GuidedSetupPart } from '@/lib/orgSetup/guidedSetupComplete'
 
 /* ----------------------------------------------------------------------- */
 /*  Data shape — mirrors the real Firestore writes this will trigger once  */
@@ -282,6 +283,16 @@ const STEP_META: StepMeta[] = [
   { key: 'jobtype', icon: 'jobtype', label: 'Job type', accent: { tile: 'bg-slate-100', ring: 'ring-slate-200', text: 'text-slate-700', bar: 'bg-slate-700' } },
 ]
 
+/** The steps that ask for something, with the part of the set-up each fills. Managers and Operative ask for nothing. */
+const SKIPPABLE_STEPS: Partial<Record<StepKey, GuidedSetupPart>> = {
+  project: 'project',
+  client: 'client',
+  subcontractor: 'subcontractor',
+  wholesaler: 'wholesaler',
+  qualification: 'qualification',
+  jobtype: 'jobType',
+}
+
 /* ----------------------------------------------------------------------- */
 /*  Shared layout chrome                                                   */
 /* ----------------------------------------------------------------------- */
@@ -415,6 +426,7 @@ function StepNav({
         <button
           type="button"
           onClick={onSkip}
+          onKeyDown={(event) => event.repeat && event.preventDefault()}
           className="rounded-xl border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
         >
           {skipLabel}
@@ -456,6 +468,7 @@ export function GuidedOrgSetup({
   onComplete,
 }: GuidedOrgSetupProps) {
   const [touched, setTouched] = useState(false)
+  const lastSkip = useRef(0)
 
   const isRecap = stepIndex >= STEP_META.length
   const meta = !isRecap ? STEP_META[stepIndex] : null
@@ -511,6 +524,7 @@ export function GuidedOrgSetup({
     }
   }
 
+  const skippable = meta ? SKIPPABLE_STEPS[meta.key] : undefined
   const validationError = touched ? validate() : null
   const canAdvance = validate() === null
 
@@ -530,6 +544,16 @@ export function GuidedOrgSetup({
       })
     }
 
+    onStepIndexChange(stepIndex + 1)
+  }
+
+  /** A skipped step saves nothing. The button stays in place, so a double click or a held Enter skips one step, not two. */
+  function skipStep(part: GuidedSetupPart) {
+    if (Date.now() - lastSkip.current < 300) return
+    lastSkip.current = Date.now()
+    setTouched(false)
+    const next = guidedSetupSkipping(data, part, createEmptyGuidedSetupData())
+    if (next !== data) onChange(next)
     onStepIndexChange(stepIndex + 1)
   }
 
@@ -788,6 +812,8 @@ export function GuidedOrgSetup({
       <StepNav
         onBack={goBack}
         onNext={goNext}
+        onSkip={skippable ? () => skipStep(skippable) : undefined}
+        skipLabel="Skip this step"
         disabled={touched && !canAdvance}
         nextLabel={stepIndex === STEP_META.length - 1 ? 'Review setup' : 'Continue'}
       />
@@ -799,7 +825,7 @@ export function GuidedOrgSetup({
 /*  Recap screen                                                           */
 /* ----------------------------------------------------------------------- */
 
-function RecapRow({ icon, label, value, accent }: { icon: IconName; label: string; value: string; accent: string }) {
+function RecapRow({ icon, label, value, accent, skipped }: { icon: IconName; label: string; value: string; accent: string; skipped?: boolean }) {
   return (
     <div className="flex items-center gap-4 rounded-xl border border-slate-200 bg-white px-4 py-3">
       <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${accent}`}>
@@ -807,9 +833,9 @@ function RecapRow({ icon, label, value, accent }: { icon: IconName; label: strin
       </div>
       <div className="min-w-0 flex-1">
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">{label}</p>
-        <p className="truncate text-sm font-semibold text-slate-900">{value}</p>
+        <p className={`truncate text-sm font-semibold ${skipped ? 'text-slate-500' : 'text-slate-900'}`}>{skipped ? 'Skipped' : value}</p>
       </div>
-      <Icon name="check" className="h-5 w-5 shrink-0 text-emerald-500" />
+      {skipped ? null : <Icon name="check" className="h-5 w-5 shrink-0 text-emerald-500" />}
     </div>
   )
 }
@@ -825,6 +851,7 @@ function RecapStep({
   onBack: () => void
   onComplete: () => void
 }) {
+  const parts = guidedSetupParts(data)
   return (
     <div>
       <div className="mb-7 rounded-2xl bg-linear-to-br/srgb from-blue-600 to-sky-500 p-7 text-white">
@@ -841,12 +868,12 @@ function RecapStep({
       <div className="grid gap-3 sm:grid-cols-2">
         <RecapRow icon="manager" label="Managers" value="Add via Manage Users after sign-in" accent="bg-blue-50 text-blue-600" />
         <RecapRow icon="operative" label="Operatives" value="Add via Manage Users after sign-in" accent="bg-sky-50 text-sky-600" />
-        <RecapRow icon="project" label="Project" value={data.project.siteName || '—'} accent="bg-indigo-50 text-indigo-600" />
-        <RecapRow icon="client" label="Client" value={data.client.name || '—'} accent="bg-emerald-50 text-emerald-600" />
-        <RecapRow icon="subcontractor" label="Sub contractor" value={data.subcontractor.name || '—'} accent="bg-violet-50 text-violet-600" />
-        <RecapRow icon="wholesaler" label="Wholesaler" value={data.wholesaler.name || '—'} accent="bg-amber-50 text-amber-600" />
-        <RecapRow icon="qualification" label="Qualification" value={data.qualification.name || '—'} accent="bg-teal-50 text-teal-600" />
-        <RecapRow icon="jobtype" label="Job type" value={data.jobType.name || '—'} accent="bg-slate-100 text-slate-700" />
+        <RecapRow icon="project" label="Project" value={data.project.siteName} skipped={!parts.project} accent="bg-indigo-50 text-indigo-600" />
+        <RecapRow icon="client" label="Client" value={guidedClientName(data)} skipped={!guidedClientName(data)} accent="bg-emerald-50 text-emerald-600" />
+        <RecapRow icon="subcontractor" label="Sub contractor" value={data.subcontractor.name} skipped={!parts.subcontractor} accent="bg-violet-50 text-violet-600" />
+        <RecapRow icon="wholesaler" label="Wholesaler" value={data.wholesaler.name} skipped={!parts.wholesaler} accent="bg-amber-50 text-amber-600" />
+        <RecapRow icon="qualification" label="Qualification" value={data.qualification.name} skipped={!parts.qualification} accent="bg-teal-50 text-teal-600" />
+        <RecapRow icon="jobtype" label="Job type" value={data.jobType.name} skipped={!parts.jobType} accent="bg-slate-100 text-slate-700" />
       </div>
 
       <div className="mt-8 flex flex-wrap gap-3 border-t border-slate-100 pt-6">
