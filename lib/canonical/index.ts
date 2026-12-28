@@ -2877,6 +2877,7 @@ export {
   OFFLINE_REPLACE_REPLAY_DECISIONS,
   OFFLINE_REPLACE_TARGET_OUTCOMES,
   OFFLINE_REPLACE_WHILE_SENDING_MESSAGE,
+  offlineLookIsFinal,
   offlineReplaceRefusalDecision,
   offlineReplaceReplayDecision,
 } from './offlineReplace'
