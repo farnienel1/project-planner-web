@@ -1,4 +1,25 @@
-# Handover — 27 Dec 2026, evening — READ THIS FIRST
+# Handover — 28 Dec 2026, afternoon — READ THIS FIRST
+
+> Everything below this section is history. Then read `docs/agent-rules/owner-working-style.md`, and search the 24–28 Dec rows of `docs/OWNER_DECISIONS.md` (how: `CLAUDE.md`; never load the whole file).
+
+**The goal:** launch on 1 January. The iPhone app goes to Apple on 29 December.
+
+**The list to work from:** the Final launch checklist: web app and iOS, https://claude.ai/artifact/Y3PYbPJYDsGpHN7FNHowyC. Its steps are in order, day by day, with the App Store texts in a second view. Android has its own, kept by the Android chat.
+
+## 1. Where things stand [Certain, 28 Dec, 16:00 UTC]
+- **Website main and live, iPhone main, Android main:** rulebook **1.203.3**, the same packed script on all three (compared from the files). Website live since 10:57 (#683); iPhone joined at 14:57 (project-planner-ios#396, commit `51b9df8e`).
+- **Security rules live:** those of 1.201.0. No later version changed any.
+- **iPhone, prepared and waiting for the owner's yes:** project-planner-ios#397: version 1.1, build 29, the sentences for camera and photos, one more kind of data in the privacy file. The app's Apple ID (the store number) goes in with it: `AppBranding.appStoreId` is still empty, so "Update required" has no button.
+- **App Store texts:** written and on the list. Nothing has been sent to Apple; every step there is the owner's.
+
+## 2. In work, in this order
+1. The owner's phone test (21 steps). A fault found there is repaired before the launch build.
+2. #397 joins with his yes; then the launch build, the App Store page and "Submit for Review" (section 2 of the list).
+3. Stripe: first whether the live site takes test or real payments, then sections 3 and 4 of the list.
+4. The 20 steps with the website, an iPhone and an Android phone side by side.
+5. After the launch: the small questions kept for the owner, one per difference; four easy pages of the owner console (`docs/owner-console/PLAN.md` PRs 3, 4, 10, 8); one sentence of RULEBOOK §11 on `visitingOperativesManagerAccess` that says "with its next sync" (the iPhone has it now), put right with the next version.
+
+# Handover — 27 Dec 2026, evening (history)
 
 > Everything below this section is history. Then read `docs/agent-rules/owner-working-style.md`, and search the 24–27 Dec rows of `docs/OWNER_DECISIONS.md` (how: `CLAUDE.md`; never load the whole file).
 

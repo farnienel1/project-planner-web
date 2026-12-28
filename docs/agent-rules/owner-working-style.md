@@ -4,7 +4,7 @@ Loaded automatically through `CLAUDE.md`. These were given by the owner over sev
 
 ## Start of every chat
 1. Read `docs/HANDOVER.md` first (where things stand, what to do next), then search `docs/OWNER_DECISIONS.md` and `docs/RULEBOOK.md` for your area (how: `CLAUDE.md`; neither is loaded whole), then the rule files.
-2. Everything still open for launch is on the **Go-live checklist**: https://claude.ai/artifact/MGfE1S5rpgAGgQnHKAzQqe (owner, 27 Dec; database collection `items`). Update its rows as work merges. The first launch checklist, https://claude.ai/artifact/7Q7erHuNW9RBFFK4VuiAcR, is the record of what was built.
+2. Everything still open for launch, website and iPhone, is on the **Final launch checklist: web app and iOS**: https://claude.ai/artifact/Y3PYbPJYDsGpHN7FNHowyC (owner, 28 Dec; database collections `items` and `texts`, the second for the App Store texts). Update its rows as work lands. Android has its own final checklist, kept by the Android chat. The earlier lists are closed: the Go-live checklist (https://claude.ai/artifact/MGfE1S5rpgAGgQnHKAzQqe), the first launch checklist (https://claude.ai/artifact/7Q7erHuNW9RBFFK4VuiAcR, the record of what was built) and the list of 189 smaller faults.
 3. Before a chat gets long, update `docs/HANDOVER.md` and the checklist, then tell the owner to start a new chat and give them the start message.
 
 ## Every message
