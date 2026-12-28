@@ -18,7 +18,7 @@
  * `OFFLINE_REPLACE_CHANGED_MESSAGE` and decides again.
  */
 
-import { bookingDeleteFingerprint, offlineDeleteRefusalDecision, type BookingFingerprintInput } from './bookingTombstones'
+import { bookingDeleteFingerprint, offlineDeleteRefusalDecision, type BookingFingerprintInput, type OfflineDeleteReplayDecision } from './bookingTombstones'
 import { BOOKING_REPLACE_COLLECTIONS, type BookingReplaceCollection } from './bookingReplace'
 
 export const OFFLINE_REPLACE_REPLAY_DECISIONS = [
@@ -53,9 +53,9 @@ export const OFFLINE_REPLACE_WHILE_SENDING_MESSAGE = 'That booking is being sent
 export type QueuedOfflineReplaceTarget = {
   bookingId: string
   collection: string
-  /** `bookingDeleteFingerprint` of the booking as last synced from the server when Replace was chosen offline. */
+  /** `bookingDeleteFingerprint` of the booking as last synced, or as last given to Firestore when that is newer. */
   fingerprint: string
-  /** True when this replaced booking was itself created offline and its create never reached the server. */
+  /** True only when this replaced booking was created offline and its create was never given to Firestore (as `QueuedOfflineDelete`). */
   createdOffline?: boolean | null
 }
 
@@ -127,6 +127,8 @@ function refKey(collection: string, bookingId: string): string {
  * Per target: created offline → `dropLocal`; read as missing (`live: null`) or tombstoned → `alreadyGone`; not read
  * (no row, or `live` undefined) → `refuseChanged`; not deletable → `refusePermission`; fingerprint differs →
  * `refuseChanged`; else `delete`. A read row without a `collection` is the target's with the same id.
+ * In the same transaction, before it writes anything, the app asks `offlineLookIsFinal` (one target of several may be on its
+ * way while the answer is `apply`).
  */
 export function offlineReplaceReplayDecision(input: {
   queued: QueuedOfflineReplace | null | undefined
@@ -216,6 +218,40 @@ export function offlineReplaceReplayDecision(input: {
   if (targets.some((t) => t.outcome === 'refuseChanged')) return nothing('refuseChanged', targets)
   if (deletes.length === 0) return { decision: 'createOnly', deletes: [], targets, message: null }
   return { decision: 'apply', deletes, targets, message: null }
+}
+
+/**
+ * Rulebook 1.203.3 §2 (Android P971): may the app act on what a replay read, or can one of the phone's own writes still be
+ * on its way? Firestore keeps writes made without a signal and sends them by itself, so a booking the server does not have
+ * yet may arrive a moment later: read as "gone", it came back after it was deleted, or beside the one that replaced it.
+ *   - `ownWritesLanded` — Firestore had answered every write of this phone BEFORE the read began (wait first, then read; a
+ *     refused write is answered too): always final. An error or a time-out of that wait is false, and so is only the app's own
+ *     list in memory, which is empty after a restart;
+ *   - `dropLocal`, `alreadyApplied`, `refusePermission` — final at once;
+ *   - `alreadyGone`, `createOnly`, `apply` — final at once unless a booking the item takes out was read as missing without a
+ *     tombstone (`missingWithoutTombstone`; not said counts as missing);
+ *   - `refuseChanged` — never final before the phone's own writes have landed: the change may be its own.
+ * Asked inside the transaction, on each run of it, before anything is written. Not final: nothing is written or said, the item
+ * stays queued without a try counted (§36), and the app reads again once its own writes have landed, or on the next pass.
+ */
+export function offlineLookIsFinal(input: {
+  decision: OfflineDeleteReplayDecision | OfflineReplaceReplayDecision
+  missingWithoutTombstone?: boolean | null
+  ownWritesLanded?: boolean | null
+}): boolean {
+  if (input?.ownWritesLanded === true) return true
+  switch (input?.decision) {
+    case 'dropLocal':
+    case 'alreadyApplied':
+    case 'refusePermission':
+      return true
+    case 'alreadyGone':
+    case 'createOnly':
+    case 'apply':
+      return input.missingWithoutTombstone === false
+    default:
+      return false
+  }
 }
 
 /**

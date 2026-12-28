@@ -68,6 +68,7 @@ import { leaveDeadlineTaskWordsCases } from './leaveDeadlineTaskWords.samples'
 import { qualificationLibraryCases } from './qualificationLibrary.samples'
 import { readsAndSettingsCases } from './readsAndSettings.samples'
 import { pendingBookingCases } from './offlinePendingBookings.samples'
+import { offlineLookCases } from './offlineLook.samples'
 import { timesheetEntryRowsCases } from './timesheetEntryRows.samples'
 import { androidLastPagesCases } from './androidLastPages.samples'
 import { overtimeReportTimesCases } from './overtimeReportTimes.samples'
@@ -2861,6 +2862,8 @@ export function ruleCallCases(): RuleCallCase[] {
   // Android P718, P727, P676.
   for (const sample of readsAndSettingsCases()) out.push(sample as RuleCallCase)
   for (const sample of pendingBookingCases()) out.push(sample as RuleCallCase)
+  // 1.203.3: P971.
+  for (const sample of offlineLookCases()) out.push(sample as RuleCallCase)
   // 1.171.0: P763, P764.
   for (const sample of timesheetEntryRowsCases()) out.push(sample as RuleCallCase)
   // Android P688, P23 item 24, P679, P748, P61, P78, P80, P775, P769.

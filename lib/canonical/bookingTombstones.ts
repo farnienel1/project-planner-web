@@ -199,8 +199,9 @@ function fingerprintNumber(value: unknown): string {
  * Every field a booking edit can change, as one text both apps build the same way:
  * `collection|person|job|place|custom place|day|slot|start|finish|rate|break|status|notes` — ids without case, the
  * slot and status in their canonical spelling (status Confirmed when missing), clocks `HH:mm`, the day as an
- * organisation-zone key. An offline delete stores the fingerprint of the booking as last synced from the server (not
- * of a local edit still queued), and the replay compares it with the live booking.
+ * organisation-zone key. An offline delete stores the fingerprint of the booking as last synced from the server, or as last
+ * given to Firestore when that is newer (1.203.3; Firestore still sends that one). An edit still in the app's own queue is
+ * left out. The replay compares it with the live booking.
  */
 export function bookingDeleteFingerprint(booking: BookingFingerprintInput | null | undefined, timeZone?: string | null): string {
   if (!booking) return ''
@@ -235,17 +236,21 @@ export function bookingDeleteFingerprint(booking: BookingFingerprintInput | null
 export type QueuedOfflineDelete = {
   bookingId: string
   collection: string
-  /** `bookingDeleteFingerprint` of the booking as last synced when it was deleted offline. */
+  /** `bookingDeleteFingerprint` of the booking as last synced, or as last given to Firestore when that is newer. */
   fingerprint: string
-  /** True when the booking's create is still in the device's outbox (it never reached the server). */
+  /**
+   * True only when the booking's create was never given to Firestore. Firestore keeps a write of its own on the phone and
+   * sends it later, so a create it already holds is false here: the booking is deleted as a stored one (1.203.3). The app
+   * stores that it hands a create over before it does so; otherwise a create cut off half-way still reads as never given.
+   */
   createdOffline?: boolean | null
 }
 
 /**
  * 1.33.0: what replaying a queued offline delete does. The app reads the live booking and its tombstone in one
  * Firestore transaction and asks this before it writes:
- *   - `dropLocal` — the booking was created and deleted offline: the queued create and the delete are both removed and
- *     nothing is sent;
+ *   - `dropLocal` — the booking was created and deleted offline and its create was never given to Firestore: the queued
+ *     create and the delete are both removed and nothing is sent;
  *   - `alreadyGone` — the booking is missing or tombstoned on the server: the queued delete is removed, nothing is sent,
  *     the booking stays gone, no message;
  *   - `refusePermission` — `mayDelete` is false (the app's `canDeleteBooking` on the live booking and job): nothing is
@@ -254,6 +259,7 @@ export type QueuedOfflineDelete = {
  *     device after the offline delete): nothing is sent, the booking reappears with `OFFLINE_DELETE_CHANGED_MESSAGE`;
  *   - `apply` — the delete and its tombstone (`bookingTombstoneWriteFields`) are written in that transaction.
  * A subcontractor booking is never queued (`bookingDeleteOfflineAction`); if one is, it reads `refusePermission`.
+ * In the same transaction, before it writes anything, the app asks `offlineLookIsFinal`.
  */
 export function offlineDeleteReplayDecision(input: {
   queued: QueuedOfflineDelete | null | undefined
