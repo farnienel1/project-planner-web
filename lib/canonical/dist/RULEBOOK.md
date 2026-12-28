@@ -1,6 +1,6 @@
 # Project Planner Rulebook
 
-Version: 1.203.1
+Version: 1.203.2
 Updated: 2026-12-27
 
 This is the one rulebook for every Project Planner platform: web, iOS and (later) Android. It is written platform-neutral. Each rule names the shared function in `lib/canonical` that implements it; platforms call that function (web `@/lib/canonical`, iOS `CanonicalBusinessEngine`, Android the same packed script) and never keep a second copy.
@@ -1281,7 +1281,7 @@ Owner bug and decisions 17 Nov: a site audit stuck on "Uploading photo 1 of 6" a
 ### 29.1 The brand row on every document with a company logo (1.112.0)
 
 - **One header row** (owner report 7 Dec: "logo and company name don't align well on site audits. check all other docs"). Every document that can carry the company logo draws it with `documentBrandRow({ y, right, maxWidth, name, logo, logoPadding?, initialsBadge?, nameOverflow? })` → `{ x, width, height, logo, tile, badge, name: { x, size, lines: [{ text, baseline }] }, nameRest }`: the logo and the company name on one row at the top right of the first header line, hugging the right margin — logo, a 12-point gap (`DOCUMENT_BRAND_HEADER.gap`), then the name in Helvetica Bold 14. The logo is fitted whole within 150 × 44 points (`DOCUMENT_BRAND_HEADER.logoMaxWidth` / `logoMaxHeight`, `documentBrandLogoSize`): aspect ratio kept, never stretched or cropped. The name's capitals are vertically centred on the logo's middle; it wraps to at most two lines in its own column beside the logo and never under it; longer, the last line ends "…" (`nameOverflow: 'continue'` still returns the rest for a document that prints it elsewhere; since 1.115.0 no document uses it — the site audit report ends the name "…" too). With no logo the name stands alone at the right (or after the initials badge, `initialsBadge`, the site audit only — `documentBrandInitials`). The document's own title takes the space left of the row (`x`). Pure geometry with the shared Helvetica widths (`siteAuditReportTextWidth`), so web pdf-lib and iOS UIKit place the row in the same spot.
-- **Where it is used.** The site audit report (§29, `siteAuditReportLayout`); the invoice-family reports — overtime (§25), price work and expenses (§26), their evidence pages and the timesheet evidence pages (web `InvoiceFamilyPdf.titleBlock`, iOS `OvertimeReportPDFLayout` / `PayeClaimReportPDF`); the iOS weekly report PDF. The variation Excel (§22) and the material order email (§28) are not PDFs and keep their own logo placement.
+- **Where it is used.** The site audit report (§29, `siteAuditReportLayout`); the invoice-family reports — overtime (§25), price work and expenses (§26), their evidence pages and the timesheet evidence pages (web `InvoiceFamilyPdf.titleBlock`, iOS `OvertimeReportPDFLayout` / `PayeClaimReportPDF`). **1.203.2: the weekly report PDF has a heading of its own,** the same in all three apps (Android follows): in the coloured band the company name stands at the left, made smaller until it fits on its line, and the logo alone, on its white tile, at the right (`documentBrandRow` with an empty name, 160 points wide at most, 4 points of padding, in the middle of the 78-point band). Without a logo the name has the whole line. The variation Excel (§22) and the material order email (§28) are not PDFs and keep their own logo placement.
 
 **PDFs on the website** (1.193.0). Every PDF the website makes draws its words through `lib/pdf/pdfLetters.ts`: standard Helvetica as ever, and only when the document has a letter Helvetica lacks, the website's own copy of Arimo (public/fonts, SIL Open Font License 1.1, as wide as Helvetica). A line with a letter that font lacks (Arabic, Hebrew, Chinese, an emoji, ✓), or any such line when the font does not come within five seconds, is written by the browser and put in the page as a picture; a failed font is asked for again by the next PDF. In such a picture the figures after an Arabic or Hebrew word stay left to right (U+200E after the word). The minus sign of the app's own sums (`multipliedHoursText`, "− 0.5h break") is drawn as a dash, which Helvetica has; the rule's text keeps its sign. In the Weekly report PDF a cell is never cut: it goes on over the next line and the row grows.
 
@@ -1815,6 +1815,11 @@ No Functions, index or Storage change; no migration writes; `minimumIosBuild` un
 **1.10.0** (full order and checks in `docs/DEPLOY_1.10.0.md`): 1. merge the web change; 2. `node scripts/backfill-job-manager-user-ids.mjs --project <id> --all` (dry run, the default) and review the per-job diff; 3. the same with `--apply` (writes only `managerUserIds`, partial updates, idempotent, no write metadata — `updatedFrom` takes only `web` / `ios` / `android`); 4. `firebase deploy --only firestore:rules,firestore:indexes,functions`; 5. release iOS 1.10.0. The read rules (§17) refuse whole-collection job and booking queries for managers without a job toggle and for operatives, so app builds that predate 1.10.0 lose those lists for them until they update.
 
 ## Changelog
+
+### 1.203.2 — 2026-12-27
+
+- **The heading of the weekly report PDF** (§29.1; owner, 28 Dec): the company name at the left of the band, the logo alone on its tile at the right. Until now the rule said that the logo and the name stand side by side there (1.112.0). The iPhone drew it so until its launch version of 27 Dec, which took the website's heading; the website drew no logo. The website draws it now; nothing more changes on the iPhone; Android follows.
+- Website only: "Skip this step" on each step of "Team & data" in the set-up of a new company (owner, 28 Dec).
 
 ### 1.203.1 — 2026-12-27
 

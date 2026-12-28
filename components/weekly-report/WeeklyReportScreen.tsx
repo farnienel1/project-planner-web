@@ -277,6 +277,7 @@ export function WeeklyReportScreen({
   const [unapproveError, setUnapproveError] = useState('')
   // The workbook and PDF libraries load on demand; a failed load (e.g. offline) is shown, never silent.
   const [downloadError, setDownloadError] = useState('')
+  const [makingPdf, setMakingPdf] = useState(false)
   // Rulebook §7 (`reportReadsCheck`): why the report cannot be built — what could not be read, and whose.
   const [readError, setReadError] = useState('')
   // An answer for a period no longer chosen is ignored (`latestReport.ts`).
@@ -552,14 +553,17 @@ export function WeeklyReportScreen({
   }
 
   const handleDownloadPdf = async () => {
-    if (!report || !period) return
+    if (!report || !period || makingPdf) return
     setDownloadError('')
+    setMakingPdf(true)
     try {
       const bytes = await buildWeeklyReportPdf(report)
       const { downloadWeeklyReportPdf } = await import('@/lib/weekly-report/weeklyReportPdf')
       downloadWeeklyReportPdf(bytes, weeklyReportFileName({ periodStartDayKey: dayKey(period.start, timeZone), extension: 'pdf' }))
     } catch {
       setDownloadError(WEEKLY_REPORT_PDF_FAILED_MESSAGE)
+    } finally {
+      setMakingPdf(false)
     }
   }
 
@@ -915,11 +919,13 @@ export function WeeklyReportScreen({
               <button
                 type="button"
                 className="btn primary"
+                disabled={makingPdf}
+                aria-busy={makingPdf}
                 onClick={() => {
                   void handleDownloadPdf().finally(() => setDownloadOpen(false))
                 }}
               >
-                PDF
+                {makingPdf ? 'Preparing…' : 'PDF'}
               </button>
               <button
                 type="button"

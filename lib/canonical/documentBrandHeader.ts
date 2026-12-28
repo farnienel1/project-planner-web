@@ -4,7 +4,7 @@
  * that draw the company logo: the site audit report (web and iOS), the overtime / price work / expenses / PAYE claim
  * reports and their evidence pages (web `lib/pdf/invoiceFamilyPdf.ts`; iOS `OvertimeReportPDFLayout`,
  * `PayeClaimReportPDF`) and the iOS weekly report (`WeeklyReportExportBuilder`, on a white tile in the navy band).
- * The personal site audit and the web weekly report draw no logo and do not use it:
+ * The website's weekly report draws it the same way since 1.203.2. The personal site audit draws no logo and does not use it:
  *
  * - the logo and the company name sit on one row, the name to the right of the logo;
  * - the logo is fitted whole inside `logoMaxWidth` × `logoMaxHeight` (aspect ratio kept, never cropped or stretched);

@@ -1,6 +1,7 @@
 import { PDFDocument, rgb, type PDFPage } from 'pdf-lib'
 import { formatReportPeriodLabel } from '@/lib/weekly-report/invoicingPeriodUtils'
-import { currencySymbol, siteAuditGraphemes, siteAuditReportText, wrapSiteAuditReportText } from '@/lib/canonical'
+import { currencySymbol, documentBrandRow, siteAuditGraphemes, siteAuditReportText, wrapSiteAuditReportText } from '@/lib/canonical'
+import { familyLogo } from '@/lib/pdf/invoiceFamilyPdf'
 import { pdfLetters, type PdfLetters } from '@/lib/pdf/pdfLetters'
 import { WEEKLY_REPORT_BRAND, weeklyReportGeneratedLabel, weeklyReportSections } from '@/lib/weekly-report/weeklyReportSections'
 import type { WeeklyReportData } from '@/lib/weekly-report/weeklyReportData'
@@ -10,6 +11,7 @@ type Ink = [number, number, number]
 const PAGE_W = 842
 const PAGE_H = 595
 const MARGIN = 28
+const BAND = 78
 const NAVY = rgb(0.059, 0.153, 0.267)
 const BLUE = rgb(0.114, 0.306, 0.847)
 const WHITE: Ink = [1, 1, 1]
@@ -39,6 +41,24 @@ type Draw = {
 /** One line of text with its baseline at `y`. */
 function put(draw: Draw, text: string, x: number, y: number, size: number, bold: boolean, color: Ink): void {
   draw.letters.draw(draw.page, text, { x, y, size, bold, color })
+}
+
+/**
+ * Rulebook §29.1: the logo alone at the right of the band, on its white tile, as the iPhone draws it. Returns the width the
+ * company name has at the left. No logo, or one that cannot be read: the name has the whole band.
+ */
+async function bandLogo(draw: Draw, url: string | undefined): Promise<number> {
+  const width = PAGE_W - MARGIN * 2
+  const image = await familyLogo(draw.doc, url)
+  if (!image) return width
+  const row = (y: number) =>
+    documentBrandRow({ y, right: PAGE_W - MARGIN, maxWidth: 160, name: '', logo: { width: image.width, height: image.height }, logoPadding: 4 })
+  const brand = row((BAND - row(0).height) / 2)
+  if (!brand.logo) return width
+  const { tile, logo } = brand
+  if (tile) draw.page.drawRectangle({ x: tile.x, y: PAGE_H - tile.y - tile.h, width: tile.w, height: tile.h, color: rgb(1, 1, 1) })
+  draw.page.drawImage(image, { x: logo.x, y: PAGE_H - logo.y - logo.h, width: logo.w, height: logo.h })
+  return width - brand.width - 16
 }
 
 function addPage(draw: Draw): void {
@@ -178,9 +198,13 @@ export async function buildWeeklyReportPdf(data: WeeklyReportData): Promise<Uint
     letters: await pdfLetters(doc, words),
   }
 
-  draw.page.drawRectangle({ x: 0, y: PAGE_H - 78, width: PAGE_W, height: 78, color: NAVY })
+  draw.page.drawRectangle({ x: 0, y: PAGE_H - BAND, width: PAGE_W, height: BAND, color: NAVY })
+  const nameWidth = await bandLogo(draw, data.companyLogoURL)
+  const name = pdfText(data.organizationName || 'Weekly report')
+  let nameSize = 16
+  while (nameSize > 4 && draw.letters.bold.widthOfTextAtSize(name, nameSize) > nameWidth) nameSize -= 0.5
   put(draw, WEEKLY_REPORT_BRAND, MARGIN, PAGE_H - 22, 8, true, [0.58, 0.77, 0.99])
-  put(draw, pdfText(data.organizationName || 'Weekly report'), MARGIN, PAGE_H - 40, 16, true, WHITE)
+  put(draw, name, MARGIN, PAGE_H - 40, nameSize, true, WHITE)
   put(draw, 'WEEKLY REPORT', MARGIN, PAGE_H - 56, 9, true, [0.75, 0.86, 0.99])
   put(draw, pdfText(`Period: ${periodLabel}    Invoicing period: ${data.invoicingPeriodLabel}`), MARGIN, PAGE_H - 70, 8, false, WHITE)
   draw.y = PAGE_H - 96

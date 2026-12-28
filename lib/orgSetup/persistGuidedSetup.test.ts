@@ -1,9 +1,10 @@
 /** What the set-up's own steps save after payment, by web's real code on the in-memory Firestore. */
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { beforeEach, test } from 'node:test'
 import type { GuidedSetupData } from '../../components/setup/GuidedOrgSetup.tsx'
 import { loadWithFakeFirestore, refused, resetFirestore, store } from '../testing/firestoreFake.ts'
-import { guidedClientName, guidedSetupSummary } from './guidedSetupComplete.ts'
+import { guidedClientName, guidedSetupSkipping, guidedSetupSummary } from './guidedSetupComplete.ts'
 
 const { persistGuidedSetupDraftIfNeeded } = loadWithFakeFirestore<typeof import('./persistGuidedSetup.ts')>('../orgSetup/persistGuidedSetup.ts')
 
@@ -146,4 +147,26 @@ test('Review & pay names only what will be saved', () => {
   assert.equal(guidedSetupSummary({ ...nothing(), project: { ...tower, endDate: '' } }), 'Project: — · Client: — · Job type: —')
   assert.equal(guidedSetupSummary({ ...nothing(), project: tower }), 'Project: Tower One · Client: Big Client · Job type: CAT B')
   assert.equal(guidedClientName({ ...nothing(), client: { name: 'Solo', email: '', phone: '' } }), 'Solo')
+})
+
+test('every step that asks for something can be skipped, and a skipped one keeps nothing', () => {
+  const screen = readFileSync(new URL('../../components/setup/GuidedOrgSetup.tsx', import.meta.url), 'utf8')
+  const asks = [...screen.slice(screen.indexOf('function validate()'), screen.indexOf('const skippable')).matchAll(/case '(\w+)': \{/g)].map((found) => found[1])
+  const skips = screen.slice(screen.indexOf('const SKIPPABLE_STEPS'), screen.indexOf('/*  Shared layout chrome'))
+  assert.deepEqual(asks, ['project', 'client', 'subcontractor', 'wholesaler', 'qualification', 'jobtype'])
+  for (const step of asks) assert.match(skips, new RegExp(`\\b${step}: '`), step)
+  assert.match(screen, /if \(next !== data\) onChange\(next\)/)
+  assert.match(screen, /skipLabel="Skip this step"/)
+})
+
+test('skipping: only that step goes, a carried-over client goes with its project, and an empty step changes nothing', () => {
+  const blank = nothing()
+  assert.equal(guidedSetupSkipping(blank, 'project', nothing()), blank, 'the answers of a first try are not replaced')
+  const typed = { ...nothing(), project: { ...tower, endDate: '' }, jobType: { name: 'CAT C' } }
+  assert.deepEqual(guidedSetupSkipping(typed, 'project', nothing()), { ...nothing(), jobType: { name: 'CAT C' } })
+  const carried = { ...typed, client: { name: 'Big Client', email: '', phone: '' } }
+  assert.deepEqual(guidedSetupSkipping(carried, 'project', nothing()).client, nothing().client)
+  const own = { ...typed, client: { name: 'Big Client', email: 'a@b.co', phone: '' } }
+  assert.deepEqual(guidedSetupSkipping(own, 'project', nothing()).client, own.client, 'filled in on its own step')
+  assert.deepEqual(guidedSetupSkipping(own, 'client', nothing()).project, typed.project)
 })
