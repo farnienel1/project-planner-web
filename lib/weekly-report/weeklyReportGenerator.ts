@@ -1,4 +1,4 @@
-import { weeklyReportSections as canonicalSections, weeklyReportSheetRows as canonicalSheetRows } from '@/lib/canonical'
+import { weeklyReportWorkbookMoneyFormat, weeklyReportWorkbookSheets, type WeeklyReportWorkbookSheet } from '@/lib/canonical'
 import { formatReportPeriodLabel } from '@/lib/weekly-report/invoicingPeriodUtils'
 import type { WeeklyReportData } from '@/lib/weekly-report/weeklyReportData'
 import { APPROVED_CLASH_HEADERS, WEEKLY_REPORT_BRAND, WEEKLY_REPORT_SECTION_ICONS, weeklyReportGeneratedLabel, weeklyReportSections } from '@/lib/weekly-report/weeklyReportSections'
@@ -122,16 +122,21 @@ export function downloadWeeklyReport(html: string, filename: string): void {
   downloadTextFile(html, filename, 'text/html;charset=utf-8')
 }
 
-/**
- * The workbook bytes. Owner request 8 Dec 2026 (checklist 1.214): rows with tone 'total' (each person's
- * "<Name> total" and the Grand Total, plus every section's total row) are bold, as on the screen and in the PDF.
- * SheetJS community drops cell styles when it writes, so the .xlsx is written directly (fflate, already shipped;
- * same approach as `lib/variations/variationWorkbook.ts`) from the same rows as the SpreadsheetML below.
- */
+/** The sheets of the Excel file: the rulebook's `weeklyReportWorkbookSheets`, its text made formula-safe here. */
+export function weeklyReportWorkbook(data: WeeklyReportData): WeeklyReportWorkbookSheet[] {
+  const safe = (cell: WeeklyReportWorkbookSheet['rows'][number]['cells'][number]) =>
+    typeof cell === 'string' ? neutralizeSpreadsheetFormula(cell) : 'text' in cell ? { ...cell, text: neutralizeSpreadsheetFormula(cell.text) } : cell
+  return weeklyReportWorkbookSheets({
+    figures: data,
+    periodText: formatReportPeriodLabel(data.reportPeriod.start, data.reportPeriod.end),
+    generatedText: weeklyReportGeneratedLabel(data),
+  }).map((sheet) => ({ ...sheet, rows: sheet.rows.map((row) => ({ ...row, cells: row.cells.map(safe) })) }))
+}
+
 export async function buildWeeklyReportXlsx(data: WeeklyReportData): Promise<ArrayBuffer> {
   // Loaded only when a workbook is made.
   const { buildWeeklyReportWorkbookBytes } = await import('@/lib/weekly-report/weeklyReportWorkbook')
-  const bytes = buildWeeklyReportWorkbookBytes(weeklyReportSheetRows(data))
+  const bytes = buildWeeklyReportWorkbookBytes(weeklyReportWorkbook(data), weeklyReportWorkbookMoneyFormat(data.currencyCode ?? 'GBP'))
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
 }
 
@@ -156,55 +161,6 @@ function downloadTextFile(contents: string, filename: string, mime: string): voi
   link.download = filename
   link.click()
   URL.revokeObjectURL(url)
-}
-
-function escapeXml(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-}
-
-/** One spreadsheet row: its cells (formula-safe text) and whether it is drawn bold. */
-export type WeeklyReportSheetRow = { cells: string[]; bold: boolean }
-
-/**
- * The rows of the Excel sheet, shared by the .xlsx and the SpreadsheetML: the rulebook's `weeklyReportSheetRows`
- * (1.143.0), each cell made formula-safe here.
- */
-export function weeklyReportSheetRows(data: WeeklyReportData): WeeklyReportSheetRow[] {
-  return canonicalSheetRows({
-    organizationName: data.organizationName,
-    periodText: formatReportPeriodLabel(data.reportPeriod.start, data.reportPeriod.end),
-    invoicingPeriodLabel: data.invoicingPeriodLabel,
-    generatedText: weeklyReportGeneratedLabel(data),
-    sections: canonicalSections(data),
-  }).map((row) => ({ cells: row.cells.map((cell) => neutralizeSpreadsheetFormula(cell)), bold: row.bold }))
-}
-
-function spreadsheetRow(row: WeeklyReportSheetRow): string {
-  const style = row.bold ? ' ss:StyleID="total"' : ''
-  return `<Row>${row.cells.map((cell) => `<Cell${style}><Data ss:Type="String">${escapeXml(cell)}</Data></Cell>`).join('')}</Row>`
-}
-
-/** Excel SpreadsheetML matching the iOS weekly report sections and columns. */
-export function buildWeeklyReportSpreadsheetXml(data: WeeklyReportData): string {
-  return `<?xml version="1.0"?>
-<?mso-application progid="Excel.Sheet"?>
-<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
- xmlns:o="urn:schemas-microsoft-com:office:office"
- xmlns:x="urn:schemas-microsoft-com:office:excel"
- xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
- <Styles>
-  <Style ss:ID="total"><Font ss:Bold="1"/></Style>
- </Styles>
- <Worksheet ss:Name="Weekly Report">
-  <Table>
-   ${weeklyReportSheetRows(data).map(spreadsheetRow).join('')}
-  </Table>
- </Worksheet>
-</Workbook>`
 }
 
 export function printWeeklyReport(html: string): void {

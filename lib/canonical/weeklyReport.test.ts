@@ -17,8 +17,9 @@ import {
   weeklyReportGeneratedLabel,
   weeklyReportPeriodText,
   weeklyReportSections,
-  weeklyReportSheetRows,
 } from './weeklyReportSections.ts'
+import { weeklyReportDaysText } from './weeklyReportPay.ts'
+import { weeklyReportWorkbookMoneyFormat, weeklyReportWorkbookSheets } from './weeklyReportWorkbook.ts'
 import { setActiveOrganizationTimeZone } from '../orgTime/activeOrganizationZone.ts'
 
 const golden = JSON.parse(readFileSync(new URL('../weekly-report/p236Golden.json', import.meta.url), 'utf8')) as Record<string, unknown>
@@ -68,8 +69,61 @@ test('1.143.0 P236: totalRows are the total rows of every section, in the order 
     for (const cells of section.rows) assert.equal(cells.length, section.columns.length, section.title)
     for (const index of section.totalRows) assert.match(section.rows[index].join(' '), /total|all project work/i)
   }
-  const rows = weeklyReportSheetRows({ organizationName: 'Co', periodText: 'P', invoicingPeriodLabel: 'I', generatedText: 'G', sections })
-  assert.equal(rows.filter((row) => row.bold).length, sections.reduce((sum, section) => sum + section.totalRows.length, 0))
+})
+
+test('1.205.0: the Excel file has the projects with their totals first and the people at the bottom', () => {
+  const figures = weeklyReportFigures(plainInput('GB') as never)
+  const [report, warnings, ...more] = weeklyReportWorkbookSheets({ figures, periodText: 'P', generatedText: 'G' })
+  assert.deepEqual([report.name, warnings.name, more.length], ['Weekly Report', 'Warnings', 0])
+  const headings = report.rows.filter((row) => row.style === 'heading').map((row) => String(row.cells[0]))
+  assert.deepEqual([...new Set(headings.map((title) => title.split(' — ')[0]))], [
+    'Project Breakdown', 'Sub Contractors', 'Annual Leave', 'Manager / Admin Additional Schedule', 'PAYE overtime', 'Price Work', 'Expenses', 'Pay Summary',
+  ])
+  assert.deepEqual(headings.slice(-figures.paySummary.length), figures.paySummary.map((person) => `Pay Summary — ${person.person}`), 'each person has a section')
+  const value = (cell: unknown) => (cell as { value: number }).value
+  // Every project and every person has a total, with a blank row after it.
+  const totals = report.rows.flatMap((row, index) => (row.style === 'total' ? [{ row, next: report.rows[index + 1]?.style }] : []))
+  assert.ok(totals.every(({ next }) => next === 'blank' || next === 'check'))
+  const checks = report.rows.flatMap((row, index) => (row.style === 'check' ? [{ row, next: report.rows[index + 1]?.style }] : []))
+  assert.ok(checks.every(({ next }) => next === 'blank'))
+  assert.deepEqual(checks.map(({ row }) => (typeof row.cells[0] === 'string' ? row.cells[0] : (row.cells[0] as { text: string }).text)), figures.paySummary.flatMap((person) => (person.check ? [person.check.label] : [])))
+  assert.deepEqual(totals.filter(({ row }) => row.cells[0] === 'Project Total').map(({ row }) => value(row.cells[5])), figures.projectGroups.map((group) => Math.round(group.projectHours * 100) / 100))
+  assert.deepEqual(
+    totals.filter(({ row }) => figures.paySummary.some((person) => row.cells[0] === `${person.person} total`)).map(({ row }) => value(row.cells[8])),
+    figures.paySummary.map((person) => person.personTotal)
+  )
+  const grand = report.rows.filter((row) => row.style === 'grandTotal')
+  assert.deepEqual(grand.map((row) => row.cells[0]), ['All Project Work', 'Grand Total'])
+  assert.equal(value(grand[1].cells[8]), figures.grandTotal)
+  assert.ok(report.rows.slice(report.rows.indexOf(grand[1]) + 1).every((row) => row.style === 'note'), 'nothing but the notes under the people')
+  // Hours, days and money each in one column, on every table.
+  for (const row of report.rows) row.cells.forEach((cell, at) => typeof cell === 'object' && 'value' in cell && assert.equal(at, { hours: 5, days: 6, money: 8 }[cell.format]))
+  for (const sheet of [report, warnings]) for (const row of sheet.rows) if (['columns', 'row', 'total', 'check', 'grandTotal'].includes(row.style)) assert.equal(row.cells.length, sheet.widths.length)
+  assert.equal(warnings.rows.filter((row) => row.style === 'row').length, figures.warnings.length + figures.approvedClashes.length)
+  assert.deepEqual(['GBP', 'USD', 'SEK'].map(weeklyReportWorkbookMoneyFormat), ['"£"#,##0.00', '"$"#,##0.00', '"kr "#,##0.00'])
+})
+
+test('1.205.0: the Excel file cuts no line, rounds days as the screen does and leaves hidden pay out of the Grand Total row', () => {
+  const line = (over: Record<string, unknown> = {}) => ({ kind: 'weekdayStandard', dates: '16 Sep', line: 'Weekday standard', hours: 8.5, days: 1, daysExact: 1, rateText: '£200.00/day', pay: 200, payLabel: null, source: 'live', ...over })
+  const person = (name: string, lines: unknown[], personTotalLabel: string | null = null) => ({ person: name, role: 'Operative', lines, personTotal: 200, personTotalLabel, check: null })
+  const long = 'Hourly · Saturday 19 Sep outside the window ×1.5 (6.5h × 1.5 = 9.75h) · signed timesheet'
+  const base = weeklyReportFigures(plainInput('GB') as never)
+  const figures = {
+    ...base,
+    projectGroups: [{ projectName: 'A job with a name that is longer than its column is wide', jobNumber: 'J-1', projectHours: Number.NaN, projectTotal: 3.425, rows: [{ person: 'Ada', trade: '', role: 'Operative', hours: 29.11, days: 3.425 }] }],
+    annualLeaveRows: [],
+    paySummary: [person('Ada', [line({ line: long, daysExact: 3.425 }), line()]), person('Pat', [line({ hours: 28, payLabel: '—', rateText: '—' })], '—')],
+    payHiddenPeople: 1,
+  } as never
+  const [report] = weeklyReportWorkbookSheets({ figures, periodText: 'P', generatedText: 'G' })
+  const wraps = report.rows.flatMap((row) => row.cells).filter((cell) => typeof cell === 'object' && 'wrap' in cell)
+  assert.deepEqual(wraps.map((cell) => (cell as { text: string }).text), ['A job with a name that is longer than its column is wide', long], 'only what does not fit')
+  const shown = (3.425).toFixed(2)
+  const at = (text: string) => report.rows.find((row) => row.cells[0] === text)?.cells.slice(5, 7)
+  assert.deepEqual(at('Project Total'), ['', { value: Number(shown), format: 'days' }], 'a figure that is not there is an empty cell')
+  assert.deepEqual(report.rows.find((row) => row.cells[2] === '16 Sep')?.cells[6], { value: Number(weeklyReportDaysText(3.425, 'weekdayStandard')), format: 'days' })
+  assert.deepEqual(at('Pat total'), [{ value: 28, format: 'hours' }, { value: 1, format: 'days' }])
+  assert.deepEqual(at('Grand Total')?.[0], { value: 17, format: 'hours' }, 'as the money beside it: not of somebody whose pay is hidden')
 })
 
 test('1.143.0 P236: file name, period and generated words are the organisation day and zone', () => {
