@@ -7,7 +7,7 @@
 import type { User } from '@/types'
 import type { OrgInvoicingSettings } from '@/lib/settings/organizationSettings'
 import { dayKey } from '@/lib/ios-parity/londonTime'
-import { computeInvoicingPeriod } from '@/lib/warnings/warningLookahead'
+import { payRunHoldingDay } from '@/lib/timesheets/paymentRunCopy'
 import { showsMyTimesheets, timesheetDaysForPerson, type TimesheetPerson } from '@/lib/canonical/peopleDocuments'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 
@@ -39,7 +39,7 @@ export function canAccessMyTimesheetsWithPolicy(
   referenceDate: Date = new Date(),
   timeZone: string = organizationZoneOr()
 ): boolean {
-  const period = computeInvoicingPeriod(referenceDate, invoicing, timeZone)
+  const period = payRunHoldingDay(referenceDate, invoicing, timeZone)
   return showsMyTimesheets(timesheetPerson(user), periodDays(period.start, period.end, timeZone), timeZone)
 }
 

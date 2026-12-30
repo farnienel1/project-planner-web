@@ -2681,9 +2681,8 @@ test('selectable payment runs keep the old window after a mode or range change',
     timeZone: 'Europe/London',
   })
   const keys = selectable.map((row) => `${row.startDayKey}|${row.endDayKey}`)
-  assert.ok(keys.includes('2026-10-01|2026-10-15'), 'new 1–15 window appears')
-  // 1.201.0: a sheet is filed by its first day, so of 1–7 and 1–15 October one is listed: a stored 1–7, else the later setting's.
-  assert.ok(!keys.includes('2026-10-01|2026-10-07'), 'one run with one first day')
+  // 1.204.0: 1–7 October had ended before the change, so the new setting begins on the 8th, with a stored sheet or without.
+  assert.deepEqual(keys.filter((key) => key > '2026-10'), ['2026-10-08|2026-10-15', '2026-10-01|2026-10-07'])
   const signed = selectableTimesheetPaymentRunPeriods({ current, historicalWindows: history, observedPeriods: [{ startDayKey: '2026-10-01', endDayKey: '2026-10-07' }], referenceDayKey: '2026-10-12', lookbackCount: 6, timeZone: 'Europe/London' })
   assert.deepEqual(signed.map((row) => `${row.startDayKey}|${row.endDayKey}`).filter((key) => key > '2026-10'), ['2026-10-08|2026-10-15', '2026-10-01|2026-10-07'], 'historical 1–7 window remains')
   assert.ok(keys.includes('2026-09-01|2026-09-07'), 'observed stored period remains')
@@ -2700,7 +2699,8 @@ test('selectable payment runs keep the old window after a mode or range change',
     lookbackCount: 4,
     timeZone: 'Europe/London',
   })
-  assert.ok(afterRecurring.some((row) => row.startDayKey === '2026-10-05' && row.endDayKey === '2026-10-11'))
+  // 1.204.0: 1–7 October had ended before the weeks began, so the week of 5 October has the days after it.
+  assert.deepEqual(afterRecurring.slice(0, 4).map((row) => `${row.startDayKey}|${row.endDayKey}`), ['2026-10-19|2026-10-31', '2026-10-12|2026-10-18', '2026-10-08|2026-10-11', '2026-10-01|2026-10-07'])
 })
 
 test('hasAccess opens missing/none/pending/trialing/active and past_due within 7 days, including cancel-at-period-end', () => {

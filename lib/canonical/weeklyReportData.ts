@@ -21,7 +21,6 @@ import {
   resolveSubcontractorBookingPeople,
   type OverviewHolidayDates,
 } from './dailyOverviewPeople'
-import { invoicingPeriod } from './engine'
 import { englishDayKeyText } from './englishText'
 import type { FormerPersonInput } from './formerPeople'
 import { hasActiveLineManager } from './leaveRequests'
@@ -30,7 +29,6 @@ import {
   DEFAULT_PAYROLL_POLICY,
   parseInvoicing,
   parseOrganizationName,
-  parsePaymentRunDateRanges,
   parseWarningDetection,
   resolveWarningDetectionRaw,
   weekdayPaidHours,
@@ -86,7 +84,7 @@ import {
   type WeeklyReportUser,
 } from './weeklyReportPeople'
 import { timesheetFeedMoneyLines } from './weeklyReportTimesheetFeed'
-import { payRunsOverlapping } from './weeklyReportTimesheets'
+import { paymentRunHoldingDay } from './weeklyReportTimesheets'
 import { dateFromDayKeyInZone, dayKeyInZone } from '../orgTime/zoneTime'
 
 export type WeeklyReportWarningRow = {
@@ -443,16 +441,7 @@ export function weeklyReportFigures(input: WeeklyReportInput): WeeklyReportFigur
 
   const invoicing = orgDetails?.invoicing
   // The run holding the report's last day; 1.201.0: of the payment run setting in use then.
-  const run = invoicing
-    ? payRunsOverlapping({ range: { startDayKey: endDayKey, endDayKey }, invoicing, timeZone }).at(-1) ?? invoicingPeriod({
-        referenceIso: dateFromDayKeyInZone(endDayKey, timeZone).toISOString(),
-        timeZone,
-        paymentRunMode: invoicing.paymentRunMode,
-        ranges: parsePaymentRunDateRanges({ paymentRunDateRanges: invoicing.paymentRunDateRanges }),
-        recurringRunStartDay: invoicing.recurringRunStartDay,
-        recurringRunEndDay: invoicing.recurringRunEndDay,
-      })
-    : null
+  const run = invoicing ? paymentRunHoldingDay({ dayKey: endDayKey, invoicing, timeZone }) : null
   const range = { start: startDayKey, end: endDayKey }
   // Rulebook §4.3 / §8 (1.19.0): the whole working-hours state; each day is priced under the rules in effect on it.
   const policyState: PayrollTimePolicyState = orgDetails?.payrollTimePolicyState ?? {

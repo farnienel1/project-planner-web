@@ -123,6 +123,22 @@ export function paymentRunTimesCases(): Case[] {
   runs('1 to 10 made 1 to 15', { current: HALF_MONTHS, historicalWindows: longer, referenceDayKey: '2026-02-20', lookbackCount: 4 })
   runs('1 to 10 made 1 to 15, a sheet stored for 1 to 10', { current: HALF_MONTHS, historicalWindows: longer, referenceDayKey: '2026-02-20', lookbackCount: 4, observedPeriods: [run('2026-02-01', '2026-02-10')], timeZone: 'Australia/Sydney' })
   runs('a sheet stored without its last day', { current: HALF_MONTHS, historicalWindows: [], referenceDayKey: '2026-02-20', lookbackCount: 2, observedPeriods: [run('2026-02-01', '2026-02-01')], timeZone: 'America/New_York' })
+  // 1.204.0: a day stands on one run only.
+  const toHalves = after(WEEKS, HALF_MONTHS, '2026-02-10')
+  runs('weeks made half months on 10 February', { current: HALF_MONTHS, historicalWindows: toHalves, referenceDayKey: '2026-02-20', lookbackCount: 5 })
+  runs('a sheet begun for the half month that was going on', { current: WEEKS, historicalWindows: weekly, referenceDayKey: '2026-02-18', lookbackCount: 6, observedPeriods: [run('2026-02-01', '2026-02-15')], timeZone: 'America/Toronto' })
+  runs('a week signed before 1.204.0 beside the half month before it', { current: WEEKS, historicalWindows: weekly, referenceDayKey: '2026-02-18', lookbackCount: 6, observedPeriods: [run('2026-01-26', '2026-02-01')] })
+  const holding = (name: string, dayKey: string, setting: Record<string, unknown>, history: PaymentRunHistoryWindow[], storedRuns?: Array<ReturnType<typeof run>>) =>
+    call('paymentRunHoldingDay', name, { dayKey, invoicing: stored(setting, history), timeZone: 'Europe/London', ...(storedRuns ? { storedRuns } : {}) })
+  holding('on the day weeks were made half months', '2026-02-10', HALF_MONTHS, toHalves)
+  holding('the next whole half month', '2026-02-16', HALF_MONTHS, toHalves)
+  holding('a day of the setting before', '2026-01-28', WEEKS, weekly)
+  holding('the one day left between', '2026-02-01', WEEKS, weekly)
+  holding('a past day that ends a week and is in a half month too', '2026-02-22', HALF_MONTHS, after(WEEKS, HALF_MONTHS, '2026-03-15'))
+  holding('somebody who had begun the half month', '2026-02-10', WEEKS, weekly, [run('2026-02-01', '2026-02-15')])
+  holding('never changed', '2026-02-10', WEEKS, [])
+  holding('a day between two date ranges', '2026-02-10', { paymentRunMode: 'date_ranges', ranges: [{ startDay: 1, endDay: 7 }, { startDay: 15, endDay: 22 }] }, [])
+  call('payrunSnapshotPeriods', 'the payment run after weeks were made half months', { organization: { invoicing: { ...stored(HALF_MONTHS, toHalves), paymentDateMode: 'specific_dates', paymentDates: ['20', '5'] } }, todayKey: '2026-02-12', timeZone: 'Europe/London' })
   call('paymentRunHistoryAfterChange', 'a setting used twice is kept twice', { previous: HALF_MONTHS, next: THIRDS, existingHistory: after(WEEKS, HALF_MONTHS, '2026-03-20', weekly), recordedAtDayKey: '2026-05-04' })
   // 1.201.0 §7: the Weekly report, the Payrun Snapshot and the sign-off reminder after a change.
   const february = { startDayKey: '2026-02-01', endDayKey: '2026-02-15' }

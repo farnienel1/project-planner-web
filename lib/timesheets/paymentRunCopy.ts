@@ -18,7 +18,7 @@ import {
   formatLongDay,
 } from '@/lib/ios-parity/londonTime'
 import { computeInvoicingPeriod } from '@/lib/warnings/warningLookahead'
-import { paymentRunPeriodText, selectableTimesheetPaymentRunPeriods } from '@/lib/canonical'
+import { paymentRunHoldingDay, paymentRunPeriodText, selectableTimesheetPaymentRunPeriods } from '@/lib/canonical'
 import { organizationZoneOr } from '@/lib/orgTime/activeOrganizationZone'
 
 export type PaymentRunCardCopy = {
@@ -30,12 +30,22 @@ export type PaymentRunCardCopy = {
   payDate: Date | null
 }
 
+/** The pay run that holds the day, as the timesheets list it (rulebook 1.204.0 §4.5, `paymentRunHoldingDay`). */
+export function payRunHoldingDay(
+  day: Date,
+  invoicing: OrgInvoicingSettings,
+  timeZone: string = organizationZoneOr()
+): { start: Date; end: Date } {
+  const run = paymentRunHoldingDay({ dayKey: dayKey(day, timeZone), invoicing, timeZone })
+  return { start: dateFromDayKey(run.startDayKey, timeZone), end: dateFromDayKey(run.endDayKey, timeZone) }
+}
+
 export function currentPaymentRunCopy(
   invoicing: OrgInvoicingSettings,
   referenceDate: Date = new Date(),
   timeZone: string = organizationZoneOr()
 ): PaymentRunCardCopy {
-  const period = computeInvoicingPeriod(referenceDate, invoicing, timeZone)
+  const period = payRunHoldingDay(referenceDate, invoicing, timeZone)
   const payDate = payDateForPeriodEnd(period.end, invoicing, timeZone)
   return {
     periodLine: formatPaymentPeriodLine(period.start, period.end, timeZone),
@@ -165,7 +175,7 @@ export function listSelectablePayPeriods(
  * Rulebook 1.201.0 §8: the pay run a link means. The run of the person's stored sheet of that first day
  * (`storedSheetOfFirstDay`) first: it may be one of an earlier setting, which the settings of today cannot say, nor a link
  * made after the change. Then the last day the link carries (`endDayKey`; a notification's link has none), then the listed
- * run with that first day (`runs`), then the run of the present setting around the day.
+ * run with that first day (`runs`), then the listed run that holds the day (`payRunHoldingDay`).
  */
 export function payRunOfFirstDay(input: {
   startDayKey: string
@@ -181,7 +191,7 @@ export function payRunOfFirstDay(input: {
   if (input.endDayKey) return { start, end: dateFromDayKey(input.endDayKey, timeZone) }
   const listed = input.runs.find((run) => periodStartKey(run.start, timeZone) === startDayKey)
   if (listed) return listed
-  const around = computeInvoicingPeriod(start, input.invoicing, timeZone)
+  const around = payRunHoldingDay(start, input.invoicing, timeZone)
   // A sheet stored without its last day keeps its first day, as User Timesheets lists it (`userTimesheetQueueRows`).
   return stored ? { start, end: around.end } : around
 }

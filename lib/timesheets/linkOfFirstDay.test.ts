@@ -120,9 +120,9 @@ test('the stored sheet also wins over a listed run with the same first day', asy
   assert.equal(await opened('2026-02-16', 'Europe/London', true), '2026-02-16|2026-02-22', 'the listed week')
 })
 
-test('without a stored sheet the link opens as before; a sheet without its last day keeps its first day', async () => {
+test('without a stored sheet the link opens the run of the list; a sheet without its last day keeps its first day', async () => {
   setActiveOrganizationTimeZone('Europe/London')
-  assert.equal(await opened('2026-02-01', 'Europe/London', true), '2026-01-26|2026-02-01')
+  assert.equal(await opened('2026-02-01', 'Europe/London', true), '2026-02-01|2026-02-01', '1.204.0: 26 to 31 January are on the run that had ended')
   resetFirestore(sheet('jo', '2026-02-04', null, 'Europe/London'))
   assert.equal(await opened('2026-02-04', 'Europe/London', true), '2026-02-04|2026-02-08')
 })

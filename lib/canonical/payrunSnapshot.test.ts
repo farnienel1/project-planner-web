@@ -96,6 +96,13 @@ test('1.33.0 payrunSnapshotPeriods: current PAYE payrun, current payment run, cu
   assert.equal(periods.paymentRun?.start, '2026-11-02')
   assert.equal(periods.paymentRun?.end, '2026-11-08')
   assert.match(periods.paymentRun!.label, /^Payment run: Mon 2 Nov – Sun 8 Nov/)
+  // 1.204.0: after a change of the payment runs the current one begins on the first day no ended run holds.
+  const halves = { paymentRunMode: 'date_ranges', paymentRunDateRanges: [{ startDay: 1, endDay: 15 }, { startDay: 16, endDay: 31 }], paymentDateMode: 'specific_dates', paymentDates: ['20', '5'] }
+  const changed = { invoicing: { ...halves, paymentRunHistory: [{ paymentRunMode: 'recurring_timeframe', ranges: [], recurringRunStartDay: 'monday', recurringRunEndDay: 'sunday', recordedAtDayKey: '2026-11-10' }] } }
+  const after = payrunSnapshotPeriods({ organization: changed, todayKey: '2026-11-12', timeZone: TZ }).paymentRun
+  assert.deepEqual(after, { kind: 'paymentRun', start: '2026-11-09', end: '2026-11-15', label: 'Payment run: Mon 9 Nov – Sun 15 Nov · paid Fri 20 Nov' })
+  const gap = { invoicing: { ...halves, paymentRunDateRanges: [{ startDay: 1, endDay: 7 }, { startDay: 15, endDay: 22 }] } }
+  assert.equal(payrunSnapshotPeriods({ organization: gap, todayKey: '2026-11-10', timeZone: TZ }).paymentRun?.start, '2026-11-15', 'a day on no run reads as before')
   const none = payrunSnapshotPeriods({ organization: {}, todayKey: '2026-11-06', timeZone: TZ })
   assert.equal(none.paye, null)
   assert.equal(none.payeMessage, 'Ask an admin to set the PAYE payday')
