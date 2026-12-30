@@ -174,7 +174,7 @@ test('the sheets of two accounts of one person count as one person', () => {
 test('the runs before the change are those of the earlier setting, with the period the report names', () => {
   const january = report([], weekly, { startDayKey: '2026-01-01', endDayKey: '2026-02-20' })
   assert.deepEqual(january.feed.sheets.map((row) => `${row.startDayKey}|${row.endDayKey}`), [
-    '2026-01-01|2026-01-15', '2026-01-16|2026-01-31', '2026-01-26|2026-02-01', '2026-02-02|2026-02-08', '2026-02-09|2026-02-15', '2026-02-16|2026-02-22',
+    '2026-01-01|2026-01-15', '2026-01-16|2026-01-31', '2026-02-01|2026-02-01', '2026-02-02|2026-02-08', '2026-02-09|2026-02-15', '2026-02-16|2026-02-22',
   ])
   assert.match(report([], weekly, { startDayKey: '2026-01-16', endDayKey: '2026-01-20' }).figures.invoicingPeriodLabel, /16 .*31 Jan/, 'the run of the setting in use then')
   assert.deepEqual(payRunsOverlapping({ range: { startDayKey: '2026-01-20', endDayKey: '2026-01-20' }, invoicing: weekly as never, timeZone: 'Europe/London' }), [{ startDayKey: '2026-01-16', endDayKey: '2026-01-31' }])
@@ -190,6 +190,49 @@ test('sheets of the present setting, and one without its last day, read as befor
     const undated = input.storedSheets.map((row, at) => (at === 0 ? { ...row, data: { ...row.data, weekEnd, weekEndKey: undefined } } : row))
     assert.deepEqual(weeklyReportTimesheetInputs({ ...input, storedSheets: undated } as unknown as WeeklyReportTimesheetInputsInput), expected)
   }
+})
+
+test('1.204.0: a signed sheet of one day is that day, and the days after it are paid too', () => {
+  // Half months, weeks from 10 February, half months again from the 12th: 1 February was signed alone in between.
+  const back = stored(HALF_MONTHS, after(WEEKS, HALF_MONTHS, '2026-02-12', after(HALF_MONTHS, WEEKS, '2026-02-10')))
+  const oneDay: JoSheet = { days: ['2026-02-01', '2026-02-01'], bookings: [], expense: 10 }
+  const alone = report([oneDay], back)
+  assert.deepEqual([alone.total, alone.days, alone.check.stateLabel], [3 * 200 + 10, 3, 'Timesheet: Not started · 1 of 2 signed'])
+  assert.deepEqual(alone.feed.sheets.map((row) => `${row.startDayKey}|${row.endDayKey}`), ['2026-02-01|2026-02-01', '2026-02-02|2026-02-15'])
+  const both = report([oneDay, { days: ['2026-02-02', '2026-02-15'], bookings: half.bookings, expense: 25 }], back)
+  assert.deepEqual([both.total, both.check.stateLabel, both.check.tone], [635, 'Timesheet: Signed · 2 of 2 signed', 'good'])
+})
+
+test('1.204.0: one day left between two runs is a sheet of its own, signed or not', () => {
+  // Weeks of Monday to Saturday made half months on 11 February, the week of the 9th begun before: Sunday 8 is left alone.
+  const sixDays = { ...WEEKS, recurringRunEndDay: 'saturday' }
+  const invoicing = stored(HALF_MONTHS, after(sixDays, HALF_MONTHS, '2026-02-11'))
+  const range = { startDayKey: '2026-02-08', endDayKey: '2026-02-14' }
+  const begun: JoSheet = { days: ['2026-02-09', '2026-02-14'], bookings: ['2026-02-10', '2026-02-12'] }
+  const sunday: JoSheet = { days: ['2026-02-08', '2026-02-08'], bookings: [], expense: 30 }
+  const both = report([sunday, begun], invoicing, range)
+  assert.deepEqual([both.total, both.check.stateLabel], [430, 'Timesheet: Signed · 2 of 2 signed'])
+  assert.equal(report([begun], invoicing, range).check.stateLabel, 'Timesheet: Not started · 1 of 2 signed')
+  assert.deepEqual(snapshotCell([sunday, begun], invoicing, { start: '2026-02-08', end: '2026-02-14' })[0], 'Signed · 2 of 2 signed')
+})
+
+test('1.204.0: a one-day sheet begun under a setting changed again on the same day is that day only', () => {
+  // Half months to weeks and back, all on 10 February.
+  const back = stored(HALF_MONTHS, after(WEEKS, HALF_MONTHS, '2026-02-10', after(HALF_MONTHS, WEEKS, '2026-02-10')))
+  const { total, check } = report([{ days: ['2026-02-01', '2026-02-01'], bookings: [], expense: 10 }, { days: ['2026-02-02', '2026-02-15'], bookings: half.bookings, expense: 25 }], back)
+  assert.deepEqual([total, check.stateLabel, check.tone], [635, 'Timesheet: Signed · 2 of 2 signed', 'good'])
+})
+
+test('1.204.0: the Snapshot reads a sheet saved with its first day as its last as the report does', () => {
+  const invoicing = stored(HALF_MONTHS, [])
+  const input = joReportInput([half], invoicing, FEBRUARY)
+  const old = input.storedSheets.map((row) => ({ ...row, data: { ...row.data, weekEnd: '2026-02-01T00:00:00.000Z', weekEndKey: '2026-02-01' } }))
+  const viewer = { id: 'pat', email: 'pat@site.test', firstName: 'Pat', surname: 'Hall', role: 'admin', adminAccess: true, passwordSet: true, isActive: true, employmentType: 'paye' }
+  const [row] = payrunSnapshotRows({
+    roster: [...input.users, viewer], organization: { invoicing }, period: { start: '2026-02-01', end: '2026-02-15' }, timeZone: 'Europe/London', viewer, timesheetSubjectIds: ['jo'],
+    sheets: old.map((sheet) => parsePayrunSnapshotSheet(sheet.id, sheet.data, 'Europe/London')!),
+  } as never)
+  assert.equal(row.cells.timesheet.label, 'Signed')
 })
 
 function snapshotCell(sheets: JoSheet[], invoicing: Record<string, unknown>, period = { start: '2026-02-01', end: '2026-02-15' }) {
@@ -210,5 +253,5 @@ test('the Snapshot does not wait for a run that a stored sheet took the place of
   assert.deepEqual(cell([first], longer), ['Not started · 1 of 2 signed', '2026-02-11|2026-02-15'], 'the days left are still waited for')
   assert.deepEqual(cell([first], longer, { start: '2026-02-11', end: '2026-02-15' }), ['Not started', '2026-02-11|2026-02-15'])
   assert.deepEqual(cell([half], weekly), ['Signed', '2026-02-01|2026-02-15'], 'the weeks inside a stored half month are on it')
-  assert.deepEqual(cell([], longer), ['Not started', '2026-02-01|2026-02-15'])
+  assert.deepEqual(cell([], longer), ['Not started · 0 of 2 signed', '2026-02-01|2026-02-10'])
 })

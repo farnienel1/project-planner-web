@@ -415,7 +415,8 @@ function runSheets(
     if (!documentId.startsWith('timesheet_') || !data) continue
     const startDayKey = sheetDayKey(data, 'weekStartKey', 'weekStart', timeZone)
     const storedEnd = sheetDayKey(data, 'weekEndKey', 'weekEnd', timeZone)
-    const known = Boolean(startDayKey) && storedEnd > startDayKey
+    // A sheet that ends on its first day: one day of the run, or the run itself stored without its last day.
+    const known = Boolean(startDayKey) && (storedEnd > startDayKey || (storedEnd === startDayKey && startDayKey !== start))
     if (known ? storedEnd < start || storedEnd > end : startDayKey !== start) continue
     const endDayKey = known ? storedEnd : end
     const userId = text(data.userId) || null

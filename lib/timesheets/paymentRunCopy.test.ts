@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { currentPaymentRunCopy, listPreviousPayPeriods, payDateForPeriodEnd, recurringRunDisplaySummary } from './paymentRunCopy.ts'
+import { currentPaymentRunCopy, listPreviousPayPeriods, listSelectablePayPeriods, payDateForPeriodEnd, payRunHoldingDay, payRunOfFirstDay, recurringRunDisplaySummary } from './paymentRunCopy.ts'
 import { DEFAULT_INVOICING } from '../settings/organizationSettings.ts'
 import { dayKey } from '../ios-parity/londonTime.ts'
 
@@ -81,4 +81,21 @@ test('1.134.0 formatPaymentPeriodLine prints exactly what it printed before (org
   for (const [start, end, zone, expected] of cases) {
     assert.equal(formatPaymentPeriodLine(dateFromDayKeyInZone(start, zone), dateFromDayKeyInZone(end, zone), zone), expected)
   }
+})
+
+test('1.204.0: the current pay run after the payment runs were changed begins where the old ones ended', () => {
+  const changed = {
+    ...HALF_MONTH,
+    paymentRunHistory: [{ paymentRunMode: 'recurring_timeframe', ranges: [], recurringRunStartDay: 'monday', recurringRunEndDay: 'sunday', recordedAtDayKey: '2026-09-09' }],
+  } as unknown as typeof HALF_MONTH
+  const today = new Date(Date.UTC(2026, 8, 10, 12))
+  const key = (date: Date) => dayKey(date, 'Europe/London')
+  const run = payRunHoldingDay(today, changed, 'Europe/London')
+  assert.deepEqual([key(run.start), key(run.end)], ['2026-09-07', '2026-09-15'], 'the week to 6 September had ended')
+  assert.equal(currentPaymentRunCopy(changed, today, 'Europe/London').periodStart.getTime(), run.start.getTime())
+  const same = payRunHoldingDay(today, HALF_MONTH, 'Europe/London')
+  assert.deepEqual([key(same.start), key(same.end)], ['2026-09-01', '2026-09-15'], 'never changed')
+  // A link that names a day of the week the old run holds opens that old run, not a second sheet of the same days.
+  const link = payRunOfFirstDay({ startDayKey: '2026-09-01', stored: null, runs: listSelectablePayPeriods(changed, today, 6, 'Europe/London'), invoicing: changed, timeZone: 'Europe/London' })
+  assert.deepEqual([key(link.start), key(link.end)], ['2026-08-31', '2026-09-06'])
 })

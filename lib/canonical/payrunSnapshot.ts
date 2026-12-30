@@ -5,7 +5,7 @@
  * where each person's pay paperwork stands. Read-only; nothing is stored; no export.
  *
  * Period (`payrunSnapshotPeriods`): the current PAYE payrun (`payePayrunPeriod`, §4.5), the current payment run that
- * self-employed timesheets use (`activePaymentRunSummary`, §8), or a custom range (`payrunSnapshotCustomPeriod`).
+ * self-employed timesheets have today (`paymentRunHoldingDay`, §4.5), or a custom range (`payrunSnapshotCustomPeriod`).
  *
  * Rows (`payrunSnapshotRows`): every active person (`rosterSegment` "active"), self-employed and PAYE, whatever period
  * is picked. An inactive, pending or deleted person is listed only when they have a timesheet, overtime request or
@@ -32,7 +32,6 @@
  */
 
 import { timesheetRevisionIsDraft } from './timesheetRevisionDraft'
-import { dateFromDayKeyInZone } from '../orgTime/zoneTime'
 import { zoneOrLondon } from './dayKeys'
 import { hasActiveLineManager, isSuperAdminAccount, timesheetSelfSigned, type LeaveSelfBookUser } from './leaveRequests'
 import { parseInvoicing } from './organizationSettings'
@@ -52,7 +51,7 @@ import {
 } from './payeOvertime'
 import { payeClaimsInRange, type ExpenseItem, type PayeClaimKind, type PriceWorkItem } from './payeClaims'
 import { PAYE_PAYDAY_NOT_SET_MESSAGE, payeCustomRange, payePayrunLabel, payePayrunPeriod } from './payePayrun'
-import { activePaymentRunSummary, formatPaymentRunDay } from './paymentRuns'
+import { formatPaymentRunDay, paymentRunLabel, paymentRunPayDate } from './paymentRuns'
 import { EMPLOYMENT_TYPE_NOT_SET_LABEL } from './payRate'
 import { permissionLevelOf, type PermissionLevel } from './permissionLevels'
 import { idKey, personIdSet } from './personIds'
@@ -73,6 +72,7 @@ import { signedTimesheetChangeForReports } from './timesheetBookingChanges'
 import { timesheetReportWaiting, TIMESHEET_REPORT_AWAITING_RESIGN_LABEL, TIMESHEET_SNAPSHOT_AWAITING_APPROVAL_LABEL } from './timesheetClarity'
 import { isAnonymisedDeletedProfile, isGhostUser, rosterPersonName, rosterSegment } from './userRosterSegment'
 import { timesheetIsEmptyDraft } from './userTimesheetQueue'
+import { paymentRunHoldingDay } from './weeklyReportTimesheets'
 
 // MARK: - Copy
 
@@ -397,10 +397,11 @@ export function payrunSnapshotPeriods(input: { organization: unknown; todayKey: 
   let paymentRun: PayrunSnapshotPeriod | null = null
   const invoicing = invoicingOf(input.organization)
   if (invoicing && DAY_KEY.test(text(input.todayKey))) {
-    // Midday of today in the organisation zone, so the run containing today is found whatever the zone offset.
-    const midday = new Date(dateFromDayKeyInZone(input.todayKey, zone).getTime() + 12 * 3_600_000)
-    const summary = activePaymentRunSummary(invoicing, midday, zone)
-    if (!summary.notConfigured) paymentRun = { kind: 'paymentRun', start: summary.start, end: summary.end, label: `Payment run: ${summary.label}` }
+    // 1.204.0: the run the timesheets have today, so after a change of the payment runs from its first free day on.
+    const settings = parseInvoicing(invoicing)
+    const current = paymentRunHoldingDay({ dayKey: input.todayKey, invoicing: settings, timeZone: zone })
+    const label = paymentRunLabel(current, paymentRunPayDate(settings, current, zone))
+    paymentRun = { kind: 'paymentRun', start: current.startDayKey, end: current.endDayKey, label: `Payment run: ${label}` }
   }
   return {
     paye,
@@ -485,8 +486,9 @@ function timesheetCell(
   const lineManager = hasActiveLineManager(person, roster as never)
   // A self-signed person's own signature completes the sheet (§8): never "waiting for line manager".
   const selfSigned = timesheetSelfSigned(person as LeaveSelfBookUser)
-  // 1.55.0: of an original and its revisions, the latest version.
-  const candidates = theirs.map((sheet) => ({ startDayKey: sheet.startDayKey, endDayKey: sheet.endDayKey || null, documentId: sheet.documentId ?? null }))
+  // 1.55.0: of an original and its revisions, the latest version. 1.204.0: a last day equal to the first is no last day
+  // (older saves), so the sheet is that of the run that begins there.
+  const candidates = theirs.map((sheet) => ({ startDayKey: sheet.startDayKey, endDayKey: sheet.endDayKey > sheet.startDayKey ? sheet.endDayKey : null, documentId: sheet.documentId ?? null }))
   const sheetOf = (run: { startDayKey: string; endDayKey: string }) => pickTimesheetRowForPeriod(candidates, run)
   const isSigned = (run: { startDayKey: string; endDayKey: string }) => ['signed', 'exported'].includes(timesheetListBucket(theirs[sheetOf(run)].status, lineManager))
   // 1.201.0: a run somebody only opened, whose days are all signed on other sheets, is not waited for.

@@ -6,7 +6,7 @@
  * snapshot repair and the booking-change check use.
  */
 import { TIMESHEET_CHANGE_SCAN_RUNS } from '@/lib/canonical/timesheetPayrollLines'
-import { listSelectablePayPeriods, periodStartKey } from '@/lib/timesheets/paymentRunCopy'
+import { listSelectablePayPeriods, payRunHoldingDay, periodStartKey } from '@/lib/timesheets/paymentRunCopy'
 import { computeInvoicingPeriod } from '@/lib/warnings/warningLookahead'
 import {
   personIdSet,
@@ -47,7 +47,7 @@ export function payRunKey(period: PayRun, timeZone: string): string {
  * hub has checked for changed signed sheets since 1.47.0 (review #325 item 7).
  */
 export function recentPayRuns(invoicing: OrgInvoicingSettings, now: Date, timeZone: string, count = RECENT_PAY_RUN_COUNT): PayRun[] {
-  const current = computeInvoicingPeriod(now, invoicing, timeZone)
+  const current = payRunHoldingDay(now, invoicing, timeZone)
   const seen = new Set<string>()
   const runs: PayRun[] = []
   for (const period of [current, ...listSelectablePayPeriods(invoicing, now, count + 1, timeZone)]) {

@@ -59,6 +59,7 @@ import {
   notificationShowsInInbox,
   unreadNotificationBadgeCount,
   personSignatureName,
+  rulebookVersionLabel,
   LAST_SEEN_TIMINGS,
 } from '@/lib/canonical'
 import { loadUserNotificationPreferences } from '@/lib/settings/notificationPreferences'
@@ -578,7 +579,8 @@ function AppShellInner({ children }: { children: ReactNode }) {
             <ArrowRightOnRectangleIcon className="h-[17px] w-[17px]" aria-hidden />
           </button>
         </div>
-        <p className="sb-version">v1.0.0 · Project Planner</p>
+        {/* The rules this website runs, the same line as at the foot of Settings. */}
+        <p className="sb-version">{[rulebookVersionLabel(process.env.NEXT_PUBLIC_RULEBOOK_VERSION), 'Project Planner'].filter(Boolean).join(' · ')}</p>
       </div>
     </>
   )

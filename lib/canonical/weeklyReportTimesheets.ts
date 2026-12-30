@@ -9,6 +9,7 @@
 
 import { dateFromDayKeyInZone } from '../orgTime/zoneTime'
 import { isPlainCalendarDay, zoneOrLondon } from './dayKeys'
+import { invoicingPeriod } from './engine'
 import { hasActiveLineManager, timesheetSelfSigned, type LeaveSelfBookUser } from './leaveRequests'
 import { parsePaymentRunDateRanges, type OrgInvoicingSettings } from './organizationSettings'
 import { documentDayKey, documentInstantMs, timesheetParticipant } from './peopleDocuments'
@@ -94,6 +95,31 @@ export function payRunsOverlapping(input: {
   })
 }
 
+/**
+ * Rulebook 1.204.0 §4.5: the payment run that holds a day, the one a timesheet of that day is on: the current run for
+ * today. After a change of the payment runs it begins on the first day no ended run holds. `storedRuns`: the runs of one
+ * person's stored sheets, for that person's run. A day on no run (date ranges with days between them) reads as
+ * `invoicingPeriod` does.
+ */
+export function paymentRunHoldingDay(input: {
+  dayKey: string
+  invoicing: PaymentRunSettings
+  timeZone: string
+  storedRuns?: ReadonlyArray<DayRange> | null
+}): DayRange {
+  const { dayKey, invoicing, storedRuns } = input
+  const timeZone = zoneOrLondon(input.timeZone)
+  const run = payRunsOverlapping({ range: { startDayKey: dayKey, endDayKey: dayKey }, invoicing, timeZone, storedRuns }).at(-1)
+  return run ?? invoicingPeriod({
+    referenceIso: dateFromDayKeyInZone(dayKey, timeZone).toISOString(),
+    timeZone,
+    paymentRunMode: invoicing.paymentRunMode ?? 'date_ranges',
+    ranges: parsePaymentRunDateRanges({ paymentRunDateRanges: invoicing.paymentRunDateRanges }),
+    recurringRunStartDay: invoicing.recurringRunStartDay,
+    recurringRunEndDay: invoicing.recurringRunEndDay,
+  })
+}
+
 /** Rulebook 1.11.0: self-employed on a day of the run (`timesheetParticipant`). */
 function takesPart(user: WeeklyReportTimesheetUser, run: DayRange, zone: string): boolean {
   return timesheetParticipant({ ...user, name: `${user.firstName ?? ''} ${user.surname ?? ''}`.trim() } as never, run, zone)
@@ -133,11 +159,11 @@ type StoredRunSheet = {
   emptyDraft: boolean
 }
 
-/** The last day a sheet is stored with; '' when it has none after its first day. */
+/** The last day a sheet is stored with; '' when it has none. */
 function storedLastDay(data: Record<string, unknown>, startDayKey: string, zone: string): string {
   const key = String(data.weekEndKey ?? '').trim()
   const day = isPlainCalendarDay(key) ? key : documentDayKey(data.weekEnd, zone) ?? ''
-  return day > startDayKey ? day : ''
+  return day >= startDayKey ? day : ''
 }
 
 /**
@@ -173,12 +199,12 @@ function storedRunSheets(
 }
 
 /**
- * The sheet of a run: the one stored with its first and last day, else one stored without its last day. Two of them: the
- * one that starts earlier in the day, else the higher document id.
+ * The sheet of a run: the one stored with its first and last day, else one stored without its last day (an older save wrote
+ * the first day as the last, too). Two of them: the one that starts earlier in the day, else the higher document id.
  */
 function sheetOfRun(stored: ReadonlyArray<StoredRunSheet>, run: DayRange): StoredRunSheet | null {
   const sameStart = stored.filter((row) => row.startDayKey === run.startDayKey)
-  return sameStart.filter((row) => row.endDayKey === run.endDayKey).at(-1) ?? sameStart.filter((row) => !row.endDayKey).at(-1) ?? null
+  return sameStart.filter((row) => row.endDayKey === run.endDayKey).at(-1) ?? sameStart.filter((row) => !(row.endDayKey > row.startDayKey)).at(-1) ?? null
 }
 
 function iso(ms: number): string {

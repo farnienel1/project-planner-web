@@ -29,6 +29,7 @@ import {
   formatPaymentPeriodLine,
   listSelectablePayPeriods,
   organizationCreatedAt,
+  payRunHoldingDay,
   payRunOfFirstDay,
   periodStartKey,
 } from '@/lib/timesheets/paymentRunCopy'
@@ -44,7 +45,6 @@ import { dateFromDayKey, dayKey } from '@/lib/ios-parity/londonTime'
 import { isPlainCalendarDay } from '@/lib/canonical/dayKeys'
 import { ownTimesheetPerPeriod, payRunListStartDayKey, resolveTimesheetPeriod, timesheetPeriodFromInvoicing, type PayrollTimePolicyState } from '@/lib/canonical'
 import { organizationTimeZone, TIMESHEET_LOOKBACK_PERIODS, timesheetsLandingIsAdmin } from '@/lib/canonical'
-import { computeInvoicingPeriod } from '@/lib/warnings/warningLookahead'
 import {
   loadExportedTimesheetHistory,
   loadTimesheetDraftsForStarts,
@@ -286,7 +286,7 @@ export function TimesheetsHub() {
   // The User timesheets tile's own counts (loaded by the tile as before), repeated display-only in the band.
   const [hubStats, setHubStats] = useState<{ awaiting: number; signed: number; exported: number } | null>(null)
   const currentPeriod = useMemo(
-    () => computeInvoicingPeriod(new Date(), invoicing, timeZone),
+    () => payRunHoldingDay(new Date(), invoicing, timeZone),
     [invoicing, timeZone]
   )
   // Owner item 6 (17 Nov follow-up): past pay runs start at the organisation's creation day; My Timesheets still adds
@@ -789,9 +789,16 @@ function MineTimesheetsList({
 
   // New past periods from the parent replace the list (render-time reset, not an effect).
   const [prevPastPeriods, setPrevPastPeriods] = useState(pastPeriods)
+  // 1.204.0: the present run is not on the person's list, as a stored sheet of an earlier setting holds some of its days.
+  const [currentReplaced, setCurrentReplaced] = useState(false)
+  // Which run is theirs today is not known before their sheets were read, where the setting was ever changed.
+  const [sheetsRead, setSheetsRead] = useState(false)
+  const currentUnsure = !sheetsRead && (invoicing.paymentRunHistory ?? []).length > 0
   if (prevPastPeriods !== pastPeriods) {
     setPrevPastPeriods(pastPeriods)
     setDiscoveredPast(pastPeriods)
+    setCurrentReplaced(false)
+    setSheetsRead(false)
   }
 
   const periodKey = (period: { start: Date; end: Date }) =>
@@ -863,7 +870,10 @@ function MineTimesheetsList({
         end: dateFromDayKey(sheet.endDayKey, timeZone),
       }))
       const storedKeys = new Set(stored.map(periodKey))
-      const merged = listSelectablePayPeriods(invoicing, new Date(), 120, timeZone, stored, listFromDayKey).filter((period) => {
+      const runs = listSelectablePayPeriods(invoicing, new Date(), 120, timeZone, stored, listFromDayKey)
+      setCurrentReplaced(!runs.some((period) => periodKey(period) === currentKey))
+      setSheetsRead(!ownUnread)
+      const merged = runs.filter((period) => {
         const key = periodKey(period)
         if (key === currentKey) return false
         return storedKeys.has(key) || timesheetDayKeysForPeriod(subject, period.start, period.end, timeZone).length > 0
@@ -903,9 +913,7 @@ function MineTimesheetsList({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [organizationId, subject.id, subjectIdsKey, subjectIsOperative, subjectIsAdmin, lookupPrivatePay, currentPeriod, pastPeriods, invoicing, timeZone, changes, attempt, loadLive])
 
-  // 1.201.0 §4.5: the present run begins on the first day of a stored sheet of another run (a setting changed in between).
-  // Both would be one sheet, so the stored run is listed and the current one is the listed run that holds today.
-  const currentReplaced = discoveredPast.some((period) => periodStartKey(period.start, timeZone) === periodStartKey(currentPeriod.start, timeZone))
+  // 1.204.0 §4.5: then the current run is the listed one that holds today.
   const todayKey = dayKey(new Date(), timeZone)
   const openRun =
     (currentReplaced &&
@@ -946,8 +954,11 @@ function MineTimesheetsList({
             </IconTile>
           }
           title="Current pay run period"
-          description={openRun === currentPeriod ? runCopyPeriodLine : formatPaymentPeriodLine(openRun.start, openRun.end, timeZone)}
+          description={
+            currentUnsure ? (unread ? undefined : 'Loading…') : openRun === currentPeriod ? runCopyPeriodLine : formatPaymentPeriodLine(openRun.start, openRun.end, timeZone)
+          }
           onClick={openCurrent}
+          disabled={currentUnsure}
         >
           <span className="pu-sub">Review bookings, add extras, and sign your timesheet.</span>
         </ActionCard>

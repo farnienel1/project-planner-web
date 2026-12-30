@@ -157,6 +157,15 @@ test('1.201.0 sign-off reminder: a sheet of an earlier payment run setting, and 
   }
 })
 
+test('1.204.0 sign-off reminder: a signed sheet of one day waits in the run it ends in', () => {
+  for (const day of ['2026-11-20', run.end]) {
+    const out = R.timesheetSignOffReminderRecipients({ sheets: [sheet('OP1', personSigned, day, day)], roster, payRun: run, timeZone: LONDON })
+    assert.deepEqual(out.map((row) => [row.userId, row.count, row.names]), [['MGR', 1, ['Olly One']]], day)
+  }
+  const other = [sheet('OP1', personSigned, '2026-11-15', '2026-11-15'), sheet('OP1', personSigned, '2026-12-01', '2026-12-01')]
+  assert.deepEqual(R.timesheetSignOffReminderRecipients({ sheets: other, roster, payRun: run, timeZone: LONDON }), [], 'days of other runs')
+})
+
 test('1.78.0 sign-off reminder notice text and a stable id', () => {
   assert.deepEqual(R.timesheetSignOffReminderNotice({ count: 3, paymentDayKey: '2026-11-27', names: ['A', 'B', 'C'] }), {
     title: 'Timesheets waiting for your sign-off',
