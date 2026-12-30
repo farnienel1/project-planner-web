@@ -2010,9 +2010,11 @@ export function ruleCallCases(): RuleCallCase[] {
   const approved143 = figures143('the clash approved', { viewer: admin143, warningDecisions: { resolvedKeys: [], approvedKeys: [], acceptedClashes: [{ bookingAId: 'B3', bookingBId: 'b2' }] } })
   call1123('weeklyReportSections', 'the clash approved', approved143, rule1124.weeklyReportSections)
   const empty143 = figures143('nothing in the period, no viewer', { bookings: [], managerSiteBookings: [], subcontractorBookings: [], holidays: [], users: [], operatives: [] })
-  const emptySections143 = rule1124.weeklyReportSections(empty143)
   call1123('weeklyReportSections', 'nothing in the period: the empty words', empty143, rule1124.weeklyReportSections)
-  call1123('weeklyReportSheetRows', 'the Excel rows of an empty report', { organizationName: 'Raccord', periodText: '16 – 22 November 2026', invoicingPeriodLabel: '—', generatedText: '23 Nov 2026 at 09:05', sections: emptySections143 }, rule1124.weeklyReportSheetRows)
+  for (const [name, figures] of [['an admin, nothing signed', open143], ['the clash approved', approved143], ['an empty report', empty143]] as const) {
+    call1123('weeklyReportWorkbookSheets', name, { figures, periodText: '16 – 22 November 2026', generatedText: '23 Nov 2026 at 09:05' }, rule1124.weeklyReportWorkbookSheets)
+  }
+  for (const code of ['GBP', 'USD', 'SEK']) call1123('weeklyReportWorkbookMoneyFormat', code, code, rule1124.weeklyReportWorkbookMoneyFormat)
   call1125('weeklyReportOrganization', 'the settings from the stored document', [{ name: 'Raccord', countryCode: 'GB', settings: { currencyCode: 'GBP' } }, Date.UTC(2026, 10, 23)], rule1124.weeklyReportOrganization)
   call1123('weeklyReportFileName', 'the first day', { periodStartDayKey: '2026-11-16', extension: 'xlsx' }, rule1124.weeklyReportFileName)
   // 1.166.0: a plain day is that day in every zone. Auckland and Fiji are a day ahead of midday UTC.

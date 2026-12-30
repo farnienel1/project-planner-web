@@ -1,7 +1,7 @@
 /**
  * Rulebook 1.51.0 §7 (Q3, Q4f), 1.143.0 (P236): the Weekly report's sections as text cells — the one table builder the
  * screen and every export (PDF, print, Excel) draw on every platform, so all show exactly the same rows — and the words
- * around them: file name, period, generated time, the Excel sheet's rows and the checks before Generate Report. The
+ * around them: file name, period, generated time and the checks before Generate Report. The
  * figures are `weeklyReportFigures`; this file only words them. Moved unchanged from web `lib/weekly-report`.
  */
 
@@ -271,39 +271,6 @@ export const WEEKLY_REPORT_TITLE = 'WEEKLY REPORT'
 export const WEEKLY_REPORT_PERIOD_LABEL = 'Period'
 export const WEEKLY_REPORT_INVOICING_PERIOD_LABEL = 'Invoicing period'
 export const WEEKLY_REPORT_GENERATED_LABEL = 'Generated'
-
-export type WeeklyReportSheetRow = { cells: string[]; bold: boolean }
-
-/**
- * The rows of the one-sheet Excel file, in order: the header, then per section its title, columns, rows (or its empty
- * words), note and a blank row. Total rows are bold. A cell that starts a formula is the app's file writer to make safe.
- */
-export function weeklyReportSheetRows(input: {
-  organizationName: string
-  periodText: string
-  invoicingPeriodLabel: string
-  generatedText: string
-  sections: ReadonlyArray<Pick<WeeklyReportSection, 'title' | 'columns' | 'rows' | 'totalRows' | 'empty' | 'note'>>
-}): WeeklyReportSheetRow[] {
-  const plain = (cells: string[]): WeeklyReportSheetRow => ({ cells, bold: false })
-  const rows = [
-    plain([WEEKLY_REPORT_BRAND]),
-    plain([input.organizationName]),
-    plain([WEEKLY_REPORT_TITLE]),
-    plain([WEEKLY_REPORT_PERIOD_LABEL, input.periodText]),
-    plain([WEEKLY_REPORT_INVOICING_PERIOD_LABEL, input.invoicingPeriodLabel]),
-    plain([WEEKLY_REPORT_GENERATED_LABEL, input.generatedText]),
-    plain(['']),
-  ]
-  for (const section of input.sections) {
-    rows.push(plain([section.title]), plain([...section.columns]))
-    if (section.rows.length === 0) rows.push(plain([section.empty, ...section.columns.slice(1).map(() => '')]))
-    else section.rows.forEach((cells, index) => rows.push({ cells, bold: section.totalRows.includes(index) }))
-    if (section.note) rows.push(plain([section.note]))
-    rows.push(plain(['']))
-  }
-  return rows
-}
 
 export const WEEKLY_REPORT_BUILD_FAILED_MESSAGE =
   'The report could not be worked out for this period. Nothing has been changed. Try another period, or reload the page.'

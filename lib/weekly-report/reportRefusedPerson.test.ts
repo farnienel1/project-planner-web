@@ -9,7 +9,7 @@ import type { ManagerSiteBooking } from '@/lib/scheduling/managerSiteBookingUtil
 import { weeklyReportUnreadNotice, type WeeklyReportUnreadInput } from '../canonical'
 import { emptyDayRateHistory } from '../timesheets/dayRateHistoryStorage'
 import { buildWeeklyReportData } from './weeklyReportData'
-import { buildWeeklyReportHtml, weeklyReportSheetRows } from './weeklyReportGenerator'
+import { buildWeeklyReportHtml, weeklyReportWorkbook } from './weeklyReportGenerator'
 import { buildWeeklyReportPdf } from './weeklyReportPdf'
 import { weeklyReportSections } from './weeklyReportSections'
 
@@ -80,8 +80,8 @@ test('the line is under the Warnings Summary on the page, the print, the Excel a
   assert.equal('unreadNotice' in without, false)
   assert.equal('note' in weeklyReportSections(without)[0], false)
   assert.equal(buildWeeklyReportHtml(report).split('Their hours are listed as &quot;Unknown&quot;.').length, 2)
-  assert.equal(weeklyReportSheetRows(report).filter((entry) => entry.cells[0] === UNKNOWN).length, 1)
-  assert.equal(weeklyReportSheetRows(report).length, weeklyReportSheetRows(without).length + 1)
+  for (const sheet of [0, 1]) assert.equal(weeklyReportWorkbook(report)[sheet].rows.filter((entry) => entry.cells[0] === UNKNOWN).length, 1)
+  assert.equal(weeklyReportWorkbook(report)[0].rows.length, weeklyReportWorkbook(without)[0].rows.length + 1)
   assert.ok((await pdfWords(report)).includes(UNKNOWN))
   // Many names go on to more lines of the PDF, every one of them printed.
   const names = Array.from({ length: 12 }, (_, index) => `Person Number ${index + 1}`)

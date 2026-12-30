@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { strFromU8, unzipSync } from 'fflate'
 import * as XLSX from 'xlsx'
-import { buildWeeklyReportHtml, buildWeeklyReportSpreadsheetXml, buildWeeklyReportXlsx } from './weeklyReportGenerator.ts'
+import { buildWeeklyReportHtml, buildWeeklyReportXlsx, weeklyReportWorkbook } from './weeklyReportGenerator.ts'
 import { buildWeeklyReportPdf } from './weeklyReportPdf.ts'
 import type { WeeklyReportData } from './weeklyReportData.ts'
 import { weeklyReportSections } from './weeklyReportSections.ts'
@@ -62,30 +62,20 @@ test('weekly report spreadsheet includes iOS section titles and named sub contra
     payeOvertimeRows: [{ person: 'Sam Paye', jobNumber: 'J-1042', jobName: 'Riverside Flats', overtimeHours: 1.5, label: 'Sam Paye · J-1042 · 1.5h' }],
     payeOvertimeTotal: 1.5,
   }
-  const xml = buildWeeklyReportSpreadsheetXml(data)
-  assert.match(xml, /WEEKLY REPORT/)
-  assert.match(xml, /Warnings Summary/)
-  assert.match(xml, /Project Breakdown/)
-  assert.match(xml, /Sub Contractors/)
-  // Rulebook 1.51.0 (Q4f): the Excel file shows the same rows as the screen and PDF (People included).
-  assert.match(xml, /People/)
-  assert.match(xml, /Jane Smith/)
-  assert.match(xml, /Pay Summary/)
-  // Q1 columns and the Q2 check line.
-  assert.match(xml, /<Data ss:Type="String">Dates<\/Data>/)
-  assert.match(xml, /Timesheet: Signed · Timesheet £400\.00 ✓/)
-  assert.match(xml, /Timesheet £150\.00 · report £180\.00/)
+  const words = JSON.stringify(weeklyReportWorkbook(data))
+  for (const word of ['WEEKLY REPORT', 'Warnings Summary', 'Project Breakdown', 'Sub Contractors', '"People"', 'Jane Smith', 'Pay Summary', '"Dates"']) assert.ok(words.includes(word), word)
+  // The Q2 check lines, coloured by what they say.
+  const checks = weeklyReportWorkbook(data)[0].rows.filter((row) => row.style === 'check').flatMap((row) => row.cells.filter((cell) => typeof cell === 'object' && 'text' in cell))
+  assert.deepEqual(checks, [
+    { text: 'Timesheet: Signed · Timesheet £400.00 ✓', tone: 'good' },
+    { text: 'Timesheet: Signed · Timesheet £150.00 · report £180.00', tone: 'warn' },
+  ])
   const html = buildWeeklyReportHtml(data)
   assert.match(html, /<tr class="warn">.*Timesheet £150\.00 · report £180\.00/)
   // Rulebook 1.29.0 §7: the PAYE overtime section (hours only).
-  assert.match(xml, /PAYE overtime/)
-  assert.match(xml, /Sam Paye/)
-  assert.match(xml, /1\.5h/)
-  const pay = xml.split('Pay Summary')[1] || ''
-  const alice = pay.indexOf('Alice total')
-  const bob = pay.indexOf('>Bob<')
-  assert.ok(alice >= 0 && bob > alice)
-  assert.match(pay.slice(alice, bob), /Timesheet: Signed/)
+  for (const word of ['PAYE overtime', 'Sam Paye', '1.5h']) assert.ok(words.includes(word), word)
+  const first = weeklyReportWorkbook(data)[0].rows.map((row) => row.cells[0])
+  assert.ok(first.indexOf('Alice total') >= 0 && first.lastIndexOf('Bob') > first.indexOf('Alice total'))
 })
 
 test('Pay Summary: a blank row after each person (total, then check line), before the next person and the Grand Total', () => {
@@ -118,22 +108,17 @@ test('Pay Summary: a blank row after each person (total, then check line), befor
     }
   }
   assert.deepEqual(section.rows.filter((row) => row[0].endsWith(' total') || row[6] === 'Grand Total').map((row) => row[7]), ['£400.00', '£180.00', '£250.00', '£830.00'])
-  // Excel: the same order, one empty row between people.
-  const xml = buildWeeklyReportSpreadsheetXml(data)
-  const pay = (xml.split('>Pay Summary<')[1] || '').split('</Table>')[0]
-  const rows = pay.match(/<Row>.*?<\/Row>/g) ?? []
-  const blank = (row: string) => !/<Data ss:Type="String">[^<]+<\/Data>/.test(row)
-  const at = (text: string) => rows.findIndex((row) => row.includes(`>${text}<`))
-  assert.ok(blank(rows[at('Alice total') + 2]) && rows[at('Alice total') + 1].includes('Timesheet: Signed'))
-  assert.ok(blank(rows[at('Bob total') + 1]))
-  assert.ok(blank(rows[at('Grand Total') - 1]))
+  // Excel: the same order, one empty row after each person (under the timesheet line, where there is one).
+  const rows = weeklyReportWorkbook(data)[0].rows
+  const at = (text: string) => rows.findIndex((row) => row.cells[0] === text)
+  const under = (person: string) => rows.slice(at(`${person} total`) + 1).findIndex((row) => row.style === 'blank')
+  assert.deepEqual(['Alice', 'Bob', 'Cara'].map(under), [1, 0, 1])
   assert.ok(at('Grand Total') > at('Cara total'))
   // HTML and PDF draw the blank as a gap.
   assert.equal((buildWeeklyReportHtml(data).match(/<tr class="gap">/g) ?? []).length, 3)
 })
 
-test('Excel (.xlsx): each person total, the Grand Total and every section total row are bold; nothing else is', async () => {
-  // Owner request 8 Dec 2026 (checklist 1.214). Layout only: the same cells as before.
+test('Excel (.xlsx): totals bold, numbers Excel can add up, no text read as a formula', async () => {
   const line = (pay: number) => ({ kind: 'weekdayStandard' as const, payBasis: 'day' as const, dates: '14–20 Sep', startDayKey: '2026-09-14', endDayKey: '2026-09-20', line: 'Weekday standard', hours: 8.5, days: 1, rate: pay, rateText: `£${pay}.00/day`, pay, source: 'live' as const, divisor: 8.5, multiplier: null })
   const data = {
     ...payOrderData(),
@@ -145,37 +130,40 @@ test('Excel (.xlsx): each person total, the Grand Total and every section total 
     ],
     grandTotal: 580,
   } as WeeklyReportData
-  const bytes = new Uint8Array(await buildWeeklyReportXlsx(data))
+  const bytes = new Uint8Array(await buildWeeklyReportXlsx({ ...data, organizationName: '=1+1 & <Sons>' }))
   const parts = unzipSync(bytes)
-  // Style 1 is the bold font.
   const styles = strFromU8(parts['xl/styles.xml'])
   const fonts = styles.match(/<font>.*?<\/font>/g) ?? []
+  const fills = styles.match(/<fill>.*?<\/fill>/g) ?? []
   const xfs = (styles.split('<cellXfs')[1] ?? '').match(/<xf [^>]*>/g) ?? []
-  const boldFontId = Number(/fontId="(\d+)"/.exec(xfs[1])?.[1])
-  assert.match(fonts[boldFontId], /<b\/>/)
-  assert.doesNotMatch(fonts[Number(/fontId="(\d+)"/.exec(xfs[0])?.[1])], /<b\/>/)
-  // Which rows are bold, read from the sheet itself.
+  const look = (style: string) => {
+    const of = (name: string) => Number(new RegExp(`${name}="(\\d+)"`).exec(xfs[Number(style)])?.[1])
+    return { bold: fonts[of('fontId')].includes('<b/>'), filled: fills[of('fillId')].includes('solid') }
+  }
+  // Read from the sheet itself: every cell of a total row is bold and coloured, no cell of a plain row is.
   const sheet = strFromU8(parts['xl/worksheets/sheet1.xml'])
-  const rows = sheet.match(/<row [^>]*>.*?<\/row>/g) ?? []
-  const text = (row: string) => (row.match(/<t[^>]*>([^<]*)<\/t>/g) ?? []).map((t) => t.replace(/<[^>]+>/g, ''))
-  const bold = rows.filter((row) => / s="1"/.test(row)).map((row) => text(row).join('|'))
-  const totalRows = weeklyReportSections(data).flatMap((section) => section.rows.filter((_, index) => section.tones?.[index] === 'total'))
-  assert.deepEqual(bold, totalRows.map((row) => row.filter(Boolean).join('|')))
-  assert.deepEqual(bold.slice(-3), ['Alice total|£400.00', 'Bob total|£180.00', 'Grand Total|£580.00'])
-  assert.ok(bold.includes('Sub Contractor total|1.00'))
-  // Every cell in a bold row is bold.
-  for (const row of rows.filter((entry) => / s="1"/.test(entry))) assert.equal((row.match(/<c /g) ?? []).length, (row.match(/ s="1"/g) ?? []).length)
-  // Excel and SheetJS open it and read the same text as the SpreadsheetML.
-  const book = XLSX.read(bytes, { type: 'array' })
-  assert.deepEqual(book.SheetNames, ['Weekly Report'])
-  const grid = XLSX.utils.sheet_to_json<string[]>(book.Sheets['Weekly Report'], { header: 1, blankrows: false })
-  assert.ok(grid.some((row) => row[0] === 'Alice total' && row[7] === '£400.00'))
-  assert.ok(grid.some((row) => row[6] === 'Grand Total' && row[7] === '£580.00'))
-  // The SpreadsheetML marks the same rows bold.
-  const xml = buildWeeklyReportSpreadsheetXml(data)
-  assert.match(xml, /<Style ss:ID="total"><Font ss:Bold="1"\/><\/Style>/)
-  assert.match(xml, /<Cell ss:StyleID="total"><Data ss:Type="String">Alice total<\/Data>/)
-  assert.doesNotMatch(xml, /<Cell ss:StyleID="total"><Data ss:Type="String">Alice<\/Data>/)
+  const rows = (sheet.match(/<row [^>]*>.*?<\/row>/g) ?? []).map((row) => ({
+    first: /<t [^>]*>([^<]*)<\/t>/.exec(row)?.[1] ?? '',
+    looks: [...row.matchAll(/<c [^>]*s="(\d+)"/g)].map((cell) => look(cell[1])),
+  }))
+  for (const name of ['Alice total', 'Bob total', 'Sub Contractor total', 'All Project Work', 'Grand Total']) {
+    const found = rows.filter((row) => row.first === name)
+    assert.equal(found.length, 1, name)
+    assert.equal(found[0].looks.length, 9, name)
+    assert.ok(found[0].looks.every((cell) => cell.bold && cell.filled), name)
+  }
+  for (const row of rows.filter((entry) => ['Alice', 'Bob', 'Lowndes'].includes(entry.first))) assert.ok(row.looks.every((cell) => !cell.bold && !cell.filled), row.first)
+  // Excel and SheetJS open it: two sheets, money and days as numbers in the company's currency.
+  const book = XLSX.read(bytes, { type: 'array', cellNF: true, cellFormula: true })
+  assert.deepEqual(book.SheetNames, ['Weekly Report', 'Warnings'])
+  const cells = book.Sheets['Weekly Report']
+  const grid = XLSX.utils.sheet_to_json<unknown[]>(cells, { header: 1, blankrows: false })
+  assert.equal(grid.find((row) => row[0] === 'Alice total')?.[8], 400)
+  assert.equal(grid.find((row) => row[0] === 'Grand Total')?.[8], 580)
+  assert.equal(grid.find((row) => row[0] === 'Sub Contractor total')?.[6], 1)
+  assert.ok(Object.values(cells).some((cell) => cell?.v === 580 && cell.t === 'n' && cell.w === '£580.00'))
+  assert.equal(cells.A1.v, "'=1+1 & <Sons>")
+  assert.ok(Object.values(cells).every((cell) => !cell?.f), 'no formula')
 })
 
 function payOrderData(): WeeklyReportData {
@@ -321,6 +309,5 @@ test('weekly report HTML escapes price work and expenses; spreadsheet prefixes f
   assert.match(html, /&lt;img src=x&gt;/)
   assert.match(html, /PAYE overtime/)
   assert.match(html, /&lt;b&gt;Ada&lt;\/b&gt;/)
-  const xml = buildWeeklyReportSpreadsheetXml(data)
-  assert.match(xml, /'=1\+1/)
+  assert.ok(JSON.stringify(weeklyReportWorkbook(data)).includes("'=1+1"))
 })

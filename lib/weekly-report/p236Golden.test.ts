@@ -2,7 +2,7 @@
  * P236 (rulebook 1.143.0): golden tests of web's weekly report. `p236Golden.json` was recorded from web's code BEFORE
  * the report moved into `lib/canonical` (`weeklyReportData`, `weeklyReportSections`) and must never change because of
  * the move: the report data, every section (the screen, PDF, HTML and Excel draw these), the Excel rows, and the whole
- * HTML, SpreadsheetML, .xlsx and PDF (sha256). Regenerate only for a deliberate behaviour change:
+ * HTML, .xlsx and PDF (sha256). Regenerate only for a deliberate behaviour change:
  * `P236_GOLDEN_WRITE=1 npx tsx --test lib/weekly-report/p236Golden.test.ts`.
  */
 import { after, mock, test } from 'node:test'
@@ -14,7 +14,7 @@ import { setActiveOrganizationTimeZone } from '../orgTime/activeOrganizationZone
 import { formatReportPeriodLabel, resolveCustomPeriod, resolveWeekPeriod } from './invoicingPeriodUtils.ts'
 import * as f from './p236Golden.fixtures.ts'
 import { buildWeeklyReportData, weeklyReportLeavePeople, type WeeklyReportData } from './weeklyReportData.ts'
-import { buildWeeklyReportHtml, buildWeeklyReportSpreadsheetXml, buildWeeklyReportXlsx, weeklyReportSheetRows } from './weeklyReportGenerator.ts'
+import { buildWeeklyReportHtml, buildWeeklyReportXlsx, weeklyReportWorkbook } from './weeklyReportGenerator.ts'
 import { buildWeeklyReportPdf } from './weeklyReportPdf.ts'
 import { weeklyReportGeneratedLabel, weeklyReportSections } from './weeklyReportSections.ts'
 
@@ -58,9 +58,9 @@ async function record(name: string, data: WeeklyReportData) {
   const full = name === 'GB signed'
   keep(`${name}: data`, full ? data : sha(stable(data)))
   keep(`${name}: sections`, weeklyReportSections(data))
-  const excel = weeklyReportSheetRows(data).map((row) => (row.bold ? ['*', ...row.cells] : row.cells))
+  const excel = weeklyReportWorkbook(data)
   keep(`${name}: excel rows`, full ? excel : sha(JSON.stringify(excel)))
-  keep(`${name}: files`, { html: sha(buildWeeklyReportHtml(data)), spreadsheetXml: sha(buildWeeklyReportSpreadsheetXml(data)), xlsx: sha(await buildWeeklyReportXlsx(data)), pdf: sha(await buildWeeklyReportPdf(data)) })
+  keep(`${name}: files`, { html: sha(buildWeeklyReportHtml(data)), xlsx: sha(await buildWeeklyReportXlsx(data)), pdf: sha(await buildWeeklyReportPdf(data)) })
 }
 function inZone<T>(country: string, run: () => T): T {
   setActiveOrganizationTimeZone(organizationTimeZone(country))

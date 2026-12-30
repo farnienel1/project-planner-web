@@ -3719,13 +3719,14 @@ var ProjectPlannerCanonical = (() => {
     weeklyReportPersonTrade: () => weeklyReportPersonTrade,
     weeklyReportPricedPeople: () => weeklyReportPricedPeople,
     weeklyReportSections: () => weeklyReportSections,
-    weeklyReportSheetRows: () => weeklyReportSheetRows,
     weeklyReportTimesheetFeed: () => weeklyReportTimesheetFeed,
     weeklyReportTimesheetInputs: () => weeklyReportTimesheetInputs,
     weeklyReportTimesheetReads: () => weeklyReportTimesheetReads,
     weeklyReportUnreadNames: () => weeklyReportUnreadNames,
     weeklyReportUnreadNotice: () => weeklyReportUnreadNotice,
     weeklyReportUserAndOperative: () => weeklyReportUserAndOperative,
+    weeklyReportWorkbookMoneyFormat: () => weeklyReportWorkbookMoneyFormat,
+    weeklyReportWorkbookSheets: () => weeklyReportWorkbookSheets,
     wholesalerActivity: () => wholesalerActivity,
     wholesalerCity: () => wholesalerCity,
     wholesalerContactId: () => wholesalerContactId,
@@ -3870,8 +3871,8 @@ var ProjectPlannerCanonical = (() => {
   var WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
   function organizationIdsMatch(lhs, rhs) {
     const left = String(lhs ?? "").trim().toLowerCase();
-    const right = String(rhs ?? "").trim().toLowerCase();
-    return left.length > 0 && left === right;
+    const right2 = String(rhs ?? "").trim().toLowerCase();
+    return left.length > 0 && left === right2;
   }
   function uniqueOrganizationIds(values = []) {
     const ids = [];
@@ -7822,10 +7823,10 @@ var ProjectPlannerCanonical = (() => {
   }
   function laterDayKey(a, b) {
     const left = String(a || "").trim();
-    const right = String(b || "").trim();
-    if (!left) return right || null;
-    if (!right) return left;
-    return left > right ? left : right;
+    const right2 = String(b || "").trim();
+    if (!left) return right2 || null;
+    if (!right2) return left;
+    return left > right2 ? left : right2;
   }
   function annualLeaveAdjustmentDaysForYear(adjustments, yearKey) {
     const key11 = String(yearKey || "").trim();
@@ -8866,7 +8867,7 @@ var ProjectPlannerCanonical = (() => {
     const leftOver = [];
     const undated = [];
     const triedLastDays = [];
-    const windows = [...input.historicalWindows ?? []].reverse().sort((left, right) => changeDayOf(left).localeCompare(changeDayOf(right)));
+    const windows = [...input.historicalWindows ?? []].reverse().sort((left, right2) => changeDayOf(left).localeCompare(changeDayOf(right2)));
     for (const window of windows) {
       const changedOn = changeDayOf(window);
       const runs = generated(window, !changedOn ? today : changedOn < settledOn ? changedOn : settledOn).map((run) => ({ ...run, source: "historical" }));
@@ -8909,9 +8910,9 @@ var ProjectPlannerCanonical = (() => {
         result2.set(timesheetPeriodKey(days), { ...days, source: run.source });
       }
     }
-    const listed = [...result2.values()].sort((left, right) => {
-      if (left.startDayKey !== right.startDayKey) return right.startDayKey.localeCompare(left.startDayKey);
-      return right.endDayKey.localeCompare(left.endDayKey);
+    const listed = [...result2.values()].sort((left, right2) => {
+      if (left.startDayKey !== right2.startDayKey) return right2.startDayKey.localeCompare(left.startDayKey);
+      return right2.endDayKey.localeCompare(left.endDayKey);
     });
     return { listed, startOnly };
   }
@@ -11257,19 +11258,19 @@ var ProjectPlannerCanonical = (() => {
   }
   function compareWarningDayKeys(a, b, direction = DEFAULT_WARNINGS_SORT_DIRECTION) {
     const left = String(a ?? "").trim();
-    const right = String(b ?? "").trim();
+    const right2 = String(b ?? "").trim();
     const leftDated = warningDayKeyIsDated(left);
-    const rightDated = warningDayKeyIsDated(right);
+    const rightDated = warningDayKeyIsDated(right2);
     if (leftDated !== rightDated) return leftDated ? -1 : 1;
-    if (!leftDated || left === right) return 0;
-    const ascending = left < right ? -1 : 1;
+    if (!leftDated || left === right2) return 0;
+    const ascending = left < right2 ? -1 : 1;
     return parseWarningsSortDirection(direction) === "newest" ? -ascending : ascending;
   }
   function sortWarningsByDate(rows5, direction = DEFAULT_WARNINGS_SORT_DIRECTION) {
     const dir = parseWarningsSortDirection(direction);
-    return rows5.map((row4, index) => ({ row: row4, index })).sort((left, right) => {
-      const byDate = compareWarningDayKeys(left.row.dayKey ?? "", right.row.dayKey ?? "", dir);
-      return byDate !== 0 ? byDate : left.index - right.index;
+    return rows5.map((row4, index) => ({ row: row4, index })).sort((left, right2) => {
+      const byDate = compareWarningDayKeys(left.row.dayKey ?? "", right2.row.dayKey ?? "", dir);
+      return byDate !== 0 ? byDate : left.index - right2.index;
     }).map((entry) => entry.row);
   }
 
@@ -11843,8 +11844,8 @@ var ProjectPlannerCanonical = (() => {
       ]
     };
   }
-  function compareInboxNotificationsByCreatedAt(left, right) {
-    return inboxCreatedAtMs(right) - inboxCreatedAtMs(left);
+  function compareInboxNotificationsByCreatedAt(left, right2) {
+    return inboxCreatedAtMs(right2) - inboxCreatedAtMs(left);
   }
   function inboxCreatedAtMs(row4) {
     return createdAtInstantMs(row4?.createdAt) ?? 0;
@@ -12098,8 +12099,8 @@ var ProjectPlannerCanonical = (() => {
       hits.sort((a, b) => {
         if (b.score !== a.score) return b.score - a.score;
         const left = normalizeMaterialSearchText(records[a.index]?.name);
-        const right = normalizeMaterialSearchText(records[b.index]?.name);
-        return left.localeCompare(right);
+        const right2 = normalizeMaterialSearchText(records[b.index]?.name);
+        return left.localeCompare(right2);
       });
     }
     const cap2 = Number(limit);
@@ -12263,8 +12264,8 @@ var ProjectPlannerCanonical = (() => {
       hits.sort((a, b) => {
         if (b.score !== a.score) return b.score - a.score;
         const left = normalizeQualificationSearchText(records[a.index]?.name);
-        const right = normalizeQualificationSearchText(records[b.index]?.name);
-        return left.localeCompare(right);
+        const right2 = normalizeQualificationSearchText(records[b.index]?.name);
+        return left.localeCompare(right2);
       });
     }
     const cap2 = Number(limit);
@@ -13844,9 +13845,9 @@ Replace the booking anyway?`,
   }
   function sameNumber(a, b) {
     const left = finite(a);
-    const right = finite(b);
-    if (left == null || right == null) return left == null && right == null;
-    return Math.abs(left - right) < AMOUNT_EPSILON;
+    const right2 = finite(b);
+    if (left == null || right2 == null) return left == null && right2 == null;
+    return Math.abs(left - right2) < AMOUNT_EPSILON;
   }
   function timesheetEntryReviewWriteFields(input) {
     const stored = input.stored || {};
@@ -14269,8 +14270,8 @@ Replace the booking anyway?`,
   }
   function claimEvidenceSameList(a, b) {
     const left = (a || []).map((entry) => text10(entry?.path));
-    const right = (b || []).map((entry) => text10(entry?.path));
-    return left.length === right.length && left.every((path, index) => path === right[index]);
+    const right2 = (b || []).map((entry) => text10(entry?.path));
+    return left.length === right2.length && left.every((path, index) => path === right2[index]);
   }
   function claimEvidenceListError(evidence, context) {
     const list5 = evidence || [];
@@ -14798,8 +14799,8 @@ Replace the booking anyway?`,
     const projectId = text11(row4.projectId) || text11(options?.projectId) || (match ? match[2] : "");
     const items = (Array.isArray(row4.items) ? row4.items : []).map((item) => parseDeadlineItem(item, { projectId, timeZone: options?.timeZone })).filter((item) => item !== null).sort((a, b) => {
       const left = a.dueMs ?? Number.MAX_SAFE_INTEGER;
-      const right = b.dueMs ?? Number.MAX_SAFE_INTEGER;
-      return left - right || a.id.localeCompare(b.id);
+      const right2 = b.dueMs ?? Number.MAX_SAFE_INTEGER;
+      return left - right2 || a.id.localeCompare(b.id);
     });
     return {
       id: id2,
@@ -19603,8 +19604,8 @@ Replace the booking anyway?`,
   }
   function idsMatch(a, b) {
     const left = normalizeRecordId(a);
-    const right = normalizeRecordId(b);
-    return Boolean(left) && left === right;
+    const right2 = normalizeRecordId(b);
+    return Boolean(left) && left === right2;
   }
   function findSubcontractorFirm(firms, id2) {
     if (!firms?.length) return void 0;
@@ -20106,8 +20107,8 @@ Replace the booking anyway?`,
   };
   function builderWritesMetadata(builder) {
     const name = typeof builder === "string" ? builder.trim() : "";
-    const table = WRITE_METADATA_BY_BUILDER;
-    return Object.prototype.hasOwnProperty.call(table, name) ? table[name] : true;
+    const table2 = WRITE_METADATA_BY_BUILDER;
+    return Object.prototype.hasOwnProperty.call(table2, name) ? table2[name] : true;
   }
   var WRITE_TIMINGS = {
     /** A single write waiting for the server to confirm it (iOS `FirestoreWriteAck.defaultTimeoutSeconds`). */
@@ -22670,7 +22671,7 @@ Replace the booking anyway?`,
     };
   }
   function overtimeReportRows(snapshot, options) {
-    const table = snapshot.lines.flatMap((raw) => {
+    const table2 = snapshot.lines.flatMap((raw) => {
       const line = raw;
       const declinedBy = overtimeReportLineDeclinedBy(line);
       const declined2 = declinedBy != null;
@@ -22687,7 +22688,7 @@ Replace the booking anyway?`,
       };
       return parts3 ? parts3.map((part) => ({ ...row4, time: `${part.start}\u2013${part.end}`, overtime: part.text })) : [row4];
     });
-    const rows5 = table.map((row4) => [row4.day, row4.job, row4.time, row4.overtime, row4.note].filter(Boolean).join(" \xB7 "));
+    const rows5 = table2.map((row4) => [row4.day, row4.job, row4.time, row4.overtime, row4.note].filter(Boolean).join(" \xB7 "));
     const totalValue = hoursText(snapshot.totals.overtimeHours);
     const period = `${formatPaymentRunDay(snapshot.rangeStart)} \u2013 ${formatPaymentRunDay(snapshot.rangeEnd)}`;
     const generated = reportGeneratedText({
@@ -22711,7 +22712,7 @@ Replace the booking anyway?`,
       period,
       ...generated,
       columns: [...OVERTIME_REPORT_COLUMNS],
-      table,
+      table: table2,
       totalLabel: OVERTIME_REPORT_TOTAL_LABEL,
       totalValue,
       emptyMessage: OVERTIME_NO_LINES_MESSAGE,
@@ -27156,8 +27157,8 @@ Replace the booking anyway?`,
   // lib/canonical/rulebookStamp.ts
   function rulebookStamp() {
     return {
-      version: true ? "1.204.0" : "",
-      sha256: true ? "552524fd7ea45129b705781a304c76de2c96fcf8f0e68130ae72521a8e826342" : ""
+      version: true ? "1.205.0" : "",
+      sha256: true ? "ab45ab32ef6d7b85d7e260b8496a78b8582648f12139cd55f14b6e70805f17cd" : ""
     };
   }
   function rulebookVersionLabel(version) {
@@ -29950,8 +29951,8 @@ Replace the booking anyway?`,
     const length = Math.max(a.length, b.length);
     for (let i = 0; i < length; i += 1) {
       const left = a[i] ?? 0;
-      const right = b[i] ?? 0;
-      if (left !== right) return left < right ? -1 : 1;
+      const right2 = b[i] ?? 0;
+      if (left !== right2) return left < right2 ? -1 : 1;
     }
     return 0;
   }
@@ -31600,8 +31601,8 @@ Replace the booking anyway?`,
       if ((documentInstantMs(a[key11]) ?? null) !== (documentInstantMs(b[key11]) ?? null)) return false;
     }
     const left = evidencePaths(a.evidence);
-    const right = evidencePaths(b.evidence);
-    return left.length === right.length && left.every((path, index) => path === right[index]);
+    const right2 = evidencePaths(b.evidence);
+    return left.length === right2.length && left.every((path, index) => path === right2[index]);
   }
   function timesheetOwnerTouchedEntries(previous, next, kind) {
     const before = /* @__PURE__ */ new Map();
@@ -34978,9 +34979,9 @@ Replace the booking anyway?`,
     }
     return null;
   }
-  function parseWidths(table) {
+  function parseWidths(table2) {
     const map = /* @__PURE__ */ new Map();
-    for (const pair of table.split(",")) {
+    for (const pair of table2.split(",")) {
       const [code, width] = pair.split(":");
       map.set(parseInt(code, 16), Number(width));
     }
@@ -34994,8 +34995,8 @@ Replace the booking anyway?`,
   }
   var EXTRA_LATIN = { \u0142: "l", \u0141: "L", \u0111: "d", \u0110: "D", \u0127: "h", \u0126: "H", \u0131: "i", \u00F8: "\xF8", \u00D8: "\xD8" };
   function siteAuditReportText(value, drawsAllLetters = false) {
-    const table = widthTable(false);
-    const drawable = (text108) => text108.length > 0 && Array.from(text108).every((c) => table.has(c.codePointAt(0) ?? 0));
+    const table2 = widthTable(false);
+    const drawable = (text108) => text108.length > 0 && Array.from(text108).every((c) => table2.has(c.codePointAt(0) ?? 0));
     const typed = String(value ?? "").normalize("NFC").replace(/\r\n?/g, "\n").replace(/\t/g, " ");
     const source = drawsAllLetters ? typed.replace(/\p{Cs}/gu, "") : typed;
     let out = "";
@@ -35050,9 +35051,9 @@ Replace the booking anyway?`,
     return chars.join("").trimEnd() + "\u2026";
   }
   function siteAuditReportTextWidth(text108, size, bold = false) {
-    const table = widthTable(bold);
+    const table2 = widthTable(bold);
     let units = 0;
-    for (const ch of Array.from(text108)) units += table.get(ch.codePointAt(0) ?? 0) ?? otherLetterWidth(ch, bold);
+    for (const ch of Array.from(text108)) units += table2.get(ch.codePointAt(0) ?? 0) ?? otherLetterWidth(ch, bold);
     return units * size / 1e3;
   }
   var moreRegularWidths = null;
@@ -35851,8 +35852,8 @@ Replace the booking anyway?`,
       if (before.place !== after.place) parts3.push("job");
     } else {
       const left = comparablePlaceLabel(before);
-      const right = comparablePlaceLabel(after);
-      if (left && right && left !== right) parts3.push("job");
+      const right2 = comparablePlaceLabel(after);
+      if (left && right2 && left !== right2) parts3.push("job");
     }
     if (before.timesText && after.timesText && before.timesText !== after.timesText) parts3.push("times");
     if (before.timesText && after.timesText && before.rateText !== after.rateText) parts3.push("rate");
@@ -38987,10 +38988,10 @@ Replace the booking anyway?`,
   function signedCopyPays(sheet) {
     const copy = sheet?.weeklyReportOverride;
     if (!isRow5(copy)) return "";
-    const figure = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0).toFixed(2);
+    const figure2 = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0).toFixed(2);
     return JSON.stringify(
       ["lines", "priceWork", "expenses"].map(
-        (key11) => [...rowsById(rowsOf6(copy[key11]))].map(([id2, row4]) => [id2, figure(row4.amount), figure(row4.paidHours), figure(row4.days), parseTimesheetEntryDecision(row4.decision)].join("|")).sort()
+        (key11) => [...rowsById(rowsOf6(copy[key11]))].map(([id2, row4]) => [id2, figure2(row4.amount), figure2(row4.paidHours), figure2(row4.days), parseTimesheetEntryDecision(row4.decision)].join("|")).sort()
       )
     );
   }
@@ -39826,8 +39827,8 @@ Replace the booking anyway?`,
           // Rulebook 1.55.0: the check line reads "· REV N", "Revision due" or "REV N waiting for signature".
           revision: sheet?.revision ?? 0
         };
-        const figure = { person, run, row: row4, week: null };
-        figures.push(figure);
+        const figure2 = { person, run, row: row4, week: null };
+        figures.push(figure2);
         if (!sheet || !isTimesheetFullySigned(statusFields(sheet), timesheetRequiresManagerCounterSign(!selfSigned))) continue;
         if (!weeklyReportFeedKeepsSignedWeek({ revision: sheet.revision ?? 0, exported: Boolean(sheet.exportedAt), change })) continue;
         let signed = sheet;
@@ -39850,7 +39851,7 @@ Replace the booking anyway?`,
           const count2 = entry.evidence?.length ?? 0;
           if (count2 > 0) evidenceCounts[normalizeDocumentId(entry.id)] = count2;
         }
-        figure.week = {
+        figure2.week = {
           userId: user.id,
           personName: weeklyReportPersonName(user, operative),
           role: weeklyReportPersonRole(user, operative),
@@ -43334,7 +43335,7 @@ Replace the booking anyway?`,
   function awaitingRows(viewer, roster, sheets, timeZone) {
     const at4 = new Map(roster.map((member, index) => [idKey(member.id), index]));
     const place = (personId2) => at4.get(idKey(personId2)) ?? roster.length;
-    return userTimesheetQueue({ viewer, members: roster, sheets, timeZone }).filter((row4) => row4.bucket === "awaiting").sort((left, right) => place(left.personId) - place(right.personId));
+    return userTimesheetQueue({ viewer, members: roster, sheets, timeZone }).filter((row4) => row4.bucket === "awaiting").sort((left, right2) => place(left.personId) - place(right2.personId));
   }
   function timesheetSignOffReminderRecipients(input) {
     const timeZone = zoneOrLondon(input?.timeZone);
@@ -48081,9 +48082,9 @@ ${lines.map((line) => `\u2022 ${line}`).join("\n")}`] : [];
   function bareId(id2) {
     return id2.toLowerCase().startsWith("user:") ? id2.slice("user:".length) : id2;
   }
-  function managerIdsMatch(left, right) {
+  function managerIdsMatch(left, right2) {
     const a = clean2(left);
-    const b = clean2(right);
+    const b = clean2(right2);
     if (!a || !b) return false;
     return idsMatch(a, b) || idsMatch(bareId(a), bareId(b));
   }
@@ -48097,7 +48098,7 @@ ${lines.map((line) => `\u2022 ${line}`).join("\n")}`] : [];
     const users = (roster?.users || []).filter((row4) => row4 && clean2(row4.id));
     const known2 = [...managers.map((row4) => row4.id), ...users.map((row4) => row4.id)];
     let placeByKey = null;
-    const rowOf2 = (id2) => {
+    const rowOf3 = (id2) => {
       if (!placeByKey) {
         placeByKey = /* @__PURE__ */ new Map();
         for (const [place, rowId2] of known2.entries()) {
@@ -48112,7 +48113,7 @@ ${lines.map((line) => `\u2022 ${line}`).join("\n")}`] : [];
       const original = /* @__PURE__ */ new Map();
       const normalise = (id2) => {
         const bare = clean2(id2);
-        const next = rowOf2(bare) || bare;
+        const next = rowOf3(bare) || bare;
         if (!original.has(next)) original.set(next, id2);
         return next;
       };
@@ -48146,7 +48147,7 @@ ${lines.map((line) => `\u2022 ${line}`).join("\n")}`] : [];
     };
     const managersById = /* @__PURE__ */ new Map();
     for (const row4 of managers) if (!managersById.has(row4.id)) managersById.set(row4.id, row4);
-    return { rowOf: rowOf2, managers: managersById, usersLoaded: (roster?.users || []).length > 0, assignments: assignments2 };
+    return { rowOf: rowOf3, managers: managersById, usersLoaded: (roster?.users || []).length > 0, assignments: assignments2 };
   }
   function jobManagerAssignmentsOnRoster(job, roster) {
     return readRoster(roster).assignments(job);
@@ -48588,8 +48589,8 @@ ${lines.map((line) => `\u2022 ${line}`).join("\n")}`] : [];
     const parts3 = shown.map(({ balance, requested }) => {
       const raw = allowed.length > 0 ? balance.remaining - requested : balance.shownTaken + balance.shownPending + requested;
       const after = Math.abs(raw) < EPSILON2 ? 0 : raw;
-      const figure = leaveAllowanceDaysText(after);
-      return { after, text: named ? `${figure} in ${leaveYearLabel(balance.startDayKey, balance.endDayKey)}` : figure };
+      const figure2 = leaveAllowanceDaysText(after);
+      return { after, text: named ? `${figure2} in ${leaveYearLabel(balance.startDayKey, balance.endDayKey)}` : figure2 };
     });
     return {
       hasAllowance: allowed.length > 0,
@@ -53359,26 +53360,6 @@ Add: ${secondBookingTimeLabel(request)}?`
   var WEEKLY_REPORT_PERIOD_LABEL = "Period";
   var WEEKLY_REPORT_INVOICING_PERIOD_LABEL = "Invoicing period";
   var WEEKLY_REPORT_GENERATED_LABEL = "Generated";
-  function weeklyReportSheetRows(input) {
-    const plain2 = (cells) => ({ cells, bold: false });
-    const rows5 = [
-      plain2([WEEKLY_REPORT_BRAND]),
-      plain2([input.organizationName]),
-      plain2([WEEKLY_REPORT_TITLE]),
-      plain2([WEEKLY_REPORT_PERIOD_LABEL, input.periodText]),
-      plain2([WEEKLY_REPORT_INVOICING_PERIOD_LABEL, input.invoicingPeriodLabel]),
-      plain2([WEEKLY_REPORT_GENERATED_LABEL, input.generatedText]),
-      plain2([""])
-    ];
-    for (const section of input.sections) {
-      rows5.push(plain2([section.title]), plain2([...section.columns]));
-      if (section.rows.length === 0) rows5.push(plain2([section.empty, ...section.columns.slice(1).map(() => "")]));
-      else section.rows.forEach((cells, index) => rows5.push({ cells, bold: section.totalRows.includes(index) }));
-      if (section.note) rows5.push(plain2([section.note]));
-      rows5.push(plain2([""]));
-    }
-    return rows5;
-  }
   var WEEKLY_REPORT_BUILD_FAILED_MESSAGE = "The report could not be worked out for this period. Nothing has been changed. Try another period, or reload the page.";
   var WEEKLY_REPORT_GENERATE_FAILED_MESSAGE = "The report could not be generated. Nothing has been changed. Check your connection and try again.";
   var WEEKLY_REPORT_PRINT_FAILED_MESSAGE = "The report could not be printed. Try the PDF or Excel download instead.";
@@ -53441,6 +53422,177 @@ Add: ${secondBookingTimeLabel(request)}?`
     const pay = reportPayCheck({ organizationStatus: "ready", people: input.people });
     if (pay.status !== "ready") return stop("peoplePay", pay.message);
     return { ready: true, reason: null, message: null };
+  }
+
+  // lib/canonical/weeklyReportWorkbook.ts
+  var figure = (format, value, printed) => Number.isFinite(value) ? { value: printed(value), format } : "";
+  var twoDecimals = (value) => Number(value.toFixed(2));
+  var moneyCell = (value) => figure("money", value, twoDecimals);
+  var hoursCell = (value) => figure("hours", value, (exact) => Math.round(exact * 100) / 100);
+  var daysCell = (value) => figure("days", value, twoDecimals);
+  var right = (text108) => ({ text: text108, tone: "right" });
+  var rowOf2 = (style, ...cells) => ({ style, cells });
+  var BLANK = { style: "blank", cells: [] };
+  function table(input) {
+    if (input.rows.length === 0) return [rowOf2("heading", input.title), rowOf2("empty", input.empty), BLANK];
+    return [rowOf2("heading", input.title), rowOf2("columns", ...input.columns), ...input.rows, ...input.total ? [input.total] : [], BLANK];
+  }
+  function fitted(sheet) {
+    const fit = (cells) => cells.map((cell2, at4) => {
+      if (typeof cell2 !== "string") return cell2;
+      let room = sheet.widths[at4];
+      for (let next = at4 + 1; cells[next] === ""; next += 1) room += sheet.widths[next];
+      return cell2.length > room ? { text: cell2, wrap: true } : cell2;
+    });
+    return { ...sheet, rows: sheet.rows.map((line) => line.style === "row" ? { ...line, cells: fit(line.cells) } : line) };
+  }
+  function weeklyReportWorkbookMoneyFormat(currencyCode) {
+    const symbol = formatMoney(0, currencyCode).replace(/0\.00$/, "");
+    return `"${symbol.replace(/"/g, "")}"#,##0.00`;
+  }
+  function weeklyReportWorkbookSheets(input) {
+    const { figures } = input;
+    const header2 = [
+      rowOf2("brand", figures.organizationName),
+      rowOf2("title", WEEKLY_REPORT_TITLE),
+      rowOf2("meta", WEEKLY_REPORT_PERIOD_LABEL, input.periodText),
+      rowOf2("meta", WEEKLY_REPORT_INVOICING_PERIOD_LABEL, figures.invoicingPeriodLabel),
+      rowOf2("meta", WEEKLY_REPORT_GENERATED_LABEL, input.generatedText)
+    ];
+    const warnings = figures.warnings.length;
+    const unread = figures.unreadNotice ? [rowOf2("note", figures.unreadNotice)] : [];
+    const projects = figures.projectGroups.length ? figures.projectGroups.flatMap(
+      (group) => table({
+        title: `Project Breakdown \u2014 ${group.projectName}`,
+        columns: ["Project", "Job No.", "Person", "Trade", "Role", "Hours", "Paid days", "", ""],
+        rows: group.rows.map((line) => rowOf2("row", group.projectName, group.jobNumber, line.person, line.trade, line.role, hoursCell(line.hours), daysCell(line.days), "", "")),
+        total: rowOf2("total", "Project Total", "", "", "", "", hoursCell(group.projectHours), daysCell(group.projectTotal), "", ""),
+        empty: NO_PROJECT_HOURS_TEXT
+      })
+    ) : table({ title: "Project Breakdown", columns: [], rows: [], empty: NO_PROJECT_HOURS_TEXT });
+    const allProjects = [
+      rowOf2("grandTotal", "All Project Work", "", "", "", "", hoursCell(figures.allProjectHoursTotal ?? 0), daysCell(figures.allProjectWorkTotal), "", ""),
+      BLANK
+    ];
+    const otherWork = [
+      ...table({
+        title: "Sub Contractors",
+        columns: ["Project", "Job No.", "Sub Contractor", "People", "Type", "Time", "Days", "", ""],
+        rows: figures.subContractorRows.map((line) => rowOf2("row", line.projectName, line.jobNumber, line.subContractor, line.people || "\u2014", line.type, line.time, daysCell(line.days), "", "")),
+        total: rowOf2("total", "Sub Contractor total", "", "", "", "", "", daysCell(figures.subContractorTotal), "", ""),
+        empty: "No sub contractor bookings in this period"
+      }),
+      ...table({
+        title: "Annual Leave",
+        columns: ["Person", "Role", "Type", "", "", "", "Days", "", ""],
+        rows: figures.annualLeaveRows.map((line) => rowOf2("row", line.person, line.role, line.type, "", "", "", daysCell(line.days), "", "")),
+        total: rowOf2("total", "Annual Leave Total", "", "", "", "", "", daysCell(figures.annualLeaveTotal), "", ""),
+        empty: "No annual leave in this period"
+      }),
+      ...table({
+        title: "Manager / Admin Additional Schedule",
+        columns: ["Person", "Role", "Location", "Time", "", "Hours", "Paid days", "", ""],
+        rows: figures.managerScheduleRows.map((line) => rowOf2("row", line.person, line.role, line.location, line.time, "", hoursCell(line.hours), daysCell(line.days), "", "")),
+        total: rowOf2("total", "Total", "", "", "", "", hoursCell(figures.managerScheduleRows.reduce((all, line) => all + line.hours, 0)), daysCell(figures.managerScheduleTotal), "", ""),
+        empty: "No additional manager schedule in this period"
+      }),
+      ...table({
+        title: "PAYE overtime",
+        columns: ["Person", "Job Number", "Job", "Overtime (hours \xD7 rate)", "", "Hours", "", "", ""],
+        rows: figures.payeOvertimeRows.map((line) => rowOf2("row", line.person, line.jobNumber, line.jobName, line.hoursCell ?? `${line.overtimeHours}h`, "", hoursCell(line.overtimeHours), "", "", "")),
+        total: rowOf2("total", "Total", "", "", "", "", hoursCell(figures.payeOvertimeTotal), "", "", ""),
+        empty: "No PAYE overtime in this period"
+      }),
+      ...[
+        ["Price Work", figures.priceWorkRows, figures.priceWorkTotal],
+        ["Expenses", figures.expenseRows, figures.expenseTotal]
+      ].flatMap(
+        ([title, list5, sum]) => table({
+          title,
+          columns: ["Person", "Job Number", "Title", "Details", "Date", "", "", "", "Amount"],
+          rows: list5.map((line) => rowOf2("row", line.person, line.jobNumber, line.title, line.details, line.date, "", "", "", moneyCell(line.amount))),
+          total: rowOf2("total", `${title} Total`, "", "", "", "", "", "", "", moneyCell(sum)),
+          empty: `No ${title.toLowerCase()} in this period`
+        })
+      )
+    ];
+    const checkRow = ({ check }) => check ? [rowOf2("check", check.tone === "neutral" ? check.label : { text: check.label, tone: check.tone }, "", "", "", "", "", "", "", "")] : [];
+    const labour = figures.paySummary.map((person) => person.lines.filter((line) => line.source !== "claim"));
+    const totals = (lines) => [
+      hoursCell(lines.reduce((all, line) => all + line.hours, 0)),
+      daysCell(lines.reduce((all, line) => all + (line.daysExact ?? line.days), 0))
+    ];
+    const people = figures.paySummary.flatMap((person, at4) => [
+      rowOf2("heading", `Pay Summary \u2014 ${person.person}`),
+      rowOf2("columns", "Person", "Role", "Dates", "Line", "", "Hours", "Days", "Rate", "Pay"),
+      ...person.lines.map((line) => {
+        const claim = line.source === "claim";
+        return rowOf2(
+          "row",
+          person.person,
+          person.role,
+          line.dates,
+          line.line,
+          "",
+          claim ? "" : hoursCell(line.hours),
+          claim ? "" : daysCell(Number(weeklyReportDaysText(line.daysExact ?? line.days, line.kind))),
+          right(line.rateText),
+          line.payLabel ? right(line.payLabel) : moneyCell(line.pay)
+        );
+      }),
+      rowOf2("total", `${person.person} total`, "", "", "", "", ...totals(labour[at4]), "", person.personTotalLabel ? right(person.personTotalLabel) : moneyCell(person.personTotal)),
+      ...checkRow(person),
+      BLANK
+    ]);
+    const paid = labour.filter((_, at4) => !figures.paySummary[at4].personTotalLabel).flat();
+    const pay = people.length ? [
+      ...people,
+      rowOf2("grandTotal", "Grand Total", "", "", "", "", ...totals(paid), "", moneyCell(figures.grandTotal))
+    ] : [rowOf2("heading", "Pay Summary"), rowOf2("empty", "No pay data for this period")];
+    const payNotes = [
+      figures.payHiddenPeople ? PAY_HIDDEN_NOTE : "",
+      weeklyReportPaySummaryNote(figures.paySummary.flatMap((person) => person.lines))
+    ].filter(Boolean);
+    const sheets = [
+      {
+        name: "Weekly Report",
+        widths: [32, 15, 28, 40, 24, 13, 11, 16, 20],
+        rows: [
+          ...header2,
+          ...warnings ? [rowOf2("meta", "Warnings", `${warnings}, listed on the sheet "Warnings"`)] : [],
+          ...unread,
+          BLANK,
+          ...projects,
+          ...allProjects,
+          ...otherWork,
+          ...pay,
+          ...payNotes.map((text108) => rowOf2("note", text108))
+        ]
+      },
+      {
+        name: "Warnings",
+        widths: [18, 12, 24, 15, 28, 72, 28],
+        rows: [
+          ...header2,
+          BLANK,
+          ...table({
+            title: "Warnings Summary",
+            columns: ["Status", "Priority", "Type", "Date", "Description", "Detail", "For"],
+            rows: figures.warnings.map((line) => rowOf2("row", line.status, line.priority, line.type, line.date, line.description, line.detail, line.forPerson)),
+            empty: "No warnings in period"
+          }),
+          ...unread,
+          ...unread.length ? [BLANK] : [],
+          ...table({
+            title: "Approved clashes",
+            columns: ["", "Priority", "Type", "Date", "Person", "Detail", ""],
+            rows: (figures.approvedClashes ?? []).map((line) => rowOf2("row", "", line.priority, line.type, line.date, line.person, line.detail, "")),
+            empty: "No clashes approved in this period"
+          })
+        ]
+      }
+    ];
+    return sheets.map(fitted);
   }
 
   // lib/canonical/weeklyReportUnread.ts
