@@ -376,6 +376,9 @@ export function ManageUsersScreen({ scope = 'all' }: { scope?: ManageUsersScope 
   }
 
   async function sendReset(user: User) {
+    // One click on this small button never sends an email: it asks first, as on the phones (owner, 31 December).
+    const name = personSignatureName(user)
+    if (!window.confirm(`Send a password reset email?\n\nTo ${name === user.email ? name : `${name} (${user.email})`}.`)) return
     setBusyRow(user.id)
     try {
       await sendPasswordReset(user, organization?.id)
