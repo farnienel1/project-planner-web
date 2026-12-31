@@ -92,7 +92,7 @@ function documents(by: string, level: Level, privatePay: boolean) {
   return {
     invitation: { ...shared, ...pay, invitedBy: by, createdAt: Timestamp.now(), isUsed: false },
     person: {
-      ...shared, ...flags, ...(privatePay ? {} : pay), role, isActive: true, passwordSet: false, isSuperAdmin: false, policyAccepted: false,
+      ...shared, ...flags, ...(privatePay ? {} : pay), role, isActive: true, passwordSet: false, policyAccepted: false,
       createdAt: serverTimestamp(), updatedAt: serverTimestamp(), updatedBy: by, updatedFrom: 'ios',
     },
   }
@@ -118,9 +118,13 @@ for (const [by, { adds }] of Object.entries(ADDERS)) {
           batch.set(doc(db, 'users', NEW), person)
           batch.set(doc(db, 'organizations', ORG, 'userEmails', EMAIL), { userId: NEW })
           await assertSucceeds(batch.commit())
-          if (privatePay) {
+          const stamp = { updatedAt: serverTimestamp(), updatedBy: by, updatedFrom: 'ios' }
+          const payProfile = doc(db, 'organizations', ORG, 'payProfiles', NEW)
+          if (privatePay) await assertSucceeds(setDoc(payProfile, { ...pay, ...stamp }, { merge: true }))
+          // The iPhone writes the rate once more, by the day or by the hour.
+          for (const rate of [{ payBasis: 'day', dayRate: 160 }, { payBasis: 'hourly', dayRate: 0, hourlyRate: 20 }]) {
             await assertSucceeds(
-              setDoc(doc(db, 'organizations', ORG, 'payProfiles', NEW), { ...pay, updatedAt: serverTimestamp(), updatedBy: by, updatedFrom: 'ios' }, { merge: true })
+              privatePay ? setDoc(payProfile, { ...rate, ...stamp }, { merge: true }) : setDoc(doc(db, 'users', NEW), rate, { merge: true })
             )
           }
           if (by !== 'opsmanager') {
